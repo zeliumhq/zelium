@@ -180,7 +180,7 @@ index 6731b9e..81e9e94 100644
  
    // Tabstrip comes basically last because it should be before toolbar in the
    // focus order but also needs to paint on top of everything.
-@@ -1291,6 +1297,11 @@ BrowserView::~BrowserView() {
+@@ -1291,6 +1297,15 @@ BrowserView::~BrowserView() {
    // message loop, which may run by Browser destructor.
    loading_animation_timer_.Stop();
    zen_mode_event_monitor_.reset();
@@ -189,10 +189,14 @@ index 6731b9e..81e9e94 100644
 +  // Nor the slide of the sidebar, whose end asks the browser for its
 +  // prefs.
 +  zelium_->StopDockSlide();
++  // And the toolbar leaves the sidebar's zones while every view is
++  // whole: the zones' destructors could not lay anything out. See
++  // sidebar_toolbar.h.
++  zelium::TearDownSidebarToolbar(*this);
    app_menu_control_observation_.Reset();
  
    // Reset autofill bubble handler to make sure it does not out-live toolbar,
-@@ -1419,7 +1430,8 @@ ClientFrameElementInfo BrowserView::GetFrameElementInfo() const {
+@@ -1419,7 +1434,8 @@ ClientFrameElementInfo BrowserView::GetFrameElementInfo() const {
                  ->GetPreferredSize()
                  .height()
            : 0;
@@ -202,7 +206,7 @@ index 6731b9e..81e9e94 100644
      info.toolbar_minimum_height = toolbar_->GetMinimumSize().height();
    } else if (web_app_frame_toolbar_ && ShouldDrawWebAppFrameToolbar()) {
      info.toolbar_minimum_height =
-@@ -1859,6 +1871,7 @@ void BrowserView::OnVerticalTabStripModeChanged(
+@@ -1859,6 +1875,7 @@ void BrowserView::OnVerticalTabStripModeChanged(
    if (vertical_initialized == should_be_vertical) {
      // Mode is unchanged; just re-layout so alignment-dependent views update.
      UpdateZenCollapseButtonVisibility();
@@ -210,7 +214,7 @@ index 6731b9e..81e9e94 100644
      vertical_tab_strip_region_view_->InvalidateLayout();
      InvalidateLayout();
      return;
-@@ -1872,6 +1885,7 @@ void BrowserView::OnVerticalTabStripModeChanged(
+@@ -1872,6 +1889,7 @@ void BrowserView::OnVerticalTabStripModeChanged(
      horizontal_tab_strip_region_view_->InitializeTabStrip();
    }
    UpdateZenModeTabStripCollapse();
@@ -218,7 +222,7 @@ index 6731b9e..81e9e94 100644
  
    GetFrameView()->OnTabStripStateChanged();
  
-@@ -1885,6 +1899,9 @@ void BrowserView::OnToolbarTabStripStateChanged(
+@@ -1885,6 +1903,9 @@ void BrowserView::OnToolbarTabStripStateChanged(
      return;
    }
  
@@ -228,7 +232,7 @@ index 6731b9e..81e9e94 100644
    if (controller && controller->IsCompactLayout() && GetIsNormalType()) {
      toolbar_->AttachTabStripRegionView(horizontal_tab_strip_region_view_);
    } else if (horizontal_tab_strip_region_view_->parent() != this) {
-@@ -1912,6 +1929,7 @@ void BrowserView::OnZenModeSideChromePinnedPrefChanged() {
+@@ -1912,6 +1933,7 @@ void BrowserView::OnZenModeSideChromePinnedPrefChanged() {
    }
  
    UpdateZenModeTabStripCollapse();
@@ -236,7 +240,7 @@ index 6731b9e..81e9e94 100644
    if (IsZenModeSideChromePinned()) {
      zen_side_chrome_animation_.Reset(1);
    } else {
-@@ -1941,6 +1959,9 @@ void BrowserView::OnZenModeTopChromePinnedPrefChanged() {
+@@ -1941,6 +1963,9 @@ void BrowserView::OnZenModeTopChromePinnedPrefChanged() {
      return;
    }
  
@@ -246,7 +250,7 @@ index 6731b9e..81e9e94 100644
    const bool top_chrome_pinned = IsZenModeTopChromePinned();
    if (top_chrome_pinned) {
      RevealZenModeTopChromeImmediately();
-@@ -1999,6 +2020,8 @@ void BrowserView::UpdateZenModeState() {
+@@ -1999,6 +2024,8 @@ void BrowserView::UpdateZenModeState() {
    UpdateZenModeEventMonitor();
  
    if (zen_mode_enabled_ == zen_mode_enabled) {
@@ -255,7 +259,7 @@ index 6731b9e..81e9e94 100644
      if (zen_mode_enabled_) {
        UpdateZenModeRevealFromCursor();
      }
-@@ -2010,6 +2033,10 @@ void BrowserView::UpdateZenModeState() {
+@@ -2010,6 +2037,10 @@ void BrowserView::UpdateZenModeState() {
    chrome::BrowserCommandController::From(browser_)->UpdateCommandEnabled(
        IDC_TOGGLE_ZEN_MODE_TOP_CHROME_PIN, zen_mode_enabled);
  
@@ -266,7 +270,7 @@ index 6731b9e..81e9e94 100644
    if (zen_mode_enabled_) {
      // When entering zen mode with pinned chrome, snap that chrome fully shown.
      // Unpinned chrome should slide out from its current position.
-@@ -2024,7 +2051,6 @@ void BrowserView::UpdateZenModeState() {
+@@ -2024,7 +2055,6 @@ void BrowserView::UpdateZenModeState() {
      UpdateZenModeReveal(/*reveal_top=*/false, /*reveal_side=*/false);
    }
  
@@ -274,7 +278,7 @@ index 6731b9e..81e9e94 100644
    UpdateZenCollapseButtonVisibility();
  
    if (!zen_mode_enabled_) {
-@@ -2151,11 +2177,16 @@ void BrowserView::UpdateZenModeReveal(bool reveal_top, bool reveal_side) {
+@@ -2151,11 +2181,16 @@ void BrowserView::UpdateZenModeReveal(bool reveal_top, bool reveal_side) {
      reveal_top = true;
    }
  
@@ -292,7 +296,7 @@ index 6731b9e..81e9e94 100644
    }
  
    // Keep the top chrome visible while a bubble/popup anchored inside the top
-@@ -2166,13 +2197,13 @@ void BrowserView::UpdateZenModeReveal(bool reveal_top, bool reveal_side) {
+@@ -2166,13 +2201,13 @@ void BrowserView::UpdateZenModeReveal(bool reveal_top, bool reveal_side) {
  
    // Menus are not BubbleDialogDelegate widgets, so handle the app menu
    // explicitly.
@@ -308,7 +312,7 @@ index 6731b9e..81e9e94 100644
      }
    }
  
-@@ -2190,6 +2221,10 @@ void BrowserView::UpdateZenModeReveal(bool reveal_top, bool reveal_side) {
+@@ -2190,6 +2225,10 @@ void BrowserView::UpdateZenModeReveal(bool reveal_top, bool reveal_side) {
    if (reveal_side) {
      if (!zen_side_chrome_animation_.IsShowing()) {
        zen_side_chrome_animation_.Show();
@@ -319,7 +323,7 @@ index 6731b9e..81e9e94 100644
      }
    } else if (zen_side_chrome_animation_.IsShowing()) {
      zen_side_chrome_animation_.Hide();
-@@ -2293,7 +2328,8 @@ bool IsSidePanelOpen(const SidePanel* side_panel) {
+@@ -2293,7 +2332,8 @@ bool IsSidePanelOpen(const SidePanel* side_panel) {
  }  // namespace
  
  bool BrowserView::HasOpenBubbleFromTopContainer() const {
@@ -329,7 +333,7 @@ index 6731b9e..81e9e94 100644
      return true;
    }
    if (!top_container_ || !GetWidget()) {
-@@ -2310,7 +2346,8 @@ bool BrowserView::HasOpenBubbleFromTopContainer() const {
+@@ -2310,7 +2350,8 @@ bool BrowserView::HasOpenBubbleFromTopContainer() const {
  
  void BrowserView::AppMenuShown() {
    if (zen_mode_enabled_) {
@@ -339,7 +343,7 @@ index 6731b9e..81e9e94 100644
    }
  }
  
-@@ -2351,7 +2388,8 @@ bool BrowserView::IsPointInZenSideChromeBounds(const gfx::Point& point) const {
+@@ -2351,7 +2392,8 @@ bool BrowserView::IsPointInZenSideChromeBounds(const gfx::Point& point) const {
  
  bool BrowserView::GetCursorLocationInBrowserView(
      gfx::Point* cursor_location) const {
@@ -349,7 +353,7 @@ index 6731b9e..81e9e94 100644
      return false;
    }
    *cursor_location = zen_mode_event_monitor_->GetLastMouseLocation();
-@@ -3171,7 +3209,9 @@ void BrowserView::SetFocusToLocationBar(bool is_user_initiated) {
+@@ -3171,7 +3213,9 @@ void BrowserView::SetFocusToLocationBar(bool is_user_initiated) {
    // In zen mode, snap the toolbar to fully shown so the omnibox is visible
    // and can receive focus.  A synchronous layout is required so the toolbar
    // has non-zero height before FocusLocation runs.
@@ -360,7 +364,7 @@ index 6731b9e..81e9e94 100644
      RevealZenModeTopChromeImmediately();
    }
  
-@@ -4025,6 +4065,9 @@ void BrowserView::ShowAppMenu() {
+@@ -4025,6 +4069,9 @@ void BrowserView::ShowAppMenu() {
        ImmersiveModeController::From(browser())->GetRevealedLock(
            ImmersiveModeController::ANIMATE_REVEAL_NO);
  
@@ -370,7 +374,7 @@ index 6731b9e..81e9e94 100644
    control->ShowMenu();
  }
  
-@@ -5025,7 +5068,8 @@ void BrowserView::OnWidgetActivationChanged(views::Widget* widget,
+@@ -5025,7 +5072,8 @@ void BrowserView::OnWidgetActivationChanged(views::Widget* widget,
    }
  
    // Collapse zen mode chrome when the window is deactivated.
@@ -380,7 +384,7 @@ index 6731b9e..81e9e94 100644
      UpdateZenModeReveal(/*reveal_top=*/false, /*reveal_side=*/false);
    }
  
-@@ -5553,7 +5597,8 @@ int BrowserView::NonClientHitTest(const gfx::Point& point) {
+@@ -5553,7 +5601,8 @@ int BrowserView::NonClientHitTest(const gfx::Point& point) {
  
    // The empty spaces in toolbar should allow mouse events to fall
    // through to the caption area.
@@ -390,7 +394,7 @@ index 6731b9e..81e9e94 100644
      gfx::Point test_point(point);
      if (ConvertedHitTest(parent(), toolbar_, &test_point)) {
        if (toolbar_->IsPositionInWindowCaption(test_point)) {
-@@ -5596,6 +5641,13 @@ int BrowserView::NonClientHitTest(const gfx::Point& point) {
+@@ -5596,6 +5645,13 @@ int BrowserView::NonClientHitTest(const gfx::Point& point) {
      }
    }
  
@@ -404,7 +408,7 @@ index 6731b9e..81e9e94 100644
    if (vertical_tab_strip_region_view_ &&
        vertical_tab_strip_region_view_->GetVisible()) {
      // See if the mouse pointer is within the bounds of the
-@@ -5619,7 +5671,10 @@ int BrowserView::NonClientHitTest(const gfx::Point& point) {
+@@ -5619,7 +5675,10 @@ int BrowserView::NonClientHitTest(const gfx::Point& point) {
          return HTNOWHERE;
        }
      }
@@ -416,7 +420,7 @@ index 6731b9e..81e9e94 100644
      // Determine if the Horizontal TabStrip exists and is capable of being
      // clicked on. We might be a popup window without a TabStrip. Use
      // `GetTabStripVisible` as the tabstrip might have been hidden in immersive
-@@ -5676,6 +5731,12 @@ int BrowserView::NonClientHitTest(const gfx::Point& point) {
+@@ -5676,6 +5735,12 @@ int BrowserView::NonClientHitTest(const gfx::Point& point) {
      }
    }
  
@@ -429,7 +433,7 @@ index 6731b9e..81e9e94 100644
    // If the point's y coordinate is below the top of the topmost view and
    // otherwise within the bounds of this view, the point is considered to be
    // within the client area.
-@@ -6109,6 +6170,8 @@ void BrowserView::AddedToWidget() {
+@@ -6109,6 +6174,8 @@ void BrowserView::AddedToWidget() {
  
  void BrowserView::RemovedFromWidget() {
    zen_mode_event_monitor_.reset();
@@ -438,7 +442,7 @@ index 6731b9e..81e9e94 100644
    app_menu_control_observation_.Reset();
    CHECK(GetFocusManager());
  #if BUILDFLAG(IS_WIN)
-@@ -6433,7 +6496,7 @@ void BrowserView::UpdateFastResizeForContentViews(bool fast_resize) {
+@@ -6433,7 +6500,7 @@ void BrowserView::UpdateFastResizeForContentViews(bool fast_resize) {
  }
  
  int BrowserView::GetClientAreaTop() {
@@ -447,7 +451,7 @@ index 6731b9e..81e9e94 100644
      return 0;
    }
    views::View* top_view = toolbar_;
-@@ -6879,6 +6942,8 @@ void BrowserView::ShowAvatarBubbleFromAvatarButton(bool is_source_accelerator) {
+@@ -6879,6 +6946,8 @@ void BrowserView::ShowAvatarBubbleFromAvatarButton(bool is_source_accelerator) {
    if (AvatarToolbarButtonInterface* avatar_button =
            ToolbarButtonProvider::From(browser_)
                ->GetAvatarToolbarButtonInterface()) {
@@ -456,7 +460,7 @@ index 6731b9e..81e9e94 100644
      avatar_button->ButtonPressed(is_source_accelerator);
      return;
    }
-@@ -7078,6 +7143,10 @@ void BrowserView::OnDidChangeFocus(View* focused_before, View* focused_now) {
+@@ -7078,6 +7147,10 @@ void BrowserView::OnDidChangeFocus(View* focused_before, View* focused_now) {
  }
  
  void BrowserView::OnEvent(const ui::Event& event) {

@@ -237,13 +237,10 @@ void AddZones(ToolbarView& toolbar) {
   if (FindZone(toolbar, Zone::kTopNear)) {
     return;
   }
-  PinnedToolbarActionsContainer* const actions = FindActionsContainer(toolbar);
   // Where the focus is to go through them: the first row's before the
   // toolbar's other children, the foot's after the address field.
-  toolbar.AddChildViewAt(std::make_unique<SidebarZone>(Zone::kTopNear, actions),
-                         0);
-  toolbar.AddChildViewAt(std::make_unique<SidebarZone>(Zone::kTopFar, actions),
-                         1);
+  toolbar.AddChildViewAt(std::make_unique<SidebarZone>(Zone::kTopNear), 0);
+  toolbar.AddChildViewAt(std::make_unique<SidebarZone>(Zone::kTopFar), 1);
   const size_t after_address =
       std::min(toolbar.GetIndexOf(GetAddressView(toolbar))
                        .value_or(toolbar.children().size() - 1) +
@@ -254,8 +251,7 @@ void AddZones(ToolbarView& toolbar) {
   size_t index = after_address;
   for (const Zone zone : {Zone::kAboveFoot, Zone::kFootStart,
                           Zone::kFootCenter, Zone::kFootEnd}) {
-    toolbar.AddChildViewAt(std::make_unique<SidebarZone>(zone, actions),
-                           index++);
+    toolbar.AddChildViewAt(std::make_unique<SidebarZone>(zone), index++);
   }
   // The workspaces' dots and plus, see workspace_switcher.h. They are the
   // strip's: AdoptItems() takes them into their zone as it does the

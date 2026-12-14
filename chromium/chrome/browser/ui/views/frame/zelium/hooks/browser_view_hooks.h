@@ -28,6 +28,9 @@ base::ScopedClosureRunner SelectTabsWithNumberKeys(bool select_tabs);
 void HidePowerbar(BrowserView& browser_view);
 bool IsPowerbarOpen(const BrowserView& browser_view);
 
+// sidebar_toolbar.h
+void TearDownSidebarToolbar(BrowserView& browser_view);
+
 // window_controls.h
 void UpdateWindowControls(BrowserView& browser_view, bool enabled);
 bool IsOverWindowControlsInStrip(const BrowserView& browser_view,

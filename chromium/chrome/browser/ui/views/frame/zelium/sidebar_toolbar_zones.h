@@ -9,13 +9,11 @@
 #include <cstddef>
 #include <optional>
 
-#include "base/scoped_observation.h"
 #include "ui/base/class_property.h"
 #include "ui/base/metadata/metadata_header_macros.h"
 #include "ui/gfx/geometry/rrect_f.h"
 #include "ui/views/layout/layout_types.h"
 #include "ui/views/view.h"
-#include "ui/views/view_observer.h"
 #include "ui/views/view_targeter_delegate.h"
 #include "ui/views/view_tracker.h"
 
@@ -93,38 +91,30 @@ BrowserView* GetBrowserViewOf(const views::View& view);
 
 // One of the six zones. A flex layout of its own, like the toolbar's, lets
 // containers with animating layouts, like the extensions, size themselves.
-class SidebarZone : public views::View,
-                    public views::ViewTargeterDelegate,
-                    public views::ViewObserver {
+//
+// A zone gives nothing back as it goes. The pinned buttons it has are those
+// of Chromium's container (PinnedToolbarActionsContainer), which lists them,
+// and the strip hands them back while the toolbar is whole: as the toolbar
+// leaves the strip, and as a closing window starts to go, before any of its
+// views is deleted (TearDownSidebarToolbar()). A zone is deleted empty. Its
+// destructor would be too late: a button added to the container has the
+// layouts above it laid out, the toolbar's asks the toolbar
+// (ToolbarView::IsCompactLayout()), which View::~View() tells its observers
+// of only after ~ToolbarView() ran, and the zones' items keep flex rules that
+// point into that layout, which is gone by the time the zones are deleted.
+// Windows closed with the toolbar in the strip crashed the first way
+// (2026-12-14).
+class SidebarZone : public views::View, public views::ViewTargeterDelegate {
   METADATA_HEADER(SidebarZone, views::View)
 
  public:
-  SidebarZone(Zone zone, PinnedToolbarActionsContainer* actions);
+  explicit SidebarZone(Zone zone);
   SidebarZone(const SidebarZone&) = delete;
   SidebarZone& operator=(const SidebarZone&) = delete;
   ~SidebarZone() override;
 
-  // The pinned buttons belong to Chromium's container, which keeps them in
-  // lists of its own: they go back to it rather than with a zone, when the
-  // window closes with the toolbar in the strip. All of them, from every zone,
-  // with the first zone to go: the container may be in this one, and its
-  // buttons are not to outlive it. Every one a zone has, not only those of
-  // the actions still pinned: the container's lists and a removal it may
-  // have queued point to them, and one deleted with a zone was used after it
-  // was freed. This happens as the toolbar starts to go, before View::~View()
-  // drops its layout: the buttons of the zones keep flex rules that point
-  // into that layout, and adding a button to the container lays them out.
-  void RestorePinnedButtons();
-
   Zone zone() const { return zone_; }
   int spacing() const { return spacing_; }
-
-  // views::View:
-  void ViewHierarchyChanged(
-      const views::ViewHierarchyChangedDetails& details) override;
-
-  // views::ViewObserver:
-  void OnViewHierarchyWillBeDeleted(views::View* observed_view) override;
 
   // Puts the layers of the zones' items back in the order of the views,
   // after one of them was drawn over the others (ZoneMotion). The zones have
@@ -159,11 +149,6 @@ class SidebarZone : public views::View,
  private:
   const Zone zone_;
   const int spacing_;
-  // Chromium's container of the pinned buttons, see RestorePinnedButtons().
-  views::ViewTracker actions_;
-  // The toolbar the zone is in.
-  base::ScopedObservation<views::View, views::ViewObserver>
-      toolbar_observation_{this};
 };
 
 // Keeps the place among the toolbar's children of an item that is in a zone:

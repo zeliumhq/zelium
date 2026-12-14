@@ -654,7 +654,7 @@ diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/v
 index 611802d..0da0b67 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
-@@ -6343,6 +6343,9 @@ bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
+@@ -6347,6 +6347,9 @@ bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
              SidePanelOpenTrigger::kReadAnythingKeyboardShortcut));
    }
  

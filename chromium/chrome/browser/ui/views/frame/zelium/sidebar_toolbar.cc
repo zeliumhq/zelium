@@ -198,9 +198,11 @@ void ReturnItems(ToolbarView& toolbar) {
   AbortItemDrag(toolbar);
   ZoneMotion::For(toolbar).Stop();
 
-  // Before the zones go: Chromium's container owns them, in its own order.
-  // Every pinned button a zone has, as SidebarZone::RestorePinnedButtons()
-  // gives back, and those still pinned in the order of Chromium's list.
+  // Before the zones go, which give nothing back themselves (SidebarZone):
+  // Chromium's container owns them, in its own order. Every pinned button a
+  // zone has, not only those of the actions still pinned, which the
+  // container's lists may point to too, and those still pinned in the order
+  // of Chromium's list.
   if (PinnedToolbarActionsContainer* const actions =
           FindActionsContainer(toolbar)) {
     std::vector<PinnedActionToolbarButton*> buttons;
@@ -392,9 +394,11 @@ void MoveToSidebar(ToolbarView& toolbar,
   AttachItemDragger(toolbar);
 }
 
-void MoveToTopContainer(BrowserView& browser_view,
-                        ToolbarView& toolbar,
-                        TopContainerView& top_container) {
+// Takes back what the strip did to the toolbar's items and children: they
+// go back to their places among its children and into Chromium's container,
+// what the strip added goes, and the toolbar is no longer the strip's. Leaves
+// the toolbar itself where it is, with the strip's look.
+void LeaveStrip(ToolbarView& toolbar) {
   DetachItemDragger(toolbar);
   ReturnItems(toolbar);
   SetMenusOpenOnRelease(toolbar, false);
@@ -407,6 +411,12 @@ void MoveToTopContainer(BrowserView& browser_view,
   }
   toolbar.ClearProperty(kToolbarInSidebarKey);
   toolbar.ClearProperty(views::kKeepAnchoredBubblesInWindowKey);
+}
+
+void MoveToTopContainer(BrowserView& browser_view,
+                        ToolbarView& toolbar,
+                        TopContainerView& top_container) {
+  LeaveStrip(toolbar);
   // Its interior margin comes with the surface (UpdateSidebarToolbar()).
   static_cast<views::FlexLayout*>(toolbar.GetLayoutManager())
       ->SetMainAxisAlignment(views::LayoutAlignment::kStart);
@@ -596,6 +606,13 @@ void UpdateSidebarToolbar(BrowserView& browser_view,
   if (frame_view) {
     frame_view->InvalidateLayout();
     frame_view->SchedulePaint();
+  }
+}
+
+void TearDownSidebarToolbar(BrowserView& browser_view) {
+  ToolbarView* const toolbar = browser_view.toolbar();
+  if (IsToolbarInSidebar(toolbar)) {
+    LeaveStrip(*toolbar);
   }
 }
 
