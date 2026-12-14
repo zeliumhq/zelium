@@ -5,6 +5,19 @@ the menu entry; `--publish` puts the archive into the `dev` pre-release. It is a
 (`flags.dev.gn`: every component is a shared library), which links in seconds and is what the
 buildbox can rebuild all day. It is not what CI builds.
 
+## Its own desktop entry
+
+The installer writes `zelium-dev.desktop`, and the launcher sets `HELIUM_DESKTOP` to that name.
+Chromium takes the name of its desktop entry from `GetDesktopName()`
+(`base/version_info/nix/version_extra_utils.cc`): it is the Wayland app id and X11 window class,
+and the entry `xdg-settings check default-web-browser` and `xdg-settings set` are run with.
+Chromium lets `CHROME_DESKTOP` override it; Helium reads `HELIUM_DESKTOP` there instead and
+falls back to `helium.desktop`.
+
+The launcher used to set `CHROME_DESKTOP`, which Helium ignores. Zelium then asked about
+`helium.desktop`, so on a desktop where Helium is the default browser its settings said "Zelium is
+your default browser" (the user's KDE desktop, 2026-12-14), and its windows had Helium's app id.
+
 ## No hardware video decoding in it
 
 The launcher passes `--disable-accelerated-video-decode --disable-accelerated-video-encode`.
