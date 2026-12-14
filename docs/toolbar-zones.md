@@ -107,9 +107,19 @@ The container still thinks of them as its children. Patch `sidebar-toolbar` teac
 `RemovePinnedActionButtonFor()` removes an unpinned button synchronously without fading it out
 while the toolbar is in the strip (or returns it to the container when it stays popped out). A
 pinned button gets the press, the drag and the release through ItemDragger, never
-Chromium's own drag of it, which is the system's drag and drop. When the window closes with the
-toolbar in the strip, the first zone to go hands every pinned button back to the container
-(`~SidebarZone()`), so none outlives it.
+Chromium's own drag of it, which is the system's drag and drop.
+
+When the window closes with the toolbar in the strip, the toolbar leaves the zones before any of the
+window's views is deleted (`TearDownSidebarToolbar()`, from `BrowserView`'s destructor): its items
+go back to their places and the pinned buttons into the container, as when the toolbar moves to the
+top, and Chromium's views then go as they do upstream, each pinned button with the container that
+lists it. A destructor is too late to hand anything back. A button added to the container has the
+layouts above it laid out; the toolbar's asks the toolbar (`ToolbarView::IsCompactLayout()`), and
+the flex rules of the zones' items point into that layout. Until 2026-12-14 the zones gave the
+buttons back as `View::~View()` told them the toolbar was going, after `~ToolbarView()` had run, and
+a window closed with the toolbar in the strip crashed there (SEGV in `IsCompactLayout()`, the user's
+"Only sidebar" window, every time). `~SidebarZone()`, which gave them back too, runs after the
+toolbar's layout is gone; the zones now give nothing back themselves.
 
 Taking a button out of the container while its layout animates is what upstream avoids. A view
 tells its layout of a child that goes before the child is gone, and the container's animating
@@ -339,6 +349,13 @@ dragged up into the first row, the row above the foot closing and the tabs getti
 a dot dragged sideways in the foot reordering the workspaces without lifting the dots; the plus
 dragged back above the foot, the row opening for its slot. The creation form keeps its Cancel
 above the row.
+
+A window closed with the toolbar in the strip, in the VM's sway on 2026-12-14 (`swaymsg kill`, then
+the profile's `exit_type`): six pinned actions in the foot and the bookmarks side panel open, its
+button popped out into Chromium's container. The build before the fix crashed with the user's stack;
+the fixed one exits cleanly, twice, and again with the container in the first row and the sidebar
+hidden. Without a button in the container the old build closed cleanly too: its zone's layout
+ignores an empty container, and the walk up to the toolbar's layout never starts.
 
 Not verified: KWin (the user's compositor; the crash was KDE asking a drag for Chromium's
 pickled formats, which the nested KWin without Plasma doesn't), a second window following the

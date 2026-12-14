@@ -87,6 +87,16 @@ bool IsToolbarItemDragged(const BrowserView& browser_view);
 void UpdateSidebarToolbar(BrowserView& browser_view,
                           VerticalTabStripRegionView* region);
 
+// BrowserView's destructor, before any of its views is deleted: the toolbar's
+// items leave the strip's zones for their places among the toolbar's
+// children and in Chromium's container of the pinned buttons, as when the
+// toolbar moves to the top, and the toolbar is no longer the strip's. It
+// stays in the strip, which it is deleted with: Chromium's views then go as
+// Chromium's do, the pinned buttons with the container that lists them. That
+// takes laying out the views around them, which needs the toolbar whole; the
+// zones' destructors are too late for it (sidebar_toolbar_zones.h).
+void TearDownSidebarToolbar(BrowserView& browser_view);
+
 // The toolbar child of `region`, if the toolbar is in it.
 views::View* FindSidebarToolbar(const views::View& region);
 

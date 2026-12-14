@@ -6,7 +6,6 @@
 
 #include <algorithm>
 #include <memory>
-#include <vector>
 
 #include "cc/paint/paint_flags.h"
 #include "chrome/browser/ui/color/chrome_color_id.h"
@@ -16,12 +15,10 @@
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/frame/zelium/powerbar.h"
 #include "chrome/browser/ui/views/frame/zelium/sidebar_metrics.h"
-#include "chrome/browser/ui/views/frame/zelium/sidebar_toolbar.h"
 #include "chrome/browser/ui/views/frame/zelium/workspace_switcher.h"
 #include "chrome/browser/ui/views/location_bar/location_bar_view.h"
 #include "chrome/browser/ui/views/profiles/avatar_toolbar_button.h"
 #include "chrome/browser/ui/views/toolbar/overflow_button.h"
-#include "chrome/browser/ui/views/toolbar/pinned_action_toolbar_button.h"
 #include "chrome/browser/ui/views/toolbar/pinned_toolbar_actions_container.h"
 #include "chrome/browser/ui/views/toolbar/toolbar_view.h"
 #include "third_party/skia/include/core/SkRRect.h"
@@ -86,9 +83,8 @@ BrowserView* GetBrowserViewOf(const views::View& view) {
                 : nullptr;
 }
 
-SidebarZone::SidebarZone(Zone zone, PinnedToolbarActionsContainer* actions)
+SidebarZone::SidebarZone(Zone zone)
     : zone_(zone), spacing_(GetZoneSpacing(zone)) {
-  actions_.SetView(actions);
   auto* const flex = SetLayoutManager(std::make_unique<views::FlexLayout>());
   flex->SetOrientation(views::LayoutOrientation::kHorizontal)
       .SetCrossAxisAlignment(views::LayoutAlignment::kCenter)
@@ -121,55 +117,7 @@ SidebarZone::SidebarZone(Zone zone, PinnedToolbarActionsContainer* actions)
   SetProperty(views::kViewIgnoredByLayoutKey, true);
 }
 
-SidebarZone::~SidebarZone() {
-  RestorePinnedButtons();
-}
-
-void SidebarZone::RestorePinnedButtons() {
-  auto* const actions =
-      static_cast<PinnedToolbarActionsContainer*>(actions_.view());
-  if (!actions) {
-    return;
-  }
-  // The toolbar's zones; only this one once it left the toolbar.
-  std::vector<views::View*> zones;
-  if (parent()) {
-    for (views::View* const child : parent()->children()) {
-      if (views::IsViewClass<SidebarZone>(child)) {
-        zones.push_back(child);
-      }
-    }
-  } else {
-    zones.push_back(this);
-  }
-  for (views::View* const zone : zones) {
-    // Picked first: each one returned leaves the zone's children.
-    std::vector<PinnedActionToolbarButton*> buttons;
-    for (views::View* const child : zone->children()) {
-      if (auto* const button =
-              views::AsViewClass<PinnedActionToolbarButton>(child)) {
-        buttons.push_back(button);
-      }
-    }
-    for (PinnedActionToolbarButton* const button : buttons) {
-      ReturnToolbarButtonToActionsContainer(*actions, *button);
-    }
-  }
-}
-
-void SidebarZone::ViewHierarchyChanged(
-    const views::ViewHierarchyChangedDetails& details) {
-  views::View::ViewHierarchyChanged(details);
-  if (details.child == this && details.is_add) {
-    toolbar_observation_.Reset();
-    toolbar_observation_.Observe(details.parent);
-  }
-}
-
-void SidebarZone::OnViewHierarchyWillBeDeleted(views::View* observed_view) {
-  toolbar_observation_.Reset();
-  RestorePinnedButtons();
-}
+SidebarZone::~SidebarZone() = default;
 
 views::View* SidebarZone::GetDisabledItemAt(const gfx::Point& point) const {
   for (views::View* const child : children()) {

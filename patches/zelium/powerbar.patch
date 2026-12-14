@@ -108,7 +108,7 @@ diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/v
 index 9cb6e7b..611802d 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
-@@ -2216,7 +2216,8 @@ void BrowserView::UpdateZenModeReveal(bool reveal_top, bool reveal_side) {
+@@ -2220,7 +2220,8 @@ void BrowserView::UpdateZenModeReveal(bool reveal_top, bool reveal_side) {
    // Keep the top chrome visible while the omnibox is focused.
    const bool omnibox_focused = toolbar_ && toolbar_->location_bar_view() &&
                                 toolbar_->location_bar_view()->HasFocus();
@@ -118,7 +118,7 @@ index 9cb6e7b..611802d 100644
      reveal_toolbar = true;
    }
  
-@@ -3237,6 +3238,9 @@ void BrowserView::SetFocusToLocationBar(bool is_user_initiated) {
+@@ -3241,6 +3242,9 @@ void BrowserView::SetFocusToLocationBar(bool is_user_initiated) {
      return;
    }
  

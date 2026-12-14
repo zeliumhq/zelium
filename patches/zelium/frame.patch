@@ -389,7 +389,7 @@ index 81e9e94..9cb6e7b 100644
  #endif
      browser_view_->GetFrameView()->UpdateFullscreenTopUI();
      // Layout can change in vertical tabstrip mode when going from fullscreen
-@@ -1785,10 +1798,19 @@ float BrowserView::GetTopControlsSlideBehaviorShownRatio() const {
+@@ -1789,10 +1802,19 @@ float BrowserView::GetTopControlsSlideBehaviorShownRatio() const {
  }
  
  bool BrowserView::IsZenModeEnabledForLayout() const {
@@ -409,7 +409,7 @@ index 81e9e94..9cb6e7b 100644
    if (!zen_mode_enabled_) {
      return 1.f;
    }
-@@ -1796,7 +1818,7 @@ float BrowserView::GetTopChromeRevealRatio() const {
+@@ -1800,7 +1822,7 @@ float BrowserView::GetTopChromeRevealRatio() const {
  }
  
  float BrowserView::GetSideChromeRevealRatio() const {
@@ -418,7 +418,7 @@ index 81e9e94..9cb6e7b 100644
      return 1.f;
    }
    if (!ShouldDrawVerticalTabStrip()) {
-@@ -2022,6 +2044,7 @@ void BrowserView::UpdateZenModeState() {
+@@ -2026,6 +2048,7 @@ void BrowserView::UpdateZenModeState() {
    if (zen_mode_enabled_ == zen_mode_enabled) {
      // zelium: this also runs on layout changes and once the window is built.
      zelium::UpdateSidebarToolbar(*this, vertical_tab_strip_region_view_);
@@ -426,7 +426,7 @@ index 81e9e94..9cb6e7b 100644
      if (zen_mode_enabled_) {
        UpdateZenModeRevealFromCursor();
      }
-@@ -2036,6 +2059,7 @@ void BrowserView::UpdateZenModeState() {
+@@ -2040,6 +2063,7 @@ void BrowserView::UpdateZenModeState() {
    // zelium: first, as what is revealed depends on where the toolbar is.
    UpdateZenModeTabStripCollapse();
    zelium::UpdateSidebarToolbar(*this, vertical_tab_strip_region_view_);
@@ -434,7 +434,7 @@ index 81e9e94..9cb6e7b 100644
  
    if (zen_mode_enabled_) {
      // When entering zen mode with pinned chrome, snap that chrome fully shown.
-@@ -2060,7 +2084,7 @@ void BrowserView::UpdateZenModeState() {
+@@ -2064,7 +2088,7 @@ void BrowserView::UpdateZenModeState() {
      if (!zen_top_chrome_animation_.IsShowing()) {
        zen_top_chrome_animation_.Show();
      }
@@ -443,7 +443,7 @@ index 81e9e94..9cb6e7b 100644
        zen_side_chrome_animation_.Show();
      }
    }
-@@ -2071,7 +2095,7 @@ void BrowserView::UpdateZenModeState() {
+@@ -2075,7 +2099,7 @@ void BrowserView::UpdateZenModeState() {
  }
  
  void BrowserView::UpdateZenModeEventMonitor() {
@@ -452,7 +452,7 @@ index 81e9e94..9cb6e7b 100644
      zen_mode_event_monitor_.reset();
      return;
    }
-@@ -2113,7 +2137,8 @@ bool BrowserView::IsLeavingZenSideGap(const gfx::Point& previous_point,
+@@ -2117,7 +2141,8 @@ bool BrowserView::IsLeavingZenSideGap(const gfx::Point& previous_point,
  }
  
  void BrowserView::UpdateZenModeRevealFromCursor() {
@@ -462,7 +462,7 @@ index 81e9e94..9cb6e7b 100644
      return;
    }
  
-@@ -2146,6 +2171,11 @@ void BrowserView::UpdateZenModeRevealFromCursor() {
+@@ -2150,6 +2175,11 @@ void BrowserView::UpdateZenModeRevealFromCursor() {
    const bool reveal_side =
        !reveal_top && !moving_out_through_side_gap &&
        (in_side_trigger || in_side_chrome);
@@ -474,7 +474,7 @@ index 81e9e94..9cb6e7b 100644
  
    // Defer the collapse briefly so quick excursions don't cause the
    // chrome to snap closed.
-@@ -2159,7 +2189,8 @@ void BrowserView::UpdateZenModeRevealFromCursor() {
+@@ -2163,7 +2193,8 @@ void BrowserView::UpdateZenModeRevealFromCursor() {
  }
  
  void BrowserView::UpdateZenModeReveal(bool reveal_top, bool reveal_side) {
@@ -484,7 +484,7 @@ index 81e9e94..9cb6e7b 100644
      return;
    }
  
-@@ -2345,14 +2376,14 @@ bool BrowserView::HasOpenBubbleFromTopContainer() const {
+@@ -2349,14 +2380,14 @@ bool BrowserView::HasOpenBubbleFromTopContainer() const {
  }
  
  void BrowserView::AppMenuShown() {
@@ -501,7 +501,7 @@ index 81e9e94..9cb6e7b 100644
      UpdateZenModeRevealFromCursor();
    }
  }
-@@ -6224,6 +6255,12 @@ void BrowserView::OnThemeChanged() {
+@@ -6228,6 +6259,12 @@ void BrowserView::OnThemeChanged() {
  
    // Theme changes may recreate caption buttons, resetting their opacity.
    // Reapply zen mode state so buttons stay hidden during zen mode.
@@ -514,7 +514,7 @@ index 81e9e94..9cb6e7b 100644
    if (zen_mode_enabled_) {
      if (auto* frame_view = GetFrameView()) {
        frame_view->SetCaptionButtonsOpacity(GetTopChromeRevealRatio());
-@@ -7137,7 +7174,7 @@ void BrowserView::OnWillChangeFocus(View* focused_before, View* focused_now) {
+@@ -7141,7 +7178,7 @@ void BrowserView::OnWillChangeFocus(View* focused_before, View* focused_now) {
  }
  void BrowserView::OnDidChangeFocus(View* focused_before, View* focused_now) {
    UpdateAccessibleNameForRootView();
@@ -523,7 +523,7 @@ index 81e9e94..9cb6e7b 100644
      UpdateZenModeRevealFromCursor();
    }
  }
-@@ -7234,7 +7271,10 @@ void BrowserView::FrameColorsChanged() {
+@@ -7238,7 +7275,10 @@ void BrowserView::FrameColorsChanged() {
      web_app_window_title_->SetBackgroundColor(frame_color);
      web_app_window_title_->SetEnabledColor(caption_color);
    }
