@@ -1,8 +1,9 @@
 # Menus
 
 Patch `tab-ux` (the `menus` patch until 2026-12-14), with new files
-`ui/views/controls/menu/menu_icons.{h,cc}` and
-`chrome/browser/ui/tabs/zelium/tab_menu_icons.{h,cc}`.
+`ui/views/controls/menu/menu_icons.{h,cc}`,
+`chrome/browser/ui/tabs/zelium/tab_menu_icons.{h,cc}` and, for the sidebar's own menu,
+`chrome/browser/ui/views/frame/zelium/sidebar_context_menu.{h,cc}`.
 
 Chromium's native menus (the page's context menu, a tab's, the address field's, and every other
 Views menu) take the look of Sonora's: a card with a hairline, rows with an outline icon before
@@ -166,3 +167,45 @@ icons, and the items of submenus.
 
 Not done from Sonora's menus: the hover fill fading out after the pointer leaves and a row shrinking
 while it is pressed.
+
+## The sidebar's menu
+
+A right click on the sidebar's empty room (below the last tab, between the tiles and the tabs,
+beside the workspaces' dots, on the "+" that adds a space) opens a menu of the sidebar, added on
+2026-12-14. Before, the room below the tabs gave the window's menu and the rest none. Its four
+groups:
+
+- New tab (the powerbar), Reopen closed tab, New split view. The last is off while the active tab
+  is already in a split, and its label is Chromium's "New split view with current tab" outside
+  English ([Shorter labels](#shorter-labels))
+- Create space, off in a window without workspaces
+- Hide sidebar (or Show sidebar while the sidebar is hidden), Sidebar on the right, Toolbar on top
+  and Tree-style tabs (the last three are checks). Hide/Show sidebar is a plain action item so its
+  Ctrl+S shortcut aligns flush-right with the tab shortcuts above; Ctrl+S appears while "Use Ctrl+S
+  to hide and show the sidebar" is on, asking `IDC_CTRL_S_SHORTCUT` when `IDC_TOGGLE_VERTICAL_TABS_COLLAPSE`
+  has none. Its icon is the panel on the sidebar's side; Sidebar on the right takes the two arrows,
+  so that no two items share an icon
+- Customize toolbar, Sidebar settings (the Appearance page, where the sidebar's settings are)
+
+Tabs, Essentials, a group's header, a workspace's header, its dots and its "…", the New Tab row
+and the buttons of the toolbar keep their own menus: they take the right click before the strip
+sees it. The empty part of the toolbar's rows in the strip moves the window and keeps the window's
+menu there.
+
+The menu is the strip region's `ContextMenuController`, which a right click reaches when no view
+under the pointer takes it. That alone misses the room below the tabs: the strip calls it caption
+(`VerticalTabStripRegionView::IsPositionInWindowCaption()`), so it moves the window. On Linux a
+right click on caption does what the desktop does on a title bar (`WindowEventFilterLinux`), and
+for its menu asks the frame's `BrowserWidget` for the window's menu; no view sees the click.
+`BrowserWidget::ShowContextMenuForViewImpl()` asks `zelium::ShowSidebarContextMenuAt()` first,
+which shows the sidebar's menu when the view under the point is in the strip and not on the
+toolbar's rows. A desktop set to do something else there does that below the tabs too.
+
+The menu is built afresh each time it opens, so its checks and enabled items are those of that
+moment. It holds the strip as a tab's menu does (`ExpandOnHoverLock`), and a strip that floats,
+hidden or in zen mode, stays out while the menu is open
+(`zelium::HoldZenModeSideChromeReveal()`, [`sidebar-hide.md`](sidebar-hide.md)): the menu takes
+the pointer, and may reach past the card or out of the window. The hold goes before the chosen
+command runs, as Views runs it before it says the menu closed, so Hide sidebar does not find the
+strip held. The menu belongs to the strip region and goes with it; an open menu closes with the
+window.

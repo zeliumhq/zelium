@@ -435,6 +435,33 @@ void BrowserViewParts::RefreshZenModeReveal() {
   browser_view_->UpdateZenModeRevealFromCursor();
 }
 
+base::ScopedClosureRunner BrowserViewParts::HoldSideChromeReveal() {
+  ++side_reveal_holds_;
+  return base::ScopedClosureRunner(base::BindOnce(
+      [](base::WeakPtr<BrowserView> browser_view) {
+        // The window may be going, with the menu that held the strip: then
+        // it has its parts until the end of its destructor's body, and no
+        // weak pointers after it.
+        if (!browser_view) {
+          return;
+        }
+        BrowserViewParts& parts = From(*browser_view);
+        CHECK_GT(parts.side_reveal_holds_, 0);
+        --parts.side_reveal_holds_;
+        // The pointer decides again, after the call: the hold goes in the
+        // middle of a menu's command, or of the window's destructor.
+        base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+            FROM_HERE, base::BindOnce(
+                           [](base::WeakPtr<BrowserView> browser_view) {
+                             if (browser_view) {
+                               zelium::RefreshZenModeReveal(*browser_view);
+                             }
+                           },
+                           browser_view));
+      },
+      browser_view_->weak_ptr_factory_.GetWeakPtr()));
+}
+
 void BrowserViewParts::UpdateSidebarHidden() {
   BrowserView& view = *browser_view_;
   const PrefService* const prefs = view.GetProfile()->GetPrefs();
@@ -813,6 +840,11 @@ bool BrowserViewParts::AdjustReveal(bool& reveal_top, bool& reveal_side) const {
   if (toolbar_in_strip && !reveal_side && IsCustomizingToolbar(view)) {
     reveal_side = true;
   }
+  // A menu opened in the floating strip keeps it while the pointer is on the
+  // menu, which may reach past the strip or out of the window.
+  if (side_reveal_holds_ > 0) {
+    reveal_side = true;
+  }
   return toolbar_in_strip;
 }
 
@@ -918,6 +950,11 @@ void RevealZenModeSideChromeImmediately(BrowserView& browser_view) {
 
 void RefreshZenModeReveal(BrowserView& browser_view) {
   BrowserViewParts::From(browser_view).RefreshZenModeReveal();
+}
+
+base::ScopedClosureRunner HoldZenModeSideChromeReveal(
+    BrowserView& browser_view) {
+  return BrowserViewParts::From(browser_view).HoldSideChromeReveal();
 }
 
 bool IsSidebarHidden(const BrowserView* browser_view) {

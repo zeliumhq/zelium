@@ -63,6 +63,7 @@ edges, with the shadow of compact mode's card, and slides in from its edge of th
 | Ctrl+L, or anything else that focuses the address field | yes, when the toolbar is in the strip. It stays while the field has the focus |
 | A bubble that asks the toolbar for its anchor (Ctrl+D, translate, passwords), the app menu and the profile menu from the keyboard | yes, when the toolbar is in the strip. It stays while the bubble or the menu is open |
 | "Customize Chromium" in the side panel | yes, when the toolbar is in the strip |
+| The sidebar's own menu, a right click on its empty room ([`menus.md`](menus.md)) | it stays while the menu is open |
 | Ctrl+T | no: the powerbar opens in the middle of the window ([`powerbar.md`](powerbar.md)) |
 | Ctrl+S, the sidebar button | the strip comes back docked |
 

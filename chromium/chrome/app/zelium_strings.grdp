@@ -349,6 +349,27 @@
     Move into split view
   </message>
 
+  <!-- The sidebar's context menu, for a right click on its empty room, see
+       docs/menus.md. Sentence case, as Chromium's items in the same menu. -->
+  <message name="IDS_ZELIUM_SIDEBAR_MENU_NEW_SPLIT_VIEW" desc="The short label of the item of the sidebar's context menu that opens a split view of the active tab and a new tab beside it. The sidebar is the vertical strip that holds the tabs.">
+    New split view
+  </message>
+  <message name="IDS_ZELIUM_SIDEBAR_MENU_CREATE_SPACE" desc="The label of the item of the sidebar's context menu that creates a new workspace.">
+    Create space
+  </message>
+  <message name="IDS_ZELIUM_SIDEBAR_MENU_HIDE_SIDEBAR" desc="The label of the item of the sidebar's context menu that hides the sidebar, the vertical strip that holds the tabs.">
+    Hide sidebar
+  </message>
+  <message name="IDS_ZELIUM_SIDEBAR_MENU_SHOW_SIDEBAR" desc="The label of the item of the sidebar's context menu that shows the sidebar again while it is hidden and floating at the window's edge.">
+    Show sidebar
+  </message>
+  <message name="IDS_ZELIUM_SIDEBAR_MENU_TOOLBAR_ON_TOP" desc="The label of the check item of the sidebar's context menu that puts the toolbar (navigation buttons, the address field and the extensions) in a bar across the top of the window instead of inside the sidebar.">
+    Toolbar on top
+  </message>
+  <message name="IDS_ZELIUM_SIDEBAR_MENU_SETTINGS" desc="The label of the item of the sidebar's context menu that opens the Appearance settings, where the sidebar's settings are.">
+    Sidebar settings
+  </message>
+
   <!-- Address bar placeholder: shorter than Chromium's
        "Search <engine> or type a URL". Used in English while zelium has no
        translations of its own. -->

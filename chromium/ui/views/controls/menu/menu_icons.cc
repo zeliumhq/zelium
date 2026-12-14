@@ -664,6 +664,35 @@ constexpr gfx::PathElement kLanguagesPath[] = {
     gfx::LINE_TO, 20, 18
 };
 
+// lucide "layers-plus".
+constexpr gfx::PathElement kLayersPlusPath[] = {
+    gfx::CANVAS_DIMENSIONS, 24,
+    gfx::STROKE, 2,
+    gfx::MOVE_TO, 12.83f, 2.18f,
+    gfx::ARC_TO, 2, 2, 0, 0, 0, 11.17f, 2.18f,
+    gfx::LINE_TO, 2.6f, 6.08f,
+    gfx::ARC_TO, 1, 1, 0, 0, 0, 2.6f, 7.91f,
+    gfx::LINE_TO, 11.18f, 11.82f,
+    gfx::ARC_TO, 2, 2, 0, 0, 0, 12.01f, 12,
+    gfx::ARC_TO, 2, 2, 0, 0, 0, 12.84f, 11.82f,
+    gfx::LINE_TO, 21.42f, 7.92f,
+    gfx::ARC_TO, 1, 1, 0, 0, 0, 21.42f, 6.089f,
+    gfx::CLOSE,
+    gfx::MOVE_TO, 16, 17,
+    gfx::LINE_TO, 22, 17,
+    gfx::MOVE_TO, 19, 14,
+    gfx::LINE_TO, 19, 20,
+    gfx::MOVE_TO, 2, 12,
+    gfx::ARC_TO, 1, 1, 0, 0, 0, 2.58f, 12.91f,
+    gfx::LINE_TO, 11.18f, 16.82f,
+    gfx::ARC_TO, 2, 2, 0, 0, 0, 12.005f, 16.998f,
+    gfx::MOVE_TO, 2, 17,
+    gfx::ARC_TO, 1, 1, 0, 0, 0, 2.58f, 17.91f,
+    gfx::LINE_TO, 11.18f, 21.82f,
+    gfx::ARC_TO, 2, 2, 0, 0, 0, 12.83f, 21.82f,
+    gfx::LINE_TO, 14.946f, 20.858f
+};
+
 // lucide "link".
 constexpr gfx::PathElement kLinkPath[] = {
     gfx::CANVAS_DIMENSIONS, 24,
@@ -680,6 +709,25 @@ constexpr gfx::PathElement kLinkPath[] = {
     gfx::LINE_TO, 6, 11,
     gfx::MOVE_TO, 9, 15,
     gfx::LINE_TO, 15, 9
+};
+
+// lucide "list-tree".
+constexpr gfx::PathElement kListTreePath[] = {
+    gfx::CANVAS_DIMENSIONS, 24,
+    gfx::STROKE, 2,
+    gfx::MOVE_TO, 8, 5,
+    gfx::LINE_TO, 21, 5,
+    gfx::MOVE_TO, 13, 12,
+    gfx::LINE_TO, 21, 12,
+    gfx::MOVE_TO, 13, 19,
+    gfx::LINE_TO, 21, 19,
+    gfx::MOVE_TO, 3, 10,
+    gfx::ARC_TO, 2, 2, 0, 0, 0, 5, 12,
+    gfx::LINE_TO, 8, 12,
+    gfx::MOVE_TO, 3, 5,
+    gfx::LINE_TO, 3, 17,
+    gfx::ARC_TO, 2, 2, 0, 0, 0, 5, 19,
+    gfx::LINE_TO, 8, 19
 };
 
 // lucide "minimize".
@@ -722,6 +770,24 @@ constexpr gfx::PathElement kPanelLeftPath[] = {
     gfx::ROUND_RECT, 3, 3, 18, 18, 2,
     gfx::MOVE_TO, 9, 3,
     gfx::LINE_TO, 9, 21
+};
+
+// lucide "panel-right".
+constexpr gfx::PathElement kPanelRightPath[] = {
+    gfx::CANVAS_DIMENSIONS, 24,
+    gfx::STROKE, 2,
+    gfx::ROUND_RECT, 3, 3, 18, 18, 2,
+    gfx::MOVE_TO, 15, 3,
+    gfx::LINE_TO, 15, 21
+};
+
+// lucide "panel-top".
+constexpr gfx::PathElement kPanelTopPath[] = {
+    gfx::CANVAS_DIMENSIONS, 24,
+    gfx::STROKE, 2,
+    gfx::ROUND_RECT, 3, 3, 18, 18, 2,
+    gfx::MOVE_TO, 3, 9,
+    gfx::LINE_TO, 21, 9
 };
 
 // lucide "pause".
@@ -958,6 +1024,19 @@ constexpr gfx::PathElement kRepeatPath[] = {
     gfx::LINE_TO, 21, 14,
     gfx::ARC_TO, 4, 4, 0, 0, 1, 17, 18,
     gfx::LINE_TO, 3, 18
+};
+
+// lucide "rotate-ccw".
+constexpr gfx::PathElement kRotateCcwPath[] = {
+    gfx::CANVAS_DIMENSIONS, 24,
+    gfx::STROKE, 2,
+    gfx::MOVE_TO, 3, 12,
+    gfx::ARC_TO, 9, 9, 0, 1, 0, 12, 3,
+    gfx::ARC_TO, 9.75f, 9.75f, 0, 0, 0, 5.26f, 5.74f,
+    gfx::LINE_TO, 3, 8,
+    gfx::MOVE_TO, 3, 3,
+    gfx::LINE_TO, 3, 8,
+    gfx::LINE_TO, 8, 8
 };
 
 // lucide "rotate-ccw-square".
@@ -1437,10 +1516,14 @@ MENU_ICON(kKeyShift)
 MENU_ICON(kKeySpace)
 MENU_ICON(kKeyUp)
 MENU_ICON(kLanguages)
+MENU_ICON(kLayersPlus)
 MENU_ICON(kLink)
+MENU_ICON(kListTree)
 MENU_ICON(kMinimize)
 MENU_ICON(kMoon)
 MENU_ICON(kPanelLeft)
+MENU_ICON(kPanelRight)
+MENU_ICON(kPanelTop)
 MENU_ICON(kPause)
 MENU_ICON(kPencil)
 MENU_ICON(kPictureInPicture)
@@ -1454,6 +1537,7 @@ MENU_ICON(kQrCode)
 MENU_ICON(kRedo)
 MENU_ICON(kRefreshCw)
 MENU_ICON(kRepeat)
+MENU_ICON(kRotateCcw)
 MENU_ICON(kRotateCcwSquare)
 MENU_ICON(kRotateCw)
 MENU_ICON(kRotateCwSquare)
@@ -1563,14 +1647,22 @@ const gfx::VectorIcon& GetMenuVectorIcon(MenuIcon icon) {
       return kKeyUpIcon;
     case MenuIcon::kLanguages:
       return kLanguagesIcon;
+    case MenuIcon::kLayersPlus:
+      return kLayersPlusIcon;
     case MenuIcon::kLink:
       return kLinkIcon;
+    case MenuIcon::kListTree:
+      return kListTreeIcon;
     case MenuIcon::kMinimize:
       return kMinimizeIcon;
     case MenuIcon::kMoon:
       return kMoonIcon;
     case MenuIcon::kPanelLeft:
       return kPanelLeftIcon;
+    case MenuIcon::kPanelRight:
+      return kPanelRightIcon;
+    case MenuIcon::kPanelTop:
+      return kPanelTopIcon;
     case MenuIcon::kPause:
       return kPauseIcon;
     case MenuIcon::kPencil:
@@ -1597,6 +1689,8 @@ const gfx::VectorIcon& GetMenuVectorIcon(MenuIcon icon) {
       return kRefreshCwIcon;
     case MenuIcon::kRepeat:
       return kRepeatIcon;
+    case MenuIcon::kRotateCcw:
+      return kRotateCcwIcon;
     case MenuIcon::kRotateCcwSquare:
       return kRotateCcwSquareIcon;
     case MenuIcon::kRotateCw:

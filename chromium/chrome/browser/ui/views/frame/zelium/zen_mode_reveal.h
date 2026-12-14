@@ -5,6 +5,8 @@
 #ifndef CHROME_BROWSER_UI_VIEWS_FRAME_ZELIUM_ZEN_MODE_REVEAL_H_
 #define CHROME_BROWSER_UI_VIEWS_FRAME_ZELIUM_ZEN_MODE_REVEAL_H_
 
+#include "base/functional/callback_helpers.h"
+
 class BrowserView;
 
 // What the chrome that comes and goes is told from outside BrowserView: the
@@ -23,6 +25,14 @@ void RevealZenModeSideChromeImmediately(BrowserView& browser_view);
 // Has `browser_view` look again at what keeps that chrome in sight, for
 // something that changed without an event of the pointer.
 void RefreshZenModeReveal(BrowserView& browser_view);
+
+// Keeps the strip that zen mode hides or the user hid in sight, wherever the
+// pointer goes, until the returned runner runs or goes: for a menu opened in
+// the floating strip, which takes the pointer and may reach past the strip or
+// out of the window. The pointer decides again a moment later. The runner may
+// outlive `browser_view`.
+[[nodiscard]] base::ScopedClosureRunner HoldZenModeSideChromeReveal(
+    BrowserView& browser_view);
 
 }  // namespace zelium
 

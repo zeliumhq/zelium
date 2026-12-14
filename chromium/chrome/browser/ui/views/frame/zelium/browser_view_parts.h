@@ -6,6 +6,7 @@
 #define CHROME_BROWSER_UI_VIEWS_FRAME_ZELIUM_BROWSER_VIEW_PARTS_H_
 
 #include "base/callback_list.h"
+#include "base/functional/callback_helpers.h"
 #include "base/memory/raw_ref.h"
 #include "base/memory/weak_ptr.h"
 #include "base/time/time.h"
@@ -68,6 +69,7 @@ class BrowserViewParts {
   // See zen_mode_reveal.h.
   void RevealZenModeSideChromeImmediately();
   void RefreshZenModeReveal();
+  base::ScopedClosureRunner HoldSideChromeReveal();
 
   // Whether the sidebar is hidden, see sidebar_hide.h: what
   // UpdateSidebarHidden() last found. BrowserView then shows and hides the
@@ -112,9 +114,9 @@ class BrowserViewParts {
   // Adds what keeps chrome in sight whatever the pointer does, for
   // BrowserView::UpdateZenModeReveal(): the top chrome outside zen mode,
   // unless the top bar hides, and
-  // the strip for a bubble of the toolbar in it, a drag of its edge and the
-  // side panel that customizes the toolbar. Returns whether the toolbar is in
-  // the strip.
+  // the strip for a bubble of the toolbar in it, a drag of its edge, the
+  // side panel that customizes the toolbar and a menu opened in it
+  // (HoldSideChromeReveal()). Returns whether the toolbar is in the strip.
   bool AdjustReveal(bool& reveal_top, bool& reveal_side) const;
 
   // Whether the pointer left the window and is over none of its bubbles and
@@ -220,6 +222,9 @@ class BrowserViewParts {
   // the pointer that pressed it.
   bool suppress_side_reveal_ = false;
   gfx::Rect suppress_side_reveal_area_;
+  // How many HoldSideChromeReveal() keep the strip in sight, see
+  // AdjustReveal().
+  int side_reveal_holds_ = 0;
   base::CallbackListSubscription dock_slide_subscription_;
   // For the end of a slide out, which hides the sidebar after the animation's
   // own end.
