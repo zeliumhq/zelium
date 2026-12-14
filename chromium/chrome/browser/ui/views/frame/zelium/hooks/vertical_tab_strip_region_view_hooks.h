@@ -13,6 +13,7 @@
 
 class BrowserView;
 class TabStripModel;
+class TabStripRegionView;
 
 namespace gfx {
 class Point;
@@ -29,6 +30,10 @@ class View;
 // declaration is a copy of one in the header named above it, which has its
 // documentation.
 namespace zelium {
+
+// sidebar_context_menu.h
+void InstallSidebarContextMenu(TabStripRegionView& region,
+                               BrowserView& browser_view);
 
 // sidebar_hide.h
 bool IsSidebarHidden(const BrowserView* browser_view);
