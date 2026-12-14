@@ -28,8 +28,10 @@ cat > "$extra/zelium-dev" <<'EOF'
 # Starts the zelium development build from wherever it was unpacked, with a profile of its own
 # (~/.config/zelium-dev), so an installed Helium or Chromium is left alone.
 here=$(dirname "$(readlink -f "$0")")
-# Names the window after zelium-dev.desktop (the Wayland app id), so the taskbar shows its icon.
-export CHROME_DESKTOP=zelium-dev.desktop
+# Makes zelium-dev.desktop the browser's desktop entry: the Wayland app id, the entry whose icon the
+# taskbar shows, and the one xdg-settings is asked about for the default browser. Helium reads
+# HELIUM_DESKTOP where Chromium reads CHROME_DESKTOP. See docs/dev-build.md.
+export HELIUM_DESKTOP=zelium-dev.desktop
 # No VA-API: this is a component build, where it crashes the GPU process on a video's first frame.
 # See docs/dev-build.md.
 exec "$here/helium" --user-data-dir="${XDG_CONFIG_HOME:-$HOME/.config}/zelium-dev" \
