@@ -52,6 +52,15 @@ inline constexpr int kTabTreeMaxDepth = 6;
 // Tab drags move whole branches (see AddBranchesToDrag). Moves made by
 // anything else (extensions, grouping, keyboard shortcuts) are repaired by a
 // normalization pass that runs after the model settles.
+//
+// kTreeTabsPref turns the tree off and on without losing it. Off, the tree is
+// still kept, normalized and saved to the session, but nothing shows it or
+// acts on it: the queries below report a flat strip (every tab a root,
+// nothing folded or hidden), tabs go where Chromium puts them, drags move
+// single tabs, a tab closes alone and nothing folds. Tabs opened, moved,
+// pinned or grouped meanwhile are fitted into the kept tree where they stand,
+// and a closing tab's children move up to its parent. Turned on again, the
+// tree is back as it was kept.
 class TabTreeModel : public TabStripModelObserver {
  public:
   class Observer : public base::CheckedObserver {
@@ -96,7 +105,8 @@ class TabTreeModel : public TabStripModelObserver {
 
   // Called by TabStripModel::AddTab before `tab` is inserted. Picks the tab's
   // parent and may change the insertion `index` and `group`.
-  // `requested_index` is the index AddTab was called with.
+  // `requested_index` is the index AddTab was called with. Off, it leaves the
+  // place to Chromium and Helium.
   void PlaceNewTab(const tabs::TabInterface* tab,
                    ui::PageTransition transition,
                    int add_types,
@@ -104,6 +114,8 @@ class TabTreeModel : public TabStripModelObserver {
                    int& index,
                    std::optional<tab_groups::TabGroupId>& group);
 
+  // The tree as the strip shows it. Off, the strip is flat: no tab has a
+  // parent, children or a fold, and none is hidden.
   tabs::TabInterface* GetParent(const tabs::TabInterface* tab) const;
   int GetDepth(const tabs::TabInterface* tab) const;
   bool HasChildren(const tabs::TabInterface* tab) const;
@@ -114,12 +126,12 @@ class TabTreeModel : public TabStripModelObserver {
   bool IsHidden(const tabs::TabInterface* tab) const;
 
   // Collapses or expands the branch below `tab`. Collapsing a branch that holds
-  // the active tab activates `tab`.
+  // the active tab activates `tab`. Does nothing while the tree is off.
   void SetCollapsed(const tabs::TabInterface* tab, bool collapsed);
 
   // Makes the next close of `tab` close the branch below it too, like a
   // folded branch, so reopening the tab brings the whole branch back. Not for
-  // pinned or split tabs.
+  // pinned or split tabs, nor while the tree is off.
   void SetClosesWithBranch(const tabs::TabInterface* tab);
 
   // Tab drags. A dragged tab takes the branch below it along. While the drag
@@ -130,7 +142,7 @@ class TabTreeModel : public TabStripModelObserver {
   // the tab below.
 
   // Returns `tabs` with the branches below them, in strip order, for a drag of
-  // `tabs` that may start.
+  // `tabs` that may start. Off, `tabs` alone.
   std::vector<tabs::TabInterface*> AddBranchesToDrag(
       std::vector<tabs::TabInterface*> tabs);
   // The selected tabs started moving in this strip.
@@ -145,7 +157,7 @@ class TabTreeModel : public TabStripModelObserver {
   void EndDrag(bool dropped);
   // The drag was canceled and the tabs went back to their places.
   void CancelDrag();
-  // Whether `tab` moves with a drag in this strip.
+  // Whether `tab` moves with a drag in this strip that the tree shows.
   bool IsDragged(const tabs::TabInterface* tab) const;
 
   // Keeps the tree as it is, while the tabs of a closed branch come back one
@@ -212,6 +224,9 @@ class TabTreeModel : public TabStripModelObserver {
     std::vector<base::Token> adopt_children;
     // Set by PlaceNewTab, so the insertion keeps the chosen parent.
     bool placed = false;
+    // Opened, moved, pinned or grouped while the tree was off, since the last
+    // normalization, which fits the tab in where it stands.
+    bool changed_while_off = false;
 
     // What was last written to the session.
     bool saved = false;
@@ -255,6 +270,18 @@ class TabTreeModel : public TabStripModelObserver {
 
   Node* FindNode(const tabs::TabInterface* tab);
   const Node* FindNode(const tabs::TabInterface* tab) const;
+  // Sets Node::changed_while_off on `tab` if the tree is off.
+  void MarkChangedWhileOff(const tabs::TabInterface* tab);
+
+  // The tree as it is kept, shown or not. Everything but the queries above
+  // works on it.
+  tabs::TabInterface* ParentOf(const tabs::TabInterface* tab) const;
+  int DepthOf(const tabs::TabInterface* tab) const;
+  int CountDescendants(const tabs::TabInterface* tab) const;
+  bool IsFolded(const tabs::TabInterface* tab) const;
+  // Whether a folded branch holds `tab`.
+  bool IsInFoldedBranch(const tabs::TabInterface* tab) const;
+
   // The tab standing for `tab` in the tree: the first tab of its split.
   tabs::TabInterface* Canonical(tabs::TabInterface* tab) const;
   bool IsDescendantOf(const tabs::TabInterface* tab,
@@ -275,31 +302,39 @@ class TabTreeModel : public TabStripModelObserver {
   // Points Chromium's openers at the tree parents, so that closing a tab
   // activates its first child, then a sibling, then its parent.
   void SyncOpeners(const tabs::TabInterface* removing_tab);
+  // Unfolds the branches holding `tab`. Returns whether any was folded.
+  bool UnfoldAncestors(const tabs::TabInterface* tab);
+  // The same, then saves and notifies.
   void ExpandAncestors(const tabs::TabInterface* tab);
 
   // Gives the dragged branches the level that fits where they are now.
   void PlaceDraggedBranches();
 
   void ScheduleNormalize();
+  // Whether Normalize would run now rather than wait.
+  bool CanNormalize() const;
   // Performs queued moves, restores the tree invariants, saves changes to the
-  // session and notifies observers.
+  // session and notifies observers. Runs whether the tree is on or off.
   void Normalize();
+  // The part of Normalize before saving and notifying.
+  void RestoreInvariants();
   void CloseBranch(base::Token root_id, std::vector<tabs::TabHandle> tabs);
   void SaveToSession();
   void NotifyChanged();
-  // Follows kTreeTabsPref. Either way every tab becomes a root, unfolded:
-  // turned off the strip is flat, turned on it starts flat.
+  // Follows kTreeTabsPref. Neither way changes the kept tree, except that
+  // turned on, the branches holding the selected tabs unfold.
   void OnEnabledChanged();
 
   // `for_history` adds the closing marks, see GetHistoryExtraData(). The
-  // session gets empty ones, so that marks saved before are cleared.
+  // session gets empty ones, so that marks saved before are cleared. The same
+  // whether the tree is on or off, so a tree kept off survives a restart.
   std::map<std::string, std::string> GetExtraData(const tabs::TabInterface* tab,
                                                   bool for_history) const;
 
   raw_ptr<TabStripModel> model_;
   PrefChangeRegistrar pref_registrar_;
-  // kTreeTabsPref. Off, every tab is a root: the tree places no tab, moves
-  // none, reads no restored state and saves nothing.
+  // kTreeTabsPref. Off, the tree is kept but neither shown nor acted on, see
+  // the class comment.
   bool enabled_ = false;
   std::map<tabs::TabHandle, Node> nodes_;
   std::map<base::Token, tabs::TabHandle> by_id_;

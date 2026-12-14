@@ -263,21 +263,21 @@ void TabTreeModel::PlaceNewTab(const tabs::TabInterface* tab,
     }
     parent = Canonical(parent);
     group = parent->GetGroup();
-    if (GetDepth(parent) < kTabTreeMaxDepth) {
+    if (DepthOf(parent) < kTabTreeMaxDepth) {
       node.parent = parent->GetHandle();
       index = GetBranchEnd(parent);
       return;
     }
     // At the deepest level the tab becomes a sibling, after the ones opened
     // from the same tab before it.
-    tabs::TabInterface* const grandparent = GetParent(parent);
+    tabs::TabInterface* const grandparent = ParentOf(parent);
     node.parent =
         grandparent ? grandparent->GetHandle() : tabs::TabHandle::Null();
     const tabs::TabInterface* const source = parent;
     index = GetBranchEnd(source);
     while (index < model_->count()) {
       tabs::TabInterface* const sibling = model_->GetTabAtIndex(index);
-      if (GetParent(sibling) != grandparent ||
+      if (ParentOf(sibling) != grandparent ||
           static_cast<const tabs::TabModel*>(sibling)->opener() != source) {
         break;
       }
@@ -292,7 +292,7 @@ void TabTreeModel::PlaceNewTab(const tabs::TabInterface* tab,
       requested_index < 0 || requested_index > model_->count();
   if (unspecified_index && active && !active->IsPinned() &&
       model_->profile()->GetPrefs()->GetBoolean(prefs::kNewTabNextToActive)) {
-    tabs::TabInterface* const parent = GetParent(active);
+    tabs::TabInterface* const parent = ParentOf(active);
     node.parent = parent ? parent->GetHandle() : tabs::TabHandle::Null();
     index = GetBranchEnd(active);
     return;
@@ -303,13 +303,38 @@ void TabTreeModel::PlaceNewTab(const tabs::TabInterface* tab,
   if (index >= 0 && index < model_->count()) {
     tabs::TabInterface* const next = model_->GetTabAtIndex(index);
     if (!next->IsPinned()) {
-      tabs::TabInterface* const parent = GetParent(next);
+      tabs::TabInterface* const parent = ParentOf(next);
       node.parent = parent ? parent->GetHandle() : tabs::TabHandle::Null();
     }
   }
 }
 
 tabs::TabInterface* TabTreeModel::GetParent(
+    const tabs::TabInterface* tab) const {
+  return enabled_ ? ParentOf(tab) : nullptr;
+}
+
+int TabTreeModel::GetDepth(const tabs::TabInterface* tab) const {
+  return enabled_ ? DepthOf(tab) : 0;
+}
+
+bool TabTreeModel::HasChildren(const tabs::TabInterface* tab) const {
+  return GetDescendantCount(tab) > 0;
+}
+
+int TabTreeModel::GetDescendantCount(const tabs::TabInterface* tab) const {
+  return enabled_ ? CountDescendants(tab) : 0;
+}
+
+bool TabTreeModel::IsCollapsed(const tabs::TabInterface* tab) const {
+  return enabled_ && IsFolded(tab);
+}
+
+bool TabTreeModel::IsHidden(const tabs::TabInterface* tab) const {
+  return enabled_ && IsInFoldedBranch(tab);
+}
+
+tabs::TabInterface* TabTreeModel::ParentOf(
     const tabs::TabInterface* tab) const {
   const Node* const node = FindNode(tab);
   if (!node || !nodes_.contains(node->parent)) {
@@ -318,22 +343,18 @@ tabs::TabInterface* TabTreeModel::GetParent(
   return node->parent.Get();
 }
 
-int TabTreeModel::GetDepth(const tabs::TabInterface* tab) const {
+int TabTreeModel::DepthOf(const tabs::TabInterface* tab) const {
   int depth = 0;
   // Bounded, so a cycle from a bug can't hang the browser.
-  for (const tabs::TabInterface* parent = GetParent(tab);
+  for (const tabs::TabInterface* parent = ParentOf(tab);
        parent && depth <= static_cast<int>(nodes_.size());
-       parent = GetParent(parent)) {
+       parent = ParentOf(parent)) {
     ++depth;
   }
   return depth;
 }
 
-bool TabTreeModel::HasChildren(const tabs::TabInterface* tab) const {
-  return GetDescendantCount(tab) > 0;
-}
-
-int TabTreeModel::GetDescendantCount(const tabs::TabInterface* tab) const {
+int TabTreeModel::CountDescendants(const tabs::TabInterface* tab) const {
   const int index = model_ ? model_->GetIndexOfTab(tab) : TabStripModel::kNoTab;
   if (index == TabStripModel::kNoTab) {
     return 0;
@@ -348,17 +369,17 @@ int TabTreeModel::GetDescendantCount(const tabs::TabInterface* tab) const {
   return count;
 }
 
-bool TabTreeModel::IsCollapsed(const tabs::TabInterface* tab) const {
+bool TabTreeModel::IsFolded(const tabs::TabInterface* tab) const {
   const Node* const node = FindNode(tab);
   return node && node->collapsed;
 }
 
-bool TabTreeModel::IsHidden(const tabs::TabInterface* tab) const {
+bool TabTreeModel::IsInFoldedBranch(const tabs::TabInterface* tab) const {
   int steps = 0;
-  for (const tabs::TabInterface* parent = GetParent(tab);
+  for (const tabs::TabInterface* parent = ParentOf(tab);
        parent && steps <= static_cast<int>(nodes_.size());
-       parent = GetParent(parent), ++steps) {
-    if (IsCollapsed(parent)) {
+       parent = ParentOf(parent), ++steps) {
+    if (IsFolded(parent)) {
       return true;
     }
   }
@@ -366,9 +387,14 @@ bool TabTreeModel::IsHidden(const tabs::TabInterface* tab) const {
 }
 
 void TabTreeModel::SetClosesWithBranch(const tabs::TabInterface* tab) {
+  // A flat strip closes the tab alone.
+  if (!enabled_) {
+    return;
+  }
   // A split row's tabs close one by one, and the branch hangs from the row.
-  if (Node* const node = FindNode(tab);
-      node && !tab->IsPinned() && !tab->IsSplit() && HasChildren(tab)) {
+  Node* const node = FindNode(tab);
+  if (node && !tab->IsPinned() && !tab->IsSplit() &&
+      CountDescendants(tab) > 0) {
     node->closes_with_branch = true;
   }
 }
@@ -400,7 +426,7 @@ void TabTreeModel::OnTabCloseCancelled(const tabs::TabInterface* tab) {
 void TabTreeModel::SetCollapsed(const tabs::TabInterface* tab, bool collapsed) {
   Node* const node = FindNode(tab);
   if (!enabled_ || !node || node->collapsed == collapsed ||
-      (collapsed && !HasChildren(tab))) {
+      (collapsed && CountDescendants(tab) == 0)) {
     return;
   }
   node->collapsed = collapsed;
@@ -421,7 +447,8 @@ std::vector<tabs::TabInterface*> TabTreeModel::AddBranchesToDrag(
     std::vector<tabs::TabInterface*> tabs) {
   DragSession& session = CurrentDragSession();
   session = DragSession();
-  if (!model_) {
+  // A flat strip drags the tabs alone, and carries no tree to another window.
+  if (!model_ || !enabled_) {
     return tabs;
   }
   std::set<const tabs::TabInterface*> dragged;
@@ -492,7 +519,7 @@ void TabTreeModel::BeginDrag() {
   }
   for (const tabs::TabHandle& handle : drag.tabs) {
     tabs::TabInterface* const tab = handle.Get();
-    tabs::TabInterface* const parent = GetParent(tab);
+    tabs::TabInterface* const parent = ParentOf(tab);
     if (Canonical(tab) != tab ||
         (parent && drag.tabs.contains(parent->GetHandle()))) {
       continue;
@@ -503,15 +530,14 @@ void TabTreeModel::BeginDrag() {
   std::ranges::sort(drag.roots, {}, [this](const auto& root) {
     return model_->GetIndexOfTab(root.first.Get());
   });
-  drag.depth =
-      drag.roots.empty() ? 0 : GetDepth(drag.roots.front().first.Get());
+  drag.depth = drag.roots.empty() ? 0 : DepthOf(drag.roots.front().first.Get());
   // All roots drop at one level, so the deepest tab below its own root counts.
   for (const tabs::TabHandle& handle : drag.tabs) {
     int height = 0;
-    for (const tabs::TabInterface* parent = GetParent(handle.Get());
+    for (const tabs::TabInterface* parent = ParentOf(handle.Get());
          parent && drag.tabs.contains(parent->GetHandle()) &&
          height <= static_cast<int>(drag.tabs.size());
-         parent = GetParent(parent)) {
+         parent = ParentOf(parent)) {
       ++height;
     }
     drag.height = std::max(drag.height, height);
@@ -616,6 +642,7 @@ void TabTreeModel::OnTabStripModelChanged(
       ScheduleNormalize();
       break;
     case TabStripModelChange::kMoved:
+      MarkChangedWhileOff(change.GetMove()->tab);
       ScheduleNormalize();
       break;
     case TabStripModelChange::kReplaced:
@@ -623,7 +650,8 @@ void TabTreeModel::OnTabStripModelChanged(
       break;
   }
 
-  if (selection.active_tab_changed() && selection.new_tab &&
+  // Off, folds hide nothing and stay for later.
+  if (enabled_ && selection.active_tab_changed() && selection.new_tab &&
       FindNode(selection.new_tab)) {
     ExpandAncestors(selection.new_tab);
   }
@@ -635,6 +663,20 @@ void TabTreeModel::OnTabWillBeRemoved(tabs::TabInterface* tab, int index) {
   }
   Node* const node = FindNode(tab);
   if (!node || tab->IsPinned()) {
+    return;
+  }
+
+  // A flat strip closes the tab alone, folded or not, and Chromium picks the
+  // next active tab. The tab's children move up to its parent when it goes
+  // (OnTabRemoved); its history entry keeps them, so that reopening it makes
+  // it their parent again.
+  if (!enabled_) {
+    if (!node->closing_branch) {
+      node->closing_children.clear();
+      for (const tabs::TabInterface* child : GetChildren(tab)) {
+        node->closing_children.push_back(FindNode(child)->id);
+      }
+    }
     return;
   }
 
@@ -676,6 +718,7 @@ void TabTreeModel::OnTabWillBeRemoved(tabs::TabInterface* tab, int index) {
 }
 
 void TabTreeModel::OnTabPinnedStateChanged(tabs::TabInterface* tab, int index) {
+  MarkChangedWhileOff(tab);
   ScheduleNormalize();
 }
 
@@ -685,6 +728,7 @@ void TabTreeModel::TabGroupedStateChanged(
     std::optional<tab_groups::TabGroupId> new_group,
     tabs::TabInterface* tab,
     int index) {
+  MarkChangedWhileOff(tab);
   ScheduleNormalize();
 }
 
@@ -712,6 +756,12 @@ void TabTreeModel::OnTabStripModelDestroyed(TabStripModel* tab_strip_model) {
   pending_branch_closes_.clear();
 }
 
+void TabTreeModel::MarkChangedWhileOff(const tabs::TabInterface* tab) {
+  if (Node* const node = FindNode(tab); node && !enabled_) {
+    node->changed_while_off = true;
+  }
+}
+
 TabTreeModel::Node* TabTreeModel::FindNode(const tabs::TabInterface* tab) {
   return tab ? base::FindOrNull(nodes_, tab->GetHandle()) : nullptr;
 }
@@ -737,9 +787,9 @@ tabs::TabInterface* TabTreeModel::Canonical(tabs::TabInterface* tab) const {
 bool TabTreeModel::IsDescendantOf(const tabs::TabInterface* tab,
                                   const tabs::TabInterface* ancestor) const {
   int steps = 0;
-  for (const tabs::TabInterface* parent = GetParent(tab);
+  for (const tabs::TabInterface* parent = ParentOf(tab);
        parent && steps <= static_cast<int>(nodes_.size());
-       parent = GetParent(parent), ++steps) {
+       parent = ParentOf(parent), ++steps) {
     if (parent == ancestor) {
       return true;
     }
@@ -825,18 +875,7 @@ void TabTreeModel::OnTabInserted(tabs::TabInterface* tab, int index) {
   Node& node = it->second;
   content::WebContents* const contents = tab->GetContents();
 
-  // A flat strip: a root, and a restored tree is dropped.
-  if (!enabled_) {
-    contents->RemoveUserData(RestoredTreeState::UserDataKey());
-    node.parent = tabs::TabHandle::Null();
-    node.placed = false;
-    if (node.id.is_zero()) {
-      node.id = base::Token::CreateRandom();
-    }
-    by_id_[node.id] = handle;
-    return;
-  }
-
+  // A restored tab takes its place in the tree back, on or off.
   if (RestoredTreeState* const restored =
           RestoredTreeState::FromWebContents(contents)) {
     // Keep the saved id, unless another open tab already has it (the same
@@ -853,6 +892,13 @@ void TabTreeModel::OnTabInserted(tabs::TabInterface* tab, int index) {
     node.collapsed = restored->collapsed;
     node.adopt_children = std::move(restored->children);
     contents->RemoveUserData(RestoredTreeState::UserDataKey());
+  } else if (!enabled_) {
+    // A flat strip leaves the tab where Chromium put it, at the top level.
+    // The next normalization fits it into the kept tree there.
+    if (is_new) {
+      node.parent = tabs::TabHandle::Null();
+      node.changed_while_off = true;
+    }
   } else if (const tabs::TabHandle* const dragged_parent =
                  base::FindOrNull(CurrentDragSession().parents, handle);
              is_new && !node.placed && !tab->IsPinned() && dragged_parent &&
@@ -873,11 +919,11 @@ void TabTreeModel::OnTabInserted(tabs::TabInterface* tab, int index) {
         static_cast<tabs::TabModel*>(tab)->opener();
     if (opener && opener == prev && !prev->IsPinned() && !tab->IsSplit()) {
       // A duplicate becomes a sibling after the branch of its original.
-      tabs::TabInterface* const parent = GetParent(Canonical(prev));
+      tabs::TabInterface* const parent = ParentOf(Canonical(prev));
       node.parent = parent ? parent->GetHandle() : tabs::TabHandle::Null();
       pending_moves_.emplace_back(handle, Canonical(prev)->GetHandle());
     } else if (next && !next->IsPinned()) {
-      tabs::TabInterface* const parent = GetParent(next);
+      tabs::TabInterface* const parent = ParentOf(next);
       node.parent = parent ? parent->GetHandle() : tabs::TabHandle::Null();
     }
   }
@@ -910,6 +956,17 @@ void TabTreeModel::OnTabRemoved(tabs::TabInterface* tab,
   }
 
   if (closing_all_ || !model_) {
+    return;
+  }
+
+  // A flat strip: the tab leaves alone, and its children move up to its
+  // parent, so the kept tree stays whole and no parent of it is gone.
+  if (!enabled_) {
+    const tabs::TabHandle parent =
+        nodes_.contains(node.parent) ? node.parent : tabs::TabHandle::Null();
+    for (const tabs::TabInterface* child : GetChildren(tab)) {
+      FindNode(child)->parent = parent;
+    }
     return;
   }
 
@@ -963,7 +1020,7 @@ void TabTreeModel::SyncOpeners(const tabs::TabInterface* removing_tab) {
       removing_node &&
       (removing_node->collapsed || removing_node->closes_with_branch);
   for (tabs::TabInterface* tab : *model_) {
-    tabs::TabInterface* const parent = GetParent(tab);
+    tabs::TabInterface* const parent = ParentOf(tab);
     if (!parent) {
       continue;
     }
@@ -978,19 +1035,23 @@ void TabTreeModel::SyncOpeners(const tabs::TabInterface* removing_tab) {
   }
 }
 
-void TabTreeModel::ExpandAncestors(const tabs::TabInterface* tab) {
+bool TabTreeModel::UnfoldAncestors(const tabs::TabInterface* tab) {
   bool changed = false;
   int steps = 0;
-  for (const tabs::TabInterface* parent = GetParent(tab);
+  for (const tabs::TabInterface* parent = ParentOf(tab);
        parent && steps <= static_cast<int>(nodes_.size());
-       parent = GetParent(parent), ++steps) {
+       parent = ParentOf(parent), ++steps) {
     Node* const node = FindNode(parent);
     if (node->collapsed) {
       node->collapsed = false;
       changed = true;
     }
   }
-  if (changed) {
+  return changed;
+}
+
+void TabTreeModel::ExpandAncestors(const tabs::TabInterface* tab) {
+  if (UnfoldAncestors(tab)) {
     SaveToSession();
     NotifyChanged();
   }
@@ -1031,7 +1092,7 @@ void TabTreeModel::PlaceDraggedBranches() {
   tabs::TabInterface* const above = Canonical(prev);
 
   // Below the tab below's level, its parent would end up in another branch.
-  const int min_depth = next ? GetDepth(Canonical(next)) : 0;
+  const int min_depth = next ? DepthOf(Canonical(next)) : 0;
   // A collapsed branch above stays closed: the tabs go after it, not into it.
   int max_depth = 0;
   int above_depth = 0;
@@ -1040,14 +1101,14 @@ void TabTreeModel::PlaceDraggedBranches() {
     int steps = 0;
     for (const tabs::TabInterface* tab = above;
          tab && steps <= static_cast<int>(nodes_.size());
-         tab = GetParent(tab), ++steps) {
-      if (IsCollapsed(tab)) {
+         tab = ParentOf(tab), ++steps) {
+      if (IsFolded(tab)) {
         outermost_collapsed = tab;
       }
     }
-    above_depth = GetDepth(above);
+    above_depth = DepthOf(above);
     max_depth =
-        outermost_collapsed ? GetDepth(outermost_collapsed) : above_depth + 1;
+        outermost_collapsed ? DepthOf(outermost_collapsed) : above_depth + 1;
   }
   // The dragged branches stay within the deepest level.
   max_depth = std::min(max_depth, kTabTreeMaxDepth - drag_->height);
@@ -1070,7 +1131,7 @@ void TabTreeModel::PlaceDraggedBranches() {
   // `depth`.
   tabs::TabInterface* parent = depth > 0 ? above : nullptr;
   for (int level = above_depth; parent && level >= depth; --level) {
-    parent = GetParent(parent);
+    parent = ParentOf(parent);
   }
   const tabs::TabHandle parent_handle =
       parent ? parent->GetHandle() : tabs::TabHandle::Null();
@@ -1101,7 +1162,7 @@ base::ScopedClosureRunner TabTreeModel::SuspendNormalize() {
 }
 
 bool TabTreeModel::IsDragged(const tabs::TabInterface* tab) const {
-  return drag_ && tab && drag_->tabs.contains(tab->GetHandle());
+  return enabled_ && drag_ && tab && drag_->tabs.contains(tab->GetHandle());
 }
 
 void TabTreeModel::ScheduleNormalize() {
@@ -1114,17 +1175,28 @@ void TabTreeModel::ScheduleNormalize() {
       base::BindOnce(&TabTreeModel::Normalize, weak_factory_.GetWeakPtr()));
 }
 
-void TabTreeModel::Normalize() {
-  normalize_scheduled_ = false;
+bool TabTreeModel::CanNormalize() const {
   // A drag moves tabs through places they don't stay in; EndDrag normalizes.
   // A branch waiting to close still has its tabs: normalizing them now would
   // lift and unfold them, and save that, right before they close.
   // CloseBranches normalizes when it is done.
-  if (!enabled_ || !model_ || closing_all_ || drag_ || normalize_suspended_ ||
-      !pending_branch_closes_.empty()) {
+  return model_ && !closing_all_ && !drag_ && !normalize_suspended_ &&
+         pending_branch_closes_.empty();
+}
+
+void TabTreeModel::Normalize() {
+  normalize_scheduled_ = false;
+  if (!CanNormalize()) {
     return;
   }
+  RestoreInvariants();
+  SaveToSession();
+  if (enabled_) {
+    NotifyChanged();
+  }
+}
 
+void TabTreeModel::RestoreInvariants() {
   // Move duplicates after the branch of their original. The moves notify
   // kMoved, which schedules another pass; this one already sees them.
   std::vector<std::pair<tabs::TabHandle, tabs::TabHandle>> moves;
@@ -1161,6 +1233,15 @@ void TabTreeModel::Normalize() {
     if (Node* const node = FindNode(tab);
         node && !node->adopt_children.empty()) {
       AdoptRestoredChildren(tab, *node);
+    }
+  }
+
+  // The parents of the tabs changed while the tree was off, as they were
+  // before this pass, for the children such a tab left behind.
+  std::map<tabs::TabHandle, tabs::TabHandle> left_parents;
+  for (const auto& [handle, node] : nodes_) {
+    if (node.changed_while_off) {
+      left_parents[handle] = node.parent;
     }
   }
 
@@ -1220,7 +1301,7 @@ void TabTreeModel::Normalize() {
       continue;
     }
 
-    tabs::TabInterface* parent = Canonical(GetParent(tab));
+    tabs::TabInterface* parent = Canonical(ParentOf(tab));
     auto on_path = parent ? std::ranges::find(path, parent) : path.end();
     if (parent && on_path == path.end()) {
       if (tabs::TabInterface* const* const lifted =
@@ -1229,17 +1310,66 @@ void TabTreeModel::Normalize() {
         parent = on_path == path.end() ? parent : *lifted;
       }
     }
-    if (parent && on_path == path.end()) {
-      parent = nullptr;
-      node->pending_parent.reset();
-      // The tab keeps its own branch, so look below that.
+    if (node->changed_while_off) {
+      // A tab opened, moved, pinned or grouped while the tree was off fits in
+      // where it stands: below its own parent if that is still above it, or
+      // below the parent of the tab under its branch if that is deeper, so it
+      // never cuts the branch it landed in two. With neither, at the top level.
+      std::optional<ptrdiff_t> level;
+      if (parent && on_path != path.end()) {
+        level = on_path - path.begin();
+      }
       if (const int after = GetBranchEnd(tab); after < model_->count()) {
         tabs::TabInterface* const next = model_->GetTabAtIndex(after);
-        tabs::TabInterface* const next_parent = Canonical(GetParent(next));
-        if (next->GetGroup() == group && next_parent && next_parent != tab) {
-          on_path = std::ranges::find(path, next_parent);
-          if (on_path != path.end()) {
-            parent = next_parent;
+        tabs::TabInterface* const next_parent = Canonical(ParentOf(next));
+        const bool same_place =
+            next->GetGroup() == group &&
+            (!workspaces || (workspaces->GetWorkspaceOf(next) == workspace &&
+                             !workspaces->IsPinned(next)));
+        if (const auto below = next_parent && same_place
+                                   ? std::ranges::find(path, next_parent)
+                                   : path.end();
+            below != path.end() && (!level || below - path.begin() > *level)) {
+          level = below - path.begin();
+        }
+      }
+      on_path = level ? path.begin() + *level : path.end();
+      parent = level ? *on_path : nullptr;
+      node->pending_parent.reset();
+    } else if (parent && on_path == path.end()) {
+      const tabs::TabInterface* const lost_parent = parent;
+      parent = nullptr;
+      node->pending_parent.reset();
+      // A parent that moved away while the tree was off leaves its children
+      // to the closest of its old ancestors still above them, as if it had
+      // closed.
+      if (left_parents.contains(lost_parent->GetHandle())) {
+        const tabs::TabInterface* ancestor = lost_parent;
+        for (size_t steps = 0; ancestor && steps <= nodes_.size(); ++steps) {
+          const tabs::TabHandle* const left =
+              base::FindOrNull(left_parents, ancestor->GetHandle());
+          ancestor =
+              Canonical(left ? (nodes_.contains(*left) ? left->Get() : nullptr)
+                             : ParentOf(ancestor));
+          if (const auto found =
+                  ancestor ? std::ranges::find(path, ancestor) : path.end();
+              found != path.end()) {
+            parent = *found;
+            on_path = found;
+            break;
+          }
+        }
+      }
+      // Otherwise the tab keeps its own branch, so look below that.
+      if (!parent) {
+        if (const int after = GetBranchEnd(tab); after < model_->count()) {
+          tabs::TabInterface* const next = model_->GetTabAtIndex(after);
+          tabs::TabInterface* const next_parent = Canonical(ParentOf(next));
+          if (next->GetGroup() == group && next_parent && next_parent != tab) {
+            on_path = std::ranges::find(path, next_parent);
+            if (on_path != path.end()) {
+              parent = next_parent;
+            }
           }
         }
       }
@@ -1264,24 +1394,21 @@ void TabTreeModel::Normalize() {
   // A collapsed tab without children has nothing to hide.
   for (tabs::TabInterface* tab : *model_) {
     Node* const node = FindNode(tab);
-    if (node && node->collapsed && !HasChildren(tab)) {
+    if (node && node->collapsed && CountDescendants(tab) == 0) {
       node->collapsed = false;
     }
   }
 
   // The active tab may have landed in a folded branch, e.g. a restored one.
+  // Off, folds hide nothing and stay for later.
   if (tabs::TabInterface* const active = model_->GetActiveTab();
-      active && IsHidden(Canonical(active))) {
-    int steps = 0;
-    for (tabs::TabInterface* parent = GetParent(Canonical(active));
-         parent && steps <= static_cast<int>(nodes_.size());
-         parent = GetParent(parent), ++steps) {
-      FindNode(parent)->collapsed = false;
-    }
+      enabled_ && active) {
+    UnfoldAncestors(Canonical(active));
   }
 
-  SaveToSession();
-  NotifyChanged();
+  for (auto& [handle, node] : nodes_) {
+    node.changed_while_off = false;
+  }
 }
 
 void TabTreeModel::CloseBranches() {
@@ -1320,7 +1447,7 @@ void TabTreeModel::CloseBranch(base::Token root_id,
 }
 
 void TabTreeModel::SaveToSession() {
-  if (!enabled_ || !model_ || closing_all_) {
+  if (!model_ || closing_all_) {
     return;
   }
   SessionService* const session_service =
@@ -1364,20 +1491,28 @@ void TabTreeModel::OnEnabledChanged() {
     return;
   }
   enabled_ = enabled;
-  for (auto& [handle, node] : nodes_) {
-    node.parent = tabs::TabHandle::Null();
-    node.pending_parent.reset();
-    node.collapsed = false;
-    node.closes_with_branch = false;
-    node.closing_branch.reset();
-    node.closing_parent.reset();
-    node.closing_children.clear();
-    node.adopt_children.clear();
-    node.saved = false;
-  }
+  // The kept tree doesn't change: turned off, the strip only stops showing it
+  // and acting on it. Duplicates still to move after their originals stay
+  // where they are.
   pending_moves_.clear();
-  // Turned on, the session gets the flat tree at once.
-  SaveToSession();
+  if (enabled_ && model_) {
+    // Turned on, it shows the tree as it was kept. Tabs changed since the last
+    // pass fit in first (or after the drag or restore that holds it up).
+    if (CanNormalize()) {
+      RestoreInvariants();
+    }
+    // The tabs the user is on stay in sight: the folded branches holding them
+    // unfold.
+    for (const size_t index :
+         model_->selection_model().GetListSelectionModel().selected_indices()) {
+      UnfoldAncestors(
+          Canonical(model_->GetTabAtIndex(static_cast<int>(index))));
+    }
+    if (tabs::TabInterface* const active = model_->GetActiveTab()) {
+      UnfoldAncestors(Canonical(active));
+    }
+    SaveToSession();
+  }
   NotifyChanged();
 }
 
@@ -1391,7 +1526,7 @@ std::map<std::string, std::string> TabTreeModel::GetExtraData(
     const tabs::TabInterface* tab,
     bool for_history) const {
   const Node* const node = FindNode(tab);
-  if (!enabled_ || !node) {
+  if (!node) {
     return {};
   }
   std::string parent;
