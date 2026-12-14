@@ -27,17 +27,15 @@ inline constexpr int kMaxWindowCornerRadius = 40;
 
 // The corner radius of a card whose edges are `gap` DIP inside the window's:
 // that of a corner concentric with the window's as the pref says it is
-// rounded, down to square corners. A maximized or fullscreen window has no
-// rounded corner to follow, and the card has `own_radius` there, but no more
-// than in the window's corner: a square one stays square. `own_radius` too
-// when `browser_view` is null.
-int GetRadiusInWindowCorner(const BrowserView* browser_view,
-                            int gap,
-                            int own_radius);
+// rounded, down to square corners. The same in every state of the window:
+// a maximized or fullscreen one has square corners on every desktop, but the
+// pref is also how round the user wants the cards, and one that did nothing
+// in a maximized window read as broken (the user, 2026-12-14). The default
+// pref's when `browser_view` is null.
+int GetRadiusInWindowCorner(const BrowserView* browser_view, int gap);
 
-// Has `browser_view` laid out and its cards rounded again whenever the radius
-// of its window's corners changes: the pref, the window's state. For the life
-// of the view.
+// Has `browser_view` laid out and its cards rounded again whenever the pref
+// changes. For the life of the view.
 void WatchWindowCorners(BrowserView& browser_view);
 
 }  // namespace zelium

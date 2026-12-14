@@ -49,9 +49,11 @@ window that keeps its toolbar doesn't need.
   style. `FullscreenController` calls it after it set the tab that has the fullscreen, and after
   it let go of it when the page leaves.
 
-What stays fullscreen's: the window has square corners (`window_corners.h`), no window buttons
-(`FrameDrawsTitleBar()` in `window_controls.cc`), and the toolbar's outermost buttons reach the
-screen's edges as in a maximized window. The page keeps its 8 DIP card room from the screen's
+What stays fullscreen's: no window buttons (`FrameDrawsTitleBar()` in `window_controls.cc`), and
+the toolbar's outermost buttons reach the screen's edges as in a maximized window. The cards keep
+the radius the Corner Radius setting gives them in a window (`window_corners.h`): until 2026-12-14
+a fullscreen window, like a maximized one, held them at Helium's 10 DIP at most, so F11 changed
+their corners. The page keeps its 8 DIP card room from the screen's
 edges, as from a maximized window's.
 
 ## Not done

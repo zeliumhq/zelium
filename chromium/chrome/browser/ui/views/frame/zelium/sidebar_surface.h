@@ -49,10 +49,10 @@ namespace zelium {
 // with rounder corners and a shadow, when Helium's rounded frame is on. The
 // tab strip in the toolbar and the horizontal layouts keep Helium's look.
 
-// The page card: its distance from the window's edges, the sidebar's edge
-// inset (sidebar_metrics.h), and its least corner radius.
+// The page card's distance from the window's edges, the sidebar's edge inset
+// (sidebar_metrics.h). Its corner radius follows the window's
+// (GetPageCardRadius()).
 inline constexpr int kPageCardInset = kSidebarEdgeInset;
-inline constexpr int kPageCardRadius = 10;
 
 // kPageCardInset, for Chromium's files: a new value then rebuilds this
 // feature's files alone, see hooks/common_hooks.h.
@@ -82,15 +82,15 @@ void RepaintPageShadowsForLayout(const BrowserView* browser_view,
                                  const views::ProposedLayout& layout);
 
 // The radius of the page card's corners in the window of `browser_view`:
-// concentric with the window's corners as the desktop rounds them, down to
-// square ones, and kPageCardRadius at most in a maximized window, see
+// concentric with the window's corners as the Corner Radius setting says the
+// desktop rounds them, down to square ones, in every state of the window, see
 // window_corners.h. All four corners have it, also those beside the strip.
 int GetPageCardRadius(const BrowserView* browser_view);
 
 // Works out whether `page`, a ContentsContainerView that is `rounded`, is a
 // page card of the sidebar surface, keeps the card's radius on it and
 // returns whether that changed. GetPageCardRadiusOf() gives it, -1 while
-// `page` is no card, since a card in a window with square corners has 0. The
+// `page` is no card, since a card at a Corner Radius of 8 or less has 0. The
 // card's shadow is painted with the same radius.
 bool UpdatePageCardRadius(views::View& page,
                           const BrowserView* browser_view,
@@ -100,7 +100,10 @@ int GetPageCardRadiusOf(const views::View& page);
 // The radius of the sidebar's card while it floats over the page, hidden or
 // in compact mode: the page card's, which is concentric with the window's
 // corner as the setting says, as the card is as far from the window's edges.
-// The two cards meet corner to corner under a bar. See docs/tab-rows.md.
+// The two cards meet corner to corner under a bar, so neither may be rounder:
+// the other one's corner would show beside it. What sits in the card's
+// corners is concentric with it (GetEssentialTileExpandedCornerRadius(),
+// GetCornersInStrip()). See docs/tab-rows.md.
 int GetFloatingSidebarCornerRadius(const BrowserView* browser_view);
 
 // The corners of a shape at `bounds`, in `view`'s coordinates, in the
@@ -108,10 +111,13 @@ int GetFloatingSidebarCornerRadius(const BrowserView* browser_view);
 // card and the shape sits in one of the card's corners. That corner of the
 // shape is concentric with the card's: the card's radius less the shape's
 // distance from the card's edges, so the gap between the two is as wide
-// around the corner as along the edges, but never less than `radius`. A
-// sidebar put back from its card has the card's corners as far as it still
-// looks like it (GetSidebarCardLook()). For the Essentials tiles, see
-// docs/tab-rows.md.
+// around the corner as along the edges, but never less than `radius`. An
+// expanded Essentials tile's own radius is already the concentric one for
+// its place 8 DIP into the card's corner, so this only ever rounds the
+// smaller tiles of the icon-only strip, and a tile further from the card's
+// edges than that keeps its own. A sidebar put back from its card has the
+// card's corners as far as it still looks like it (GetSidebarCardLook()).
+// See docs/tab-rows.md.
 gfx::RoundedCornersF GetCornersInStrip(const views::View& view,
                                        const gfx::RectF& bounds,
                                        float radius);

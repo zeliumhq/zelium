@@ -45,10 +45,9 @@ looked at up to a card radius of 24.
 - The default is 20 (`kDefaultWindowCornerRadius`), that of the KWin effect the user has: the
   floating tab strip and the page card have a radius of 12 out of the box, on every desktop. In
   a window with square corners that is a slightly rounder card than Helium's, nothing worse.
-- A maximized or fullscreen window has square corners whatever the pref says. Not a tiled one:
-  the tiling compositors round tiled windows, and Chromium knows a tiled window only on
-  Wayland. The KWin effect leaves a quick-tiled window square by default, and the cards keep
-  their radius there.
+- It is taken in every state of the window, maximized and fullscreen too, though no desktop is
+  known to round those: it is also how round the user wants the cards, and the setting must
+  visibly do something where they use the browser. See "Maximized and fullscreen" below.
 - A negative value, which the build with the automatic value could store, is taken as the
   default.
 
@@ -57,28 +56,55 @@ profile, and a Guest window, has its own value. Incognito reads the profile's.
 
 ## What follows the radius
 
-`GetRadiusInWindowCorner(browser_view, gap, own_radius)` = `max(0, radius - gap)`: the corner
-concentric with the window's for a card `gap` inside its edges, down to a square one. In a
-maximized or fullscreen window, which has no rounded corner to follow, it is `own_radius` but
-no more than that: `min(own_radius, max(0, radius - gap))`.
+`GetRadiusInWindowCorner(browser_view, gap)` = `max(0, radius - gap)`: the corner concentric with
+the window's for a card `gap` inside its edges, down to a square one, whatever the window's state.
 
-- The page card and the panes of a split: gap `kPageCardInset` (8), own radius
-  `kPageCardRadius` (10). `ContentsContainerView` keeps the radius it was rounded with and takes
-  a new one in `UpdateBorderAndOverlay()`; the card's shadow on the surface is painted with it.
+- The page card and the panes of a split: gap `kPageCardInset` (8). `ContentsContainerView` keeps
+  the radius it was rounded with and takes a new one in `UpdateBorderAndOverlay()`; the card's
+  shadow on the surface is painted with it.
 - The floating tab strip (`FloatingStyle::kDetached`), hidden or in compact mode: the page
   card's radius (`GetFloatingSidebarCornerRadius()`), as it is as far from the window's edges
   (`kZenModeVTSPadding`, 8), with nothing added: the two meet corner to corner under a bar across
-  the top. Its shadow has the same radius. See tab-rows.md for the tiles in its corners.
+  the top, and a floating card rounder than the page card shows the page's corner beside its own
+  (tab-rows.md has the history). Its shadow has the same radius.
+- The Essentials tiles, docked or floating: concentric with the floating card's corner, 8 DIP
+  into which the first tile sits, `max(0, radius - 16)` up to half the tile's height
+  (`GetEssentialTileExpandedCornerRadius(view)`, tab-rows.md).
 - The bar with the window buttons that slides over the page rounds what shows of the page card
   under it with the card's radius, and paints the card's outline and shadow there
   (compact-layout.md). So does the toolbar on top when it hides with the sidebar and slides over
   the page (frameless.md).
 
+| Setting | Page card | Floating card | Essentials tile |
+| --- | --- | --- | --- |
+| 0 | 0 | 0 | 0 |
+| 12 | 4 | 4 | 0 |
+| 16 | 8 | 8 | 0 |
+| 20 (default) | 12 | 12 | 4 |
+| 24 | 16 | 16 | 8 |
+| 28 | 20 | 20 | 12 |
+| 32 | 24 | 24 | 16 |
+| 40 | 32 | 32 | 23 (Comfortable) / 22 (Compact): half the tile, 1 DIP short of concentric |
+
+The same in a normal, a maximized and a fullscreen window. The look of the user's reference
+screenshot of 2026-12-14 ("вот как должно быть": card 19, tiles 11) is a setting of 27, between
+the menu's 26 (card 18, tiles 10) and 28 (card 20, tiles 12).
+
 The cards had at least their own radius until 2026-12-12: every setting up to 18 gave the page
 card Helium's 10, and 0 left the "rounded frame" rounded (the user, "почему corner radius 0 все
 равно не 0? конкретно для rounded frame around the window"). A square window has square cards
-now. A maximized window keeps Helium's 10 unless the setting gives less, so a square setting
-stays square there too and the default one is as before.
+since.
+
+### Maximized and fullscreen
+
+Until 2026-12-14 a maximized or fullscreen window held the cards at Helium's 10 DIP at most
+(`min(10, radius - 8)`), as it has no rounded corner to follow. Every setting from 18 to
+40 then gave the same 10 DIP cards in a maximized window, which is how the user runs the browser:
+their screenshots of 20 px and 40 px, maximized on KDE Plasma at a scale of 1.25, were the same
+to the pixel around the floating card and its tiles, and 16 px only took the corners to 8 ("бро
+посмотри у нас сломан корнер радиус вообще"). The pref is now taken in every state. In
+fullscreen this also keeps the cards from changing as F11 is pressed, which the user asked of
+fullscreen in general (fullscreen.md).
 
 All four corners of a card get the radius, also those not in a corner of the window: a card with
 two kinds of corners looks broken.
@@ -86,11 +112,9 @@ two kinds of corners looks broken.
 Not touched: Helium's own `GetSystemWindowRadius()` users (side panel, drop target, the
 horizontal layouts), which keep 8; the frame Chromium draws itself.
 
-`WindowCornersWatcher` (a property of the `BrowserView`) watches the pref, the view's bounds and
-the widget's show state, and when the pref or whether the window has square corners changed
-has the page card's frame updated
-and the browser view laid out. Bounds and state are looked at in a posted task: they change in the
-middle of a layout, in either order.
+`WindowCornersWatcher` (a property of the `BrowserView`) watches the pref and, when it changes,
+has the page card's frame updated and the browser view laid out. It watched the window's bounds
+and show state too while those could square the cards.
 
 ## Verified
 
@@ -102,8 +126,13 @@ In the VM (sway, Wayland, 2026-12-10):
 - Without it: a profile that never set the pref shows "20 px" in a menu of plain values, and its
   floating tab strip has a radius of 12.
 
-Not verified: a real KDE session with the effect, a maximized or fullscreen window, a split view,
-a display scale other than 1, X11; without the automatic value, the page card and a profile with
-a stored value. The version with the automatic value was reviewed by Claude Opus in place of
+The user's screenshots of 2026-12-14 (KDE Plasma, maximized, scale 1.25, toolbar on top, floating
+sidebar on the right), measured with a circle fit along the card's outline and the tile's
+coverage: at 16 px card and tile both 8 DIP, at 20 px and 40 px both 10 DIP and the crops equal
+to the pixel; the card's outline 11 px (its 1 px outline and 8 DIP) from the first tile, above as
+beside it. The build of that day's reference screenshot had a 19 DIP card and 11 DIP tiles.
+
+Not verified: a real KDE session with the effect, the fix of 2026-12-14 on a build, a split view,
+X11; without the automatic value, the page card and a profile with a stored value. The version with the automatic value was reviewed by Claude Opus in place of
 Gemini 4 Neon, whose quota ran out on 2026-12-10; this one by Claude Sonnet 5.5, which the user
 named for the time Neon is out.

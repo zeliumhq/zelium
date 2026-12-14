@@ -62,13 +62,15 @@ bool ShowsCloseButtonOnActiveRow();
 int GetEssentialTileExpandedHeight();
 int GetEssentialTileExpandedCornerRadius();
 
-// The corner radius of an expanded Essentials tile in `view`'s window: the
-// sidebar's own, the radius of its card and of the page card
-// (GetFloatingSidebarCornerRadius()), which follows the Corner Radius
-// setting and the window's state, docked or floating, with Helium's rounded
-// frame on or off, so the tiles' corners match the sidebar's (the user,
-// 2026-12-13). No more than half the tile's height, which a card's radius
-// passes only near the setting's largest values. The style's own radius,
+// The corner radius of an expanded Essentials tile in `view`'s window:
+// concentric with the corner of the sidebar's floating card, which has the
+// page card's radius and follows the Corner Radius setting
+// (GetFloatingSidebarCornerRadius()): the card's radius less the
+// kSidebarEdgeInset the first tile keeps from the card's edges, down to
+// square corners (the user, 2026-12-14). The same docked or floating, with
+// Helium's rounded frame on or off, so the tiles keep their shape as the
+// sidebar hides and comes back. No more than half the tile's height, which
+// that passes only at the setting's largest values. The style's own radius,
 // GetEssentialTileExpandedCornerRadius(), in a window without the sidebar
 // surface and for a view in none (a dragged tab).
 int GetEssentialTileExpandedCornerRadius(const views::View& view);

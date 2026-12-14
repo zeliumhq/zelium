@@ -41,7 +41,6 @@
 #include "ui/views/view_observer.h"
 #include "ui/views/view_utils.h"
 #include "ui/views/widget/widget.h"
-#include "ui/views/widget/widget_observer.h"
 
 namespace zelium {
 
@@ -150,14 +149,18 @@ void RestyleTree(views::View& view) {
 }
 
 // The radius of an expanded tile in the window of `browser_view`, see
-// GetEssentialTileExpandedCornerRadius(const views::View&). No more than half
-// the tile's height: a larger card's corner has no room on a tile, which is a
-// pill then, and every path of the tile (its fill, its clip, its focus ring,
-// the drop slot) comes out the same without Skia scaling the radii down.
+// GetEssentialTileExpandedCornerRadius(const views::View&): concentric with
+// the floating card's corner, kSidebarEdgeInset into which the first tile
+// sits, down to square corners. No more than half the tile's height: a larger
+// card's corner has no room on a tile, which is a pill then, and every path of
+// the tile (its fill, its clip, its focus ring, the drop slot) comes out the
+// same without Skia scaling the radii down.
 int GetTileRadius(const BrowserView* browser_view) {
-  const int radius = UsesSidebarSurface(browser_view)
-                         ? GetFloatingSidebarCornerRadius(browser_view)
-                         : GetMetrics().tile_corner_radius;
+  const int radius =
+      UsesSidebarSurface(browser_view)
+          ? std::max(0, GetFloatingSidebarCornerRadius(browser_view) -
+                            kSidebarEdgeInset)
+          : GetMetrics().tile_corner_radius;
   return std::min(radius, GetMetrics().tile_height / 2);
 }
 
@@ -165,17 +168,15 @@ int GetTileRadius(const BrowserView* browser_view) {
 
 // Owned by the browser view, so it goes before the profile does.
 //
-// Also repaints the Essentials tiles whenever their radius, the sidebar's
-// (GetEssentialTileExpandedCornerRadius(const views::View&)), changes: the
-// Corner Radius setting or the window's state (maximized, fullscreen) give
-// it. The tiles work their shape out as they paint, and nothing else repaints
-// them for a docked strip beside a page with square corners (Helium's
-// rounded frame off, compact mode with the toolbar in the strip): the page
-// card's radius doesn't change there, nor the floating card's
-// (UpdatePageCardRadius(), VerticalTabStripRegionView::
+// Also repaints the Essentials tiles whenever their radius
+// (GetEssentialTileExpandedCornerRadius(const views::View&)) changes with the
+// Corner Radius setting. The tiles work their shape out as they paint, and
+// nothing else repaints them for a docked strip beside a page with square
+// corners (Helium's rounded frame off, compact mode with the toolbar in the
+// strip): the page card's radius doesn't change there, nor the floating
+// card's (UpdatePageCardRadius(), VerticalTabStripRegionView::
 // SetFloatingStyleForLayout()).
-class TabRowStyleWatcher : public views::ViewObserver,
-                           public views::WidgetObserver {
+class TabRowStyleWatcher : public views::ViewObserver {
  public:
   explicit TabRowStyleWatcher(BrowserView& browser_view)
       : browser_view_(browser_view) {
@@ -189,9 +190,6 @@ class TabRowStyleWatcher : public views::ViewObserver,
         base::BindRepeating(&TabRowStyleWatcher::ScheduleTileRadiusCheck,
                             base::Unretained(this)));
     view_observation_.Observe(&browser_view);
-    if (views::Widget* const widget = browser_view.GetWidget()) {
-      widget_observation_.Observe(widget);
-    }
     Update();
     // With the style in force, which Update() took.
     tile_radius_ = GetTileRadius(&browser_view);
@@ -202,31 +200,18 @@ class TabRowStyleWatcher : public views::ViewObserver,
 
   // views::ViewObserver:
   void OnViewAddedToWidget(views::View* observed_view) override {
-    widget_observation_.Reset();
-    widget_observation_.Observe(observed_view->GetWidget());
     ScheduleTileRadiusCheck();
-  }
-  void OnViewRemovedFromWidget(views::View* observed_view) override {
-    widget_observation_.Reset();
   }
   void OnViewIsDeleting(views::View* observed_view) override {
     weak_factory_.InvalidateWeakPtrs();
     pref_registrar_.RemoveAll();
-    widget_observation_.Reset();
     view_observation_.Reset();
   }
 
-  // views::WidgetObserver:
-  void OnWidgetShowStateChanged(views::Widget* widget) override {
-    ScheduleTileRadiusCheck();
-  }
-  void OnWidgetDestroying(views::Widget* widget) override {
-    widget_observation_.Reset();
-  }
-
  private:
-  // A task later, as WindowCornersWatcher (window_corners.cc) does: the
-  // window's state settles in the middle of a layout.
+  // A task later: a view added to its widget hasn't settled yet whether it
+  // has the sidebar surface, which the tiles' radius goes by
+  // (UpdateSidebarSurface()).
   void ScheduleTileRadiusCheck() {
     if (tile_radius_check_scheduled_) {
       return;
@@ -288,8 +273,6 @@ class TabRowStyleWatcher : public views::ViewObserver,
   bool tile_radius_check_scheduled_ = false;
   base::ScopedObservation<views::View, views::ViewObserver> view_observation_{
       this};
-  base::ScopedObservation<views::Widget, views::WidgetObserver>
-      widget_observation_{this};
   base::WeakPtrFactory<TabRowStyleWatcher> weak_factory_{this};
 };
 

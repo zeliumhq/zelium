@@ -168,35 +168,42 @@ radius less the inset between them, `r_inner = r_outer - inset`, at least 0.
 
 - The floating card, hidden or in compact mode, has the page card's radius, the window's
   corner radius less the 8 DIP both cards keep from the window's edges (window-corners.md),
-  whatever that is (`zelium::GetFloatingSidebarCornerRadius()`): 12 DIP at the default. The two
-  cards meet corner to corner under a bar across the top, and any other radius shows the page's
-  corner beside the card's.
-- An expanded Essentials tile has the sidebar's radius at all four corners, docked or floating:
-  the card's and the page card's, which follows the Corner Radius setting and window state
-  (`zelium::GetEssentialTileExpandedCornerRadius(view)`), clamped to half the tile's height (23 or
-  22 DIP) so every contour (fill, clip, focus ring, drop slot) stays consistent at large settings.
-  12 DIP at the default and 10 in a maximized window. `TabRowStyleWatcher` watches
-  `kZeliumWindowCornerRadius` and `OnWidgetShowStateChanged()` to repaint the tiles even when
-  `rounded_frame` is off and the strip is docked. The user asked for it on 2026-12-13: "сделай еще
-  пж чтоб закругления essentials совпадало с corner radius сайдбара"; until then the tiles kept the
-  style's own 11 or 12 DIP. A window without the sidebar surface keeps those.
+  whatever that is (`zelium::GetFloatingSidebarCornerRadius()`): 12 DIP at the default, in a
+  normal, maximized or fullscreen window alike. The two cards meet corner to corner under a bar
+  across the top, and any other radius shows the page's corner beside the card's.
+- An expanded Essentials tile is concentric with the floating card's corner, into which the first
+  tile sits 8 DIP from both edges: the card's radius less 8, at all four corners, docked or
+  floating (`zelium::GetEssentialTileExpandedCornerRadius(view)`). That is the window's corner
+  radius less 16, down to square tiles, and no more than half the tile's height (23 DIP in
+  Comfortable, 22 in Compact) so every contour (fill, clip, focus ring, drop slot) stays
+  consistent at large settings: 0 up to a setting of 16, 4 DIP at the default 20, 8 at 24, 12 at
+  28, 16 at 32, 23 at 40. The same docked as floating, so the tiles keep their shape as the
+  sidebar hides and comes back. `TabRowStyleWatcher` watches `kZeliumWindowCornerRadius` to
+  repaint the tiles even when `rounded_frame` is off and the strip is docked. A window without
+  the sidebar surface keeps the style's own 11 or 12 DIP.
 - A tile in one of the card's corners would take, at that corner alone, the card's radius less
   its inset, `max(dx, dy)` from the card's edges, up to half the tile's side, but never less than
-  its own radius (`zelium::GetCornersInStrip()`). With the tiles at the card's radius that never
-  comes out rounder; it still applies to the icon-only strip's smaller tiles in a card with a
-  large radius. The tile clips itself with that shape, worked out when it paints, and the region
-  repaints its tiles when the card's radius or style changes, and when the page card's radius does
-  (`zelium::RepaintCornersInStrip()`).
+  its own radius (`zelium::GetCornersInStrip()`): one corner squarer than the other three looks
+  chipped. An expanded tile's own radius is already that, so it applies to the icon-only strip's
+  smaller tiles in a card with a large radius. The tile clips itself with that shape, worked out
+  when it paints, and the region repaints its tiles when the card's radius or style changes, and
+  when the page card's radius does (`zelium::RepaintCornersInStrip()`).
 - History: from build 0090f5a the card had the tiles' radius plus the padding, 11 + 8 = 19 DIP in
-  Comfortable and 20 in Compact, which kept the tiles concentric at any setting. The page card
-  under it kept following the setting (12 at the default), so its white corner showed as a
-  crescent at the card's corner under a pinned top bar (the user, 2026-12-12, "почему у меня не
-  респектится Corner Radius на флоатинг сайдбаре?"). Then the card had the page card's radius,
-  but at least those 19 DIP, since the tiles in its corners came out nearly square below that,
-  1 DIP at the default setting (the user, 2026-12-12, "это неправильное закругление"). That
-  brought the crescent back under the toolbar on top, where the card is level with the page card
-  (the user, 2026-12-13, with a screenshot of it). Now the card has the page card's radius alone
-  and the tiles keep at least their own. Before all that the card took the window's radius less
+  Comfortable and 20 in Compact, which kept the tiles concentric at any setting. That is the
+  user's "вот как должно быть" of 2026-12-14. The page card under it kept following the setting
+  (12 at the default), so its white corner showed as a crescent at the card's corner under a
+  pinned top bar (the user, 2026-12-12, "почему у меня не респектится Corner Radius на флоатинг
+  сайдбаре?"). Then the card had the page card's radius, but at least those 19 DIP, since the
+  tiles in its corners came out nearly square below that, 1 DIP at the default setting (the user,
+  2026-12-12, "это неправильное закругление"). That brought the crescent back under the toolbar on top, where the card is level
+  with the page card (the user, 2026-12-13, with a screenshot of it). Then the card had the page
+  card's radius alone and the tiles kept at least their own, and on 2026-12-13 the card's radius
+  itself ("сделай еще пж чтоб закругления essentials совпадало с corner radius сайдбара"): equal
+  radii 8 DIP apart, the gap between them widening around the corner, and in a maximized window,
+  which held both at 10 DIP, every setting looked the same. The user, 2026-12-14, with a screenshot of
+  10 DIP tiles in a 10 DIP card: "оно же должно подгонять ессеншлс под радиус окна, чтоб красиво
+  было". Now the tiles are concentric with the card at every setting, and the setting works in a
+  maximized window (window-corners.md). Before all that the card took the window's radius less
   its gap, at least 12, and put 11 DIP tiles 6 px into a 12 DIP corner.
 - The active tile's flat fill is the tile's radius less its 2 DIP rim.
 - The page card already had the window's corner radius less its inset (`GetPageCardRadius()`).
@@ -327,7 +334,7 @@ right, page edge to tiles 10 px, between tiles 10 px, tiles to the window's edge
 field to tiles 10 to 11 px; in the floating card on the right, card edge to tiles 9.5 to 10 px on
 both sides, between tiles 10 px.
 
-Not seen run: RTL, X11, a window of another profile with another style, a split tile, the hover of
+Not seen run: the concentric tiles and the setting in a maximized window of 2026-12-14, RTL, X11, a window of another profile with another style, a split tile, the hover of
 an Essentials tile, the floating card in compact mode, rows at Compact, the strip on the right since
 build 42.
 

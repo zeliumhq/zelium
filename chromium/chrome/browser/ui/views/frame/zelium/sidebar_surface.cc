@@ -246,8 +246,7 @@ void RepaintPageShadowsForLayout(const BrowserView* browser_view,
 }
 
 int GetPageCardRadius(const BrowserView* browser_view) {
-  return GetRadiusInWindowCorner(browser_view, kPageCardInset,
-                                 kPageCardRadius);
+  return GetRadiusInWindowCorner(browser_view, kPageCardInset);
 }
 
 bool UpdatePageCardRadius(views::View& page,
@@ -260,8 +259,8 @@ bool UpdatePageCardRadius(views::View& page,
     return false;
   }
   page.SetProperty(kPageCardRadiusKey, radius);
-  // The Essentials tiles have the sidebar's radius, which is this one, and
-  // work out their shape as they paint.
+  // The Essentials tiles' radius follows this one, and they work out their
+  // shape as they paint.
   if (browser_view) {
     for (views::View* const child : browser_view->children()) {
       if (views::IsViewClass<VerticalTabStripRegionView>(child)) {
@@ -308,8 +307,9 @@ gfx::RoundedCornersF GetCornersInStrip(const views::View& view,
   const float largest = std::min(bounds.width(), bounds.height()) / 2;
   // A corner `dx` and `dy` from the card's edges is in the card's corner
   // while both are less than its radius. It is concentric with the card's,
-  // but never squarer than the view's own: a card with a small radius left
-  // tiles with nearly square corners.
+  // but never squarer than the view's own, which for an expanded Essentials
+  // tile is already concentric (GetEssentialTileExpandedCornerRadius()): one
+  // corner squarer than the other three looks chipped.
   const auto in_card = [&](float dx, float dy) {
     const float inset = std::max(dx, dy);
     if (std::min(dx, dy) < 0 || inset >= card_radius) {
