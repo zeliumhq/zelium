@@ -1,0 +1,87 @@
+/* Copyright 2026 The zelium Authors
+ * You can use, redistribute, and/or modify this source code under
+ * the terms of the GPL-3.0 license that can be found in the LICENSE file. */
+
+/* #css_wrapper_metadata_start
+ * #type=style-lit
+ * #css_wrapper_metadata_end */
+
+:host {
+  display: block;
+}
+
+#group {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+:host([columns='3']) #group {
+  gap: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.card {
+  color: var(--zl-muted-foreground);
+  isolation: isolate;
+  position: relative;
+}
+
+/* The radio itself lies over the whole card, the picture and the name
+ * under it, so a click anywhere on the card chooses it. */
+.pick {
+  appearance: none;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  height: 100%;
+  inset: 0;
+  margin: 0;
+  outline: none;
+  padding: 0;
+  position: absolute;
+  width: 100%;
+  z-index: 1;
+}
+
+.pick[disabled] {
+  cursor: default;
+}
+
+.frame {
+  border: 1px solid var(--zl-card-border);
+  border-radius: calc(var(--zl-radius-lg) + 1px);
+  position: relative;
+  transition: border-color 150ms, box-shadow 150ms;
+}
+
+/* The pointer on a card that is not chosen darkens its edge, short of the
+ * ring of the chosen one. */
+.card:hover .frame {
+  border-color: color-mix(in oklab, var(--zl-foreground) 32%, transparent);
+}
+
+.card[selected] .frame {
+  border-color: transparent;
+  box-shadow: 0 0 0 2px var(--zl-foreground);
+}
+
+/* The focus ring stands outside the ring of the chosen card. Its token
+ * clears while the last input came from the pointer, so only the keyboard
+ * rings a card. */
+.pick:focus-visible ~ .frame {
+  outline: 3px solid var(--zl-focus-outline);
+  outline-offset: 2px;
+}
+
+.name {
+  font-weight: 500;
+  line-height: 20px;
+  margin-top: 10px;
+  transition: color 150ms;
+}
+
+.card:hover .name,
+.card[selected] .name {
+  color: var(--zl-foreground);
+}

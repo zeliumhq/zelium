@@ -1,0 +1,61 @@
+/* Copyright 2026 The zelium Authors
+ * You can use, redistribute, and/or modify this source code under
+ * the terms of the GPL-3.0 license that can be found in the LICENSE file. */
+
+/* #css_wrapper_metadata_start
+ * #type=style-lit
+ * #import=./toolbar.css.js
+ * #include=toolbar
+ * #css_wrapper_metadata_end */
+
+/* zelium's look of the toolbar and its developer drawer. These rules follow
+ * toolbar.css and replace single declarations of its rules. */
+
+@media (prefers-color-scheme: light) {
+  #devDrawer {
+    background: var(--zl-background);
+    border-bottom: 1px solid var(--zl-border);
+  }
+}
+
+/* Beside the page, the drawer keeps the sidebar's column going and closes
+ * with a hairline over the page only. */
+:host(:not([narrow])) #devDrawer {
+  background:
+      linear-gradient(var(--zl-border), var(--zl-border)) right bottom /
+          calc(100% - var(--sidebar-width)) 1px no-repeat,
+      linear-gradient(to right, var(--zl-sidebar)
+          calc(var(--sidebar-width) - 1px), var(--zl-sidebar-border)
+          calc(var(--sidebar-width) - 1px) var(--sidebar-width),
+          var(--zl-background) var(--sidebar-width));
+  border-bottom: none;
+}
+
+:host(:not([narrow])) #buttonStrip {
+  margin-inline-start: calc(var(--sidebar-width) + 24px);
+}
+
+#buttonStrip cr-button {
+  margin-inline-end: 8px;
+}
+
+.more-actions span {
+  color: var(--zl-muted-foreground);
+  margin-inline-end: 12px;
+}
+
+/* The title stands over the sidebar on its surface (zelium_manager.css), and
+ * a hairline closes the bar over the page. */
+cr-toolbar {
+  --cr-toolbar-content-border: 1px solid var(--zl-border);
+  --cr-toolbar-header-font-size: 15px;
+  --cr-toolbar-left-background: var(--zl-sidebar);
+  --cr-toolbar-left-border: 1px solid var(--zl-sidebar-border);
+  --cr-toolbar-left-flex: 0 0 var(--sidebar-width);
+  --cr-toolbar-left-padding: 22px;
+}
+
+cr-toolbar[narrow] {
+  --cr-toolbar-left-background: transparent;
+  --cr-toolbar-left-border: none;
+}

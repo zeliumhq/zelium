@@ -1,0 +1,503 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WebUI pages</title>
+<!--
+  zelium: chrome://settings, chrome://history and chrome://downloads in zelium's own design:
+  Linear's structure (a dense sidebar in named groups, a page title, settings in bordered groups),
+  shadcn/ui's components and neutral tokens, and Sonora's habits (a row is its name and its
+  control, the explanation waits behind an info mark, group names are faint and small, Inter).
+  Metrics are DIP at 1x on a 1280 x 800 window.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #e9e9eb; font: 13px/1.4 Inter, system-ui, sans-serif; color: #171717; }
+  .app { max-width: 1280px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+
+  /* the mockup's own controls */
+  .ctl { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; }
+  .seg { display: inline-flex; background: #fff; border: 1px solid #dcdcdf; border-radius: 8px; padding: 2px; gap: 2px; }
+  .seg button { all: unset; padding: 4px 10px; border-radius: 6px; cursor: pointer; color: #555; }
+  .seg button.on { background: #171717; color: #fafafa; }
+  .note { color: #666; font-size: 12px; }
+
+  .stage { position: relative; width: 100%; aspect-ratio: 1280 / 800; overflow: hidden; border-radius: 10px; box-shadow: 0 10px 40px rgba(0,0,0,.18); }
+
+  /* ---------- tokens ---------- */
+  .win {
+    position: absolute; left: 0; top: 0; width: 1280px; height: 800px; transform-origin: 0 0; overflow: hidden;
+    --bg: #fcfcfc; --fg: #171717; --muted-fg: #6b6b6b; --faint: #9a9a9a;
+    --sidebar: #f5f5f5; --sidebar-accent: rgba(0,0,0,.06); --sidebar-border: #e5e5e5;
+    --card: #ffffff; --border: #e7e7e7; --row: #f0f0f0; --input: #e2e2e2; --muted: #f4f4f4;
+    --hover: rgba(0,0,0,.035); --primary: #171717; --primary-fg: #fafafa; --ring: rgba(0,0,0,.14);
+    --popover: #ffffff; --destructive: #dc2626; --track-off: #e3e3e3; --thumb: #ffffff;
+    --accent: #5e6ad2; --shadow-sm: 0 1px 2px rgba(0,0,0,.04); --shadow-lg: 0 16px 48px rgba(0,0,0,.16), 0 0 0 1px rgba(0,0,0,.06);
+    background: var(--bg); color: var(--fg); display: flex;
+    font: 13px/20px Inter, system-ui, sans-serif; letter-spacing: -0.003em;
+    -webkit-font-smoothing: antialiased;
+  }
+  .win.dark {
+    --bg: #0e0e0f; --fg: #ededed; --muted-fg: #8f8f8f; --faint: #616161;
+    --sidebar: #0a0a0b; --sidebar-accent: rgba(255,255,255,.07); --sidebar-border: #1c1c1e;
+    --card: #131314; --border: #232325; --row: #1d1d1f; --input: #2a2a2d; --muted: #1a1a1b;
+    --hover: rgba(255,255,255,.035); --primary: #ededed; --primary-fg: #141414; --ring: rgba(255,255,255,.18);
+    --popover: #161617; --destructive: #e5484d; --track-off: #2e2e31; --thumb: #ededed;
+    --shadow-sm: none; --shadow-lg: 0 16px 48px rgba(0,0,0,.6), 0 0 0 1px rgba(255,255,255,.07);
+  }
+  .win svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* ---------- sidebar (shadcn Sidebar, Linear density) ---------- */
+  .side { width: 248px; flex: none; background: var(--sidebar); border-right: 1px solid var(--sidebar-border); display: flex; flex-direction: column; padding: 16px 12px; gap: 4px; }
+  .side .head { display: flex; align-items: center; height: 32px; padding: 0 10px; font-weight: 600; font-size: 15px; letter-spacing: -0.01em; }
+  .side .head .logo { width: 20px; height: 20px; border-radius: 5px; background: var(--primary); color: var(--primary-fg); display: grid; place-items: center; }
+  .side .head .logo svg { width: 12px; height: 12px; stroke-width: 2.25; }
+  .search { display: flex; align-items: center; gap: 8px; height: 32px; margin: 10px 0 14px; padding: 0 10px; border: 1px solid var(--input); border-radius: 7px; background: var(--card); color: var(--muted-fg); box-shadow: var(--shadow-sm); }
+  .search span { flex: 1; }
+  .kbd { font: 500 11px/16px Inter, sans-serif; color: var(--muted-fg); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; background: var(--muted); }
+  .group-label { font-size: 12px; font-weight: 500; color: var(--faint); height: 28px; display: flex; align-items: center; padding: 0 10px; margin-top: 14px; }
+  .item { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; border-radius: 7px; color: var(--muted-fg); }
+  .item svg { color: var(--muted-fg); }
+  .item:hover { background: var(--sidebar-accent); color: var(--fg); }
+  .item.on { background: var(--sidebar-accent); color: var(--fg); font-weight: 500; }
+  .item.on svg { color: var(--fg); }
+  .item .ext { margin-left: auto; color: var(--faint); width: 14px; height: 14px; }
+  .side .spacer { flex: 1; }
+
+  /* ---------- page ---------- */
+  .main { flex: 1; min-width: 0; overflow: hidden; position: relative; }
+  .col { width: 640px; margin: 0 auto; padding: 40px 0 64px; }
+  .crumbs { display: flex; align-items: center; gap: 6px; color: var(--muted-fg); height: 20px; margin-bottom: 6px; }
+  .crumbs svg { width: 14px; height: 14px; color: var(--faint); }
+  h1 { font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: -0.015em; margin: 0 0 28px; }
+  h2 { font-size: 13px; font-weight: 500; margin: 0; }
+  .sec { margin-top: 28px; }
+  .sec-head { display: flex; align-items: center; justify-content: space-between; height: 28px; margin-bottom: 8px; }
+
+  /* a bordered group of rows (Linear) */
+  .box { border: 1px solid var(--border); border-radius: 10px; background: var(--card); box-shadow: var(--shadow-sm); }
+  .row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 16px; }
+  .row + .row { border-top: 1px solid var(--row); }
+  .row .name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
+  .row .name .info { width: 14px; height: 14px; color: var(--faint); cursor: help; }
+  .row .value { color: var(--muted-fg); }
+  .row.link { cursor: default; }
+  .row.link:hover { background: var(--hover); }
+  .row .chev { color: var(--faint); }
+  .row .ico { color: var(--muted-fg); }
+
+  /* controls */
+  .sw { width: 32px; height: 18px; border-radius: 999px; background: var(--track-off); position: relative; flex: none; }
+  .sw::after { content: ''; position: absolute; top: 1px; left: 1px; width: 16px; height: 16px; border-radius: 50%; background: var(--thumb); box-shadow: 0 1px 2px rgba(0,0,0,.2); transition: transform .15s; }
+  .win.dark .sw::after { background: var(--fg); box-shadow: none; }
+  .sw.on { background: var(--primary); }
+  .sw.on::after { transform: translateX(14px); background: var(--primary-fg); }
+  .win:not(.dark) .sw.on::after { background: #fff; }
+  .win.dark .sw.on::after { background: var(--primary-fg); }
+  .select { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px 0 10px; border: 1px solid var(--input); border-radius: 7px; background: var(--card); box-shadow: var(--shadow-sm); min-width: 140px; justify-content: space-between; }
+  .select svg { width: 14px; height: 14px; color: var(--faint); }
+  .btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 7px; font-weight: 500; border: 1px solid var(--input); background: var(--card); box-shadow: var(--shadow-sm); white-space: nowrap; }
+  .btn.sm { height: 26px; padding: 0 10px; font-size: 12px; }
+  .btn.primary { background: var(--primary); color: var(--primary-fg); border-color: transparent; }
+  .btn.danger { background: var(--destructive); color: #fff; border-color: transparent; }
+  .btn.ghost { border-color: transparent; background: none; box-shadow: none; color: var(--muted-fg); }
+  .btn svg { width: 14px; height: 14px; }
+  .icon-btn { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 6px; color: var(--muted-fg); }
+  .icon-btn:hover { background: var(--hover); color: var(--fg); }
+  .tabs { display: inline-flex; background: var(--muted); border-radius: 8px; padding: 2px; gap: 2px; border: 1px solid var(--border); }
+  .tabs span { padding: 3px 10px; border-radius: 6px; color: var(--muted-fg); font-weight: 500; display: inline-flex; gap: 6px; align-items: center; }
+  .tabs span.on { background: var(--card); color: var(--fg); box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 0 0 1px var(--border); }
+  .tabs svg { width: 14px; height: 14px; }
+  .stepper { display: inline-flex; align-items: center; border: 1px solid var(--input); border-radius: 7px; height: 30px; background: var(--card); }
+  .stepper span { width: 28px; text-align: center; color: var(--muted-fg); }
+  .stepper b { font-weight: 500; min-width: 44px; text-align: center; border-left: 1px solid var(--input); border-right: 1px solid var(--input); line-height: 28px; font-variant-numeric: tabular-nums; }
+  .cb { width: 16px; height: 16px; border-radius: 4px; border: 1px solid var(--input); background: var(--card); display: grid; place-items: center; flex: none; }
+  .cb.on { background: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
+  .cb svg { width: 12px; height: 12px; stroke-width: 2.5; }
+
+  /* layout option cards */
+  .layouts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; padding: 14px 16px 16px; }
+  .lo { display: flex; flex-direction: column; gap: 8px; align-items: center; color: var(--muted-fg); font-weight: 500; }
+  .lo .pv { width: 100%; aspect-ratio: 16/10; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); position: relative; overflow: hidden; }
+  .lo.on .pv { box-shadow: 0 0 0 2px var(--fg); border-color: transparent; }
+  .lo.on { color: var(--fg); }
+  .pv i { position: absolute; background: var(--row); border-radius: 2px; }
+
+  /* tooltip */
+  .tip { position: absolute; background: var(--fg); color: var(--bg); font-size: 12px; line-height: 16px; padding: 6px 10px; border-radius: 6px; width: 240px; z-index: 5; }
+  .tip::before { content: ''; position: absolute; left: 12px; top: -4px; width: 8px; height: 8px; background: var(--fg); transform: rotate(45deg); }
+
+  /* table (search engines) */
+  .thead, .trow { display: grid; grid-template-columns: 1fr 200px 64px; align-items: center; padding: 0 8px 0 16px; }
+  .thead { height: 36px; color: var(--muted-fg); font-size: 12px; font-weight: 500; border-bottom: 1px solid var(--row); }
+  .trow { height: 44px; }
+  .trow + .trow { border-top: 1px solid var(--row); }
+  .trow:hover { background: var(--hover); }
+  .trow .n { display: flex; align-items: center; gap: 10px; }
+  .fav { width: 16px; height: 16px; border-radius: 4px; flex: none; display: grid; place-items: center; font-size: 10px; line-height: 1; font-weight: 700; color: #fff; }
+  .badge { font-size: 11px; font-weight: 500; line-height: 18px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted-fg); }
+  .acts { display: flex; justify-content: flex-end; }
+
+  /* dialog */
+  .overlay { position: absolute; inset: 0; background: rgba(0,0,0,.4); display: grid; place-items: center; }
+  .win.dark .overlay { background: rgba(0,0,0,.6); }
+  .dialog { width: 480px; background: var(--popover); border-radius: 12px; box-shadow: var(--shadow-lg); padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+  .dialog .t { display: flex; align-items: center; justify-content: space-between; }
+  .dialog .t b { font-size: 15px; font-weight: 600; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { height: 26px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--input); display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--muted-fg); }
+  .chip.on { background: var(--fg); color: var(--bg); border-color: transparent; }
+  .chip svg { width: 12px; height: 12px; }
+  .dlist .row { min-height: 40px; gap: 10px; }
+  .footer { display: flex; justify-content: flex-end; gap: 8px; }
+
+  /* history and downloads lists (Linear's issue list) */
+  .topbar { height: 52px; display: flex; align-items: center; gap: 12px; padding: 0 20px; border-bottom: 1px solid var(--border); }
+  .topbar .title { font-size: 14px; font-weight: 600; }
+  .topbar .fill { flex: 1; }
+  .topbar .search { margin: 0; width: 280px; }
+  .ghead { position: relative; height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 20px; background: var(--muted); border-bottom: 1px solid var(--border); font-weight: 500; }
+  .ghead .sub { color: var(--muted-fg); font-weight: 400; }
+  .ghead .count { margin-left: auto; color: var(--faint); font-variant-numeric: tabular-nums; }
+  .li { height: 38px; display: flex; align-items: center; gap: 12px; padding: 0 20px; border-bottom: 1px solid var(--row); }
+  .li:hover { background: var(--hover); }
+  .li .cb { opacity: 0; }
+  .li:hover .cb, .li.sel .cb { opacity: 1; }
+  .li.sel { background: color-mix(in oklab, var(--accent) 8%, transparent); }
+  .li .t { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .li .d { color: var(--muted-fg); white-space: nowrap; }
+  .li .time { margin-left: auto; color: var(--faint); font-variant-numeric: tabular-nums; width: 64px; text-align: right; }
+  .li .more { opacity: 0; }
+  .li:hover .more { opacity: 1; }
+  .sel-bar { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; border-radius: 10px; background: var(--popover); box-shadow: var(--shadow-lg); }
+
+  .dl { display: flex; align-items: center; gap: 14px; height: 60px; padding: 0 20px; border-bottom: 1px solid var(--row); }
+  .dl:hover { background: var(--hover); }
+  .tile { width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--border); background: var(--card); display: grid; place-items: center; color: var(--muted-fg); flex: none; position: relative; }
+  .tile em { position: absolute; bottom: -5px; right: -8px; height: 14px; display: grid; place-items: center; font: 600 7px/1 Inter, sans-serif; font-style: normal; padding: 0 5px; border-radius: 5px; background: var(--card); border: 1px solid var(--border); color: var(--muted-fg); text-transform: uppercase; letter-spacing: .06em; }
+  .dl .meta { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+  .dl .meta b { font-weight: 500; }
+  .dl .meta span { color: var(--muted-fg); font-size: 12px; line-height: 16px; }
+  .dl .prog { width: 160px; display: flex; flex-direction: column; gap: 4px; align-items: flex-end; font-size: 12px; color: var(--muted-fg); font-variant-numeric: tabular-nums; }
+  .bar { width: 160px; height: 4px; border-radius: 999px; background: var(--row); overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 46%; background: var(--fg); border-radius: inherit; }
+  .dl .acts { gap: 2px; }
+  .dl.gone .meta b { text-decoration: line-through; color: var(--muted-fg); }
+  .dl.gone .tile { opacity: .5; }
+  .status { font-size: 12px; color: var(--muted-fg); }
+  .status.err { color: var(--destructive); }
+
+  .screen { display: none; width: 100%; height: 100%; }
+  .screen.on { display: flex; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="i-palette" viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></symbol>
+    <symbol id="i-gauge" viewBox="0 0 24 24"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+    <symbol id="i-window" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 4v4"/><path d="M2 8h20"/><path d="M6 4v4"/></symbol>
+    <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></symbol>
+    <symbol id="i-languages" viewBox="0 0 24 24"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></symbol>
+    <symbol id="i-a11y" viewBox="0 0 24 24"><circle cx="16" cy="4" r="1"/><path d="m18 19 1-7-6 1"/><path d="m5 8 3-3 5.5 3-2.36 3.5"/><path d="M4.24 14.5a5 5 0 0 0 6.88 6"/><path d="M13.76 17.5a5 5 0 0 0-6.88-6"/></symbol>
+    <symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol>
+    <symbol id="i-puzzle" viewBox="0 0 24 24"><path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol>
+    <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+    <symbol id="i-ext" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M21 4h-7"/><path d="M10 4H3"/><path d="M21 12h-9"/><path d="M8 12H3"/><path d="M21 20h-5"/><path d="M12 20H3"/><path d="M14 2v4"/><path d="M8 10v4"/><path d="M16 18v4"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/></symbol>
+    <symbol id="i-retry" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+    <symbol id="i-z" viewBox="0 0 24 24"><path d="M6 6h12L6 18h12"/></symbol>
+  </defs>
+</svg>
+
+<div class="app">
+  <div class="ctl">
+    <div class="seg" id="screens">
+      <button data-s="settings" class="on">Settings</button>
+      <button data-s="subpage">Subpage</button>
+      <button data-s="dialog">Dialog</button>
+      <button data-s="history">History</button>
+      <button data-s="downloads">Downloads</button>
+    </div>
+    <div class="seg" id="theme">
+      <button data-t="light" class="on">Light</button>
+      <button data-t="dark">Dark</button>
+    </div>
+    <span class="note">1280 × 800. The ⓘ marks hold the old sub-labels as tooltips; one is shown open on Settings.</span>
+  </div>
+
+  <div class="stage" id="stage">
+    <div class="win" id="win">
+
+      <!-- ===================== SETTINGS ===================== -->
+      <template id="sidebar">
+        <aside class="side">
+          <div class="head">Settings</div>
+          <div class="search"><svg><use href="#i-search"/></svg><span>Search settings</span><span class="kbd" style="flex:none">/</span></div>
+          <div class="item"><svg><use href="#i-user"/></svg>Profiles</div>
+          <div class="group-label">Browser</div>
+          <div class="item" data-on="appearance"><svg><use href="#i-palette"/></svg>Appearance</div>
+          <div class="item" data-on="search"><svg><use href="#i-search"/></svg>Search engine</div>
+          <div class="item"><svg><use href="#i-power"/></svg>On startup</div>
+          <div class="item"><svg><use href="#i-window"/></svg>Default browser</div>
+          <div class="group-label">Privacy</div>
+          <div class="item" data-on="privacy"><svg><use href="#i-shield"/></svg>Privacy and security</div>
+          <div class="item"><svg><use href="#i-gauge"/></svg>Performance</div>
+          <div class="group-label">System</div>
+          <div class="item"><svg><use href="#i-languages"/></svg>Languages</div>
+          <div class="item"><svg><use href="#i-download"/></svg>Downloads</div>
+          <div class="item"><svg><use href="#i-a11y"/></svg>Accessibility</div>
+          <div class="item"><svg><use href="#i-wrench"/></svg>System</div>
+          <div class="item"><svg><use href="#i-reset"/></svg>Reset settings</div>
+          <div class="spacer"></div>
+          <div class="item"><svg><use href="#i-puzzle"/></svg>Extensions<svg class="ext"><use href="#i-ext"/></svg></div>
+          <div class="item"><svg><use href="#i-info"/></svg>About zelium</div>
+        </aside>
+      </template>
+
+      <div class="screen on" data-screen="settings">
+        <div class="slot" data-sidebar="appearance"></div>
+        <main class="main">
+          <div class="col">
+            <h1>Appearance</h1>
+
+            <section>
+              <div class="sec-head"><h2>Theme</h2></div>
+              <div class="box">
+                <div class="row"><div class="name">Mode</div>
+                  <div class="tabs"><span><svg><use href="#i-monitor"/></svg>System</span><span class="on">Light</span><span>Dark</span></div></div>
+                <div class="row"><div class="name">Font size</div><div class="select">Medium<svg><use href="#i-down"/></svg></div></div>
+                <div class="row"><div class="name">Page zoom</div><div class="select">100%<svg><use href="#i-down"/></svg></div></div>
+              </div>
+            </section>
+
+            <section class="sec">
+              <div class="sec-head"><h2>Layout</h2></div>
+              <div class="box">
+                <div class="layouts">
+                  <div class="lo"><div class="pv"><i style="left:6px;right:6px;top:6px;height:6px"></i><i style="left:6px;right:6px;top:15px;height:5px"></i></div>Classic</div>
+                  <div class="lo"><div class="pv"><i style="left:6px;right:6px;top:6px;height:6px"></i><i style="left:6px;width:40%;top:15px;height:5px"></i></div>Dynamic</div>
+                  <div class="lo"><div class="pv"><i style="left:6px;right:6px;top:6px;height:7px"></i></div>Compact</div>
+                  <div class="lo on"><div class="pv"><i style="left:6px;width:24%;top:6px;bottom:6px"></i><i style="left:32%;right:6px;top:6px;height:5px"></i></div>Vertical</div>
+                </div>
+                <div class="row" style="border-top:1px solid var(--row)"><div class="name">Tabs on the right</div><div class="sw"></div></div>
+                <div class="row" style="position:relative"><div class="name">Expand tabs on hover<svg class="info"><use href="#i-info"/></svg></div><div class="sw on"></div>
+                  <div class="tip" style="left:150px;top:40px">The sidebar opens to full width while the pointer is over it, and folds back when it leaves.</div></div>
+                <div class="row"><div class="name">Centered address bar</div><div class="sw on"></div></div>
+                <div class="row"><div class="name">Minimal URL</div><div class="sw on"></div></div>
+                <div class="row"><div class="name">Dim unloaded tabs<svg class="info"><use href="#i-info"/></svg></div><div class="sw on"></div></div>
+                <div class="row"><div class="name">Toolbar on top<svg class="info"><use href="#i-info"/></svg></div><div class="sw"></div></div>
+                <div class="row"><div class="name">Frameless mode</div><div class="sw"></div></div>
+                <div class="row"><div class="name">Window corner radius</div><div class="stepper"><span>−</span><b>20 px</b><span>+</span></div></div>
+              </div>
+            </section>
+
+            <section class="sec">
+              <div class="sec-head"><h2>Toolbar</h2></div>
+              <div class="box">
+                <div class="row"><div class="name">Home button</div><div class="sw"></div></div>
+                <div class="row"><div class="name">Bookmarks bar</div><div class="sw on"></div></div>
+                <div class="row"><div class="name">Side panel</div><div class="select">Right<svg><use href="#i-down"/></svg></div></div>
+              </div>
+            </section>
+          </div>
+        </main>
+      </div>
+
+      <!-- ===================== SUBPAGE ===================== -->
+      <div class="screen" data-screen="subpage">
+        <div class="slot" data-sidebar="search"></div>
+        <main class="main">
+          <div class="col">
+            <div class="crumbs"><span>Search engine</span><svg><use href="#i-right"/></svg></div>
+            <h1>Search engines</h1>
+
+            <section>
+              <div class="box">
+                <div class="row"><div class="name">Default search engine</div><div class="select">DuckDuckGo<svg><use href="#i-down"/></svg></div></div>
+                <div class="row"><div class="name">Shortcut key<svg class="info"><use href="#i-info"/></svg></div>
+                  <div class="tabs"><span class="on">Space or Tab</span><span>Tab</span></div></div>
+              </div>
+            </section>
+
+            <section class="sec">
+              <div class="sec-head"><h2>Search engines</h2><span class="btn sm"><svg><use href="#i-plus"/></svg>Add</span></div>
+              <div class="box">
+                <div class="thead"><span>Name</span><span>Shortcut</span><span></span></div>
+                <div class="trow"><div class="n"><span class="fav" style="background:#de5833">D</span>DuckDuckGo<span class="badge">Default</span></div><span class="value">duckduckgo.com</span><div class="acts"><span class="icon-btn"><svg><use href="#i-more"/></svg></span></div></div>
+                <div class="trow"><div class="n"><span class="fav" style="background:#4b8a3d">E</span>Ecosia</div><span class="value">ecosia.org</span><div class="acts"><span class="icon-btn"><svg><use href="#i-more"/></svg></span></div></div>
+                <div class="trow"><div class="n"><span class="fav" style="background:#6573ff">S</span>Startpage</div><span class="value">startpage.com</span><div class="acts"><span class="icon-btn"><svg><use href="#i-more"/></svg></span></div></div>
+                <div class="trow"><div class="n"><span class="fav" style="background:#111">Q</span>Qwant</div><span class="value">qwant.com</span><div class="acts"><span class="icon-btn"><svg><use href="#i-more"/></svg></span></div></div>
+                <div class="trow"><div class="n"><span class="fav" style="background:#fb542b">B</span>Brave Search</div><span class="value">search.brave.com</span><div class="acts"><span class="icon-btn"><svg><use href="#i-more"/></svg></span></div></div>
+                <div class="trow"><div class="n"><span class="fav" style="background:#f2b01e">K</span>Kagi</div><span class="value">kagi.com</span><div class="acts"><span class="icon-btn"><svg><use href="#i-more"/></svg></span></div></div>
+              </div>
+            </section>
+
+            <section class="sec">
+              <div class="sec-head"><h2>Site search</h2><span class="btn sm"><svg><use href="#i-plus"/></svg>Add</span></div>
+              <div class="box">
+                <div class="thead"><span>Name</span><span>Shortcut</span><span></span></div>
+                <div class="trow"><div class="n"><span class="fav" style="background:#24292f">G</span>GitHub</div><span class="value">@gh</span><div class="acts"><span class="icon-btn"><svg><use href="#i-more"/></svg></span></div></div>
+                <div class="trow"><div class="n"><span class="fav" style="background:#e94235">Y</span>YouTube</div><span class="value">@yt</span><div class="acts"><span class="icon-btn"><svg><use href="#i-more"/></svg></span></div></div>
+              </div>
+            </section>
+          </div>
+        </main>
+      </div>
+
+      <!-- ===================== DIALOG ===================== -->
+      <div class="screen" data-screen="dialog">
+        <div class="slot" data-sidebar="privacy"></div>
+        <main class="main">
+          <div class="col">
+            <h1>Privacy and security</h1>
+            <section>
+              <div class="box">
+                <div class="row link"><svg class="ico"><use href="#i-trash"/></svg><div class="name">Delete browsing data</div><svg class="chev"><use href="#i-right"/></svg></div>
+                <div class="row link"><svg class="ico"><use href="#i-sliders"/></svg><div class="name">Site settings</div><svg class="chev"><use href="#i-right"/></svg></div>
+                <div class="row link"><svg class="ico"><use href="#i-lock"/></svg><div class="name">Network and security</div><svg class="chev"><use href="#i-right"/></svg></div>
+                <div class="row link"><svg class="ico"><use href="#i-shield"/></svg><div class="name">Fingerprinting protection</div><svg class="chev"><use href="#i-right"/></svg></div>
+              </div>
+            </section>
+          </div>
+          <div class="overlay">
+            <div class="dialog">
+              <div class="t"><b>Delete browsing data</b><span class="icon-btn"><svg><use href="#i-x"/></svg></span></div>
+              <div class="tabs" style="align-self:flex-start"><span class="on">Now</span><span>On exit</span></div>
+              <div class="chips">
+                <span class="chip">15 min</span><span class="chip on"><svg><use href="#i-check"/></svg>1 hour</span><span class="chip">24 hours</span><span class="chip">7 days</span><span class="chip">All time</span>
+              </div>
+              <div class="box dlist">
+                <div class="row"><span class="cb on"><svg><use href="#i-check"/></svg></span><div class="name">Browsing history</div><span class="value">8 sites</span></div>
+                <div class="row"><span class="cb on"><svg><use href="#i-check"/></svg></span><div class="name">Cookies and site data</div><span class="value">3 sites</span></div>
+                <div class="row"><span class="cb on"><svg><use href="#i-check"/></svg></span><div class="name">Cached files</div><span class="value">2.5 MB</span></div>
+                <div class="row"><span class="cb on"><svg><use href="#i-check"/></svg></span><div class="name">Download history</div><span class="value">4 files</span></div>
+                <div class="row"><span class="cb"></span><div class="name">Autofill data</div><span class="value">None</span></div>
+                <div class="row"><span class="cb"></span><div class="name">Site settings</div><span class="value">None</span></div>
+              </div>
+              <div class="footer"><span class="btn">Cancel</span><span class="btn danger">Delete</span></div>
+            </div>
+          </div>
+        </main>
+      </div>
+
+      <!-- ===================== HISTORY ===================== -->
+      <div class="screen" data-screen="history">
+        <aside class="side">
+          <div class="head">History</div>
+          <div class="item on" style="margin-top:14px"><svg><use href="#i-history"/></svg>All history</div>
+          <div class="item"><svg><use href="#i-monitor"/></svg>Other devices</div>
+          <div class="spacer"></div>
+          <div class="item"><svg><use href="#i-trash"/></svg>Delete browsing data<svg class="ext"><use href="#i-ext"/></svg></div>
+        </aside>
+        <main class="main">
+          <div class="topbar"><span class="title">History</span><span class="fill"></span>
+            <div class="search"><svg><use href="#i-search"/></svg><span>Search history</span><span class="kbd" style="flex:none">/</span></div></div>
+          <div class="ghead">Today<span class="sub">Friday, December 11</span><span class="count">6</span></div>
+          <div class="li"><span class="cb"></span><span class="fav" style="background:#5e6ad2">L</span><span class="t">Getting started with Lit</span><span class="d">lit.dev</span><span class="time">16:42</span><span class="icon-btn more"><svg><use href="#i-more"/></svg></span></div>
+          <div class="li sel"><span class="cb on"><svg><use href="#i-check"/></svg></span><span class="fav" style="background:#111">S</span><span class="t">Switch – shadcn/ui</span><span class="d">ui.shadcn.com</span><span class="time">16:30</span><span class="icon-btn more"><svg><use href="#i-more"/></svg></span></div>
+          <div class="li sel"><span class="cb on"><svg><use href="#i-check"/></svg></span><span class="fav" style="background:#38bdf8">T</span><span class="t">Colors – Tailwind CSS</span><span class="d">tailwindcss.com</span><span class="time">16:12</span><span class="icon-btn more"><svg><use href="#i-more"/></svg></span></div>
+          <div class="li"><span class="cb"></span><span class="fav" style="background:#24292f">G</span><span class="t">imputnet/helium: Private, fast, and honest web browser</span><span class="d">github.com</span><span class="time">15:58</span><span class="icon-btn more"><svg><use href="#i-more"/></svg></span></div>
+          <div class="li"><span class="cb"></span><span class="fav" style="background:#4285f4">C</span><span class="t">Checking out and building Chromium on Linux</span><span class="d">chromium.googlesource.com</span><span class="time">14:20</span><span class="icon-btn more"><svg><use href="#i-more"/></svg></span></div>
+          <div class="li"><span class="cb"></span><span class="fav" style="background:#111">R</span><span class="t">Radix Primitives</span><span class="d">radix-ui.com</span><span class="time">11:05</span><span class="icon-btn more"><svg><use href="#i-more"/></svg></span></div>
+          <div class="ghead">Yesterday<span class="sub">Thursday, December 10</span><span class="count">4</span></div>
+          <div class="li"><span class="cb"></span><span class="fav" style="background:#5e6ad2">L</span><span class="t">Linear – Plan and build products</span><span class="d">linear.app</span><span class="time">22:14</span><span class="icon-btn more"><svg><use href="#i-more"/></svg></span></div>
+          <div class="li"><span class="cb"></span><span class="fav" style="background:#f97316">Q</span><span class="t">Quilt patch series</span><span class="d">savannah.nongnu.org</span><span class="time">19:47</span><span class="icon-btn more"><svg><use href="#i-more"/></svg></span></div>
+          <div class="li"><span class="cb"></span><span class="fav" style="background:#111">V</span><span class="t">Geist font</span><span class="d">vercel.com</span><span class="time">18:03</span><span class="icon-btn more"><svg><use href="#i-more"/></svg></span></div>
+          <div class="li"><span class="cb"></span><span class="fav" style="background:#16a34a">W</span><span class="t">Weekly planning</span><span class="d">notion.so</span><span class="time">09:31</span><span class="icon-btn more"><svg><use href="#i-more"/></svg></span></div>
+          <div class="sel-bar"><span>2 selected</span><span class="btn sm">Open</span><span class="btn sm danger">Delete</span><span class="icon-btn"><svg><use href="#i-x"/></svg></span></div>
+        </main>
+      </div>
+
+      <!-- ===================== DOWNLOADS ===================== -->
+      <div class="screen" data-screen="downloads">
+        <main class="main">
+          <div class="topbar"><span class="title">Downloads</span><span class="fill"></span>
+            <div class="search"><svg><use href="#i-search"/></svg><span>Search downloads</span><span class="kbd" style="flex:none">/</span></div>
+            <span class="btn ghost">Clear all</span></div>
+          <div style="width:760px;margin:0 auto;padding-top:24px">
+            <div class="box" style="overflow:hidden">
+              <div class="ghead" style="padding:0 16px">Today<span class="count">4</span></div>
+              <div class="dl" style="padding:0 16px"><span class="tile"><svg><use href="#i-file"/></svg><em>xz</em></span>
+                <div class="meta"><b>helium-linux-x64.tar.xz</b><span>github.com</span></div>
+                <div class="prog"><span>1.1 of 2.4 MB · 3 s left</span><div class="bar"><i></i></div></div>
+                <div class="acts"><span class="icon-btn"><svg><use href="#i-pause"/></svg></span><span class="icon-btn"><svg><use href="#i-x"/></svg></span></div></div>
+              <div class="dl" style="padding:0 16px"><span class="tile"><svg><use href="#i-file"/></svg><em>zip</em></span>
+                <div class="meta"><b>quarterly-report.zip</b><span>180 KB · drive.example.com</span></div>
+                <div class="acts"><span class="icon-btn"><svg><use href="#i-folder"/></svg></span><span class="icon-btn"><svg><use href="#i-link"/></svg></span><span class="icon-btn"><svg><use href="#i-x"/></svg></span></div></div>
+              <div class="dl" style="padding:0 16px"><span class="tile"><svg><use href="#i-file"/></svg><em>deb</em></span>
+                <div class="meta"><b>zelium-dev.deb</b><span class="status err">Network error</span></div>
+                <div class="acts"><span class="btn sm"><svg><use href="#i-retry"/></svg>Retry</span><span class="icon-btn"><svg><use href="#i-x"/></svg></span></div></div>
+              <div class="dl gone" style="padding:0 16px;border-bottom:0"><span class="tile"><svg><use href="#i-file"/></svg><em>7z</em></span>
+                <div class="meta"><b>fonts.7z</b><span>Deleted</span></div>
+                <div class="acts"><span class="icon-btn"><svg><use href="#i-x"/></svg></span></div></div>
+            </div>
+            <div class="box" style="overflow:hidden;margin-top:16px">
+              <div class="ghead" style="padding:0 16px">Yesterday<span class="count">2</span></div>
+              <div class="dl" style="padding:0 16px"><span class="tile"><svg><use href="#i-file"/></svg><em>pdf</em></span>
+                <div class="meta"><b>Inter-4.1-specimen.pdf</b><span>412 KB · rsms.me</span></div>
+                <div class="acts"><span class="icon-btn"><svg><use href="#i-folder"/></svg></span><span class="icon-btn"><svg><use href="#i-link"/></svg></span><span class="icon-btn"><svg><use href="#i-x"/></svg></span></div></div>
+              <div class="dl" style="padding:0 16px;border-bottom:0"><span class="tile"><svg><use href="#i-file"/></svg><em>png</em></span>
+                <div class="meta"><b>sidebar-mock@2x.png</b><span>1.3 MB · linear.app</span></div>
+                <div class="acts"><span class="icon-btn"><svg><use href="#i-folder"/></svg></span><span class="icon-btn"><svg><use href="#i-link"/></svg></span><span class="icon-btn"><svg><use href="#i-x"/></svg></span></div></div>
+            </div>
+          </div>
+        </main>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script>
+  const win = document.getElementById('win');
+  const stage = document.getElementById('stage');
+  const sidebar = document.getElementById('sidebar');
+  // Every settings screen gets its own copy of the sidebar, with its page lit.
+  for (const slot of document.querySelectorAll('[data-sidebar]')) {
+    const side = sidebar.content.cloneNode(true);
+    side.querySelector(`[data-on="${slot.dataset.sidebar}"]`)?.classList.add('on');
+    slot.replaceWith(side);
+  }
+  function fit() { win.style.transform = `scale(${stage.clientWidth / 1280})`; }
+  addEventListener('resize', fit); fit();
+  function pick(group, attr, apply) {
+    for (const b of document.querySelectorAll(`#${group} button`)) {
+      b.onclick = () => {
+        document.querySelectorAll(`#${group} button`).forEach(x => x.classList.toggle('on', x === b));
+        apply(b.dataset[attr]);
+      };
+    }
+  }
+  pick('screens', 's', s => document.querySelectorAll('.screen').forEach(x => x.classList.toggle('on', x.dataset.screen === s)));
+  pick('theme', 't', t => win.classList.toggle('dark', t === 'dark'));
+  const params = new URLSearchParams(location.search);
+  if (params.get('s')) document.querySelector(`#screens [data-s="${params.get('s')}"]`)?.click();
+  if (params.get('t')) document.querySelector(`#theme [data-t="${params.get('t')}"]`)?.click();
+</script>
+</body>
+</html>

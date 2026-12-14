@@ -1,0 +1,227 @@
+// Copyright 2026 The zelium Authors
+// You can use, redistribute, and/or modify this source code under
+// the terms of the GPL-3.0 license that can be found in the LICENSE file.
+
+/**
+ * @fileoverview
+ * 'settings-zelium-layout-page' is the part of the Appearance
+ * page about where things are in the window. The layout is chosen from two
+ * miniatures of the window, which follow the other settings as they change.
+ * Some switches the pictures show are chips under them, the rest are rows
+ * in groups: Sidebar, Tabs, Address bar and Window. The 'tabs' and 'window'
+ * slots take rows of those groups that the Appearance page owns.
+ */
+
+import '../controls/settings_dropdown_menu.js';
+import '../controls/settings_toggle_button.js';
+import '../settings_page/settings_section.js';
+import './miniature_cards.js';
+import './pref_chip.js';
+
+import {PrefService} from '/shared/settings/prefs2/pref_service.js';
+import {PrefServiceObserverMixinLit} from '/shared/settings/prefs2/pref_service_observer_mixin_lit.js';
+import {CrLitElement} from 'chrome://resources/lit/v3_0/lit.rollup.js';
+
+import type {DropdownMenuOptionList} from '../controls/settings_dropdown_menu.js';
+import {loadTimeData} from '../i18n_setup.js';
+
+import {getCss} from './zelium_layout_page.css.js';
+import {getHtml} from './zelium_layout_page.html.js';
+import type {MiniatureCard} from './miniature_cards.js';
+
+type PrefObject<T> = chrome.settingsPrivate.PrefObject<T>;
+
+// The browser is always Helium's Vertical layout, and this pref
+// chooses between its two arrangements: the toolbar in the sidebar, or in a
+// bar across the top of the window.
+const TOOLBAR_ON_TOP_PREF = 'zelium.toolbar_on_top';
+
+// Chromium's "Use system title bar and borders", the other way round: on is
+// the browser's own frame. Linux only.
+const CUSTOM_FRAME_PREF = 'browser.custom_chrome_frame';
+
+// The radii offered for the window's corners. Any other up to 40 is set in
+// the pref itself.
+const WINDOW_CORNER_RADII =
+    [0, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 32, 36, 40];
+
+// The pref of the tab row style, with the values of
+// zelium::TabRowStyle: 0 for comfortable rows, the default, and 1 for compact.
+const TAB_ROW_STYLE_PREF = 'zelium.tab_row_style';
+const TAB_ROW_STYLES = ['comfortable', 'compact'];
+
+// The zoom the address bar's picture shows in its zoom indicator.
+const SAMPLE_ZOOM = 1.1;
+
+const ZeliumLayoutPageElementBase =
+    PrefServiceObserverMixinLit(CrLitElement);
+
+export class ZeliumLayoutPageElement extends
+    ZeliumLayoutPageElementBase {
+  static get is() {
+    return 'settings-zelium-layout-page';
+  }
+
+  static override get styles() {
+    return getCss();
+  }
+
+  override render() {
+    return getHtml.bind(this)();
+  }
+
+  static override get properties() {
+    return {
+      toolbarOnTopPref_: {type: Object},
+      sidebarHiddenPref_: {type: Object},
+      customFramePref_: {type: Object},
+      centeredLocationBarPref_: {type: Object},
+      minimalLocationBarPref_: {type: Object},
+      showProgressBarPref_: {type: Object},
+      showZoomIndicatorPref_: {type: Object},
+      layoutCards_: {type: Array},
+      windowCornerRadiusOptions_: {type: Array},
+      tabRowStylePref_: {type: Object},
+      tabRowCards_: {type: Array},
+    };
+  }
+
+  private accessor toolbarOnTopPref_: PrefObject<boolean>|undefined = undefined;
+  private accessor sidebarHiddenPref_: PrefObject<boolean>|undefined =
+      undefined;
+  private accessor customFramePref_: PrefObject<boolean>|undefined = undefined;
+
+  /** Whether the platform has the system title bar setting. */
+  protected readonly showSystemTitleBar_: boolean =
+      loadTimeData.valueExists('showCustomChromeFrame') &&
+      loadTimeData.getBoolean('showCustomChromeFrame');
+  protected accessor centeredLocationBarPref_: PrefObject<boolean>|undefined =
+      undefined;
+  protected accessor minimalLocationBarPref_: PrefObject<boolean>|undefined =
+      undefined;
+  protected accessor showProgressBarPref_: PrefObject<boolean>|undefined =
+      undefined;
+  protected accessor showZoomIndicatorPref_: PrefObject<boolean>|undefined =
+      undefined;
+
+  protected accessor layoutCards_: MiniatureCard[] = [
+    {
+      value: 'sidebar',
+      name: loadTimeData.getString('zeliumLayoutOnlySidebar'),
+      description: loadTimeData.getString('zeliumLayoutOnlySidebarDescription'),
+      layout: 'sidebar',
+    },
+    {
+      value: 'top',
+      name: loadTimeData.getString('zeliumLayoutTopToolbar'),
+      description: loadTimeData.getString('zeliumToolbarOnTopDescription'),
+      layout: 'top',
+    },
+  ];
+
+  protected accessor windowCornerRadiusOptions_: DropdownMenuOptionList =
+      WINDOW_CORNER_RADII.map(
+          radius => ({value: radius, name: `${radius} px`}));
+
+  private accessor tabRowStylePref_: PrefObject<number>|undefined = undefined;
+
+  protected accessor tabRowCards_: MiniatureCard[] = [
+    {
+      value: 'comfortable',
+      name: loadTimeData.getString('zeliumTabHeightComfortable'),
+      description:
+          loadTimeData.getString('zeliumTabHeightComfortableDescription'),
+      rows: 'comfortable',
+    },
+    {
+      value: 'compact',
+      name: loadTimeData.getString('zeliumTabHeightCompact'),
+      description: loadTimeData.getString('zeliumTabHeightCompactDescription'),
+      rows: 'compact',
+    },
+  ];
+
+  /** The sample zoom as the address bar would write it, such as "110%". */
+  protected readonly sampleZoom_: string =
+      new Intl.NumberFormat(undefined, {style: 'percent'}).format(SAMPLE_ZOOM);
+
+  override connectedCallback() {
+    super.connectedCallback();
+
+    this.mirrorPrefs({
+      [TOOLBAR_ON_TOP_PREF]: 'toolbarOnTopPref_',
+      'zelium.sidebar_hidden': 'sidebarHiddenPref_',
+      [CUSTOM_FRAME_PREF]: 'customFramePref_',
+      'helium.browser.centered_location_bar': 'centeredLocationBarPref_',
+      'helium.browser.minimal_location_bar': 'minimalLocationBarPref_',
+      'helium.browser.show_progress_bar': 'showProgressBarPref_',
+      'helium.browser.show_zoom_indicator': 'showZoomIndicatorPref_',
+      [TAB_ROW_STYLE_PREF]: 'tabRowStylePref_',
+    });
+  }
+
+  /**
+   * The card of the tab row style in use. A value the page does not know
+   * counts as comfortable, as it does in the browser.
+   */
+  protected selectedTabRowStyle_(): string {
+    if (!this.tabRowStylePref_) {
+      return '';
+    }
+    return TAB_ROW_STYLES[this.tabRowStylePref_.value] || TAB_ROW_STYLES[0];
+  }
+
+  protected isTabRowStyleEnforced_(): boolean {
+    return this.tabRowStylePref_?.enforcement ===
+        chrome.settingsPrivate.Enforcement.ENFORCED;
+  }
+
+  protected onTabRowCardSelect_(e: CustomEvent<string>) {
+    PrefService.getInstance().setPrefValue(
+        TAB_ROW_STYLE_PREF, Math.max(0, TAB_ROW_STYLES.indexOf(e.detail)));
+  }
+
+  /** The value of the layout card in use, or none until the pref is read. */
+  protected selectedLayout_(): string {
+    if (!this.toolbarOnTopPref_) {
+      return '';
+    }
+    return this.toolbarOnTopPref_.value ? 'top' : 'sidebar';
+  }
+
+  protected isLayoutEnforced_(): boolean {
+    return this.toolbarOnTopPref_?.enforcement ===
+        chrome.settingsPrivate.Enforcement.ENFORCED;
+  }
+
+  protected onLayoutCardSelect_(e: CustomEvent<string>) {
+    PrefService.getInstance().setPrefValue(
+        TOOLBAR_ON_TOP_PREF, e.detail === 'top');
+  }
+
+  /**
+   * Whether "Window controls" does anything: not with the system title bar,
+   * whose buttons are the desktop's.
+   */
+  protected canShowWindowControls_(): boolean {
+    return this.customFramePref_?.value !== false;
+  }
+
+  /**
+   * Whether "Hide the top bar too" does anything: in compact mode, with the
+   * toolbar in a bar across the top.
+   */
+  protected canHideTopBar_(): boolean {
+    return !!this.sidebarHiddenPref_?.value && !!this.toolbarOnTopPref_?.value;
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'settings-zelium-layout-page': ZeliumLayoutPageElement;
+  }
+}
+
+customElements.define(
+    ZeliumLayoutPageElement.is,
+    ZeliumLayoutPageElement);

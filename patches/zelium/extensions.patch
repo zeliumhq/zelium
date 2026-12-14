@@ -1,0 +1,47 @@
+diff --git a/chrome/browser/ui/views/chrome_layout_provider.cc b/chrome/browser/ui/views/chrome_layout_provider.cc
+index 2270a61..c4b166a 100644
+--- a/chrome/browser/ui/views/chrome_layout_provider.cc
++++ b/chrome/browser/ui/views/chrome_layout_provider.cc
+@@ -142,7 +142,8 @@ int ChromeLayoutProvider::GetDistanceMetric(int metric) const {
+               GetDistanceMetric(DISTANCE_EXTENSIONS_MENU_BUTTON_ICON_SIZE)) /
+              2;
+     case DISTANCE_EXTENSIONS_MENU_BUTTON_MARGIN:
+-      return 12;
++      // zelium: rows 36 DIP tall, not 44, see docs/extensions-menu.md.
++      return 8;
+     case DISTANCE_EXTENSIONS_MENU_LABEL_ICON_SPACING:
+       return 4;
+     case DISTANCE_RELATED_CONTROL_HORIZONTAL_SMALL:
+diff --git a/chrome/browser/ui/views/extensions/extensions_toolbar_desktop.cc b/chrome/browser/ui/views/extensions/extensions_toolbar_desktop.cc
+index 21ac57f..5cf2a52 100644
+--- a/chrome/browser/ui/views/extensions/extensions_toolbar_desktop.cc
++++ b/chrome/browser/ui/views/extensions/extensions_toolbar_desktop.cc
+@@ -150,7 +150,11 @@ ExtensionsToolbarDesktop::DropInfo::DropInfo(
+ ExtensionsToolbarDesktop::ExtensionsToolbarDesktop(
+     BrowserWindowInterface* browser,
+     DisplayMode display_mode)
+-    : ToolbarIconContainerView(/*uses_highlight=*/true),
++    // zelium: no outline around the extensions on hover, which Chromium
++    // drops too once kExtensionsMenuAccessControl is on; in the sidebar's
++    // zones it was also left behind when the strip moved. See
++    // docs/extensions-menu.md.
++    : ToolbarIconContainerView(/*uses_highlight=*/false),
+       browser_(browser),
+       model_(ToolbarActionsModel::Get(browser_->GetProfile())),
+       display_mode_(display_mode),
+diff --git a/chrome/browser/ui/webui/extensions/extensions_ui_prefs.cc b/chrome/browser/ui/webui/extensions/extensions_ui_prefs.cc
+index aab4857..1d53695 100644
+--- a/chrome/browser/ui/webui/extensions/extensions_ui_prefs.cc
++++ b/chrome/browser/ui/webui/extensions/extensions_ui_prefs.cc
+@@ -13,8 +13,10 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
+   registry->RegisterBooleanPref(
+       prefs::kExtensionsUIDeveloperMode, false,
+       user_prefs::PrefRegistrySyncable::SYNCABLE_PREF);
++  // zelium: a new extension waits in the extensions menu for the user to pin
++  // it, see docs/extensions-menu.md.
+   registry->RegisterBooleanPref(
+-      prefs::kExtensionsPinnedByDefault, true,
++      prefs::kExtensionsPinnedByDefault, false,
+       user_prefs::PrefRegistrySyncable::SYNCABLE_PREF);
+ }
+ 

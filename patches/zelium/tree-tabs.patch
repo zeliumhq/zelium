@@ -1,0 +1,738 @@
+diff --git a/chrome/browser/sessions/session_service_base.cc b/chrome/browser/sessions/session_service_base.cc
+index 91f38d3..ebd8c4f 100644
+--- a/chrome/browser/sessions/session_service_base.cc
++++ b/chrome/browser/sessions/session_service_base.cc
+@@ -37,6 +37,7 @@
+ #include "chrome/browser/ui/tabs/saved_tab_groups/saved_tab_group_utils.h"
+ #include "chrome/browser/ui/tabs/tab_group_model.h"
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
++#include "chrome/browser/ui/tabs/tree/tab_tree_model.h"
+ #include "chrome/browser/ui/tabs/tab_strip_model_selection_state.h"
+ #include "chrome/browser/ui/tabs/vertical_tab_strip_state_controller.h"
+ #include "chrome/browser/ui/ui_features.h"
+@@ -684,6 +685,13 @@ void SessionServiceBase::BuildCommandsForTab(
+     }
+   }
+ 
++  // zelium: the tab tree is in extra data too, for every tab.
++  for (const auto& [key, value] :
++       zelium::TabTreeModel::GetSessionExtraData(tab)) {
++    command_storage_manager()->AppendRebuildCommand(
++        sessions::CreateAddTabExtraDataCommand(session_id, key, value));
++  }
++
+   // Record the association between the sessionStorage namespace and the tab.
+   content::SessionStorageNamespaceHandle* session_storage_namespace =
+       tab->GetController().GetDefaultSessionStorageNamespace();
+diff --git a/chrome/browser/ui/browser_live_tab_context.cc b/chrome/browser/ui/browser_live_tab_context.cc
+index 88f00bc..6c32d22 100644
+--- a/chrome/browser/ui/browser_live_tab_context.cc
++++ b/chrome/browser/ui/browser_live_tab_context.cc
+@@ -37,6 +37,8 @@
+ #include "chrome/browser/ui/tabs/tab_group_model.h"
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
+ #include "chrome/browser/ui/tabs/tab_strip_model_selection_state.h"
++#include "chrome/browser/ui/tabs/tree/tab_tree_model.h"
++#include "chrome/browser/ui/tabs/tree/tab_tree_restore.h"
+ #include "chrome/browser/ui/ui_features.h"
+ #include "chrome/browser/ui/window_metadata/window_metadata_controller.h"
+ #include "chrome/browser/web_applications/web_app_helpers.h"
+@@ -215,6 +217,8 @@ std::map<std::string, std::string> BrowserLiveTabContext::GetExtraDataForTab(
+   }
+   extra_data.merge(helium_pins::HeliumPinsTabController::GetSessionExtraData(
+       tab->GetContents()));
++  extra_data.merge(
++      zelium::TabTreeModel::GetHistoryExtraData(tab->GetContents()));
+ 
+   return extra_data;
+ }
+@@ -478,6 +482,11 @@ sessions::LiveTab* BrowserLiveTabContext::AddRestoredTab(
+ 
+   CHECK(web_contents);
+ 
++  // zelium: the rest of a closed tab tree branch follows its first tab.
++  zelium::RestoreRestOfTabTreeBranch(GetSessionID(), &tab_strip_model_.get(),
++                                     web_contents, tab,
++                                     is_restoring_group_or_window);
++
+   if (load_policy == chrome::RestoredTabLoadPolicy::kDeferUntilActivation) {
+     return sessions::ContentLiveTab::GetOrCreateForWebContents(web_contents);
+   }
+diff --git a/chrome/browser/ui/browser_tab_strip_model_delegate.cc b/chrome/browser/ui/browser_tab_strip_model_delegate.cc
+index 70a6e1d..636c457 100644
+--- a/chrome/browser/ui/browser_tab_strip_model_delegate.cc
++++ b/chrome/browser/ui/browser_tab_strip_model_delegate.cc
+@@ -38,6 +38,7 @@
+ #include "chrome/browser/ui/tabs/tab_menu_model_delegate.h"
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
+ #include "chrome/browser/ui/tabs/tab_utils.h"
++#include "chrome/browser/ui/tabs/tree/tab_tree_model.h"
+ #include "chrome/browser/ui/ui_features.h"
+ #include "chrome/browser/ui/unload_controller.h"
+ #include "chrome/browser/ui/user_education/browser_user_education_interface.h"
+@@ -170,7 +171,14 @@ BrowserWindowInterface* BrowserTabStripModelDelegate::CreateNewStripWithTabs(
+ }
+ 
+ void BrowserTabStripModelDelegate::WillAddWebContents(
+-    content::WebContents* contents) {}
++    content::WebContents* contents) {
++  // The strip is created after its delegate, so the tree waits for the first
++  // tab.
++  if (!tab_tree_model_) {
++    tab_tree_model_ =
++        std::make_unique<zelium::TabTreeModel>(browser_->GetTabStripModel());
++  }
++}
+ 
+ int BrowserTabStripModelDelegate::GetDragActions() const {
+   return TabStripModelDelegate::TAB_TEAROFF_ACTION |
+diff --git a/chrome/browser/ui/browser_tab_strip_model_delegate.h b/chrome/browser/ui/browser_tab_strip_model_delegate.h
+index 0ed7b62..c3a73ee 100644
+--- a/chrome/browser/ui/browser_tab_strip_model_delegate.h
++++ b/chrome/browser/ui/browser_tab_strip_model_delegate.h
+@@ -5,6 +5,7 @@
+ #ifndef CHROME_BROWSER_UI_BROWSER_TAB_STRIP_MODEL_DELEGATE_H_
+ #define CHROME_BROWSER_UI_BROWSER_TAB_STRIP_MODEL_DELEGATE_H_
+ 
++#include <memory>
+ #include <vector>
+ 
+ #include "base/functional/callback_forward.h"
+@@ -25,6 +26,10 @@ namespace split_tabs {
+ enum class SplitTabCreatedSource;
+ }
+ 
++namespace zelium {
++class TabTreeModel;
++}  // namespace zelium
++
+ namespace chrome {
+ 
+ class BrowserTabStripModelDelegate : public TabStripModelDelegate {
+@@ -110,6 +115,9 @@ class BrowserTabStripModelDelegate : public TabStripModelDelegate {
+ 
+   const raw_ptr<BrowserWindowInterface> browser_;
+ 
++  // zelium's tab tree for the browser's strip, created with its first tab.
++  std::unique_ptr<zelium::TabTreeModel> tab_tree_model_;
++
+   // The following factory is used to close the frame at a later time.
+   base::WeakPtrFactory<BrowserTabStripModelDelegate> weak_factory_{this};
+ };
+diff --git a/chrome/browser/ui/browser_tabrestore.cc b/chrome/browser/ui/browser_tabrestore.cc
+index f465dea..d646908 100644
+--- a/chrome/browser/ui/browser_tabrestore.cc
++++ b/chrome/browser/ui/browser_tabrestore.cc
+@@ -26,6 +26,7 @@
+ #include "chrome/browser/ui/tabs/public/tab_features.h"
+ #include "chrome/browser/ui/tabs/tab_enums.h"
+ #include "chrome/browser/ui/tabs/tab_group_model.h"
++#include "chrome/browser/ui/tabs/tree/tab_tree_model.h"
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
+ #include "chrome/browser/ui/webui_browser/webui_browser.h"
+ #include "chrome/common/buildflags.h"
+@@ -112,6 +113,7 @@ std::unique_ptr<WebContents> CreateRestoredTab(
+       web_contents.get(), extra_data);
+   helium_pins::HeliumPinsTabController::StashRestoredState(web_contents.get(),
+                                                            extra_data);
++  zelium::TabTreeModel::StashRestoredState(web_contents.get(), extra_data);
+ 
+   std::vector<std::unique_ptr<NavigationEntry>> entries =
+       ContentSerializedNavigationBuilder::ToNavigationEntries(
+diff --git a/chrome/browser/ui/tabs/BUILD.gn b/chrome/browser/ui/tabs/BUILD.gn
+index 97c7952..3f747cd 100644
+--- a/chrome/browser/ui/tabs/BUILD.gn
++++ b/chrome/browser/ui/tabs/BUILD.gn
+@@ -435,6 +435,8 @@ if (!is_android) {
+   source_set("tabs") {
+     sources = [
+       "features.h",
++      "tree/tab_tree_model.h",
++      "tree/tab_tree_restore.h",
+       "helium_pins_navigation_throttle.h",
+       "helium_pins_drag_tracker.h",
+       "helium_pins_list.h",
+@@ -512,6 +514,8 @@ if (!is_android) {
+     ]
+ 
+     sources = [
++      "tree/tab_tree_model.cc",
++      "tree/tab_tree_restore.cc",
+       "helium_pins_navigation_throttle.cc",
+       "helium_pins_drag_tracker.cc",
+       "helium_pins_list.cc",
+diff --git a/chrome/browser/ui/tabs/tab_strip_model.cc b/chrome/browser/ui/tabs/tab_strip_model.cc
+index 131b78c..af80c4d 100644
+--- a/chrome/browser/ui/tabs/tab_strip_model.cc
++++ b/chrome/browser/ui/tabs/tab_strip_model.cc
+@@ -79,6 +79,7 @@
+ #include "chrome/browser/ui/tabs/tab_utils.h"
+ #include "chrome/browser/ui/tabs/vertical_tab_strip_metrics.h"
+ #include "chrome/browser/ui/tabs/vertical_tab_strip_state_controller.h"
++#include "chrome/browser/ui/tabs/zelium/tab_strip_model_hooks.h"
+ #include "chrome/browser/ui/thumbnails/thumbnail_tab_helper.h"
+ #include "chrome/browser/ui/toasts/api/toast_id.h"
+ #include "chrome/browser/ui/toasts/toast_controller.h"
+@@ -1920,6 +1921,7 @@ void TabStripModel::AddTab(std::unique_ptr<tabs::TabModel> tab,
+   }
+ 
+   ReentrancyCheck reentrancy_check(&reentrancy_guard_);
++  const int requested_index = index;
+ 
+   // If the newly-opened tab is part of the same task as the parent tab, we want
+   // to inherit the parent's opener attribute, so that if this tab is then
+@@ -1963,6 +1965,12 @@ void TabStripModel::AddTab(std::unique_ptr<tabs::TabModel> tab,
+     }
+   }
+ 
++  // zelium: the tab tree picks the new tab's parent and its place in the strip.
++  if (zelium::TabTreeModel* tree = zelium::TabTreeModel::ForModel(this)) {
++    tree->PlaceNewTab(tab.get(), transition, add_types, requested_index, index,
++                      group);
++  }
++
+   // Prevent the tab from being inserted at an index that would make the group
+   // non-contiguous. Most commonly, the new-tab button always attempts to insert
+   // at the end of the tab strip. Extensions can insert at an arbitrary index,
+diff --git a/chrome/browser/ui/unload_controller.cc b/chrome/browser/ui/unload_controller.cc
+index ff7ae64..f0ab767 100644
+--- a/chrome/browser/ui/unload_controller.cc
++++ b/chrome/browser/ui/unload_controller.cc
+@@ -36,6 +36,7 @@
+ #include "chrome/browser/ui/tabs/tab_group_model.h"
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
+ #include "chrome/browser/ui/tabs/tab_strip_model_delegate.h"
++#include "chrome/browser/ui/tabs/tree/tab_tree_model.h"
+ #include "chrome/browser/ui/views/message_box_dialog.h"
+ #include "chrome/browser/ui/web_applications/app_browser_controller.h"
+ #include "chrome/browser/ui/web_applications/web_app_tabbed_utils.h"
+@@ -455,6 +456,8 @@ bool UnloadController::BeforeUnloadFired(content::WebContents* contents,
+     // The tab isn't closing anymore, so its close types mustn't carry over to
+     // a later close, or make hibernating a pin look like one.
+     contents->RemoveUserData(TabCloseTypesData::UserDataKey());
++    // zelium: nor its marks for closing a tab tree branch.
++    zelium::TabTreeModel::OnCloseCanceled(contents);
+ 
+     // Inform PerformanceManager that page close was aborted. Any priority boost
+     // will be removed.
+@@ -637,6 +640,7 @@ void UnloadController::CancelWindowClose() {
+   tabs_needing_before_unload_fired_.clear();
+   for (const auto& it : tabs_needing_unload_fired_) {
+     DevToolsWindow::OnPageCloseCanceled(it);
++    zelium::TabTreeModel::OnCloseCanceled(it);
+   }
+   tabs_needing_unload_fired_.clear();
+ 
+diff --git a/chrome/browser/ui/views/tabs/common/BUILD.gn b/chrome/browser/ui/views/tabs/common/BUILD.gn
+index 16e5e1c..8bcaad9 100644
+--- a/chrome/browser/ui/views/tabs/common/BUILD.gn
++++ b/chrome/browser/ui/views/tabs/common/BUILD.gn
+@@ -3,6 +3,7 @@
+ # found in the LICENSE file.
+ 
+ import("//build/config/ui.gni")
++import("//chrome/browser/ui/views/tabs/zelium/sources.gni")
+ import("//chrome/common/features.gni")
+ 
+ source_set("common") {
+@@ -24,6 +25,7 @@ source_set("common") {
+     "tab_strip_view_layout.h",
+     "unpinned_tab_container_view.h",
+   ]
++  sources += zelium_tabs_headers
+ 
+   deps = [
+     "//base",
+@@ -99,6 +101,7 @@ source_set("impl") {
+     "vertical_tab_style_views.cc",
+     "vertical_tab_style_views.h",
+   ]
++  sources += zelium_tabs_sources
+ 
+   deps = [
+     "//base:i18n",
+diff --git a/chrome/browser/ui/views/tabs/common/dragged_tabs_container.cc b/chrome/browser/ui/views/tabs/common/dragged_tabs_container.cc
+index a63bfa7..c481751 100644
+--- a/chrome/browser/ui/views/tabs/common/dragged_tabs_container.cc
++++ b/chrome/browser/ui/views/tabs/common/dragged_tabs_container.cc
+@@ -418,9 +418,15 @@ void DraggedTabsContainer::AddViewToDragLayout(views::View* dragging_view,
+   dragged_view_observations_.AddObservation(dragging_view);
+ 
+   static constexpr int kDraggedViewVerticalPadding = 2;
+-  dragging_views_bounds_.set_height(dragging_views_bounds_.height() +
+-                                    bounds.height() +
+-                                    kDraggedViewVerticalPadding);
++  // zelium: hidden rows (of collapsed tab tree branches) take no room.
++  if (!bounds.IsEmpty()) {
++    dragging_views_bounds_.set_height(dragging_views_bounds_.height() +
++                                      bounds.height() +
++                                      kDraggedViewVerticalPadding);
++  } else if (!is_source_dragged_view) {
++    // Nor do they count for the dragged views' extent.
++    return;
++  }
+ 
+   if (is_source_dragged_view) {
+     gfx::Vector2d offset = bounds.OffsetFromOrigin();
+@@ -537,6 +543,8 @@ void DraggedTabsContainer::UpdateDraggingViewTransforms(
+     UpdateDraggingViewTransform(dragged_view, visual_data,
+                                 bounding_box_for_point);
+   }
++  // zelium: the tab tree's guide lines under the rows follow dragged rows.
++  host_view_->SchedulePaint();
+ }
+ 
+ void DraggedTabsContainer::UpdateDraggingViewTransform(
+diff --git a/chrome/browser/ui/views/tabs/common/helium_pinned_tab_container_view_vertical_layout.cc b/chrome/browser/ui/views/tabs/common/helium_pinned_tab_container_view_vertical_layout.cc
+index 72351fe..9b1502a 100644
+--- a/chrome/browser/ui/views/tabs/common/helium_pinned_tab_container_view_vertical_layout.cc
++++ b/chrome/browser/ui/views/tabs/common/helium_pinned_tab_container_view_vertical_layout.cc
+@@ -13,6 +13,7 @@
+ #include "chrome/browser/ui/views/tabs/common/pinned_tab_container_view.h"
+ #include "chrome/browser/ui/views/tabs/common/split_tab_view.h"
+ #include "chrome/browser/ui/views/tabs/common/tab_collection_node.h"
++#include "chrome/browser/ui/views/tabs/zelium/hooks/tab_strip_hooks.h"
+ #include "ui/gfx/geometry/insets.h"
+ #include "ui/gfx/geometry/rect.h"
+ #include "ui/gfx/geometry/size.h"
+diff --git a/chrome/browser/ui/views/tabs/common/pinned_tab_container_view.cc b/chrome/browser/ui/views/tabs/common/pinned_tab_container_view.cc
+index e59ce1e..bd212a9 100644
+--- a/chrome/browser/ui/views/tabs/common/pinned_tab_container_view.cc
++++ b/chrome/browser/ui/views/tabs/common/pinned_tab_container_view.cc
+@@ -16,6 +16,7 @@
+ #include "chrome/browser/ui/views/tabs/common/tab_drag_handler.h"
+ #include "chrome/browser/ui/views/tabs/common/tab_strip_collection_controller.h"
+ #include "chrome/browser/ui/views/tabs/common/tab_view.h"
++#include "chrome/browser/ui/views/tabs/zelium/hooks/tab_view_hooks.h"
+ #include "content/public/browser/navigation_controller.h"
+ #include "ui/base/metadata/metadata_impl_macros.h"
+ #include "ui/gfx/geometry/insets.h"
+diff --git a/chrome/browser/ui/views/tabs/common/split_tab_view.cc b/chrome/browser/ui/views/tabs/common/split_tab_view.cc
+index 8d98494..5f6b40b 100644
+--- a/chrome/browser/ui/views/tabs/common/split_tab_view.cc
++++ b/chrome/browser/ui/views/tabs/common/split_tab_view.cc
+@@ -18,6 +18,7 @@
+ #include "chrome/browser/ui/views/tabs/common/tab_view.h"
+ #include "chrome/browser/ui/views/tabs/hovercard/tab_hover_card_controller.h"
+ #include "chrome/browser/ui/views/tabs/tab/glow_hover_controller.h"
++#include "chrome/browser/ui/views/tabs/zelium/hooks/tab_view_hooks.h"
+ #include "components/tabs/public/tab_collection.h"
+ #include "components/tabs/public/tab_collection_types.h"
+ #include "components/tabs/public/tab_interface.h"
+diff --git a/chrome/browser/ui/views/tabs/common/tab_collection_animating_layout_manager.cc b/chrome/browser/ui/views/tabs/common/tab_collection_animating_layout_manager.cc
+index 0487129..0d473b4 100644
+--- a/chrome/browser/ui/views/tabs/common/tab_collection_animating_layout_manager.cc
++++ b/chrome/browser/ui/views/tabs/common/tab_collection_animating_layout_manager.cc
+@@ -12,6 +12,7 @@
+ #include "base/containers/flat_map.h"
+ #include "base/containers/flat_set.h"
+ #include "chrome/browser/ui/views/tabs/common/tab_strip_utils.h"
++#include "chrome/browser/ui/views/tabs/zelium/hooks/tab_strip_hooks.h"
+ #include "third_party/abseil-cpp/absl/container/inlined_vector.h"
+ #include "ui/base/class_property.h"
+ #include "ui/compositor/layer.h"
+@@ -577,6 +578,9 @@ void TabCollectionAnimatingLayoutManager::SetStartingLayoutToCurrent() {
+           const int rhs_midpoint = rhs.bounds.x() + rhs.bounds.width() / 2;
+           return lhs_midpoint < rhs_midpoint;
+         });
++  } else if (animation_axis_ == AnimationAxis::kVertical) {
++    // zelium: the same from the top down, for MoveClosingRowTarget().
++    zelium::SortRowsByY(current_layout_);
+   }
+   SetStartingLayout(current_layout_);
+ }
+@@ -943,6 +947,10 @@ views::ProposedLayout TabCollectionAnimatingLayoutManager::InterpolateLayout(
+             it != closing_views_target_x_->end()) {
+           target_bounds.set_x(it->second);
+         }
++      } else if (animation_axis_ == AnimationAxis::kVertical) {
++        // zelium: a closing tab tree branch collapses onto the next row.
++        zelium::MoveClosingRowTarget(starting_layout_, target_layout_,
++                                     child_view, target_bounds);
+       }
+       interpolated_child.bounds = host_offsets.InterpolateChildBounds(
+           value, start_it->second.bounds, target_bounds);
+diff --git a/chrome/browser/ui/views/tabs/common/tab_drag_handler.cc b/chrome/browser/ui/views/tabs/common/tab_drag_handler.cc
+index bf3add4..e78118f 100644
+--- a/chrome/browser/ui/views/tabs/common/tab_drag_handler.cc
++++ b/chrome/browser/ui/views/tabs/common/tab_drag_handler.cc
+@@ -33,6 +33,7 @@
+ #include "chrome/browser/ui/views/tabs/dragging/helium_pins_drag_util.h"
+ #include "chrome/browser/ui/views/tabs/dragging/tab_drag_controller.h"
+ #include "chrome/browser/ui/views/tabs/shared/tab_strip_types.h"
++#include "chrome/browser/ui/views/tabs/zelium/hooks/tab_view_hooks.h"
+ #include "components/tab_groups/tab_group_id.h"
+ #include "components/tabs/public/split_tab_collection.h"
+ #include "components/tabs/public/split_tab_data.h"
+@@ -189,6 +190,11 @@ void TabDragHandler::InitializeDrag(
+                                          located_event);
+   }
+   const gfx::Point offset_from_source = located_event->location();
++  // zelium: sideways pointer travel from here moves tabs in the tab tree.
++  zelium::SetTabTreeDragOrigin(
++      *tab_strip_model_,
++      views::View::ConvertPointToScreen(drag_init_data.source_dragged_view,
++                                        offset_from_source));
+ 
+   if (drag_controller_->Init(this, drag_init_data.source_dragged_view,
+                              drag_init_data.dragged_views, offset_from_source,
+@@ -222,6 +228,11 @@ TabDragHandler::DragInitData TabDragHandler::GetDragInitDataForTabDrag(
+           source_node.GetNodeData());
+   CHECK(source_tab);
+ 
++  // zelium: a tab takes the branch of the tab tree below it along.
++  if (root_node_->orientation() == TabStripOrientation::kVertical) {
++    zelium::AddTabTreeBranchesToDrag(*tab_strip_model_, selected_tabs);
++  }
++
+   std::map<tab_groups::TabGroupId, views::View*> dragged_groups;
+   if (!source_tab->IsPinned()) {
+     // A view must be added for each dragged group, in addition to the
+@@ -328,6 +339,10 @@ bool TabDragHandler::ContinueDrag(views::View& event_source_view,
+     ResetDragState();
+     return false;
+   }
++  // zelium: after the drag moved the tabs, find their level in the tab tree.
++  if (IsDragging()) {
++    zelium::UpdateTabTreeDrag(*tab_strip_model_, screen_location);
++  }
+   return true;
+ }
+ 
+@@ -858,15 +873,22 @@ void TabDragHandler::StartedDragging(const std::vector<views::View*>& views) {
+                            source_view_origin_in_screen;
+     dragged_view->SetProperty(kOffsetAtTabDragStart, offset);
+   }
++  // zelium: the tab tree waits for the drop.
++  if (root_node_->orientation() == TabStripOrientation::kVertical &&
++      !drag_data.group_header_drag_data_.has_value()) {
++    zelium::StartTabTreeDrag(*tab_strip_model_);
++  }
+ }
+ 
+ void TabDragHandler::DraggedTabsDetached() {
++  zelium::EndTabTreeDrag(*tab_strip_model_, /*dropped=*/false);
+   expand_on_hover_lock_.reset();
+   scroll_synchronizers_.clear();
+   detached_drag_range_ = gfx::Range();
+ }
+ 
+ void TabDragHandler::StoppedDragging() {
++  zelium::EndTabTreeDrag(*tab_strip_model_, /*dropped=*/true);
+   expand_on_hover_lock_.reset();
+   scroll_synchronizers_.clear();
+ 
+@@ -968,6 +990,7 @@ const TabCollectionNode* TabDragHandler::GetNodeForTabGroup(
+ }
+ 
+ void TabDragHandler::ResetDragState() {
++  zelium::EndTabTreeDrag(*tab_strip_model_, /*dropped=*/false);
+   drag_controller_.reset();
+   scroll_synchronizers_.clear();
+   detached_drag_range_ = gfx::Range();
+diff --git a/chrome/browser/ui/views/tabs/common/tab_group_view_vertical_layout.cc b/chrome/browser/ui/views/tabs/common/tab_group_view_vertical_layout.cc
+index 25b07ec..49e0e7d 100644
+--- a/chrome/browser/ui/views/tabs/common/tab_group_view_vertical_layout.cc
++++ b/chrome/browser/ui/views/tabs/common/tab_group_view_vertical_layout.cc
+@@ -12,6 +12,7 @@
+ #include "chrome/browser/ui/views/tabs/common/tab_group_line_view.h"
+ #include "chrome/browser/ui/views/tabs/common/tab_group_unfocus_button.h"
+ #include "chrome/browser/ui/views/tabs/common/tab_group_view.h"
++#include "chrome/browser/ui/views/tabs/zelium/hooks/tab_strip_hooks.h"
+ #include "ui/gfx/animation/tween.h"
+ #include "ui/gfx/geometry/rect.h"
+ #include "ui/gfx/geometry/size.h"
+@@ -146,7 +147,16 @@ views::ProposedLayout TabGroupViewVerticalLayout::CalculateProposedLayout(
+     if (size_bounds.width().is_bounded()) {
+       bounds.set_width(size_bounds.width().value() - base_child_x);
+     }
++    // zelium: tab tree rows are indented, and hidden in folded branches.
++    if (zelium::PlaceTabTreeRow(child, tab_strip_collapse_state,
++                                size_bounds.width().is_bounded(), bounds,
++                                layouts)) {
++      continue;
++    }
+     layouts.child_layouts.emplace_back(child, child->GetVisible(), bounds);
++    // zelium: a row that a folded branch hid shows again once its branch
++    // unfolds, unless the group is collapsed.
++    layouts.child_layouts.back().visible |= !TabGroupView().IsCollapsed();
+     height += bounds.height() + kTabVerticalPadding;
+     width = std::max(width, bounds.width() + base_child_x);
+   }
+diff --git a/chrome/browser/ui/views/tabs/common/tab_strip_view.cc b/chrome/browser/ui/views/tabs/common/tab_strip_view.cc
+index 657e05e..eef2136 100644
+--- a/chrome/browser/ui/views/tabs/common/tab_strip_view.cc
++++ b/chrome/browser/ui/views/tabs/common/tab_strip_view.cc
+@@ -37,6 +37,7 @@
+ #include "chrome/browser/ui/views/tabs/horizontal/tab_scroll_button_container.h"
+ #include "chrome/browser/ui/views/tabs/hovercard/tab_hover_card_controller.h"
+ #include "chrome/browser/ui/views/tabs/vertical/vertical_tab_strip_scroll_bar.h"
++#include "chrome/browser/ui/views/tabs/zelium/hooks/tab_strip_hooks.h"
+ #include "chrome/common/pref_names.h"
+ #include "components/prefs/pref_service.h"
+ #include "components/tabs/public/tab_collection_types.h"
+@@ -267,6 +268,12 @@ TabStripView::TabStripView(TabCollectionNode* collection_node)
+   collection_node->set_add_child_to_node(base::BindRepeating(
+       &TabStripView::AddScrollViewContents, base::Unretained(this)));
+ 
++  // zelium: the tab tree, smooth wheel scrolling and the rows' spring.
++  if (orientation_ == TabStripOrientation::kVertical) {
++    zelium::SetUpVerticalTabStrip(this, collection_node->GetController(),
++                                  unpinned_tabs_scroll_view_);
++  }
++
+   collection_node->set_remove_child_from_node(base::BindRepeating(
+       &TabStripView::RemoveScrollViewContents, base::Unretained(this)));
+ 
+diff --git a/chrome/browser/ui/views/tabs/common/tab_strip_view_layout.cc b/chrome/browser/ui/views/tabs/common/tab_strip_view_layout.cc
+index e9f686d..a5eff66 100644
+--- a/chrome/browser/ui/views/tabs/common/tab_strip_view_layout.cc
++++ b/chrome/browser/ui/views/tabs/common/tab_strip_view_layout.cc
+@@ -16,6 +16,7 @@
+ #include "chrome/browser/ui/views/tabs/common/unpinned_tab_container_view.h"
+ #include "chrome/browser/ui/views/tabs/horizontal/horizontal_tab_closing_helper.h"
+ #include "chrome/browser/ui/views/tabs/horizontal/tab_scroll_button_container.h"
++#include "chrome/browser/ui/views/tabs/zelium/hooks/tab_strip_hooks.h"
+ #include "ui/views/controls/scroll_view.h"
+ #include "ui/views/controls/separator.h"
+ #include "ui/views/view_utils.h"
+diff --git a/chrome/browser/ui/views/tabs/common/tab_view.cc b/chrome/browser/ui/views/tabs/common/tab_view.cc
+index 1aa6155..d80374e 100644
+--- a/chrome/browser/ui/views/tabs/common/tab_view.cc
++++ b/chrome/browser/ui/views/tabs/common/tab_view.cc
+@@ -56,6 +56,7 @@
+ #include "chrome/browser/ui/views/tabs/tab/tab_icon.h"
+ #include "chrome/browser/ui/views/tabs/tab/tab_title.h"
+ #include "chrome/browser/ui/views/tabs/tab_style_views.h"
++#include "chrome/browser/ui/views/tabs/zelium/hooks/tab_view_hooks.h"
+ #include "chrome/browser/ui/window_metadata/window_metadata_controller.h"
+ #include "chrome/common/buildflags.h"
+ #include "chrome/grit/generated_resources.h"
+@@ -417,6 +418,9 @@ TabView::TabView(TabCollectionNode* collection_node)
+     collapsed_state_changed_subscription_ =
+         state_controller->RegisterOnCollapseChanged(base::BindRepeating(
+             &TabView::OnCollapseStateChanged, base::Unretained(this)));
++    // zelium: a right click closes the branch, see CloseButtonPressed().
++    close_button_->SetTriggerableEventFlags(ui::EF_LEFT_MOUSE_BUTTON |
++                                            ui::EF_RIGHT_MOUSE_BUTTON);
+   }
+   close_button_observation_.Observe(close_button_);
+ }
+@@ -676,6 +680,11 @@ bool TabView::OnKeyReleased(const ui::KeyEvent& event) {
+ bool TabView::OnMousePressed(const ui::MouseEvent& event) {
+   CHECK(collection_node_);
+ 
++  // zelium: a click on a parent's favicon folds its branch on release.
++  if (zelium::IsTabTreeToggleEvent(*this, icon_->bounds(), event)) {
++    return true;
++  }
++
+   auto* controller = collection_node_->GetController();
+   shift_pressed_on_mouse_down_ = event.IsShiftDown();
+   RecordMousePressedInTab();
+@@ -728,6 +737,11 @@ void TabView::OnMouseReleased(const ui::MouseEvent& event) {
+   CHECK(collection_node_);
+ 
+   auto* controller = collection_node_->GetController();
++  if (zelium::IsTabTreeToggleEvent(*this, icon_->bounds(), event)) {
++    zelium::ToggleTabTreeBranch(*this);
++    controller->GetDragHandler().EndDrag(EndDragReason::kCancel);
++    return;
++  }
+   base::WeakPtr<TabView> self = weak_ptr_factory_.GetWeakPtr();
+   if (event.IsOnlyMiddleMouseButton()) {
+     if (HitTestPoint(event.location())) {
+@@ -749,6 +763,8 @@ void TabView::OnMouseReleased(const ui::MouseEvent& event) {
+ }
+ 
+ void TabView::OnMouseMoved(const ui::MouseEvent& event) {
++  // zelium: the fold chevron shows while the pointer is on a parent's favicon.
++  zelium::UpdateTabTreeToggleHover(*this, icon_->bounds(), event.location());
+   // Hover state is handled by the parent if it is split.
+   if (split_) {
+     return;
+@@ -765,6 +781,7 @@ void TabView::OnMouseMoved(const ui::MouseEvent& event) {
+ 
+ void TabView::OnMouseEntered(const ui::MouseEvent& event) {
+   CHECK(collection_node_);
++  zelium::UpdateTabTreeToggleHover(*this, icon_->bounds(), event.location());
+   UpdateHoverCard(this, HoverCardUpdateType::kHover);
+ 
+   // Hover state is handled by the parent if it is split.
+@@ -780,8 +797,17 @@ void TabView::OnMouseEntered(const ui::MouseEvent& event) {
+   UpdateHovered(true);
+ }
+ 
++ui::Cursor TabView::GetCursor(const ui::MouseEvent& event) {
++  // zelium: a parent's favicon folds its branch, so it points like a link.
++  if (zelium::IsTabTreeToggleTarget(*this, icon_->bounds(), event.location())) {
++    return ui::mojom::CursorType::kHand;
++  }
++  return View::GetCursor(event);
++}
++
+ void TabView::OnMouseExited(const ui::MouseEvent& event) {
+   CHECK(collection_node_);
++  zelium::UpdateTabTreeToggleHover(*this, icon_->bounds(), std::nullopt);
+ 
+   // Hover state is handled by the parent if it is split.
+   if (split_) {
+@@ -888,6 +914,9 @@ void TabView::PaintChildren(const views::PaintInfo& info) {
+   }
+ 
+   View::PaintChildren(info);
++
++  // zelium: the tab tree's fold chevron and an Essentials tile's badges.
++  zelium::PaintTabViewOverlays(*this, icon_->bounds(), info);
+ }
+ 
+ void TabView::OnPaint(gfx::Canvas* canvas) {
+@@ -1363,6 +1392,14 @@ void TabView::UpdateContrastRatioValues() {
+ void TabView::CloseButtonPressed(const ui::Event& event) {
+   CHECK(collection_node_);
+ 
++  // zelium: a right click closes the tab with the branch below it. The branch
++  // closes right after the tab, which may delete this view.
++  if (!zelium::PrepareTabTreeClose(*this, event)) {
++    return;
++  }
++  base::ScopedClosureRunner close_branches =
++      zelium::CloseTabTreeBranchesAfter(*this);
++
+   if (active_) {
+     base::RecordAction(base::UserMetricsAction("CloseTab_Active"));
+   } else {
+diff --git a/chrome/browser/ui/views/tabs/common/tab_view.h b/chrome/browser/ui/views/tabs/common/tab_view.h
+index c3fd595..51e12ca 100644
+--- a/chrome/browser/ui/views/tabs/common/tab_view.h
++++ b/chrome/browser/ui/views/tabs/common/tab_view.h
+@@ -141,6 +141,7 @@ class TabView : public views::View,
+   void OnMouseReleased(const ui::MouseEvent& event) override;
+   void OnMouseMoved(const ui::MouseEvent& event) override;
+   void OnMouseEntered(const ui::MouseEvent& event) override;
++  ui::Cursor GetCursor(const ui::MouseEvent& event) override;
+   void OnMouseExited(const ui::MouseEvent& event) override;
+   bool OnMouseDragged(const ui::MouseEvent& event) override;
+   void OnGestureEvent(ui::GestureEvent* event) override;
+diff --git a/chrome/browser/ui/views/tabs/common/tab_view_vertical_layout.cc b/chrome/browser/ui/views/tabs/common/tab_view_vertical_layout.cc
+index 7b275bd..adb04e1 100644
+--- a/chrome/browser/ui/views/tabs/common/tab_view_vertical_layout.cc
++++ b/chrome/browser/ui/views/tabs/common/tab_view_vertical_layout.cc
+@@ -15,6 +15,7 @@
+ #include "chrome/browser/ui/views/tabs/tab/tab_icon.h"
+ #include "chrome/browser/ui/views/tabs/tab/tab_title.h"
+ #include "chrome/browser/ui/views/tabs/tab_style_views.h"
++#include "chrome/browser/ui/views/tabs/zelium/hooks/tab_view_hooks.h"
+ #include "ui/views/view_utils.h"
+ 
+ namespace {
+diff --git a/chrome/browser/ui/views/tabs/common/unpinned_tab_container_view.cc b/chrome/browser/ui/views/tabs/common/unpinned_tab_container_view.cc
+index 058d1d0..239e1be 100644
+--- a/chrome/browser/ui/views/tabs/common/unpinned_tab_container_view.cc
++++ b/chrome/browser/ui/views/tabs/common/unpinned_tab_container_view.cc
+@@ -27,6 +27,7 @@
+ #include "chrome/browser/ui/views/tabs/common/tab_view.h"
+ #include "chrome/browser/ui/views/tabs/common/unpinned_tab_container_view_horizontal_layout.h"
+ #include "chrome/browser/ui/views/tabs/common/unpinned_tab_container_view_vertical_layout.h"
++#include "chrome/browser/ui/views/tabs/zelium/hooks/tab_view_hooks.h"
+ #include "components/tabs/public/tab_group.h"
+ #include "content/public/browser/navigation_controller.h"
+ #include "ui/base/class_property.h"
+@@ -286,6 +287,10 @@ bool UnpinnedTabContainerView::LayoutManager::IsChildVisibleInContainer(
+   if (!CanBeVisible(child)) {
+     return false;
+   }
++  // zelium: rows of collapsed tab tree branches are hidden.
++  if (zelium::IsTabTreeRowHidden(child)) {
++    return false;
++  }
+   auto drag_data =
+       UnpinnedTabContainerView().GetVisualDataForDraggedView(*child);
+   if (drag_data && drag_data->should_hide) {
+diff --git a/chrome/browser/ui/views/tabs/common/unpinned_tab_container_view_vertical_layout.cc b/chrome/browser/ui/views/tabs/common/unpinned_tab_container_view_vertical_layout.cc
+index 959e8b7..276037d 100644
+--- a/chrome/browser/ui/views/tabs/common/unpinned_tab_container_view_vertical_layout.cc
++++ b/chrome/browser/ui/views/tabs/common/unpinned_tab_container_view_vertical_layout.cc
+@@ -12,6 +12,7 @@
+ #include "chrome/browser/ui/views/tabs/common/tab_collection_node.h"
+ #include "chrome/browser/ui/views/tabs/common/tab_group_view.h"
+ #include "chrome/browser/ui/views/tabs/common/unpinned_tab_container_view.h"
++#include "chrome/browser/ui/views/tabs/zelium/hooks/tab_strip_hooks.h"
+ #include "components/tab_groups/tab_group_id.h"
+ #include "ui/gfx/geometry/rect.h"
+ #include "ui/gfx/geometry/size.h"
+@@ -87,6 +88,8 @@ UnpinnedTabContainerViewVerticalLayout::CalculateProposedLayout(
+                 collapse_state != tabs::VerticalTabStripCollapseState::kExpanded
+             ? 0
+             : horizontal_padding;
++    // zelium: rows move right by their depth in the tab tree.
++    x += zelium::GetTabTreeRowIndent(child, collapse_state);
+     views::SizeBound child_height_bound = size_bounds.height();
+     // In focused mode, pass the scroll viewport height constraint to the child
+     // focused group if the incoming size bounds height is unbounded, so that
+@@ -116,8 +119,9 @@ UnpinnedTabContainerViewVerticalLayout::CalculateProposedLayout(
+     bool should_show_child = IsChildVisibleInContainer(focused_group_id, child);
+ 
+     if (!should_show_child) {
++      // zelium: rows of a folding branch stay visible while they shrink.
+       layouts.child_layouts.emplace_back(
+-          child, false,
++          child, zelium::IsTabTreeRowFolding(child),
+           gfx::Rect(x, drag_data ? drag_data->offset.y() : height,
+                     bounds.width(), 0));
+       continue;
+diff --git a/chrome/browser/ui/views/tabs/common/vertical_tab_style_views.cc b/chrome/browser/ui/views/tabs/common/vertical_tab_style_views.cc
+index 3ae2feb..1683b70 100644
+--- a/chrome/browser/ui/views/tabs/common/vertical_tab_style_views.cc
++++ b/chrome/browser/ui/views/tabs/common/vertical_tab_style_views.cc
+@@ -14,6 +14,7 @@
+ #include "chrome/browser/ui/views/tabs/common/tab_collection_node.h"
+ #include "chrome/browser/ui/views/tabs/common/tab_strip_collection_controller.h"
+ #include "chrome/browser/ui/views/tabs/common/tab_view.h"
++#include "chrome/browser/ui/views/tabs/zelium/hooks/tab_view_hooks.h"
+ #include "chrome/grit/theme_resources.h"
+ #include "third_party/skia/include/core/SkPath.h"
+ #include "third_party/skia/include/core/SkRRect.h"
+diff --git a/chrome/browser/ui/views/tabs/dragging/tab_drag_controller.cc b/chrome/browser/ui/views/tabs/dragging/tab_drag_controller.cc
+index cdebcf0..18b694d 100644
+--- a/chrome/browser/ui/views/tabs/dragging/tab_drag_controller.cc
++++ b/chrome/browser/ui/views/tabs/dragging/tab_drag_controller.cc
+@@ -49,6 +49,7 @@
+ #include "chrome/browser/ui/views/tabs/dragging/tab_drag_context.h"
+ #include "chrome/browser/ui/views/tabs/dragging/tab_drag_target.h"
+ #include "chrome/browser/ui/views/tabs/dragging/window_finder.h"
++#include "chrome/browser/ui/views/tabs/zelium/hooks/tab_drag_controller_hooks.h"
+ #include "chrome/browser/ui/waap/window_creation.h"
+ #include "chrome/browser/ui/web_applications/app_browser_controller.h"
+ #include "chrome/browser/ui/web_applications/web_app_launch_utils.h"
+@@ -419,6 +420,8 @@ TabDragController::TabDragController()
+ TabDragController::~TabDragController() {
+   if (g_tab_drag_controller == this) {
+     g_tab_drag_controller = nullptr;
++    // zelium: the tab tree's record of this drag ends with it.
++    zelium::TabTreeModel::EndDragSession();
+   }
+ 
+   widget_observation_.Reset();
+@@ -2223,6 +2226,11 @@ void TabDragController::EndDragImpl(EndDragType type) {
+ 
+   TabDragContext* owning_context =
+       attached_context_ ? attached_context_.get() : source_context_.get();
++  // zelium: a mouse drag ended by a key lets go of the capture it took.
++  base::ScopedClosureRunner release_capture = zelium::ReleaseCaptureAfterDrag(
++      *owning_context->GetWidget(),
++      previous_state != DragState::kNotStarted &&
++          event_source_ == ui::mojom::DragEventSource::kMouse);
+   owning_context->DestroyDragController();
+ 
+   CloseOrRestoreDeferredEmptyBrowsers(std::move(deferred_browsers));
+@@ -2232,6 +2240,9 @@ void TabDragController::RevertDrag() {
+   CHECK(attached_context_);
+   CHECK(source_context_);
+ 
++  // zelium: the dragged tabs go back to their places in the tab tree.
++  zelium::CancelTabTreeDrag(source_context_->GetTabStripModel());
++
+   dragging_tabs_session_ = nullptr;
+   if (current_drag_target_) {
+     current_drag_target_->OnTabDragEnded();

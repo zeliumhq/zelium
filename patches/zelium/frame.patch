@@ -1,0 +1,1570 @@
+diff --git a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
+index 8ffc011..4f02b09 100644
+--- a/chrome/browser/ui/browser_command_controller.cc
++++ b/chrome/browser/ui/browser_command_controller.cc
+@@ -298,10 +298,9 @@ bool IsLockedForOnTask(BrowserWindowInterface* browser) {
+ }
+ #endif  // BUILDFLAG(IS_CHROMEOS)
+ 
++// zelium: whatever helium.browser.layout holds, the layout has the sidebar.
+ bool ShouldToggleVerticalCollapse(PrefService* prefs) {
+-  return prefs->GetBoolean(prefs::kVerticalCollapseShortcut) &&
+-         prefs->GetInteger(prefs::kHeliumLayout) ==
+-             std::to_underlying(HeliumLayoutType::kVertical);
++  return prefs->GetBoolean(prefs::kVerticalCollapseShortcut);
+ }
+ 
+ }  // namespace
+@@ -1559,6 +1558,14 @@ void BrowserCommandController::HandleCommandWithDisposition(
+       break;
+     }
+     case IDC_CTRL_S_SHORTCUT: {
++      // zelium: Ctrl+S hides the sidebar and puts it back, in zen mode too.
++      // A window without a sidebar saves the page, below.
++      if (ShouldToggleVerticalCollapse(profile()->GetPrefs()) &&
++          tabs::VerticalTabStripStateController::From(browser_)) {
++        ToggleCollapseVerticalTabs(browser_);
++        break;
++      }
++
+       // In zen mode with VTS, Ctrl+S toggles the side chrome visibility
+       // instead of collapsing the tab strip.
+       PrefService* prefs = profile()->GetPrefs();
+@@ -1591,6 +1598,12 @@ void BrowserCommandController::HandleCommandWithDisposition(
+       break;
+     }
+     case IDC_TOGGLE_ZEN_MODE: {
++      // zelium: compact mode is the hidden sidebar, which Ctrl+S toggles
++      // too. See docs/frameless.md.
++      if ((true)) {
++        ToggleCollapseVerticalTabs(browser_);
++        break;
++      }
+       PrefService* pref_service = profile()->GetPrefs();
+       pref_service->SetBoolean(
+           prefs::kHeliumZenMode,
+diff --git a/chrome/browser/ui/browser_commands.cc b/chrome/browser/ui/browser_commands.cc
+index 0f43a63..ac62443 100644
+--- a/chrome/browser/ui/browser_commands.cc
++++ b/chrome/browser/ui/browser_commands.cc
+@@ -2657,6 +2657,11 @@ void ToggleCollapseVerticalTabs(BrowserWindowInterface* browser) {
+   if (!controller) {
+     return;
+   }
++  // zelium: hides the sidebar or puts it back, see docs/sidebar-hide.md.
++  if ((true)) {
++    zelium::ToggleSidebar(browser);
++    return;
++  }
+   bool collapse = controller->GetCollapseState() ==
+                   tabs::VerticalTabStripCollapseState::kExpanded;
+   controller->RequestCollapse(collapse);
+diff --git a/chrome/browser/ui/browser_shortcuts/browser_shortcut_metadata.cc b/chrome/browser/ui/browser_shortcuts/browser_shortcut_metadata.cc
+index ba67971..dbe66b0 100644
+--- a/chrome/browser/ui/browser_shortcuts/browser_shortcut_metadata.cc
++++ b/chrome/browser/ui/browser_shortcuts/browser_shortcut_metadata.cc
+@@ -22,10 +22,9 @@ namespace browser_shortcuts {
+ 
+ namespace {
+ 
++// zelium: whatever helium.browser.layout holds, the layout has the sidebar.
+ bool ShouldUseVerticalCollapseLabel(const PrefService* prefs) {
+-  return prefs && prefs->GetBoolean(prefs::kVerticalCollapseShortcut) &&
+-         prefs->GetInteger(prefs::kHeliumLayout) ==
+-             std::to_underlying(HeliumLayoutType::kVertical);
++  return prefs && prefs->GetBoolean(prefs::kVerticalCollapseShortcut);
+ }
+ 
+ bool ShouldUseCopyPageUrlLabel(const PrefService* prefs) {
+@@ -343,10 +342,7 @@ std::vector<int> GetBrowserShortcutCommandsWithoutDefault(
+   commands.push_back(IDC_DEV_TOOLS_DEVICES);
+   commands.push_back(IDC_SHOW_MANAGEMENT_PAGE);
+   commands.push_back(IDC_PERFORMANCE);
+-  commands.push_back(IDC_BROWSER_LAYOUT_CLASSIC);
+-  commands.push_back(IDC_BROWSER_LAYOUT_DYNAMIC);
+-  commands.push_back(IDC_BROWSER_LAYOUT_COMPACT);
+-  commands.push_back(IDC_BROWSER_LAYOUT_VERTICAL);
++  // zelium: no commands for Helium's layouts, see docs/sidebar-hide.md.
+   commands.push_back(IDC_TOGGLE_ZEN_MODE);
+   commands.push_back(IDC_OPTIONS);
+   return commands;
+diff --git a/chrome/browser/ui/color/BUILD.gn b/chrome/browser/ui/color/BUILD.gn
+index b1ded40..7b707dc 100644
+--- a/chrome/browser/ui/color/BUILD.gn
++++ b/chrome/browser/ui/color/BUILD.gn
+@@ -46,6 +46,8 @@ source_set("mixers") {
+     "tab_group_color_ids.h",
+     "tab_strip_color_mixer.cc",
+     "tab_strip_color_mixer.h",
++    "zelium_color_mixer.cc",
++    "zelium_color_mixer.h",
+   ]
+ 
+   deps = [
+diff --git a/chrome/browser/ui/color/chrome_color_id.h b/chrome/browser/ui/color/chrome_color_id.h
+index 905ecec..514fff0 100644
+--- a/chrome/browser/ui/color/chrome_color_id.h
++++ b/chrome/browser/ui/color/chrome_color_id.h
+@@ -1193,6 +1193,15 @@
+   /* Vertical tabstrip colors. */ \
+   E_CPONLY(kColorVerticalTabStripShadow) \
+   E_CPONLY(kColorVerticalTabPinnedOutline) \
++  /* zelium: the vertical layout's surface, see zelium_color_mixer.h. */ \
++  E_CPONLY(kColorZeliumFloatingStripShadow) \
++  E_CPONLY(kColorZeliumPageOutline) \
++  E_CPONLY(kColorZeliumPageShadow) \
++  E_CPONLY(kColorZeliumSidebar) \
++  E_CPONLY(kColorZeliumSidebarCard) \
++  E_CPONLY(kColorZeliumSidebarField) \
++  E_CPONLY(kColorZeliumSidebarHover) \
++  E_CPONLY(kColorZeliumSidebarSelected) \
+   /* WebAuthn colors. */ \
+   E_CPONLY(kColorWebAuthnHoverButtonForeground) \
+   E_CPONLY(kColorWebAuthnHoverButtonForegroundDisabled) \
+diff --git a/chrome/browser/ui/color/chrome_color_mixers.cc b/chrome/browser/ui/color/chrome_color_mixers.cc
+index 721cb58..3001fe5 100644
+--- a/chrome/browser/ui/color/chrome_color_mixers.cc
++++ b/chrome/browser/ui/color/chrome_color_mixers.cc
+@@ -21,6 +21,7 @@
+ #include "chrome/browser/ui/color/omnibox_color_mixer.h"
+ #include "chrome/browser/ui/color/product_specifications_color_mixer.h"
+ #include "chrome/browser/ui/color/tab_strip_color_mixer.h"
++#include "chrome/browser/ui/color/zelium_color_mixer.h"
+ #include "ui/color/color_provider_utils.h"
+ 
+ namespace {
+@@ -73,4 +74,7 @@ void AddChromeColorMixers(ui::ColorProvider* provider,
+   if (key.app_controller) {
+     key.app_controller->AddColorMixers(provider, key);
+   }
++
++  // zelium: new colours only, made from the final values of the others.
++  AddZeliumColorMixer(provider, key);
+ }
+diff --git a/chrome/browser/ui/helium/helium_layout_state_controller.cc b/chrome/browser/ui/helium/helium_layout_state_controller.cc
+index 20dce44..4b1ef77 100644
+--- a/chrome/browser/ui/helium/helium_layout_state_controller.cc
++++ b/chrome/browser/ui/helium/helium_layout_state_controller.cc
+@@ -21,6 +21,13 @@ HeliumLayoutStateController::HeliumLayoutStateController(
+                                 *this) {
+   pref_change_registrar_.Init(pref_service_);
+ 
++  // zelium: a profile that had another layout gets Vertical, as the settings
++  // page reads the pref itself.
++  if (pref_service_->GetInteger(prefs::kHeliumLayout) !=
++      std::to_underlying(HeliumLayoutType::kVertical)) {
++    SetBrowserLayout(HeliumLayoutType::kVertical);
++  }
++
+   pref_change_registrar_.AddMultiple(
+       {prefs::kHeliumLayout, prefs::kHeliumZenMode},
+       base::BindRepeating(&HeliumLayoutStateController::NotifyStateChanged,
+@@ -52,15 +59,25 @@ bool HeliumLayoutStateController::IsDynamicLayout() const {
+ }
+ 
+ bool HeliumLayoutStateController::IsZenModeEnabled() const {
++  // zelium: compact mode is the hidden sidebar, and zen mode is never on.
++  // Its pref hides the sidebar, see docs/frameless.md.
++  if ((true)) {
++    return false;
++  }
+   return pref_service_->GetBoolean(prefs::kHeliumZenMode);
+ }
+ 
+ void HeliumLayoutStateController::SetBrowserLayout(HeliumLayoutType layout) {
++  // zelium: Vertical is the one layout there is, see GetBrowserLayout().
++  layout = HeliumLayoutType::kVertical;
+   pref_service_->SetInteger(prefs::kHeliumLayout, std::to_underlying(layout));
+ }
+ 
+ HeliumLayoutType HeliumLayoutStateController::GetBrowserLayout() const {
+   int layout_value = pref_service_->GetInteger(prefs::kHeliumLayout);
++  // zelium: Vertical, with the toolbar in the strip or on top, whatever the
++  // pref says. See docs/sidebar-hide.md.
++  layout_value = std::to_underlying(HeliumLayoutType::kVertical);
+ 
+   if (layout_value < std::to_underlying(HeliumLayoutType::kClassic) ||
+       layout_value > std::to_underlying(HeliumLayoutType::kMaxValue)) {
+diff --git a/chrome/browser/ui/layout_constants.cc b/chrome/browser/ui/layout_constants.cc
+index f9f3c44..33611ab 100644
+--- a/chrome/browser/ui/layout_constants.cc
++++ b/chrome/browser/ui/layout_constants.cc
+@@ -11,6 +11,7 @@
+ #include "chrome/browser/browser_process.h"
+ #include "chrome/browser/ui/tabs/features.h"
+ #include "chrome/browser/ui/ui_features.h"
++#include "chrome/browser/ui/views/frame/zelium/hooks/layout_constants_hooks.h"
+ #include "chrome/common/pref_names.h"
+ #include "components/omnibox/common/omnibox_features.h"
+ #include "components/prefs/pref_service.h"
+@@ -194,9 +195,8 @@ int GetLayoutConstant(LayoutConstant constant) {
+     case LayoutConstant::kVerticalTabCornerRadius:
+       return 8;
+     case LayoutConstant::kVerticalTabHeight:
+-      // Spacious density matches the height of horizontal tabs.
+-      return spacious ? GetLayoutConstant(LayoutConstant::kLocationBarHeight)
+-                      : 30;
++      // zelium: the user's row height, see docs/tab-rows.md.
++      return zelium::GetTabRowViewHeight();
+     case LayoutConstant::kVerticalTabPinnedHeight:
+       // Pinned tabs are square.
+       return GetLayoutConstant(LayoutConstant::kVerticalTabMinWidth);
+@@ -325,5 +325,6 @@ int GetVerticalTabStripCollapsedWidth() {
+ }
+ 
+ int GetVerticalTabStripDefaultUncollapsedWidth() {
+-  return IsSpaciousUiDensity() ? 220 : 200;
++  // zelium: the width of Zen's sidebar, see docs/tab-rows.md.
++  return 260;
+ }
+diff --git a/chrome/browser/ui/navigator/browser_navigator.cc b/chrome/browser/ui/navigator/browser_navigator.cc
+index 4fa259d..d9427ea 100644
+--- a/chrome/browser/ui/navigator/browser_navigator.cc
++++ b/chrome/browser/ui/navigator/browser_navigator.cc
+@@ -51,6 +51,7 @@
+ #include "chrome/browser/ui/toasts/api/toast_id.h"
+ #include "chrome/browser/ui/toasts/toast_controller.h"
+ #include "chrome/browser/ui/views/frame/browser_view.h"
++#include "chrome/browser/ui/views/frame/zelium/hooks/browser_navigator_hooks.h"
+ #include "chrome/browser/ui/waap/window_creation.h"
+ #include "chrome/browser/ui/web_applications/app_browser_controller.h"
+ #include "chrome/browser/ui/web_applications/navigation_capturing_process.h"
+@@ -264,8 +265,12 @@ bool ShouldShowNewTabToastInZenMode(const NavigateParams& params) {
+   // Don't show the toast if zen mode is disabled or if chrome with tabs
+   // is revealed. The user can already see the tab strip update in either
+   // of those cases.
++  // zelium: a hidden sidebar has the tabs out of sight as zen mode has.
+   auto* layout_controller = HeliumLayoutStateController::From(params.browser);
+-  return layout_controller && layout_controller->IsZenModeEnabled() &&
++  return layout_controller &&
++         (layout_controller->IsZenModeEnabled() ||
++          zelium::IsSidebarHidden(
++              BrowserView::GetBrowserViewForBrowser(params.browser))) &&
+          !IsTabChromeRevealedInZenMode(*layout_controller, params);
+ }
+ 
+diff --git a/chrome/browser/ui/tabs/vertical_tab_strip_state_controller_impl.cc b/chrome/browser/ui/tabs/vertical_tab_strip_state_controller_impl.cc
+index eb7a6aa..0d50618 100644
+--- a/chrome/browser/ui/tabs/vertical_tab_strip_state_controller_impl.cc
++++ b/chrome/browser/ui/tabs/vertical_tab_strip_state_controller_impl.cc
+@@ -24,6 +24,7 @@
+ #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
+ #include "chrome/browser/ui/helium/helium_layout_state_controller.h"
+ #include "chrome/browser/ui/tabs/vertical_tab_strip_state_controller.h"
++#include "chrome/browser/ui/tabs/zelium/strip_width_pref.h"
+ #include "chrome/browser/ui/toasts/api/toast_id.h"
+ #include "chrome/browser/ui/toasts/toast_controller.h"
+ #include "chrome/browser/ui/user_education/browser_user_education_interface.h"
+@@ -61,6 +62,10 @@ VerticalTabStripStateControllerImpl::VerticalTabStripStateControllerImpl(
+   is_vertical_tabs_enabled_ =
+       pref_service_->GetInteger(prefs::kHeliumLayout) ==
+       std::to_underlying(HeliumLayoutType::kVertical);
++  // zelium: the tab strip is always vertical, see docs/sidebar-hide.md.
++  is_vertical_tabs_enabled_ = true;
++  // zelium: all windows follow the width pref, see docs/tab-rows.md.
++  zelium::FollowStripWidthPref(pref_change_registrar_, *this);
+ 
+   pref_change_registrar_.AddMultiple(
+       {prefs::kHeliumLayout, prefs::kHeliumVerticalRightAligned},
+@@ -167,6 +172,10 @@ bool VerticalTabStripStateControllerImpl::ShouldDisplayVerticalTabs() const {
+ }
+ 
+ void VerticalTabStripStateControllerImpl::SetVerticalTabsEnabled(bool enabled) {
++  // zelium: nothing switches to a horizontal tab strip, see the constructor.
++  if (!enabled) {
++    return;
++  }
+   // If the user already has a pending mode switch, but tries to change tab
+   // strip mode again, ensure the toast is displayed.
+   if (enable_state_lock_count_ > 0 && enabled != is_vertical_tabs_enabled_ &&
+@@ -206,7 +215,8 @@ VerticalTabStripStateControllerImpl::GetCollapseState() const {
+ }
+ 
+ void VerticalTabStripStateControllerImpl::RequestCollapse(bool collapse) {
+-  if (!delegate_) {
++  // zelium: the strip has no collapsed form, see zelium::ToggleSidebar().
++  if (!delegate_ || collapse) {
+     return;
+   }
+ 
+@@ -272,9 +282,8 @@ void VerticalTabStripStateControllerImpl::NotifyCollapseChanged() {
+ }
+ 
+ void VerticalTabStripStateControllerImpl::OnModeChanged() {
+-  const bool new_enabled =
+-      pref_service_->GetInteger(prefs::kHeliumLayout) ==
+-      std::to_underlying(HeliumLayoutType::kVertical);
++  // zelium: always vertical, see the constructor.
++  const bool new_enabled = true;
+   if (enable_state_lock_count_ > 0) {
+     if (new_enabled != is_vertical_tabs_enabled_) {
+       MaybeShowDelayedToast(new_enabled);
+@@ -303,6 +312,10 @@ void VerticalTabStripStateControllerImpl::OnExpandOnHoverEnabledChanged() {
+ }
+ 
+ void VerticalTabStripStateControllerImpl::SetCollapsed(bool collapsed) {
++  // zelium: the strip has no collapsed form, see RequestCollapse().
++  if (collapsed) {
++    return;
++  }
+   if (state_.collapsed != collapsed) {
+     state_.collapsed = collapsed;
+     NotifyCollapseChanged();
+@@ -328,6 +341,8 @@ void VerticalTabStripStateControllerImpl::OnLockDestroyed() {
+     is_vertical_tabs_enabled_ =
+         pref_service_->GetInteger(prefs::kHeliumLayout) ==
+         std::to_underlying(HeliumLayoutType::kVertical);
++    // zelium: always vertical, see the constructor.
++    is_vertical_tabs_enabled_ = true;
+     NotifyModeChanged();
+     UpdateCollapseActionItem();
+   }
+diff --git a/chrome/browser/ui/views/frame/BUILD.gn b/chrome/browser/ui/views/frame/BUILD.gn
+index f353409..07f84ea 100644
+--- a/chrome/browser/ui/views/frame/BUILD.gn
++++ b/chrome/browser/ui/views/frame/BUILD.gn
+@@ -983,6 +983,7 @@ source_set("browser_view") {
+     "//ui/color:color_headers",
+     "//ui/compositor",
+     "//ui/content_accelerators",
++    "//ui/decoration",
+     "//ui/display",
+     "//ui/display/types",
+     "//ui/events",
+@@ -2199,7 +2200,9 @@ source_set("unit_tests") {
+     "safe_invoke/safe_invoke_unittest.cc",
+     "web_contents_close_handler_unittest.cc",
+   ]
++  sources += zelium_frame_unit_tests
+   deps = [
++    ":browser_view",
+     ":browser_view_layout_params",
+     ":frame_separator",
+     ":multi_contents_drop_target_view",
+diff --git a/chrome/browser/ui/views/frame/browser_frame_view.cc b/chrome/browser/ui/views/frame/browser_frame_view.cc
+index 46dea46..366356a 100644
+--- a/chrome/browser/ui/views/frame/browser_frame_view.cc
++++ b/chrome/browser/ui/views/frame/browser_frame_view.cc
+@@ -19,6 +19,7 @@
+ #include "chrome/browser/ui/views/frame/browser_view.h"
+ #include "chrome/browser/ui/views/frame/browser_widget.h"
+ #include "chrome/browser/ui/views/frame/safe_invoke/safe_invoke.h"
++#include "chrome/browser/ui/views/frame/zelium/hooks/browser_frame_view_hooks.h"
+ #include "chrome/browser/ui/web_applications/app_browser_controller.h"
+ #include "chrome/grit/theme_resources.h"
+ #include "third_party/skia/include/core/SkColor.h"
+@@ -192,7 +193,10 @@ int BrowserFrameView::GetRestoredWindowCornerRadius() const {
+ void BrowserFrameView::UpdateFullscreenTopUI() {}
+ 
+ bool BrowserFrameView::ShouldHideTopUIInFullscreen() const {
+-  return true;
++  // zelium: a window with the sidebar keeps it in fullscreen but in a page's
++  // own, see zelium/fullscreen.h.
++  BrowserView* const browser_view = GetBrowserView();
++  return !browser_view || zelium::ShouldHideTopUIInFullscreen(*browser_view);
+ }
+ 
+ bool BrowserFrameView::ShouldShowWebAppFrameToolbar() const {
+diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+index 81e9e94..9cb6e7b 100644
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -731,6 +731,19 @@ class BrowserView::ExclusiveAccessContextImpl
+     // Refresh Zen and the rounded frame when content fullscreen changes.
+     browser_view_->UpdateZenModeState();
+     browser_view_->multi_contents_view_->OnFullscreenStateChanged();
++#else
++    // zelium: a window that keeps its sidebar in fullscreen hides it in a
++    // page's own fullscreen alone (zelium/fullscreen.h), so a page that
++    // enters or leaves that in a fullscreen window takes the sidebar, the
++    // toolbar and the rounded frame away or brings them back, and the
++    // bookmarks bar and the toolbar's commands with them, as on Mac.
++    browser_view_->UpdateZenModeState();
++    browser_view_->multi_contents_view_->OnFullscreenStateChanged();
++    if (browser_view_->IsFullscreen()) {
++      ExclusiveAccessManager::From(browser_view_->browser())
++          ->fullscreen_controller()
++          ->FullscreenTopUIStateChanged();
++    }
+ #endif
+     browser_view_->GetFrameView()->UpdateFullscreenTopUI();
+     // Layout can change in vertical tabstrip mode when going from fullscreen
+@@ -1785,10 +1798,19 @@ float BrowserView::GetTopControlsSlideBehaviorShownRatio() const {
+ }
+ 
+ bool BrowserView::IsZenModeEnabledForLayout() const {
++  // zelium: the top chrome comes and goes as in zen mode when compact mode
++  // hides the top bar too, see docs/frameless.md.
++  if (zelium_->top_bar_hidden()) {
++    return true;
++  }
+   return IsZenModeEnabled();
+ }
+ 
+ float BrowserView::GetTopChromeRevealRatio() const {
++  // zelium: or compact mode with the top bar hidden too.
++  if (zelium_->top_bar_hidden()) {
++    return zen_top_chrome_animation_.GetCurrentValue();
++  }
+   if (!zen_mode_enabled_) {
+     return 1.f;
+   }
+@@ -1796,7 +1818,7 @@ float BrowserView::GetTopChromeRevealRatio() const {
+ }
+ 
+ float BrowserView::GetSideChromeRevealRatio() const {
+-  if (!zen_mode_enabled_) {
++  if (!zen_mode_enabled_ && !zelium_->sidebar_hidden()) {
+     return 1.f;
+   }
+   if (!ShouldDrawVerticalTabStrip()) {
+@@ -2022,6 +2044,7 @@ void BrowserView::UpdateZenModeState() {
+   if (zen_mode_enabled_ == zen_mode_enabled) {
+     // zelium: this also runs on layout changes and once the window is built.
+     zelium::UpdateSidebarToolbar(*this, vertical_tab_strip_region_view_);
++    zelium_->UpdateSidebarHidden();
+     if (zen_mode_enabled_) {
+       UpdateZenModeRevealFromCursor();
+     }
+@@ -2036,6 +2059,7 @@ void BrowserView::UpdateZenModeState() {
+   // zelium: first, as what is revealed depends on where the toolbar is.
+   UpdateZenModeTabStripCollapse();
+   zelium::UpdateSidebarToolbar(*this, vertical_tab_strip_region_view_);
++  zelium_->UpdateSidebarHidden();
+ 
+   if (zen_mode_enabled_) {
+     // When entering zen mode with pinned chrome, snap that chrome fully shown.
+@@ -2060,7 +2084,7 @@ void BrowserView::UpdateZenModeState() {
+     if (!zen_top_chrome_animation_.IsShowing()) {
+       zen_top_chrome_animation_.Show();
+     }
+-    if (!zen_side_chrome_animation_.IsShowing()) {
++    if (!zelium_->sidebar_hidden() && !zen_side_chrome_animation_.IsShowing()) {
+       zen_side_chrome_animation_.Show();
+     }
+   }
+@@ -2071,7 +2095,7 @@ void BrowserView::UpdateZenModeState() {
+ }
+ 
+ void BrowserView::UpdateZenModeEventMonitor() {
+-  if (!GetWidget() || !IsZenModeEnabled()) {
++  if (!GetWidget() || (!IsZenModeEnabled() && !zelium_->sidebar_hidden())) {
+     zen_mode_event_monitor_.reset();
+     return;
+   }
+@@ -2113,7 +2137,8 @@ bool BrowserView::IsLeavingZenSideGap(const gfx::Point& previous_point,
+ }
+ 
+ void BrowserView::UpdateZenModeRevealFromCursor() {
+-  if (!zen_mode_enabled_ || zen_reveal_paused_) {
++  if ((!zen_mode_enabled_ && !zelium_->sidebar_hidden()) ||
++      zen_reveal_paused_) {
+     return;
+   }
+ 
+@@ -2146,6 +2171,11 @@ void BrowserView::UpdateZenModeRevealFromCursor() {
+   const bool reveal_side =
+       !reveal_top && !moving_out_through_side_gap &&
+       (in_side_trigger || in_side_chrome);
++  // zelium: a strip with the toolbar comes first, a hidden one alone.
++  if (zelium_->RevealFromCursor(cursor, in_side_trigger, in_side_chrome,
++                                moving_out_through_side_gap, reveal_top)) {
++    return;
++  }
+ 
+   // Defer the collapse briefly so quick excursions don't cause the
+   // chrome to snap closed.
+@@ -2159,7 +2189,8 @@ void BrowserView::UpdateZenModeRevealFromCursor() {
+ }
+ 
+ void BrowserView::UpdateZenModeReveal(bool reveal_top, bool reveal_side) {
+-  if (!zen_mode_enabled_ || zen_reveal_paused_) {
++  if ((!zen_mode_enabled_ && !zelium_->sidebar_hidden()) ||
++      zen_reveal_paused_) {
+     return;
+   }
+ 
+@@ -2345,14 +2376,14 @@ bool BrowserView::HasOpenBubbleFromTopContainer() const {
+ }
+ 
+ void BrowserView::AppMenuShown() {
+-  if (zen_mode_enabled_) {
++  if (zen_mode_enabled_ || zelium_->sidebar_hidden()) {
+     const bool in_strip = zelium::IsToolbarInSidebar(toolbar_.get());
+     UpdateZenModeReveal(/*reveal_top=*/!in_strip, /*reveal_side=*/in_strip);
+   }
+ }
+ 
+ void BrowserView::AppMenuClosed() {
+-  if (zen_mode_enabled_) {
++  if (zen_mode_enabled_ || zelium_->sidebar_hidden()) {
+     UpdateZenModeRevealFromCursor();
+   }
+ }
+@@ -6224,6 +6255,12 @@ void BrowserView::OnThemeChanged() {
+ 
+   // Theme changes may recreate caption buttons, resetting their opacity.
+   // Reapply zen mode state so buttons stay hidden during zen mode.
++  // zelium: and while compact mode hides the top bar.
++  if (!zen_mode_enabled_ && zelium_->top_bar_hidden()) {
++    if (auto* frame_view = GetFrameView()) {
++      frame_view->SetCaptionButtonsOpacity(GetTopChromeRevealRatio());
++    }
++  }
+   if (zen_mode_enabled_) {
+     if (auto* frame_view = GetFrameView()) {
+       frame_view->SetCaptionButtonsOpacity(GetTopChromeRevealRatio());
+@@ -7137,7 +7174,7 @@ void BrowserView::OnWillChangeFocus(View* focused_before, View* focused_now) {
+ }
+ void BrowserView::OnDidChangeFocus(View* focused_before, View* focused_now) {
+   UpdateAccessibleNameForRootView();
+-  if (zen_mode_enabled_) {
++  if (zen_mode_enabled_ || zelium_->sidebar_hidden()) {
+     UpdateZenModeRevealFromCursor();
+   }
+ }
+@@ -7234,7 +7271,10 @@ void BrowserView::FrameColorsChanged() {
+     web_app_window_title_->SetBackgroundColor(frame_color);
+     web_app_window_title_->SetEnabledColor(caption_color);
+   }
+-  GetWidget()->SetBackgroundColor(kColorToolbar);
++  // zelium: what shows before the views paint, as on a resize.
++  GetWidget()->SetBackgroundColor(zelium::UsesSidebarSurface(this)
++                                      ? kColorZeliumSidebar
++                                      : kColorToolbar);
+ }
+ 
+ void BrowserView::UpdateAccessibleNameForAllTabs() {
+diff --git a/chrome/browser/ui/views/frame/contents_container_view.cc b/chrome/browser/ui/views/frame/contents_container_view.cc
+index 4196dc2..cb29366 100644
+--- a/chrome/browser/ui/views/frame/contents_container_view.cc
++++ b/chrome/browser/ui/views/frame/contents_container_view.cc
+@@ -28,6 +28,7 @@
+ #include "chrome/browser/ui/views/frame/scrim_view.h"
+ #include "chrome/browser/ui/views/frame/tab_modal_dialog_host.h"
+ #include "chrome/browser/ui/views/frame/top_container_view.h"
++#include "chrome/browser/ui/views/frame/zelium/hooks/contents_container_view_hooks.h"
+ #include "chrome/browser/ui/views/helium/frame_corner_radius.h"
+ #include "chrome/browser/ui/views/indigo/indigo_toolbar.h"
+ #include "chrome/browser/ui/views/new_tab_footer/footer_web_view.h"
+@@ -199,8 +200,12 @@ void ContentsContainerView::UpdateBorderAndOverlay(bool is_in_split,
+                                                    bool round_bottom_left,
+                                                    bool round_bottom_right) {
+   const bool split_changed = is_in_split != is_in_split_;
++  // zelium: the page card has its own radius and outline.
++  const bool page_card_changed =
++      zelium::UpdatePageCardRadius(*this, browser_view_, should_round_contents);
++  const bool page_card = zelium::GetPageCardRadiusOf(*this) >= 0;
+   const bool rounded_contents_changed =
+-      should_round_contents != should_round_contents_;
++      should_round_contents != should_round_contents_ || page_card_changed;
+   const bool corner_state_changed =
+       round_top_left_window_corner_ != round_top_left ||
+       round_top_right_window_corner_ != round_top_right ||
+@@ -238,10 +243,19 @@ void ContentsContainerView::UpdateBorderAndOverlay(bool is_in_split,
+       UpdateBorderRoundedCorners();
+     }
+ 
+-    if (is_in_split) {
++    if (is_in_split && page_card && !is_highlighted) {
++      // zelium: a pane is a page card with the card's outline. The active one
++      // has the quiet outline Chromium gives the inactive pane.
++      container_outline_->UpdateState(
++          false, is_active ? kColorMultiContentsViewInactiveContentOutline
++                           : kColorZeliumPageOutline);
++    } else if (is_in_split) {
+       container_outline_->UpdateState(is_active, is_highlighted);
+     } else if (browser_view_->GetIsNormalType()) {
+-      container_outline_->UpdateState(false, kColorToolbarContentAreaSeparator);
++      container_outline_->UpdateState(false,
++                                      page_card
++                                          ? kColorZeliumPageOutline
++                                          : kColorToolbarContentAreaSeparator);
+     } else {
+       container_outline_->SetVisible(false);
+     }
+@@ -336,8 +350,12 @@ void ContentsContainerView::UpdateBorderRoundedCorners() {
+     return;
+   }
+ 
+-  const int frame_radius = GetPaddedFrameRadius();
+-  const int generic_radius = GetGenericFrameRadius();
++  // zelium: no corner of a page card is at a corner of the window.
++  const int page_card_radius = zelium::GetPageCardRadiusOf(*this);
++  const int frame_radius =
++      page_card_radius >= 0 ? page_card_radius : GetPaddedFrameRadius();
++  const int generic_radius =
++      page_card_radius >= 0 ? page_card_radius : GetGenericFrameRadius();
+ 
+   const int lower_left_radius =
+       round_bottom_left_window_corner_ ? frame_radius : generic_radius;
+diff --git a/chrome/browser/ui/views/frame/layout/browser_view_layout_delegate_impl.cc b/chrome/browser/ui/views/frame/layout/browser_view_layout_delegate_impl.cc
+index 7236c33..0317411 100644
+--- a/chrome/browser/ui/views/frame/layout/browser_view_layout_delegate_impl.cc
++++ b/chrome/browser/ui/views/frame/layout/browser_view_layout_delegate_impl.cc
+@@ -138,6 +138,13 @@ BrowserViewLayoutDelegateImpl::GetBrowserWindowState() const {
+       return WindowState::kFullscreenWithToolbar;
+     }
+ #endif
++    // zelium: a window that keeps its top UI in fullscreen, as one with the
++    // sidebar does but in a page's own fullscreen, is laid out as a maximized
++    // one (zelium/fullscreen.h).
++    if (const BrowserFrameView* const frame = GetFrameView();
++        frame && !frame->ShouldHideTopUIInFullscreen()) {
++      return WindowState::kMaximized;
++    }
+     return WindowState::kFullscreen;
+   }
+   if (browser_view_->IsMaximized()) {
+diff --git a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
+index b0ff5c1..ea513fa 100644
+--- a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
++++ b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
+@@ -89,6 +89,8 @@ struct ZenModeLayoutState {
+   float side_chrome_ratio = 1.0f;
+   int vertical_tab_strip_padding = 0;
+   int vertical_tab_strip_top_padding = 0;
++  // zelium: the same below a bar across the top of the window.
++  int vertical_tab_strip_top_padding_under_bar = 0;
+ 
+   bool TopChromeVisible() const { return top_chrome_ratio > 0.0f; }
+ 
+@@ -132,14 +134,20 @@ gfx::Rect SlideBoundsFromSide(const gfx::Rect& bounds,
+   return slid;
+ }
+ 
++// zelium: a sidebar hidden outside zen mode floats as zen mode's unpinned one,
++// and `page_card` says whether the page has the rounded frame.
+ ZenModeLayoutState GetZenModeLayoutState(
+     const BrowserViewLayoutDelegate& delegate,
+-    bool vertical_tab_strip_active) {
++    bool vertical_tab_strip_active,
++    bool sidebar_hidden,
++    bool toolbar_on_top,
++    bool page_card) {
+   ZenModeLayoutState state;
+   state.enabled = delegate.IsZenModeEnabledForLayout();
+-  state.floating_vertical_tab_strip = state.enabled &&
+-                                      vertical_tab_strip_active &&
+-                                      !delegate.IsZenModeSideChromePinned();
++  state.floating_vertical_tab_strip =
++      vertical_tab_strip_active &&
++      ((state.enabled && !delegate.IsZenModeSideChromePinned()) ||
++       sidebar_hidden);
+   state.top_chrome_ratio = delegate.GetTopChromeRevealRatio();
+   state.side_chrome_ratio = delegate.GetSideChromeRevealRatio();
+ 
+@@ -151,7 +159,22 @@ ZenModeLayoutState GetZenModeLayoutState(
+   const int revealed_top_padding =
+       std::max(0, GetGenericFrameRadius() -
+                       GetLayoutConstant(LayoutConstant::kHeliumBasePadding));
+-  if (delegate.IsZenModeTopChromePinned()) {
++  // zelium: a bar across the top that keeps its room, the toolbar on top or
++  // the bookmarks bar outside zen mode, or zen mode's pinned top chrome, has
++  // the page card right under it. The card is level with the page card
++  // there, as it is at the window's other edges, and covers its corner
++  // (docs/window-corners.md).
++  const bool bar_keeps_room =
++      !state.enabled || delegate.IsZenModeTopChromePinned();
++  // zelium: so does a hidden sidebar whose top bar hides too, which with the
++  // toolbar in the strip is zelium's bar above the page, see
++  // PutStripUnderWindowControlsBar().
++  if ((!state.enabled || sidebar_hidden) && !toolbar_on_top) {
++    // zelium: a toolbar in the strip left no bar for the card to hang under.
++    state.vertical_tab_strip_top_padding = state.vertical_tab_strip_padding;
++  } else if (bar_keeps_room && page_card) {
++    state.vertical_tab_strip_top_padding = 0;
++  } else if (delegate.IsZenModeTopChromePinned()) {
+     state.vertical_tab_strip_top_padding = revealed_top_padding;
+   } else {
+     state.vertical_tab_strip_top_padding =
+@@ -159,6 +182,8 @@ ZenModeLayoutState GetZenModeLayoutState(
+                     1.0f - state.top_chrome_ratio) +
+         ScaleExtent(revealed_top_padding, state.top_chrome_ratio);
+   }
++  state.vertical_tab_strip_top_padding_under_bar =
++      bar_keeps_room && page_card ? 0 : state.vertical_tab_strip_top_padding;
+   return state;
+ }
+ 
+@@ -965,7 +990,17 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+   const bool show_dynamic_tab_strip =
+       ShowDynamicTabStrip(layout_data_->tab_strip_type);
+   const ZenModeLayoutState zen = GetZenModeLayoutState(
+-      delegate(), layout_data_->tab_strip_type == TabStripType::kVertical);
++      delegate(), layout_data_->tab_strip_type == TabStripType::kVertical,
++      zelium::IsSidebarHidden(
++          views::AsViewClass<BrowserView>(views().browser_view.get())),
++      IsParentedTo(views().toolbar, views().top_container),
++      views().multi_contents_view->ShouldUseRoundedFrame());
++  // zelium: the top bar that hides with the sidebar slides over the page,
++  // see top_bar_over_page.h.
++  const bool top_bar_over_page =
++      zelium::IsTopBarOverPage(
++          views::AsViewClass<BrowserView>(views().browser_view.get())) &&
++      IsParentedTo(views().toolbar, views().top_container);
+   std::optional<int> dynamic_tab_strip_top;
+   const HorizontalLayout& horizontal_layout = layout_data_->horizontal_layout;
+   const bool infobar_visible = delegate().IsInfobarVisible();
+@@ -1041,6 +1076,26 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+   const VerticalTabStripAnimation& vertical_tab_strip_animation =
+       layout_data_->vertical_tab_strip_animation;
+   gfx::Rect vertical_tab_strip_bounds;
++  // zelium: a docked sidebar that is being hidden or put back slides out of
++  // the window or in, see docs/sidebar-hide.md: `dock_strip` is how much of
++  // it is in, `dock_page` how much of its room the page leaves it. One put
++  // back from its card goes from the card's place to its own, at `dock_card`.
++  float dock_strip = 1.0f;
++  float dock_page = 1.0f;
++  gfx::Rect dock_card;
++  const bool docking =
++      layout_data_->tab_strip_type == TabStripType::kVertical &&
++      !zen.floating_vertical_tab_strip &&
++      IsParentedTo(views().vertical_tab_strip_region_view,
++                   views().browser_view) &&
++      zelium::GetSidebarDockMotion(
++          views::AsViewClass<BrowserView>(views().browser_view.get()),
++          dock_strip, dock_page);
++  const bool docking_from_card =
++      docking &&
++      zelium::GetSidebarCardMorph(
++          views::AsViewClass<BrowserView>(views().browser_view.get()),
++          dock_card);
+   if (IsParentedTo(views().vertical_tab_strip_region_view,
+                    views().browser_view)) {
+     if (layout_data_->tab_strip_type == TabStripType::kVertical) {
+@@ -1098,6 +1153,23 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+             vertical_tab_strip_bounds, params.visual_client_area,
+             zen.side_chrome_ratio, vertical_right_aligned);
+       }
++      // zelium: see `docking` above. From its card it moves and grows to its
++      // place as the page makes room.
++      if (docking_from_card) {
++        const gfx::Rect docked = vertical_tab_strip_bounds;
++        const auto toward_docked = [dock_page](int from, int to) {
++          return from + base::ClampRound((to - from) * dock_page);
++        };
++        vertical_tab_strip_bounds = gfx::Rect(
++            toward_docked(dock_card.x(), docked.x()),
++            toward_docked(dock_card.y(), docked.y()),
++            toward_docked(dock_card.width(), docked.width()),
++            toward_docked(dock_card.height(), docked.height()));
++      } else if (docking) {
++        vertical_tab_strip_bounds = SlideBoundsFromSide(
++            vertical_tab_strip_bounds, params.visual_client_area, dock_strip,
++            vertical_right_aligned);
++      }
+ 
+       if (layout_data_->window_state == WindowState::kFullscreenWithToolbar &&
+           layout_data_->separator_info.adjust_for_missing_separator) {
+@@ -1125,6 +1197,15 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+       }
+ 
+       vertical_tab_strip_width = vertical_tab_strip_bounds.width();
++      // zelium: the page leaves it as much of its room as `dock_page` says,
++      // as beside a side panel that slides.
++      if (docking) {
++        const int overlap = vertical_tab_strip_hover_width +
++                            GetVerticalTabStripContentOverlap();
++        vertical_tab_strip_width =
++            overlap + base::ClampRound((vertical_tab_strip_width - overlap) *
++                                       dock_page);
++      }
+       if (!zen.floating_vertical_tab_strip) {
+         // Expand on hover overlaps the contents instead of resizing them.
+         const int inset_amount = vertical_tab_strip_width -
+@@ -1134,6 +1215,8 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+                                /*leading=*/!vertical_right_aligned);
+       }
+ 
++      // zelium: for the sidebar's slide, see `if (docking)` below.
++      const gfx::Rect unclipped_without_strip = unclipped_contents_region;
+       // Let the vertical tab strip animate out over the content.
+       if (vertical_tab_strip_animation.current_motion) {
+         const bool vertical_tab_strip_resize_animation =
+@@ -1148,6 +1231,13 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+                         horizontal_layout.vertical_tab_strip_width,
+                         !vertical_right_aligned);
+       }
++      // zelium: where a page beside a side panel that slides is laid out
++      // once and cut (kClipAndSingleReflow, no platform today), so is this
++      // one, at its size with the sidebar hidden.
++      if (docking) {
++        clip_content_for_animation = true;
++        unclipped_contents_region = unclipped_without_strip;
++      }
+     }
+     layout.AddChild(views().vertical_tab_strip_region_view,
+                     vertical_tab_strip_bounds,
+@@ -1205,11 +1295,15 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+ 
+     if (layout_data_->tab_strip_type == TabStripType::kVertical &&
+         !zen.floating_vertical_tab_strip) {
++      // zelium: as much as the page leaves the sidebar that slides.
++      const int vertical_width =
++          docking ? base::ClampRound(
++                        horizontal_layout.vertical_tab_strip_width * dock_page)
++                  : horizontal_layout.vertical_tab_strip_width;
+       auto& top_container_children = top_container_layout.children;
+       auto bookmarks_child = top_container_children.find(views().bookmark_bar);
+       if (bookmarks_child != top_container_children.end() &&
+           !bookmarks_child->second.bounds.IsEmpty()) {
+-        const int vertical_width = horizontal_layout.vertical_tab_strip_width;
+         gfx::Rect& bookmarks_bounds = bookmarks_child->second.bounds;
+         bookmarks_bounds.set_width(
+             std::max(0, bookmarks_bounds.width() - vertical_width));
+@@ -1221,7 +1315,6 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+           top_container_children.find(views().top_container_separator);
+       if (separator_child != top_container_children.end() &&
+           !separator_child->second.bounds.IsEmpty()) {
+-        const int vertical_width = horizontal_layout.vertical_tab_strip_width;
+         gfx::Rect& separator_bounds = separator_child->second.bounds;
+         separator_bounds.set_width(
+             std::max(0, separator_bounds.width() - vertical_width));
+@@ -1254,6 +1347,19 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+       AdjustTopContainerForZenMode(top_container_layout, params,
+                                    zen.top_chrome_ratio);
+     }
++    // zelium: the page stays where it is with the bar hidden, and the bar
++    // slides over it.
++    if (top_bar_over_page) {
++      ProposedLayout hidden_top_bar(
++          gfx::Rect(top_container_layout.bounds.origin(),
++                    gfx::Size(top_container_layout.bounds.width(), 0)),
++          std::nullopt);
++      BrowserLayoutParams hidden_params = params;
++      AdjustTopContainerForZenMode(hidden_top_bar, hidden_params,
++                                   /*top_chrome_ratio=*/0.0f);
++      params.visual_client_area.SetVerticalBounds(
++          hidden_top_bar.bounds.bottom(), params.visual_client_area.bottom());
++    }
+ 
+     // The floating VTS offset only accounts for toolbar height, but the
+     // top container may be taller (e.g. bookmarks bar, zen border strip).
+@@ -1263,7 +1369,8 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+       auto it = layout.children.find(views().vertical_tab_strip_region_view);
+       if (it != layout.children.end()) {
+         const int tc_bottom = top_container_layout.bounds.bottom();
+-        const int floating_top = tc_bottom + zen.vertical_tab_strip_top_padding;
++        const int floating_top =
++            tc_bottom + zen.vertical_tab_strip_top_padding_under_bar;
+         if (it->second.bounds.y() < floating_top) {
+           it->second.bounds.set_y(floating_top);
+           it->second.bounds.set_height(
+@@ -1272,6 +1379,24 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+         }
+       }
+     }
++
++    // zelium: the page card's top under the bar over the page, but not over
++    // the sidebar that floats there too.
++    if (top_bar_over_page) {
++      const auto strip =
++          layout.children.find(views().vertical_tab_strip_region_view);
++      gfx::Rect card_tops_bounds;
++      if (views::View* const card_tops = zelium::GetTopBarCardTops(
++              views::AsViewClass<BrowserView>(views().browser_view.get()),
++              top_container_layout.bounds,
++              zen.floating_vertical_tab_strip && strip != layout.children.end()
++                  ? strip->second.bounds
++                  : gfx::Rect(),
++              card_tops_bounds)) {
++        layout.AddChild(card_tops, card_tops_bounds,
++                        !card_tops_bounds.IsEmpty());
++      }
++    }
+   }
+ 
+   if (dynamic_tab_strip) {
+@@ -1425,8 +1550,9 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+     params.SetTop(top_container_layout.bounds.bottom());
+   }
+ 
++  // zelium: a sidebar that has slid all the way out is attached no more.
+   if (layout_data_->tab_strip_type == TabStripType::kVertical &&
+-      !zen.floating_vertical_tab_strip) {
++      !zen.floating_vertical_tab_strip && (!docking || dock_page > 0.0f)) {
+     if (delegate().IsVerticalTabStripRightAligned()) {
+       trailing_side_chrome_attached = true;
+       trailing_vertical_tab_strip_attached = true;
+@@ -1469,10 +1595,12 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+   // especially obvious in split view, where turning the separator off provides
+   // the required top padding.
+   const auto& separator_info = layout_data_->separator_info;
+-  // zelium: a page at the window's top edge has nothing to be separated from.
++  // zelium: a page at the window's top edge has nothing to be separated from,
++  // nor one under the bar that slides over it.
+   const bool page_at_window_top =
++      top_bar_over_page ||
+       params.visual_client_area.y() ==
+-      layout_data_->revised_params.visual_client_area.y();
++          layout_data_->revised_params.visual_client_area.y();
+   views().multi_contents_view->SetTopChromeAttachmentState(
+       infobar_visible && should_use_rounded_frame,
+       separator_info.multi_contents_separator && !page_at_window_top &&
+@@ -1485,10 +1613,13 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+         layout_data_->window_state == WindowState::kFullscreen ||
+                 infobar_visible
+             ? MultiContentsView::kSplitViewContentInset
++            // zelium: under the bar over the page, as with the bar hidden.
+             : zen.enabled
+                   ? ScaleExtent(MultiContentsView::kSplitViewContentInset,
+-                                std::clamp(1.0f - zen.top_chrome_ratio, 0.0f,
+-                                           1.0f))
++                                std::clamp(1.0f - (top_bar_over_page
++                                                       ? 0.0f
++                                                       : zen.top_chrome_ratio),
++                                           0.0f, 1.0f))
+                   : 0;
+     const bool include_leading_inset =
+         separator_info.shadow_box ||
+@@ -1516,17 +1647,29 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+ 
+   views().multi_contents_view->SetAttachedSideChromeVisibility(
+       leading_side_chrome_attached, trailing_side_chrome_attached);
++  // zelium: as far as the page makes room for a sidebar that slides.
++  const double strip_attached = docking ? dock_page : 1.0;
++  zelium::UpdatePageInsetsBesideStrip(
++      *views().multi_contents_view,
++      leading_vertical_tab_strip_attached ? strip_attached : 0.0,
++      trailing_vertical_tab_strip_attached ? strip_attached : 0.0,
++      horizontal_layout.has_side_panel() && side_panel_leading,
++      horizontal_layout.has_side_panel() ? side_panel_reveal_amount : 0.0);
+ 
+   // Update the multi-contents view about if we will be animating content
+   // bounds. This is to make optimizations during animations e.g. avoid
+   // repositioning status bubble.
++  // zelium: and as the sidebar slides, which moves the page's origin on the
++  // physical left.
+   const bool is_origin_changing =
+       (side_panel_is_animating && !views().side_panel->IsRightAligned()) ||
+       (vertical_tab_strip_animation.is_expanding_or_collapsing() &&
+-       !base::i18n::IsRTL());
++       !base::i18n::IsRTL()) ||
++      (docking && vertical_right_aligned == base::i18n::IsRTL());
+   views().multi_contents_view->SetIsAnimatingContent(
+       side_panel_is_animating ||
+-          vertical_tab_strip_animation.is_expanding_or_collapsing(),
++          vertical_tab_strip_animation.is_expanding_or_collapsing() ||
++          docking,
+       is_origin_changing);
+ 
+   // Lay out contents container. The contents container contains the multi-
+@@ -1630,6 +1773,16 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+     int floating_corner_radius = GetGenericFrameRadius();
+     if (zen.floating_vertical_tab_strip) {
+       floating_style = FloatingStyle::kDetached;
++      floating_corner_radius = zelium::GetFloatingSidebarCornerRadius(
++          views::AsViewClass<BrowserView>(views().browser_view.get()));
++    } else if (docking_from_card) {
++      // zelium: put back from its card, it is one until it is docked, its
++      // corners squaring off as it comes to its place.
++      floating_style = FloatingStyle::kDetached;
++      floating_corner_radius = base::ClampRound(
++          zelium::GetFloatingSidebarCornerRadius(
++              views::AsViewClass<BrowserView>(views().browser_view.get())) *
++          (1.0f - dock_page));
+     } else if (vertical_tab_strip_animation.expand_on_hover_width > 0.0) {
+       floating_style = vertical_right_aligned ? FloatingStyle::kAttachedTrailing
+                                               : FloatingStyle::kAttachedLeading;
+@@ -1682,7 +1835,11 @@ gfx::Rect BrowserViewTabbedLayoutImpl::CalculateTopContainerLayout(
+   const bool show_dynamic_tab_strip =
+       ShowDynamicTabStrip(layout_data_->tab_strip_type);
+   const ZenModeLayoutState zen = GetZenModeLayoutState(
+-      delegate(), layout_data_->tab_strip_type == TabStripType::kVertical);
++      delegate(), layout_data_->tab_strip_type == TabStripType::kVertical,
++      zelium::IsSidebarHidden(
++          views::AsViewClass<BrowserView>(views().browser_view.get())),
++      IsParentedTo(views().toolbar, views().top_container),
++      views().multi_contents_view->ShouldUseRoundedFrame());
+ 
+   if (IsParentedTo(views().horizontal_tab_strip_region_view,
+                    views().top_container)) {
+@@ -1731,6 +1888,14 @@ gfx::Rect BrowserViewTabbedLayoutImpl::CalculateTopContainerLayout(
+     }
+     layout.AddChild(views().toolbar, toolbar_bounds,
+                     toolbar_visible && toolbar_bounds.height() > 0);
++    // zelium: the window buttons of the top bar that slides over the page,
++    // in the room the toolbar leaves them, see window_controls.h.
++    if (const auto window_controls = zelium::GetWindowControlsOnTopBarLayout(
++            *views().top_container, params.visual_client_area,
++            toolbar_bounds)) {
++      layout.AddChild(window_controls->view, window_controls->bounds,
++                      window_controls->visible);
++    }
+   }
+ 
+   // Clamp the margins visually by overlapping toolbar and the tab strip
+diff --git a/chrome/browser/ui/views/frame/multi_contents_background_view.cc b/chrome/browser/ui/views/frame/multi_contents_background_view.cc
+index 90bb056..2e1707a 100644
+--- a/chrome/browser/ui/views/frame/multi_contents_background_view.cc
++++ b/chrome/browser/ui/views/frame/multi_contents_background_view.cc
+@@ -5,6 +5,7 @@
+ #include "chrome/browser/ui/views/frame/multi_contents_background_view.h"
+ 
+ #include "chrome/browser/ui/views/frame/themed_background.h"
++#include "chrome/browser/ui/views/frame/zelium/hooks/multi_contents_background_view_hooks.h"
+ #include "chrome/browser/ui/views/helium/native_frame_materials.h"
+ #include "ui/base/metadata/metadata_impl_macros.h"
+ #include "ui/compositor/layer_solid_color.h"
+@@ -53,13 +54,17 @@ void MultiContentsBackgroundView::OnPaint(gfx::Canvas* canvas) {
+     return;
+   }
+   ThemedBackground::PaintBackground(canvas, this, browser_view_);
++  // zelium: the page card's shadow on the sidebar surface.
++  zelium::PaintPageShadows(*canvas, *this, browser_view_);
+ }
+ 
+ ui::LayerType MultiContentsBackgroundView::CalculateLayerType() const {
+   const bool has_custom_image =
+       !ThemedBackground::GetBackgroundColor(this, browser_view_).has_value();
+   const bool use_native_materials =
+-      helium::ShouldUseNativeFrameMaterials(browser_view_);
++      helium::ShouldUseNativeFrameMaterials(browser_view_) ||
++      // zelium: the surface has the page's shadow painted on it.
++      zelium::UsesSidebarSurface(browser_view_);
+   return has_custom_image || use_native_materials ? ui::LAYER_TEXTURED
+                                                  : ui::LAYER_SOLID_COLOR;
+ }
+diff --git a/chrome/browser/ui/views/frame/multi_contents_view.cc b/chrome/browser/ui/views/frame/multi_contents_view.cc
+index d3fcd60..e9186df 100644
+--- a/chrome/browser/ui/views/frame/multi_contents_view.cc
++++ b/chrome/browser/ui/views/frame/multi_contents_view.cc
+@@ -32,6 +32,7 @@
+ #include "chrome/browser/ui/views/frame/safe_invoke/safe_invoke.h"
+ #include "chrome/browser/ui/views/frame/scrim_view.h"
+ #include "chrome/browser/ui/views/frame/themed_background.h"
++#include "chrome/browser/ui/views/frame/zelium/hooks/multi_contents_view_hooks.h"
+ #include "chrome/browser/ui/views/new_tab_footer/footer_web_view.h"
+ #include "chrome/browser/ui/views/toolbar/toolbar_view.h"
+ #include "chrome/common/pref_names.h"
+@@ -468,8 +469,10 @@ int MultiContentsView::GetInactiveIndex() const {
+ 
+ void MultiContentsView::MaybeUpdateContentsBorderAndOverlay() {
+   top_chrome_attached_for_border_ = IsTopChromeAttachedForBorder();
+-  if (IsInSplitView() || ShouldUseRoundedFrame()) {
++  // zelium: also when compact mode has just turned the rounded frame off.
++  if (IsInSplitView() || is_rounded_frame_pref_enabled_) {
+     UpdateContentsBorderAndOverlay();
++    InvalidateLayout();
+   }
+ }
+ 
+@@ -571,6 +574,11 @@ views::ProposedLayout MultiContentsView::CalculateProposedLayout(
+   layouts.child_layouts.emplace_back(background_view_.get(), show_background,
+                                      available_space);
+ 
++  // zelium: the room the page keeps from the strip, also for a drop target.
++  if (is_in_split || should_use_rounded_frame) {
++    available_space.Inset(zelium::GetPageInsetsBesideStrip(*this));
++  }
++
+   if (IsDragAndDropEnabled()) {
+     available_space = CalculateDropTargetLayout(
+         available_space, attached_chrome, layouts.child_layouts);
+@@ -580,7 +588,10 @@ views::ProposedLayout MultiContentsView::CalculateProposedLayout(
+       CalculateSeparatorLayouts(available_space, layouts.child_layouts);
+ 
+   if (IsInSplitView()) {
+-    available_space.Inset(split_view_insets_);
++    // zelium: room above the panes when no chrome is attached there, and the
++    // page card's distance from the window's edges on the sidebar surface.
++    available_space.Inset(zelium::GetSplitPaneInsets(
++        browser_view_, split_view_insets_, attached_chrome.top));
+   } else if (should_use_rounded_frame) {
+     gfx::Insets single_insets(kSplitViewContentInset);
+     single_insets.set_top(attached_chrome.TopInset());
+@@ -590,7 +601,8 @@ views::ProposedLayout MultiContentsView::CalculateProposedLayout(
+     single_insets.set_right(contents_separators_.trailing_side_chrome_attached
+                                 ? 0
+                                 : kSplitViewContentInset);
+-    available_space.Inset(single_insets);
++    available_space.Inset(
++        zelium::GetPageCardInsets(browser_view_, single_insets));
+   }
+   ViewSizes sizes = GetViewSizes(available_space);
+ 
+@@ -628,6 +640,11 @@ views::ProposedLayout MultiContentsView::CalculateProposedLayout(
+ }
+ 
+ void MultiContentsView::BeforeApplyLayout(const views::ProposedLayout& layout) {
++  // zelium: nothing else tells this view what comes and goes above a page
++  // with the toolbar in the strip, and the page cards' shadows follow.
++  MaybeUpdateBorderForZenReveal();
++  zelium::RepaintPageShadowsForLayout(browser_view_, *this, background_view_,
++                                      layout);
+   if (!target_content_bounds_) {
+     for (auto& contents : contents_container_views_) {
+       contents->SetTargetContentBounds(std::nullopt);
+@@ -752,6 +769,10 @@ gfx::Rect MultiContentsView::CalculateDropTargetLayout(
+     int top_margin = 0;
+     if (IsInSplitView() || should_use_rounded_frame || zen_mode) {
+       top_margin = attached_chrome.TopInset();
++      // zelium: level with the page card or the panes of a split.
++      if (top_margin > 0 && zelium::UsesSidebarSurface(browser_view_)) {
++        top_margin = zelium::GetPageCardInset();
++      }
+     } else if (contents_separators_.should_show_top) {
+       top_margin =
+           contents_separators_.top_separator->GetPreferredSize().height();
+@@ -889,11 +910,23 @@ bool MultiContentsView::ShouldUseRoundedFrame() const {
+   const views::Widget* widget = browser_view_->GetWidget();
+   const bool is_fullscreen = widget && widget->IsFullscreen();
+ #endif
++  // zelium: no frame in compact mode with the toolbar in the strip. Zen
++  // mode's alone: a hidden sidebar whose top bar hides too keeps the frame.
++  // A window that keeps its sidebar in fullscreen keeps the frame there too,
++  // but in compact mode (zelium/fullscreen.h).
+   return browser_view_->GetIsNormalType() && is_rounded_frame_pref_enabled_ &&
+-         !is_fullscreen;
++         (!is_fullscreen ||
++          !zelium::DropsRoundedFrameInFullscreen(*browser_view_)) &&
++         (!browser_view_->IsZenModeEnabledForLayout() ||
++          zelium::IsTopBarHidden(browser_view_) ||
++          !zelium::IsToolbarInSidebar(browser_view_));
+ }
+ 
+ bool MultiContentsView::IsTopChromeAttachedForBorder() const {
++  if (!top_edge_attached_to_infobar_ &&
++      zelium::IsNothingAbovePage(*browser_view_)) {
++    return false;
++  }
+   return top_edge_attached_to_infobar_ ||
+          IsTopChromeAttached(*browser_view_,
+                              contents_separators_.should_show_top);
+@@ -939,6 +972,11 @@ void MultiContentsView::UpdateContentsBorderAndOverlay() const {
+       can_use_system_corners && trailing_edge_is_window_edge &&
+       !is_drop_target_on_bottom;
+ 
++  // zelium: the background paints the page card's shadow.
++  if (zelium::UsesSidebarSurface(browser_view_)) {
++    background_view_->SchedulePaint();
++  }
++
+   for (auto& contents_container_view : contents_container_views_) {
+     const bool is_active =
+         contents_container_view->contents_view() == GetActiveContentsView();
+diff --git a/chrome/browser/ui/views/frame/opaque_browser_frame_view.cc b/chrome/browser/ui/views/frame/opaque_browser_frame_view.cc
+index 66aa077..b1108b2 100644
+--- a/chrome/browser/ui/views/frame/opaque_browser_frame_view.cc
++++ b/chrome/browser/ui/views/frame/opaque_browser_frame_view.cc
+@@ -543,6 +543,12 @@ bool OpaqueBrowserFrameView::ShouldShowCaptionButtons() const {
+ }
+ 
+ void OpaqueBrowserFrameView::SetCaptionButtonsOpacity(float opacity) {
++  // zelium: the top bar that slides over the page has zelium's buttons,
++  // which slide with it, see top_bar_over_page.h. The frame's stay laid out,
++  // which leaves the toolbar their room.
++  if (zelium::IsTopBarOverPage(GetBrowserView())) {
++    opacity = 0.0f;
++  }
+   auto apply = [opacity](views::Button* view) {
+     if (!view) {
+       return;
+@@ -667,6 +673,10 @@ void OpaqueBrowserFrameView::OnPaint(gfx::Canvas* canvas) {
+ 
+   const bool active = ShouldPaintAsActive();
+   SkColor frame_color = GetFrameColor(BrowserFrameActiveState::kUseCurrent);
++  // zelium: a border around the sidebar surface is part of it.
++  if (zelium::UsesSidebarSurface(GetBrowserView())) {
++    frame_color = GetColorProvider()->GetColor(kColorZeliumSidebar);
++  }
+   if (window_title_) {
+     window_title_->SetEnabledColor(
+         GetCaptionColor(BrowserFrameActiveState::kUseCurrent));
+@@ -707,7 +717,9 @@ void OpaqueBrowserFrameView::OnPaint(gfx::Canvas* canvas) {
+ 
+       const bool button_in_top_container =
+           button->GetBoundsInScreen().Intersects(
+-              GetBrowserView()->top_container()->GetBoundsInScreen());
++              GetBrowserView()->top_container()->GetBoundsInScreen()) &&
++          // zelium: on the sidebar surface the toolbar has the frame's colour.
++          !zelium::UsesSidebarSurface(GetBrowserView());
+       SkColor background_color =
+           button_in_top_container ? GetColorProvider()->GetColor(kColorToolbar)
+                                   : frame_color;
+diff --git a/chrome/browser/ui/views/frame/system_menu_model_builder.cc b/chrome/browser/ui/views/frame/system_menu_model_builder.cc
+index 69d5cc4..3ceaf97 100644
+--- a/chrome/browser/ui/views/frame/system_menu_model_builder.cc
++++ b/chrome/browser/ui/views/frame/system_menu_model_builder.cc
+@@ -204,6 +204,11 @@ void SystemMenuModelBuilder::BuildSystemMenuForBrowserWindow(
+     model->AddSubMenuWithStringId(IDC_BROWSER_LAYOUT_MENU,
+                                   IDS_BROWSER_LAYOUT_MENU,
+                                   browser_layout_menu_contents_.get());
++    // zelium: of Helium's layouts only Vertical is left, so the side of the
++    // tabs takes the submenu's place.
++    model->RemoveItemAt(model->GetItemCount() - 1);
++    model->AddCheckItemWithStringId(IDC_BROWSER_LAYOUT_VERTICAL_RIGHT,
++                                    IDS_BROWSER_LAYOUT_VERTICAL_RIGHT);
+ 
+     model->AddItemWithStringId(IDC_SHOW_CUSTOMIZE_CHROME_SIDE_PANEL,
+                                IDS_SHOW_CUSTOMIZE_CHROME_SIDE_PANEL);
+diff --git a/chrome/browser/ui/views/frame/tab_modal_dialog_host.cc b/chrome/browser/ui/views/frame/tab_modal_dialog_host.cc
+index 7ad0e2b..43a93b7 100644
+--- a/chrome/browser/ui/views/frame/tab_modal_dialog_host.cc
++++ b/chrome/browser/ui/views/frame/tab_modal_dialog_host.cc
+@@ -13,6 +13,7 @@
+ #include "chrome/browser/ui/views/frame/multi_contents_resize_area.h"
+ #include "chrome/browser/ui/views/frame/multi_contents_view.h"
+ #include "chrome/browser/ui/views/frame/top_container_view.h"
++#include "chrome/browser/ui/views/frame/zelium/hooks/common_hooks.h"
+ #include "chrome/browser/ui/views/toolbar/toolbar_view.h"
+ #include "components/split_tabs/split_tab_visual_data.h"
+ #include "components/web_modal/modal_dialog_host.h"
+@@ -128,6 +129,12 @@ void TabModalDialogHost::OnWidgetBoundsChanged(views::Widget* browser_widget,
+ }
+ 
+ int TabModalDialogHost::GetToolbarOverlappingYCoordinate() {
++  // zelium: a toolbar in the tab strip ends at the window's foot. The dialog
++  // is 8 DIP below the top of the page instead.
++  if (zelium::IsToolbarInSidebar(browser_view_->toolbar())) {
++    views::View* const contents = browser_view_->contents_container();
++    return contents->ConvertRectToWidget(contents->GetLocalBounds()).y() + 8;
++  }
+   gfx::Rect toolbar_coordinates_in_browser =
+       browser_view_->toolbar()->ConvertRectToWidget(
+           browser_view_->toolbar()->GetLocalBounds());
+diff --git a/chrome/browser/ui/views/frame/themed_background.cc b/chrome/browser/ui/views/frame/themed_background.cc
+index 7651017..fbd036a 100644
+--- a/chrome/browser/ui/views/frame/themed_background.cc
++++ b/chrome/browser/ui/views/frame/themed_background.cc
+@@ -10,6 +10,7 @@
+ #include "chrome/browser/ui/color/chrome_color_id.h"
+ #include "chrome/browser/ui/views/frame/browser_view.h"
+ #include "chrome/browser/ui/views/frame/top_container_view.h"
++#include "chrome/browser/ui/views/frame/zelium/hooks/common_hooks.h"
+ #include "chrome/browser/ui/views/helium/native_frame_materials.h"
+ #include "chrome/browser/ui/views/tabs/tab_strip.h"
+ #include "chrome/grit/theme_resources.h"
+@@ -112,6 +113,11 @@ void ThemedBackground::PaintBackground(gfx::Canvas* canvas,
+                                        const views::View* view,
+                                        const BrowserView* browser_view,
+                                        ThemeChoice theme_choice) {
++  // zelium: the sidebar surface is all the chrome around the page.
++  if (zelium::UsesSidebarSurface(browser_view)) {
++    canvas->DrawColor(view->GetColorProvider()->GetColor(kColorZeliumSidebar));
++    return;
++  }
+   bool painted =
+       PaintThemeCustomImage(canvas, view, browser_view, theme_choice);
+   if (!painted) {
+@@ -129,6 +135,10 @@ std::optional<SkColor> ThemedBackground::GetBackgroundColor(
+   if (helium::ShouldUseNativeFrameMaterials(browser_view)) {
+     return std::nullopt;
+   }
++  // zelium: see PaintBackground().
++  if (zelium::UsesSidebarSurface(browser_view)) {
++    return view->GetColorProvider()->GetColor(kColorZeliumSidebar);
++  }
+ 
+   const bool will_be_painted =
+       WillPaintCustomImage(view, theme_choice_info.first);
+diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
+index 6e828a8..ed9db21 100644
+--- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
++++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
+@@ -136,6 +136,11 @@ VerticalTabStripRegionView::VerticalTabStripRegionView(
+   SetPaintToLayer();
+   // Because corners may be transparent, this must be set to false.
+   layer()->SetFillsBoundsOpaquely(false);
++  // zelium: what of it is in sight, floating or docked, as it slides out of
++  // the window and in. The widget reaches past the window's edge where the
++  // frame of a window with client-side decorations has its shadow, which the
++  // strip is not to paint over. A strip all in sight has no clip.
++  SetClipLayerToVisibleBounds(true);
+ 
+   SetLayoutManager(std::make_unique<views::DelegatingLayoutManager>(this));
+ 
+@@ -363,13 +368,25 @@ void VerticalTabStripRegionView::SetFloatingStyleForLayout(FloatingStyle style,
+       floating_below_toolbar_ == below_toolbar) {
+     return;
+   }
++  // zelium: a drag of the card's edge that the card's end cut short is over.
++  // Nothing else would say so, and the strip would stay for it.
++  if (floating_style_ == FloatingStyle::kDetached &&
++      style != FloatingStyle::kDetached &&
++      starting_width_on_resize_.has_value()) {
++    starting_width_on_resize_ = std::nullopt;
++    state_controller_->SetIsResizing(false);
++  }
+   floating_style_ = style;
+   floating_corner_radius_ = corner_radius;
+   floating_below_toolbar_ = below_toolbar;
++  // zelium: the Essentials tiles in the card's corners follow those.
++  zelium::RepaintCornersInStrip(*this);
+   const bool floating = style != FloatingStyle::kNone;
+   resize_area_->SetVisible(ShouldShowResizeArea());
+-  SetClipLayerToVisibleBounds(floating);
+   UpdateInteriorMargin();
++  zelium::UpdateFloatingStripShadow(*this, *browser_view(),
++                                    style == FloatingStyle::kDetached,
++                                    corner_radius);
+ 
+   auto* const background =
+       static_cast<CustomCornersBackground*>(this->background());
+@@ -473,7 +490,7 @@ views::ProposedLayout VerticalTabStripRegionView::CalculateProposedLayout(
+   // Lay out the contents and organizer panels (if present) in the remaining
+   // space. A region that is entirely slid out of the visible area is hidden.
+   if (blending_with_organizer_tray) {
+-    available.set_width(blend_target_width);
++    available.set_width(std::max(0, blend_target_width - edge_insets.width()));
+   }
+   layout.child_layouts.push_back(
+       {.child_view = content_area_view_.get(),
+@@ -499,11 +516,13 @@ void VerticalTabStripRegionView::Layout(PassKey) {
+ 
+   // Manually position the resize area as it overlaps views handled by the flex
+   // layout.
++  // zelium: `width()`, not `bounds().right()`, for a card that isn't at the
++  // browser view's edge.
+   const int resize_area_x = state_controller_->IsTabStripRightAligned()
+                                 ? 0
+-                                : bounds().right() - resize_area_width_;
++                                : width() - resize_area_width_;
+   resize_area_->SetBoundsRect(
+-      gfx::Rect(resize_area_x, 0, resize_area_width_, bounds().height()));
++      gfx::Rect(resize_area_x, 0, resize_area_width_, height()));
+   resize_area_->SetVisible(ShouldShowResizeArea());
+   shadow_frame_->SetBoundsRect(GetLocalBounds());
+ 
+@@ -742,8 +761,8 @@ void VerticalTabStripRegionView::OnResize(int resize_amount,
+   }
+ 
+   tabs::VerticalTabStripState new_state;
+-  new_state.collapsed =
+-      proposed_width <= tabs::kVerticalTabStripCollapseSnapWidth;
++  // zelium: the strip has no collapsed form for a drag to snap to.
++  new_state.collapsed = previously_collapsed;
+   new_state.uncollapsed_width = target_collapse_state_.uncollapsed_width;
+   if (!new_state.collapsed) {
+     new_state.uncollapsed_width =
+@@ -800,6 +819,12 @@ void VerticalTabStripRegionView::OnResize(int resize_amount,
+     // happen in AnimationProgressed, instead of here.
+     InvalidateLayout();
+   }
++
++  // zelium: the card that stayed for the drag goes when the pointer left it.
++  if (done_resizing && floating_style_ == FloatingStyle::kDetached &&
++      browser_view()) {
++    zelium::RefreshZenModeReveal(*browser_view());
++  }
+ }
+ 
+ void VerticalTabStripRegionView::SetCollapsedStateUpdatedCallback(
+@@ -919,7 +944,16 @@ void VerticalTabStripRegionView::UpdateInteriorMargin() {
+       LayoutConstant::kVerticalTabStripUncollapsedVerticalPadding);
+   int top_padding = 0;
+   BrowserView* const browser = browser_view();
+-  if (browser && browser->IsZenModeEnabledForLayout()) {
++  if (const float card_look = zelium::IsSidebarHidden(browser)
++                                  ? 1.0f
++                                  : zelium::GetSidebarCardLook(browser);
++      card_look > 0.0f) {
++    // zelium: a hidden sidebar floats as zen mode's unpinned one does, and
++    // one put back from its card eases its top padding down as it docks.
++    top_padding = base::ClampRound(
++        GetLayoutConstant(LayoutConstant::kVerticalTabCornerRadius) *
++        card_look);
++  } else if (browser && browser->IsZenModeEnabledForLayout()) {
+     const float top_chrome_ratio = browser->GetTopChromeRevealRatio();
+     const bool top_chrome_visible_or_pinned =
+         top_chrome_ratio > 0.0f || browser->IsZenModeTopChromePinned();
+@@ -957,6 +991,15 @@ void VerticalTabStripRegionView::OnCollapseStateChanged(
+   if (browser_view()) {
+     zelium::UpdateSidebarToolbar(*browser_view(), this);
+   }
++
++  // zelium: the width follows a change of vertical_tabs.uncollapsed_width
++  // outside a drag of the edge.
++  const int uncollapsed_width = state_controller_->GetUncollapsedWidth();
++  if (!state_controller_->IsResizing() &&
++      target_collapse_state_.uncollapsed_width != uncollapsed_width) {
++    target_collapse_state_.uncollapsed_width = uncollapsed_width;
++    PreferredSizeChanged();
++  }
+ }
+ 
+ bool VerticalTabStripRegionView::IsCollapseButtonHovered() const {
+@@ -992,12 +1035,18 @@ gfx::Rect VerticalTabStripRegionView::GetTabStripDraggableBounds() const {
+ bool VerticalTabStripRegionView::ShouldShowResizeArea() const {
+   CHECK(state_controller_);
+   CHECK(resize_area_);
+-  if (floating_style_ != FloatingStyle::kNone ||
++  // zelium: a floating card is resized at its inner edge like a docked strip.
++  if ((floating_style_ != FloatingStyle::kNone &&
++       floating_style_ != FloatingStyle::kDetached) ||
+       organizer_panel_show_percent_ > 0.0) {
+     return false;
+   }
+   const bool collapsed = state_controller_->GetCollapseState() !=
+                          tabs::VerticalTabStripCollapseState::kExpanded;
++  // zelium: a collapsed card has one width.
++  if (floating_style_ == FloatingStyle::kDetached) {
++    return !collapsed || resize_area_->is_resizing();
++  }
+   return !collapsed || !state_controller_->IsExpandOnHoverEnabled() ||
+          resize_area_->is_resizing();
+ }
+diff --git a/chrome/browser/ui/views/location_bar/location_bar_view.cc b/chrome/browser/ui/views/location_bar/location_bar_view.cc
+index b915f41..1b00fdb 100644
+--- a/chrome/browser/ui/views/location_bar/location_bar_view.cc
++++ b/chrome/browser/ui/views/location_bar/location_bar_view.cc
+@@ -1340,6 +1340,10 @@ SkAlpha LocationBarView::GetIconLabelBubbleSeparatorAlpha() const {
+ }
+ 
+ SkColor LocationBarView::GetIconLabelBubbleBackgroundColor() const {
++  // zelium: see RefreshBackground().
++  if (zelium::UsesSidebarSurface(*this)) {
++    return GetColorProvider()->GetColor(kColorZeliumSidebarField);
++  }
+   return GetColorProvider()->GetColor(kColorLocationBarBackground);
+ }
+ 
+@@ -1616,6 +1620,8 @@ void LocationBarView::RefreshBackground() {
+   SkColor normal = color_provider->GetColor(kColorLocationBarBackground);
+   SkColor hovered =
+       color_provider->GetColor(kColorLocationBarBackgroundHovered);
++  // zelium: see GetFieldColors().
++  zelium::GetFieldColors(*this, *color_provider, normal, hovered);
+ 
+   background_color_ = gfx::Tween::ColorValueBetween(opacity, normal, hovered);
+   if (is_caret_visible) {
+diff --git a/chrome/browser/ui/views/tabs/common/tab_view_vertical_layout.cc b/chrome/browser/ui/views/tabs/common/tab_view_vertical_layout.cc
+index 495ddd4..7b275bd 100644
+--- a/chrome/browser/ui/views/tabs/common/tab_view_vertical_layout.cc
++++ b/chrome/browser/ui/views/tabs/common/tab_view_vertical_layout.cc
+@@ -44,6 +44,8 @@ void TabViewVerticalLayout::OnInstalled(views::View* host) {
+       TabChildConfig(TabView().title_, kTitleMinWidth, kDefaultPadding,
+                      /*align_leading=*/true,
+                      /*expand=*/true)};
++  // zelium: the tab row style's title font, see docs/tab-rows.md.
++  zelium::StyleTabRowTitle(*TabView().title_);
+ }
+ 
+ views::ProposedLayout TabViewVerticalLayout::CalculateProposedLayout(
+@@ -65,7 +67,9 @@ views::ProposedLayout TabViewVerticalLayout::CalculateProposedLayout(
+                            !TabView().IsInExpandOnHover(width);
+ 
+   int placed_children = 0;
+-  for (const auto& child : tab_children_configs_) {
++  // zelium: the favicon's gap follows the tab row style.
++  for (const auto& child : zelium::WithTabRowIconGap(tab_children_configs_,
++                                                     TabView().icon_.get())) {
+     const bool can_render_child =
+         is_centered
+             ? (placed_children == 0)
+@@ -193,7 +197,9 @@ bool TabViewVerticalLayout::IsChildVisible(const views::View* child_view,
+       return TabView().active_ && hovered_or_focused;
+     }
+ 
+-    return TabView().active_ || hovered_or_focused;
++    // zelium: the comfortable style shows it on hover or focus alone.
++    return (zelium::ShowsCloseButtonOnActiveRow() && TabView().active_) ||
++           hovered_or_focused;
+   }
+ 
+   NOTREACHED() << "Unknown tab child view";
+diff --git a/chrome/browser/ui/views/tabs/common/vertical_tab_style_views.cc b/chrome/browser/ui/views/tabs/common/vertical_tab_style_views.cc
+index c0aad8e..3ae2feb 100644
+--- a/chrome/browser/ui/views/tabs/common/vertical_tab_style_views.cc
++++ b/chrome/browser/ui/views/tabs/common/vertical_tab_style_views.cc
+@@ -76,6 +76,13 @@ std::optional<SkPath> VerticalTabStyleViews::GetChildClipPath(
+ }
+ 
+ void VerticalTabStyleViews::PaintTab(gfx::Canvas* canvas) const {
++  // zelium: the rows of the sidebar surface, see tab_style.h.
++  if (zelium::PaintSidebarTab(canvas, *delegate_->GetView(), GetCornerRadius(),
++                              GetSelectionState(),
++                              delegate_->GetHoverAnimationValue())) {
++    return;
++  }
++
+   if (helium::ShouldUseNativeFrameMaterials(
+           delegate_->GetBrowserWindowInterface())) {
+     PaintTabBackgroundFill(canvas, GetSelectionState(),
+@@ -253,9 +260,8 @@ SkScalar VerticalTabStyleViews::GetCornerRadius() const {
+ }
+ 
+ gfx::Insets VerticalTabStyleViews::GetContentsInsets() const {
+-  return gfx::Insets::VH(
+-      GetLayoutConstant(LayoutConstant::kTabVerticalPadding),
+-      GetLayoutConstant(LayoutConstant::kTabHorizontalPadding));
++  // zelium: Zen's insets, centred in the row's height.
++  return zelium::GetTabRowContentsInsets();
+ }
+ 
+ int VerticalTabStyleViews::GetStrokeThickness() const {
+@@ -278,10 +284,14 @@ bool VerticalTabStyleViews::IsApparentlyActive() const {
+ }
+ 
+ TabStyle::TabColors VerticalTabStyleViews::CalculateTargetColors() const {
+-  return tab_style()->CalculateTargetColors(
++  TabStyle::TabColors colors = tab_style()->CalculateTargetColors(
+       GetSelectionState(), IsApparentlyActive(), delegate_->IsHovering(),
+       delegate_->GetView()->GetWidget()
+           ? delegate_->GetView()->GetWidget()->ShouldPaintAsActive()
+           : true,
+       delegate_->GetView()->GetColorProvider());
++  // zelium: what a tab's children blend into on the sidebar surface.
++  zelium::AdjustSidebarTabColors(*delegate_->GetView(), GetSelectionState(),
++                                 delegate_->IsHovering(), colors);
++  return colors;
+ }
+diff --git a/chrome/browser/ui/views/tabs/vertical/vertical_new_tab_button.cc b/chrome/browser/ui/views/tabs/vertical/vertical_new_tab_button.cc
+index 463bf3c..4b13265 100644
+--- a/chrome/browser/ui/views/tabs/vertical/vertical_new_tab_button.cc
++++ b/chrome/browser/ui/views/tabs/vertical/vertical_new_tab_button.cc
+@@ -6,6 +6,7 @@
+ 
+ #include "chrome/browser/ui/color/chrome_color_id.h"
+ #include "chrome/browser/ui/layout_constants.h"
++#include "chrome/browser/ui/views/frame/zelium/hooks/vertical_new_tab_button_hooks.h"
+ #include "chrome/grit/generated_resources.h"
+ #include "ui/base/l10n/l10n_util.h"
+ #include "ui/base/metadata/metadata_impl_macros.h"
+@@ -36,6 +37,8 @@ VerticalNewTabButton::VerticalNewTabButton(BrowserWindowInterface* browser)
+   SetLabelText(l10n_util::GetStringUTF16(IDS_ACCNAME_NEWTAB));
+   SetPreferredSize(
+       gfx::Size(-1, GetLayoutConstant(LayoutConstant::kVerticalTabHeight)));
++  // zelium: styled as a tab row, see docs/tab-rows.md.
++  zelium::StyleNewTabRow(*this);
+ }
+ 
+ VerticalNewTabButton::~VerticalNewTabButton() = default;
+diff --git a/chrome/browser/ui/views/toolbar/toolbar_view.cc b/chrome/browser/ui/views/toolbar/toolbar_view.cc
+index 7959d82..bd55a61 100644
+--- a/chrome/browser/ui/views/toolbar/toolbar_view.cc
++++ b/chrome/browser/ui/views/toolbar/toolbar_view.cc
+@@ -1836,7 +1836,8 @@ void ToolbarView::VerticalTabsCollapseButtonPressed(const ui::Event& event) {
+     return;
+   }
+ 
+-  controller->RequestCollapse(!controller->IsCollapsed());
++  // zelium: the button hides the sidebar and puts it back, as Ctrl+S does.
++  chrome::ToggleCollapseVerticalTabs(browser_view_->browser());
+ }
+ 
+ bool ToolbarView::AcceleratorPressed(const ui::Accelerator& accelerator) {
+@@ -2273,6 +2274,9 @@ void ToolbarView::UpdateVerticalTabsCollapseButton() {
+   auto* controller =
+       tabs::VerticalTabStripStateController::From(browser_view_->browser());
+   const bool zen_hide = browser_view_->IsZenModeEnabledForLayout() &&
++                        // zelium: not for the top bar that compact mode
++                        // hides too, which is zen mode for the layout alone.
++                        !zelium::IsTopBarHidden(browser_view_) &&
+                         !browser_view_->IsZenModeSideChromePinned();
+   const bool should_show = controller && IsVerticalLayout() &&
+                            show_vertical_tabs_collapse_button_.GetValue() &&
+@@ -2292,8 +2296,10 @@ void ToolbarView::UpdateVerticalTabsCollapseButton() {
+   const gfx::VectorIcon& icon = controller->IsTabStripRightAligned()
+                                     ? views::kSidebarRightIcon
+                                     : views::kSidebarLeftIcon;
+-  const int text_id = controller->IsCollapsed() ? IDS_EXPAND_VERTICAL_TABS
+-                                                : IDS_COLLAPSE_VERTICAL_TABS;
++  // zelium: by whether the strip is docked. It is never collapsed.
++  const int text_id = zelium::IsSidebarFloating(browser_view_)
++                          ? IDS_EXPAND_VERTICAL_TABS
++                          : IDS_COLLAPSE_VERTICAL_TABS;
+   const std::u16string text = l10n_util::GetStringUTF16(text_id);
+ 
+   vertical_tabs_collapse_button_->SetVectorIcon(icon);

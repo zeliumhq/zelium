@@ -1,0 +1,62 @@
+/* Copyright 2026 The zelium Authors
+ * You can use, redistribute, and/or modify this source code under
+ * the terms of the GPL-3.0 license that can be found in the LICENSE file. */
+
+/* #css_wrapper_metadata_start
+ * #type=style-lit
+ * #import=./item.css.js
+ * #include=item
+ * #css_wrapper_metadata_end */
+
+/* zelium's look of an extension's card. These rules follow item.css and
+ * replace single declarations of its rules. */
+
+/* A card as settings draws its groups, a raised surface with a hairline edge
+ * and no shadow. */
+#card {
+  border: 1px solid var(--zl-card-border);
+  box-shadow: none;
+  box-sizing: border-box;
+  transition: none;
+}
+
+#main {
+  padding: 16px;
+}
+
+#content {
+  margin-inline-start: 14px;
+}
+
+#name-and-version {
+  font-weight: 500;
+  margin-bottom: 2px;
+}
+
+/* Values someone may copy keep the text selection. */
+#version,
+#extension-id {
+  user-select: text;
+}
+
+#button-strip {
+  gap: 8px;
+  height: auto;
+  padding: 0 16px 14px;
+}
+
+#button-strip cr-button {
+  margin-inline-start: 0;
+}
+
+#button-strip > .flex {
+  gap: 8px;
+}
+
+.source-icon-wrapper {
+  box-shadow: 0 0 0 2px var(--zl-card);
+}
+
+#enableToggle {
+  margin-inline-start: 4px;
+}

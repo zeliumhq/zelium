@@ -1,0 +1,837 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Essentials Mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<!--
+  Mockup of zelium's Essentials grid: four tile designs, every tile state, light and dark,
+  frosted ("Arc frost") or solid sidebar, and the grid rule across sidebar widths.
+  Companion to docs/essentials-behaviour.md. Shares the window look of glass-playground.html.
+  Self-contained apart from the Inter webfont from Google Fonts (falls back to system-ui offline).
+-->
+<style>
+  :root {
+    --ctl-bg: var(--card, #f6f6f7); --ctl-fg: var(--foreground, #1d1d1f); --ctl-muted: var(--muted-foreground, #6b6b70);
+    --ctl-border: var(--border, #e3e3e6); --ctl-accent: var(--primary, #4f46e5); --ctl-accent-fg: var(--primary-foreground, #fff);
+  }
+  .app { display: flex; flex-direction: column; gap: 12px; font-family: var(--font-sans, system-ui, sans-serif); color: var(--ctl-fg); }
+
+  /* ================= controls (host theme) ================= */
+  .ctl { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; border-radius: var(--radius, 10px);
+    background: var(--ctl-bg); border: 1px solid var(--ctl-border); font-size: 12.5px; }
+  .ctl .head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .ctl .head b { font-size: 13px; font-weight: 600; }
+  .ctl .readout { color: var(--ctl-muted); font-variant-numeric: tabular-nums; font-size: 12px; }
+  .ctl .readout strong { color: var(--ctl-fg); font-weight: 600; }
+  .ctl .line { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+  .seg { display: inline-flex; border: 1px solid var(--ctl-border); border-radius: 8px; overflow: hidden; }
+  .seg button { all: unset; padding: 5px 10px; cursor: pointer; color: var(--ctl-muted); display: inline-flex; align-items: center; gap: 6px; }
+  .seg button + button { border-left: 1px solid var(--ctl-border); }
+  .seg button:hover { color: var(--ctl-fg); }
+  .seg button.on { background: var(--ctl-accent); color: var(--ctl-accent-fg); }
+  .seg button:focus-visible { outline: 2px solid var(--ctl-accent); outline-offset: -2px; }
+  .star { font-size: 9.5px; font-weight: 600; letter-spacing: .02em; padding: 1px 5px; border-radius: 4px; background: color-mix(in srgb, currentColor 14%, transparent); }
+  .sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px 20px; }
+  .sl { display: grid; grid-template-columns: 104px 1fr 44px; align-items: center; gap: 8px; color: var(--ctl-muted); }
+  .sl output { text-align: right; color: var(--ctl-fg); font-variant-numeric: tabular-nums; }
+  .sl input { width: 100%; accent-color: var(--ctl-accent); margin: 0; }
+  .chk { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+  .chk input { accent-color: var(--ctl-accent); margin: 0; }
+  .hint { color: var(--ctl-muted); font-size: 11.5px; line-height: 1.45; }
+
+  /* ================= mock window ================= */
+  .win {
+    position: relative; height: 560px; border-radius: 12px; overflow: hidden; user-select: none; -webkit-user-select: none;
+    font: 12.5px/1.25 "Inter", system-ui, -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif; color: var(--fg);
+    box-shadow: 0 10px 30px rgba(0,0,0,.18), 0 0 0 1px rgba(0,0,0,.08);
+  }
+  /* theme tokens, shared by the window and the state sheet panels */
+  [data-theme="light"] {
+    --fg: #1c1c1f; --fg-soft: rgba(28,28,31,.62); --fg-faint: rgba(28,28,31,.42);
+    --hair: rgba(28,28,31,.11); --wash: rgba(28,28,31,.045); --wash-hi: rgba(28,28,31,.08);
+    --plate: rgba(255,255,255,.55); --plate-hi: rgba(255,255,255,.68); --plate-sh: 0 .5px 1px rgba(0,0,0,.06), 0 0 0 .5px rgba(0,0,0,.035);
+    --card: #fff; --card-sh: 0 1px 2px rgba(0,0,0,.08), 0 2px 8px rgba(0,0,0,.07), 0 0 0 .5px rgba(0,0,0,.06);
+    --zen-sel: rgba(255,255,255,.86); --badge-bg: #fff;
+    --accent: #5b5bd6; --danger: #dc3b40; --tint-rgb: 255,255,255; --solid: #efede9; --menu-bg: rgba(252,252,253,.94);
+    --tint-a: 22%; --tint-a-hi: 32%; --tint-base: rgba(255,255,255,.62); --arc-sel-base: #fff;
+  }
+  [data-theme="dark"] {
+    --fg: #f2f2f4; --fg-soft: rgba(242,242,244,.64); --fg-faint: rgba(242,242,244,.42);
+    --hair: rgba(255,255,255,.12); --wash: rgba(255,255,255,.06); --wash-hi: rgba(255,255,255,.1);
+    --plate: rgba(255,255,255,.085); --plate-hi: rgba(255,255,255,.13); --plate-sh: inset 0 .5px 0 rgba(255,255,255,.07);
+    --card: rgba(255,255,255,.2); --card-sh: 0 1px 2px rgba(0,0,0,.32), 0 2px 8px rgba(0,0,0,.18), inset 0 .5px 0 rgba(255,255,255,.18);
+    --zen-sel: rgba(72,68,68,.88); --badge-bg: #3a3a40;
+    --accent: #a4a5ff; --danger: #ff6b6f; --tint-rgb: 30,30,34; --solid: #222226; --menu-bg: rgba(44,44,48,.95);
+    --tint-a: 30%; --tint-a-hi: 40%; --tint-base: rgba(255,255,255,.05); --arc-sel-base: #2d2d32;
+  }
+
+  .wallpaper { position: absolute; inset: 0;
+    background:
+      radial-gradient(40% 55% at 12% 20%, #7c9cff 0%, transparent 70%),
+      radial-gradient(35% 50% at 30% 85%, #ff9ec7 0%, transparent 70%),
+      radial-gradient(45% 60% at 85% 10%, #ffd38a 0%, transparent 70%),
+      radial-gradient(50% 60% at 80% 90%, #7de0c4 0%, transparent 70%),
+      linear-gradient(135deg, #c9d2ff, #f6d9ea); }
+  .win[data-theme="dark"] .wallpaper { filter: brightness(.42) saturate(1.2); }
+
+  /* page card (compact layout: full width, the sidebar floats over it) */
+  .card { position: absolute; inset: 8px; border-radius: 10px; overflow: hidden; background: #fff;
+    box-shadow: 0 2px 10px rgba(0,0,0,.14), 0 0 0 1px rgba(0,0,0,.06); }
+  .page { height: 100%; overflow: hidden; color: #18181b; }
+  .site-bar { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 22px 0 calc(var(--sbw) + 24px); font-weight: 600; border-bottom: 1px solid #eee; white-space: nowrap; }
+  .site-bar .fav { width: 16px; height: 16px; }
+  .site-bar span { font-weight: 400; color: #666; }
+  .hero { height: 200px; position: relative; overflow: hidden; background: linear-gradient(180deg, #1d2b64 0%, #6a3093 45%, #f8a170 80%, #ffd194 100%); }
+  .hero .sun { position: absolute; width: 120px; height: 120px; left: 62%; top: 84px; border-radius: 50%; background: radial-gradient(circle, #fff6d6 0%, #ffcf6a 60%, #ff9a3d 100%); }
+  .hero .ridge { position: absolute; left: 0; right: 0; bottom: 0; height: 90px; background: #2b1638; clip-path: polygon(0 60%, 12% 30%, 24% 55%, 38% 20%, 52% 50%, 66% 25%, 80% 55%, 92% 35%, 100% 50%, 100% 100%, 0 100%); }
+  .hero .ridge.b { height: 60px; background: #170c22; clip-path: polygon(0 50%, 18% 70%, 30% 40%, 46% 75%, 60% 45%, 76% 70%, 90% 40%, 100% 60%, 100% 100%, 0 100%); }
+  .hero .stripes { position: absolute; left: 0; top: 0; width: 46%; height: 100%; background: repeating-linear-gradient(90deg, transparent 0 18px, rgba(255,255,255,.18) 18px 22px); }
+  .article { padding: 18px 22px 0 calc(var(--sbw) + 24px); }
+  .article h1 { font-size: 20px; margin: 0 0 6px; letter-spacing: -.01em; line-height: 1.25; }
+  .article p { color: #444; margin: 0 0 12px; line-height: 1.5; font-size: 13px; }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0; }
+  .tiles div { height: 72px; border-radius: 8px; }
+  .g1 { background: linear-gradient(135deg, #ff6b6b, #ffd93d); } .g2 { background: linear-gradient(135deg, #4facfe, #00f2fe); }
+  .g3 { background: linear-gradient(135deg, #43e97b, #38f9d7); } .g4 { background: linear-gradient(135deg, #fa709a, #fee140); }
+  .g5 { background: linear-gradient(135deg, #667eea, #764ba2); } .g6 { background: linear-gradient(135deg, #f093fb, #f5576c); }
+
+  /* sidebar */
+  .sidebar { position: absolute; top: 12px; bottom: 12px; left: 12px; width: var(--sbw); padding: 8px; border-radius: 16px;
+    display: flex; flex-direction: column; isolation: isolate; transition: width .25s cubic-bezier(.2,.8,.2,1);
+    box-shadow: 0 12px 34px rgba(0,0,0,.28), 0 0 0 .5px rgba(0,0,0,.18); }
+  .win[data-material="frost"] .sidebar { background: rgba(var(--tint-rgb), .55); -webkit-backdrop-filter: blur(30px) saturate(140%); backdrop-filter: blur(30px) saturate(140%); }
+  .win[data-material="frost"] .sidebar::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: -1;
+    background: linear-gradient(150deg, rgba(255,255,255,.08) 0%, rgba(255,255,255,0) 38%); }
+  .win[data-material="frost"] .sidebar::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 5;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.33), inset 1px 0 0 rgba(255,255,255,.16), inset -1px 0 0 rgba(255,255,255,.09), inset 0 -1px 0 rgba(255,255,255,.12); }
+  .win[data-material="solid"] .sidebar { background: var(--solid); }
+
+  .topbar { display: flex; align-items: center; gap: 2px; height: 24px; color: var(--fg-soft); flex: none; }
+  .ib { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 6px; }
+  .ib:hover { background: var(--wash-hi); }
+  .grow { flex: 1; }
+  .wcb { width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; background: var(--wash-hi); color: var(--fg-soft); margin-left: 8px; }
+  .wcb:last-child { margin-right: 4px; }
+  svg { display: block; }
+
+  .url { display: flex; align-items: center; gap: 6px; height: 32px; margin-top: 8px; padding: 0 4px 0 10px; border-radius: 10px;
+    background: var(--wash); color: var(--fg); flex: none; white-space: nowrap; overflow: hidden; }
+  .win[data-variant="lumen"] .url, .win[data-variant="pill"] .url { background: var(--plate); box-shadow: var(--plate-sh); }
+  .url .lock { color: var(--fg-soft); flex: none; }
+  .url .addr { overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
+  .url .dim { color: var(--fg-soft); }
+  .url .home { all: unset; flex: none; width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; color: var(--fg-soft); cursor: pointer; }
+  .url .home:hover { background: var(--wash-hi); color: var(--fg); }
+  .url .home:focus-visible { outline: 2px solid var(--accent); }
+
+  /* ================= Essentials grid ================= */
+  [data-variant="zen"]   { --th: 44px; --tr: 10px; --fs: 20px; --gap: 4px; }
+  [data-variant="arc"]   { --th: 44px; --tr: 12px; --fs: 20px; --gap: 8px; }
+  [data-variant="pill"]  { --th: 32px; --tr: 16px; --fs: 16px; --gap: 4px; }
+  [data-variant="lumen"] { --th: 44px; --tr: 12px; --fs: 20px; --gap: 8px; }
+
+  .ess { display: grid; gap: var(--gap); margin-top: 8px; flex: none; position: relative; border-radius: calc(var(--tr) + 4px); }
+  .ess.full { outline: 1.5px dashed var(--danger); outline-offset: 4px; }
+  .full-note { margin: 8px 2px 0; font-size: 11px; color: var(--danger); display: flex; align-items: center; gap: 6px; flex: none; }
+  .empty { grid-column: 1 / -1; height: 64px; border-radius: 12px; border: 1.5px dashed var(--hair); display: grid; place-content: center; text-align: center; gap: 2px; color: var(--fg-soft); }
+  .empty strong { color: var(--fg); font-weight: 600; font-size: 12px; }
+  .empty span { font-size: 11px; }
+
+  .tile { all: unset; box-sizing: border-box; position: relative; height: var(--th); border-radius: var(--tr); display: grid; place-items: center;
+    transition: background-color .15s, box-shadow .15s, opacity .15s; cursor: default; -webkit-tap-highlight-color: transparent; min-width: 0; }
+  .tile > .fav { width: var(--fs); height: var(--fs); position: relative; z-index: 1; transition: opacity .2s, filter .2s, transform .2s; }
+  .tile > i { position: absolute; z-index: 2; display: none; font-style: normal; pointer-events: none; }
+  .tile.attn:not(.active) > .dot { display: block; }
+  .tile:focus-visible, .tile.focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .tile.slot { background: color-mix(in srgb, var(--accent) 10%, transparent) !important; border: 1.5px dashed color-mix(in srgb, var(--accent) 70%, transparent); box-shadow: none !important; }
+  .win.dragging .tile { transition: none; }
+
+  /* favicon wrapper: dark monochrome favicons get a light plate in dark theme */
+  .fav { display: grid; place-items: center; flex: none; border-radius: 5px; }
+  .fav svg { width: 100%; height: 100%; }
+  [data-theme="dark"] .fav.mono { background: #ececf0; }
+  [data-theme="dark"] .fav.mono svg { width: 76%; height: 76%; }
+
+  /* attention dot, audio indicators */
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+  .eq { gap: 2px; align-items: flex-end; height: 8px; bottom: 5px; left: 50%; transform: translateX(-50%); }
+  .eq b { width: 2px; border-radius: 1px; background: var(--fg); opacity: .72; height: 5px; animation: eq1 .9s ease-in-out infinite; }
+  .eq b:nth-child(2) { height: 8px; animation-name: eq2; animation-duration: 1.1s; } .eq b:nth-child(3) { height: 4px; animation-name: eq3; animation-duration: .8s; }
+  @keyframes eq1 { 0%, 100% { height: 5px; } 50% { height: 3px; } }
+  @keyframes eq2 { 0%, 100% { height: 8px; } 50% { height: 4px; } }
+  @keyframes eq3 { 0%, 100% { height: 4px; } 50% { height: 7px; } }
+  @media (prefers-reduced-motion: reduce) { .eq b { animation: none !important; } }
+  .spk { width: 14px; height: 14px; border-radius: 50%; align-items: center; justify-content: center; }
+  .spk svg { width: 10px; height: 10px; }
+
+  /* --- A. Zen: soft squares (faithful to Zen's CSS) --- */
+  [data-variant="zen"] .tile { background: var(--wash); }
+  [data-variant="zen"] .tile:not(.loaded) > .fav { opacity: .5; }
+  [data-variant="zen"] .tile:hover, [data-variant="zen"] .tile.hov { background: var(--wash-hi); }
+  [data-variant="zen"] .tile.active { background: radial-gradient(closest-side, color-mix(in srgb, var(--fc) 70%, transparent), color-mix(in srgb, var(--fc) 38%, transparent)); }
+  [data-variant="zen"] .tile.active::before { content: ""; position: absolute; inset: 2px; border-radius: calc(var(--tr) - 2px); background: var(--zen-sel); }
+  [data-variant="zen"] .dot { width: 5px; height: 5px; bottom: 5px; left: 50%; transform: translateX(-50%); }
+  [data-variant="zen"] .tile.playing > .spk { display: flex; top: calc(50% - var(--fs) / 2 - 6px); left: calc(50% + var(--fs) / 2 - 8px); background: var(--badge-bg); color: var(--fg); box-shadow: 0 0 0 .5px var(--hair); }
+
+  /* --- B. Arc-ish: tiles tinted by the favicon colour --- */
+  [data-variant="arc"] .tile { background: var(--wash); }
+  [data-variant="arc"] .tile:not(.loaded) > .fav { opacity: .55; filter: saturate(.4); }
+  [data-variant="arc"] .tile.loaded { background: color-mix(in srgb, var(--fc) var(--tint-a), var(--tint-base)); }
+  [data-variant="arc"] .tile:not(.loaded):hover, [data-variant="arc"] .tile:not(.loaded).hov { background: var(--wash-hi); }
+  [data-variant="arc"] .tile.loaded:hover, [data-variant="arc"] .tile.loaded.hov { background: color-mix(in srgb, var(--fc) var(--tint-a-hi), var(--tint-base)); }
+  [data-variant="arc"] .tile.active { background: color-mix(in srgb, var(--fc) 16%, var(--arc-sel-base)); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--fc) 62%, transparent), var(--card-sh); }
+  [data-theme="dark"][data-variant="arc"] .tile.active, [data-theme="dark"] [data-variant="arc"] .tile.active { background: color-mix(in srgb, var(--fc) 36%, var(--arc-sel-base)); }
+  [data-variant="arc"] .dot { width: 7px; height: 7px; top: 5px; right: 5px; }
+  [data-variant="arc"] .tile.playing > .spk { display: flex; bottom: 4px; right: 4px; background: var(--badge-bg); color: var(--fc); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+
+  /* --- C. Pills: compact --- */
+  [data-variant="pill"] .tile:not(.loaded) { box-shadow: inset 0 0 0 1px var(--hair); }
+  [data-variant="pill"] .tile:not(.loaded) > .fav { opacity: .5; filter: saturate(.3); }
+  [data-variant="pill"] .tile.loaded { background: var(--plate); box-shadow: var(--plate-sh); }
+  [data-variant="pill"] .tile:not(.loaded):hover, [data-variant="pill"] .tile:not(.loaded).hov { background: var(--wash); }
+  [data-variant="pill"] .tile.loaded:hover, [data-variant="pill"] .tile.loaded.hov { background: var(--plate-hi); }
+  [data-variant="pill"] .tile.active { background: var(--card); box-shadow: var(--card-sh); }
+  [data-variant="pill"] .dot { width: 5px; height: 5px; top: 6px; left: calc(50% + var(--fs) / 2 - 2px); }
+  [data-variant="pill"] .tile.playing > .fav { transform: translateX(-7px); }
+  [data-variant="pill"] .tile.playing > .spk { display: flex; width: 12px; height: 12px; left: calc(50% + 3px); top: 50%; transform: translateY(-50%); color: var(--fg-soft); }
+
+  /* --- D. Lumen (recommended): light means alive --- */
+  [data-variant="lumen"] .tile:not(.loaded) { box-shadow: inset 0 0 0 1px var(--hair); }
+  [data-variant="lumen"] .tile:not(.loaded) > .fav { opacity: .5; filter: saturate(.25); }
+  [data-variant="lumen"] .tile.loaded { background: var(--plate); box-shadow: var(--plate-sh); }
+  [data-variant="lumen"] .tile:not(.loaded):hover, [data-variant="lumen"] .tile:not(.loaded).hov { background: var(--wash); }
+  [data-variant="lumen"] .tile:not(.loaded):hover > .fav, [data-variant="lumen"] .tile:not(.loaded).hov > .fav { opacity: .75; filter: saturate(.6); }
+  [data-variant="lumen"] .tile.loaded:hover, [data-variant="lumen"] .tile.loaded.hov { background: var(--plate-hi); }
+  [data-variant="lumen"] .tile.active { background: radial-gradient(90% 75% at 50% 110%, color-mix(in srgb, var(--fc) 18%, transparent), transparent), var(--card); box-shadow: var(--card-sh); }
+  [data-variant="lumen"] .dot { top: 6px; right: 6px; }
+  [data-variant="lumen"] .tile.playing > .eq { display: flex; }
+  [data-variant="lumen"] .tile.playing > .fav { transform: translateY(-4px); }
+
+  /* sections under the grid */
+  .space { display: flex; align-items: center; gap: 8px; height: 24px; padding: 0 8px; margin-top: 12px; font-size: 11px; font-weight: 600; color: var(--fg-soft); letter-spacing: .02em; flex: none; }
+  .space .sdot { width: 8px; height: 8px; border-radius: 3px; background: #6366f1; }
+  .space .more { margin-left: auto; font-weight: 400; letter-spacing: 0; }
+  .list { display: flex; flex-direction: column; gap: 2px; flex: none; position: relative; }
+  .pins { margin-top: 4px; min-height: 28px; }
+  .row { position: relative; display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border-radius: 8px; white-space: nowrap; flex: none; }
+  .row .fav { width: 16px; height: 16px; }
+  .row:hover { background: var(--wash); }
+  .row.on { background: var(--card); box-shadow: var(--card-sh); }
+  .row .t { overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
+  .row .tw { width: 12px; flex: none; color: var(--fg-soft); display: grid; place-items: center; }
+  .row .n { font-size: 10px; color: var(--fg-soft); background: var(--wash-hi); border-radius: 6px; padding: 1px 5px; }
+  .row .guide { position: absolute; top: -1px; bottom: -1px; width: 1px; background: var(--hair); }
+  .ins { height: 2px; margin: -2px 8px; border-radius: 1px; background: var(--accent); flex: none; position: relative; z-index: 3; }
+  .sep { height: 1px; background: var(--hair); margin: 8px 8px; flex: none; }
+  .tree { overflow: hidden; flex: 1 1 0; min-height: 0; }
+  .foot { display: flex; align-items: center; gap: 4px; height: 28px; padding: 0 4px; color: var(--fg-soft); flex: none; }
+  .ws { width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; }
+  .ws i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; opacity: .55; }
+  .ws.on { background: var(--plate); }
+  .ws.on i { opacity: 1; }
+
+  /* drag ghost, simulated drag chip, context menu, toast */
+  .ghost { position: absolute; z-index: 20; pointer-events: none; transform: translate(-50%, -50%) scale(1.04); box-shadow: 0 10px 24px rgba(0,0,0,.22), 0 0 0 .5px rgba(0,0,0,.12) !important; background: var(--card) !important; outline: none !important; }
+  .chip { position: absolute; z-index: 20; pointer-events: none; display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px 0 8px; border-radius: 8px;
+    background: var(--card); box-shadow: 0 10px 24px rgba(0,0,0,.22), 0 0 0 .5px rgba(0,0,0,.12); white-space: nowrap; color: var(--fg); }
+  [data-theme="dark"] .chip, [data-theme="dark"] .ghost { background: #3a3a40 !important; }
+  .chip .fav { width: 16px; height: 16px; }
+  .chip .no { color: var(--danger); margin-left: 2px; }
+  .menu { position: absolute; z-index: 30; min-width: 216px; padding: 4px; border-radius: 10px; background: var(--menu-bg); color: var(--fg);
+    -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); box-shadow: 0 12px 32px rgba(0,0,0,.26), 0 0 0 .5px rgba(0,0,0,.22); }
+  .mi { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px; border-radius: 6px; white-space: nowrap; cursor: default; }
+  .mi:hover:not(.dis) { background: var(--accent); color: #fff; }
+  [data-theme="dark"] .mi:hover:not(.dis) { color: #17171a; }
+  .mi .k { margin-left: auto; padding-left: 16px; color: var(--fg-faint); font-size: 11px; }
+  .mi:hover:not(.dis) .k { color: inherit; opacity: .8; }
+  .mi.dis { opacity: .42; }
+  .mi.danger { color: var(--danger); }
+  .msep { height: 1px; background: var(--hair); margin: 4px 6px; }
+  .toast { position: absolute; z-index: 40; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; height: 32px; padding: 0 6px 0 14px;
+    border-radius: 10px; background: rgba(28,28,31,.92); color: #fff; font-size: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.3); white-space: nowrap; }
+  .toast button { all: unset; padding: 4px 8px; border-radius: 6px; color: #b9baff; font-weight: 600; cursor: pointer; }
+  .toast button:hover { background: rgba(255,255,255,.1); }
+
+  /* ================= variant note ================= */
+  .about { display: grid; grid-template-columns: 1fr; gap: 6px; padding: 14px 16px; border-radius: var(--radius, 10px); background: var(--ctl-bg); border: 1px solid var(--ctl-border); font-size: 12.5px; line-height: 1.5; }
+  .about .ttl { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; }
+  .about .rec { font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: 999px; background: var(--ctl-accent); color: var(--ctl-accent-fg); }
+  .about p { margin: 0; color: var(--ctl-muted); }
+  .about p b { color: var(--ctl-fg); font-weight: 600; }
+  .about ul { margin: 2px 0 0; padding: 0; list-style: none; color: var(--ctl-muted); }
+  .about li { margin: 3px 0; padding-left: 18px; position: relative; }
+  .about li b.m { position: absolute; left: 2px; color: var(--ctl-fg); font-weight: 600; }
+
+  /* ================= state sheet ================= */
+  .sheet { display: flex; flex-direction: column; gap: 8px; }
+  .sheet-h { display: flex; justify-content: space-between; align-items: baseline; font-size: 12.5px; }
+  .sheet-h b { font-weight: 600; font-size: 13px; }
+  .sheet-h span { color: var(--ctl-muted); font-size: 11.5px; }
+  .panel { position: relative; isolation: isolate; overflow: hidden; border-radius: 12px; padding: 12px 12px 10px; color: var(--fg);
+    font: 11px/1.25 "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; box-shadow: 0 0 0 1px rgba(0,0,0,.08); }
+  .panel::before { content: ""; position: absolute; inset: -40px; z-index: -2;
+    background: radial-gradient(40% 55% at 12% 20%, #7c9cff 0%, transparent 70%), radial-gradient(35% 50% at 40% 95%, #ff9ec7 0%, transparent 70%),
+      radial-gradient(45% 60% at 85% 10%, #ffd38a 0%, transparent 70%), radial-gradient(50% 60% at 80% 90%, #7de0c4 0%, transparent 70%), linear-gradient(135deg, #c9d2ff, #f6d9ea);
+    filter: blur(24px) saturate(1.4); }
+  .panel[data-theme="dark"]::before { filter: blur(24px) brightness(.42) saturate(1.2); }
+  .panel::after { content: ""; position: absolute; inset: 0; z-index: -1; background: rgba(var(--tint-rgb), .55); }
+  .panel .pl { font-weight: 600; color: var(--fg-soft); margin: 0 0 10px 2px; letter-spacing: .02em; }
+  .cells { display: grid; grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); gap: 12px 8px; }
+  .cell { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .cell .tile { width: 56px; }
+  .cell .cap { color: var(--fg-soft); text-align: center; white-space: nowrap; }
+
+  .rule { padding: 14px 16px; border-radius: var(--radius, 10px); background: var(--ctl-bg); border: 1px solid var(--ctl-border); font-size: 12.5px; line-height: 1.55; color: var(--ctl-muted); }
+  .rule b { color: var(--ctl-fg); font-weight: 600; }
+  .rule code { font-family: var(--font-mono, ui-monospace, monospace); font-size: 11.5px; color: var(--ctl-fg); }
+  .bp { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; margin: 10px 0 2px; border-radius: 8px; overflow: hidden; border: 1px solid var(--ctl-border); background: var(--ctl-border); font-variant-numeric: tabular-nums; }
+  .bp div { background: var(--ctl-bg); padding: 6px 10px; }
+  .bp div.h { color: var(--ctl-fg); font-weight: 600; }
+  .bp div.cur { background: color-mix(in srgb, var(--ctl-accent) 12%, var(--ctl-bg)); color: var(--ctl-fg); }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="ctl" id="ctl">
+    <div class="head"><b>Essentials · tile design</b><span class="readout" id="readout"></span></div>
+    <div class="line">
+      <span class="seg" data-k="variant">
+        <button data-v="zen">A · Zen soft</button><button data-v="arc">B · Arc tint</button><button data-v="pill">C · Pills</button><button data-v="lumen">D · Lumen <span class="star">Recommended</span></button>
+      </span>
+    </div>
+    <div class="line">
+      <span class="seg" data-k="theme"><button data-v="light">Light</button><button data-v="dark">Dark</button></span>
+      <span class="seg" data-k="material"><button data-v="frost">Frost glass</button><button data-v="solid">Solid</button></span>
+      <label class="chk"><input type="checkbox" id="dragDemo"> Show a tab being dragged in</label>
+    </div>
+    <div class="sliders">
+      <label class="sl">Sidebar width <input type="range" id="width" min="200" max="320" step="4" value="256"><output></output></label>
+      <label class="sl">Essentials <input type="range" id="count" min="0" max="12" value="8"><output></output></label>
+    </div>
+    <div class="hint">Click a tile to open it · middle-click unloads · right-click for the menu · drag to reorder, onto <i>Pinned</i> to take it out, or a pinned tab into the grid · arrow keys move focus.</div>
+  </div>
+
+  <div class="win" id="win" data-variant="lumen" data-theme="light" data-material="frost">
+    <div class="wallpaper"></div>
+    <main class="card"><div class="page">
+      <div class="site-bar" id="siteBar"></div>
+      <div class="hero"><div class="stripes"></div><div class="sun"></div><div class="ridge"></div><div class="ridge b"></div></div>
+      <div class="article">
+        <h1 id="pageTitle"></h1>
+        <p>Scroll the page under the sidebar: the frosted material blurs the stripes and the sunset behind the Essentials, so every tile state has to stay readable over a busy page as well as over a flat one.</p>
+        <div class="tiles"><div class="g1"></div><div class="g2"></div><div class="g3"></div></div>
+        <p>The road kept turning back towards the sea. By the time the light was gone the sand had turned blue, then violet, then nothing at all.</p>
+        <div class="tiles"><div class="g5"></div><div class="g4"></div><div class="g6"></div></div>
+      </div>
+    </div></main>
+
+    <aside class="sidebar" id="sidebar">
+      <div class="topbar">
+        <div class="ib" title="Toggle sidebar"><svg width="14" height="14" viewBox="0 0 14 14"><rect x="1.5" y="2.5" width="11" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M5.2 2.8v8.4" stroke="currentColor" stroke-width="1.3"/></svg></div>
+        <div class="ib" title="Back"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M8.5 3.5 5 7l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        <div class="ib" title="Forward" style="opacity:.45"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M5.5 3.5 9 7l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        <div class="ib" title="Reload"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M11 7a4 4 0 1 1-1.3-2.95" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M10.2 1.9v2.6H7.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        <div class="grow"></div>
+        <div class="wcb" title="Minimize"><svg width="8" height="8" viewBox="0 0 8 8"><path d="M1.5 4h5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg></div>
+        <div class="wcb" title="Maximize"><svg width="8" height="8" viewBox="0 0 8 8"><rect x="1.6" y="1.6" width="4.8" height="4.8" rx=".8" fill="none" stroke="currentColor" stroke-width="1.1"/></svg></div>
+        <div class="wcb" title="Close"><svg width="8" height="8" viewBox="0 0 8 8"><path d="m2 2 4 4M6 2 2 6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg></div>
+      </div>
+      <div class="url" id="url"></div>
+      <div class="ess" id="ess" role="grid" aria-label="Essentials"></div>
+      <div id="fullNote"></div>
+      <div class="space"><span class="sdot"></span>Personal<span class="more">⋯</span></div>
+      <div class="list pins" id="pins"></div>
+      <div class="sep"></div>
+      <div class="list tree" id="tree"></div>
+      <div class="foot">
+        <div class="ws on" style="color:#6366f1"><i></i></div><div class="ws" style="color:#f59e0b"><i></i></div><div class="ws" style="color:#10b981"><i></i></div>
+        <div class="grow"></div>
+        <div class="ws" title="New tab"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M6 1.5v9M1.5 6h9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></div>
+      </div>
+    </aside>
+  </div>
+
+  <div class="about" id="about"></div>
+
+  <div class="sheet">
+    <div class="sheet-h"><b>States of the selected design</b><span>tiles at 1:1, on the frosted material</span></div>
+    <div class="panel" id="sheetLight" data-theme="light"></div>
+    <div class="panel" id="sheetDark" data-theme="dark"></div>
+  </div>
+
+  <div class="rule" id="rule"></div>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const win = $('win');
+  const MAX = 12;
+
+  // ---------- favicons: generic shapes on a 20x20 grid, no real brands ----------
+  const FAV = {
+    mail:  { c: '#e5484d', s: '<rect x="1" y="1" width="18" height="18" rx="4.5" fill="#e5484d"/><rect x="4.5" y="6" width="11" height="8" rx="1.3" fill="none" stroke="#fff" stroke-width="1.4"/><path d="m5 6.9 5 3.7 5-3.7" fill="none" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/>' },
+    cal:   { c: '#3b82f6', s: '<rect x="2" y="2.5" width="16" height="15.5" rx="3.5" fill="#fff" stroke="#cfd4dc"/><path d="M2 6a3.5 3.5 0 0 1 3.5-3.5h9A3.5 3.5 0 0 1 18 6v1.5H2z" fill="#3b82f6"/><text x="10" y="15.7" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="7.5" font-weight="700" fill="#1f2937">8</text>' },
+    code:  { c: '#3d4450', mono: true, s: '<g fill="none" stroke="#1f2328" stroke-width="1.8" stroke-linecap="round"><circle cx="6" cy="4.6" r="2"/><circle cx="6" cy="15.4" r="2"/><circle cx="14" cy="6.6" r="2"/><path d="M6 6.6v6.8M14 8.6c0 3.2-4.6 3.2-7.4 5"/></g>' },
+    music: { c: '#ff5a5f', s: '<circle cx="10" cy="10" r="9" fill="#ff5a5f"/><path d="M8.6 13.4V6.3l4.8-1.1v6.6" fill="none" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/><circle cx="7.2" cy="13.5" r="1.8" fill="#fff"/><circle cx="12" cy="11.9" r="1.8" fill="#fff"/>' },
+    chat:  { c: '#7c5cff', s: '<path d="M2.5 5A2.5 2.5 0 0 1 5 2.5h10A2.5 2.5 0 0 1 17.5 5v7a2.5 2.5 0 0 1-2.5 2.5H9.2l-3.7 3.1v-3.1H5A2.5 2.5 0 0 1 2.5 12z" fill="#7c5cff"/><circle cx="6.8" cy="8.5" r="1.1" fill="#fff"/><circle cx="10" cy="8.5" r="1.1" fill="#fff"/><circle cx="13.2" cy="8.5" r="1.1" fill="#fff"/>' },
+    docs:  { c: '#2f6fed', s: '<path d="M5 1.5h7l4.5 4.5v11a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 17V3A1.5 1.5 0 0 1 5 1.5z" fill="#2f6fed"/><path d="M12 1.5V4.5A1.5 1.5 0 0 0 13.5 6h3z" fill="#9dbbff"/><path d="M6.5 9.5h7M6.5 12.2h7M6.5 14.9h4.5" stroke="#fff" stroke-width="1.3" stroke-linecap="round"/>' },
+    notes: { c: '#f5b400', s: '<rect x="2" y="2" width="16" height="16" rx="3.5" fill="#f5b400"/><path d="M5.5 7h9M5.5 10h9M5.5 13h5.5" stroke="#5c4300" stroke-width="1.4" stroke-linecap="round"/>' },
+    video: { c: '#0ea5a4', s: '<rect x="1" y="3.5" width="18" height="13" rx="4" fill="#0ea5a4"/><path d="M8.2 7.1v5.8l4.9-2.9z" fill="#fff"/>' },
+    maps:  { c: '#16a34a', s: '<path d="M10 18.5s6-5.5 6-10.2a6 6 0 0 0-12 0c0 4.7 6 10.2 6 10.2z" fill="#16a34a"/><circle cx="10" cy="8.2" r="2.3" fill="#fff"/>' },
+    tasks: { c: '#6366f1', s: '<circle cx="10" cy="10" r="9" fill="#6366f1"/><path d="m6.2 10.2 2.6 2.6 5-5.4" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' },
+    photos:{ c: '#f97316', s: '<rect x="1.5" y="1.5" width="17" height="17" rx="4" fill="#f97316"/><circle cx="13.3" cy="6.7" r="1.8" fill="#fff"/><path d="M3.5 15.5 7.8 10l2.9 3.4 1.9-2.1 3.9 4.2z" fill="#fff"/>' },
+    bank:  { c: '#0f766e', s: '<rect x="1.5" y="1.5" width="17" height="17" rx="4" fill="#0f766e"/><path d="M10 4.2 15.5 7.3h-11z" fill="#fff"/><path d="M6.3 9v4.6M10 9v4.6M13.7 9v4.6M4.8 15.6h10.4" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/>' },
+    board: { c: '#0ea5e9', s: '<rect x="1.5" y="1.5" width="17" height="17" rx="4" fill="#0ea5e9"/><rect x="4.5" y="5" width="3" height="10" rx="1" fill="#fff"/><rect x="8.5" y="5" width="3" height="7" rx="1" fill="#fff"/><rect x="12.5" y="5" width="3" height="5" rx="1" fill="#fff"/>' },
+    design:{ c: '#ec4899', s: '<rect x="1.5" y="1.5" width="17" height="17" rx="4" fill="#ec4899"/><path d="m5.6 14.4 1-3.3 5.7-5.7a1.6 1.6 0 0 1 2.3 2.3l-5.7 5.7z" fill="#fff"/>' },
+    search:{ c: '#475569', s: '<circle cx="10" cy="10" r="9" fill="#475569"/><circle cx="9" cy="9" r="3.4" fill="none" stroke="#fff" stroke-width="1.6"/><path d="m11.6 11.6 2.8 2.8" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>' },
+    wiki:  { c: '#6b7280', s: '<circle cx="10" cy="10" r="8.6" fill="#fff" stroke="#c9ccd3"/><text x="10" y="13.7" text-anchor="middle" font-family="Georgia,serif" font-size="10" font-weight="700" fill="#111">W</text>' },
+    forum: { c: '#ff7a1a', s: '<rect x="1.5" y="1.5" width="17" height="17" rx="8.5" fill="#ff7a1a"/><path d="M6 7.8h8M6 10.8h5" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>' },
+    aurora:{ c: '#6a3093', s: '<rect x="1.5" y="1.5" width="17" height="17" rx="4" fill="#6a3093"/><circle cx="10" cy="12" r="4" fill="#ffcf6a"/><path d="M1.5 13.5h17v3a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" fill="#2b1638"/>' },
+  };
+  const fav = id => `<span class="fav${FAV[id].mono ? ' mono' : ''}"><svg viewBox="0 0 20 20" aria-hidden="true">${FAV[id].s}</svg></span>`;
+  const SPK = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1.8 4.4h1.8L6.3 2.2v7.6L3.6 7.6H1.8z" fill="currentColor"/><path d="M8.2 4.2a2.6 2.6 0 0 1 0 3.6M9.7 2.8a4.6 4.6 0 0 1 0 6.4" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/></svg>';
+  const LOCK = '<svg width="11" height="12" viewBox="0 0 11 12"><rect x="1" y="5" width="9" height="6.5" rx="1.6" fill="currentColor"/><path d="M3 5V3.6a2.5 2.5 0 0 1 5 0V5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>';
+  const HOME = '<svg width="12" height="12" viewBox="0 0 12 12"><path d="M1.8 5.4 6 2l4.2 3.4v4.4a.7.7 0 0 1-.7.7H7.4V7.6H4.6v2.9H2.5a.7.7 0 0 1-.7-.7z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>';
+  const CHEV = o => `<svg width="8" height="8" viewBox="0 0 8 8"><path d="${o ? 'M1.5 2.8 4 5.3l2.5-2.5' : 'M2.8 1.5 5.3 4 2.8 6.5'}" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+  // ---------- model ----------
+  const S = {
+    mail:  { t: 'Inbox (3) — Mail', host: 'mail.example', home: '/inbox', loaded: true, attn: true },
+    cal:   { t: 'December — Calendar', host: 'calendar.example', home: '/month', loaded: true },
+    code:  { t: 'Essentials grid · PR #12 — Code', host: 'code.example', home: '/zelium', cur: '/zelium/pull/12', loaded: true },
+    music: { t: 'Night radio — Tunes', host: 'tunes.example', home: '/radio', loaded: true, playing: true },
+    chat:  { t: '#design — Chat', host: 'chat.example', home: '/zelium/design' },
+    docs:  { t: 'Specs — Docs', host: 'docs.example', home: '/specs' },
+    notes: { t: 'Quick notes', host: 'notes.example', home: '/', loaded: true },
+    video: { t: 'Watch later — Video', host: 'video.example', home: '/later' },
+    maps:  { t: 'Maps', host: 'maps.example', home: '/', loaded: true },
+    tasks: { t: 'Today — Tasks', host: 'tasks.example', home: '/today' },
+    photos:{ t: 'Library — Photos', host: 'photos.example', home: '/library' },
+    bank:  { t: 'Accounts — Bank', host: 'bank.example', home: '/accounts' },
+    board: { t: 'Sprint board', host: 'board.example', home: '/zelium', loaded: true },
+    design:{ t: 'Design notes', host: 'docs.example', home: '/zelium-design', loaded: true },
+  };
+  for (const k in S) S[k].cur ??= S[k].home;
+  const CATALOG = ['mail', 'cal', 'code', 'music', 'chat', 'docs', 'notes', 'video', 'maps', 'tasks', 'photos', 'bank'];
+  const PIN_BASE = ['board', 'design'];
+  const tree = [
+    { d: 0, f: 'code', t: 'Issues · zelium', host: 'code.example', p: '/zelium/issues', tw: 'open' },
+    { d: 1, f: 'code', t: '#14 Essentials grid', host: 'code.example', p: '/zelium/issues/14' },
+    { d: 1, f: 'docs', t: 'Views layout guide', host: 'docs.example', p: '/views/layout' },
+    { d: 0, f: 'aurora', t: 'Night drive — Aurora', host: 'aurora.photo', p: '/journal' },
+    { d: 0, f: 'search', t: 'TabStripModel — Search', host: 'search.example', p: '/?q=TabStripModel', tw: 'closed', n: 4 },
+    { d: 0, f: 'wiki', t: 'Superellipse — Wiki', host: 'wiki.example', p: '/Superellipse', tw: 'open' },
+    { d: 1, f: 'wiki', t: 'Squircle — Wiki', host: 'wiki.example', p: '/Squircle' },
+    { d: 0, f: 'forum', t: 'Favicon sizes in 2026? — Forum', host: 'forum.example', p: '/t/8812' },
+  ];
+  let ess = CATALOG.slice(0, 8);
+  let pins = PIN_BASE.slice();
+  let active = { kind: 'ess', id: 'code' };
+  let demoHover = 'notes';           // a forced hover so a screenshot shows it; cleared by the first real hover
+  const opt = { variant: 'lumen', theme: 'light', material: 'frost', W: 256, dragDemo: false };
+  let lastCols = 4;
+
+  // ---------- grid rule ----------
+  // columns = clamp(floor((inner + gap) / (min + gap)), minC, maxC), then balanced so no row has
+  // more than one empty cell: rows = ceil(n / columns), columns = ceil(n / rows).
+  const GEO = {
+    zen:   { gap: 4, min: 50, minC: 3, maxC: 5 },
+    arc:   { gap: 8, min: 48, minC: 3, maxC: 5 },
+    pill:  { gap: 4, min: 36, minC: 4, maxC: 6 },
+    lumen: { gap: 8, min: 48, minC: 3, maxC: 5 },
+  };
+  function layout(n, variant = opt.variant, W = opt.W) {
+    const g = GEO[variant], inner = W - 16;
+    const cmax = Math.max(g.minC, Math.min(g.maxC, Math.floor((inner + g.gap) / (g.min + g.gap))));
+    if (!n) return { cmax, cols: cmax, rows: 0 };
+    const rows = Math.ceil(n / cmax);
+    return { cmax, cols: Math.ceil(n / rows), rows };
+  }
+
+  // ---------- rendering ----------
+  function tileHTML(o) {
+    if (o.slot) return '<div class="tile slot" aria-hidden="true"></div>';
+    const f = o.fav || o.id;
+    const cls = ['tile'];
+    if (o.loaded) cls.push('loaded');
+    if (o.active) cls.push('active');
+    if (o.playing) cls.push('playing');
+    if (o.attn) cls.push('attn');
+    if (o.hov) cls.push('hov');
+    if (o.focus) cls.push('focus');
+    const data = o.live ? ` data-id="${o.id}" data-kind="ess" role="gridcell" tabindex="${o.active ? 0 : -1}"` : ' tabindex="-1" aria-hidden="true"';
+    const tip = o.live ? ` title="${o.t}&#10;${S[o.id].host}${S[o.id].home}"` : '';
+    return `<button class="${cls.join(' ')}"${data}${tip} aria-label="${o.t || ''}" style="--fc:${FAV[f].c}">${fav(f)}<i class="dot"></i><i class="eq"><b></b><b></b><b></b></i><i class="spk">${SPK}</i></button>`;
+  }
+  const liveTile = id => tileHTML({ id, live: true, t: S[id].t, loaded: S[id].loaded, playing: S[id].playing, attn: S[id].attn,
+    active: active.kind === 'ess' && active.id === id, hov: demoHover === id });
+
+  function renderGrid(list = ess, full = false) {
+    const el = $('ess');
+    const n = list.length;
+    const L = layout(n);
+    lastCols = L.cols;
+    el.style.gridTemplateColumns = `repeat(${L.cols}, minmax(0, 1fr))`;
+    el.innerHTML = n ? list.map(id => id === '__slot' ? tileHTML({ slot: true }) : liveTile(id)).join('')
+      : '<div class="empty"><strong>Drag tabs here</strong><span>Essentials stay in every space</span></div>';
+    el.classList.toggle('full', full);
+    $('fullNote').innerHTML = full ? '<div class="full-note"><svg width="12" height="12" viewBox="0 0 12 12"><circle cx="6" cy="6" r="5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="m2.6 9.4 6.8-6.8" stroke="currentColor" stroke-width="1.3"/></svg>Essentials are full · 12 of 12</div>' : '';
+    return L;
+  }
+
+  function renderPins(insertAt = -1, hideId = null) {
+    const list = pins.filter(id => id !== hideId);
+    let html = list.map(id => `<div class="row pinrow${active.kind === 'pin' && active.id === id ? ' on' : ''}" data-kind="pin" data-id="${id}" title="${S[id].host}${S[id].cur}"><span class="tw"></span>${fav(id)}<span class="t">${S[id].t}</span></div>`);
+    if (insertAt >= 0) html.splice(insertAt, 0, '<div class="ins"></div>');
+    $('pins').innerHTML = html.join('') || '<div class="row" style="color:var(--fg-faint)"><span class="tw"></span>Drop here to pin to this space</div>';
+  }
+
+  function renderTree() {
+    $('tree').innerHTML = tree.map((r, i) => {
+      const guides = Array.from({ length: r.d }, (_, k) => `<span class="guide" style="left:${14 + k * 14}px"></span>`).join('');
+      const tw = r.tw === 'open' ? CHEV(true) : r.tw === 'closed' ? CHEV(false) : '';
+      const n = r.n ? `<span class="n">${r.n}</span>` : '';
+      return `<div class="row${active.kind === 'tree' && active.id === i ? ' on' : ''}" data-kind="tree" data-id="${i}" style="padding-left:${8 + r.d * 14}px">${guides}<span class="tw">${tw}</span>${fav(r.f)}<span class="t">${r.t}</span>${n}</div>`;
+    }).join('');
+  }
+
+  function activeInfo() {
+    if (active.kind === 'tree') { const r = tree[active.id]; return { f: r.f, t: r.t, host: r.host, path: r.p }; }
+    const s = S[active.id];
+    return { f: active.id, t: s.t, host: s.host, path: s.cur, home: active.kind === 'ess' && s.cur !== s.home ? s.home : null };
+  }
+
+  function renderUrl() {
+    const a = activeInfo();
+    let addr;
+    if (a.home) addr = `${a.host}${a.home}<span class="dim">${a.path.slice(a.home.length)}</span>`;
+    else addr = `${a.host}<span class="dim">${a.path === '/' ? '' : a.path}</span>`;
+    $('url').innerHTML = `<span class="lock">${LOCK}</span><span class="addr">${addr}</span>` +
+      (a.home ? `<button class="home" id="homeBtn" title="Back to this Essential's home page (${a.host}${a.home})">${HOME}</button>` : '');
+    $('siteBar').innerHTML = `${fav(a.f)}${a.t}<span>${a.host}</span>`;
+    $('pageTitle').textContent = a.t;
+  }
+
+  function renderReadout() {
+    const L = layout(ess.length);
+    $('readout').innerHTML = `<strong>${opt.W}px</strong> sidebar · up to <strong>${L.cmax}</strong> per row · ` +
+      (ess.length ? `<strong>${L.cols} × ${L.rows}</strong> for ${ess.length}` : 'empty') + ` · <strong>${ess.length}/${MAX}</strong>`;
+  }
+
+  const ABOUT = {
+    zen: { name: 'A · Zen soft squares', text: 'Close to Zen\'s own CSS: translucent squares, the active one turns into a light card with a halo taken from its favicon. A hibernated Essential only fades its icon to 50%, so asleep and alive look almost the same at a glance, which is Zen\'s weak spot. The unread dot sits under the icon, the speaker over its corner.',
+      pros: ['Familiar to Zen users; dense (4 px gaps)', 'Halo gives the active tile some identity'],
+      cons: ['Loaded vs hibernated barely readable', 'Halo needs favicon colour extraction and a blur', 'Dark monochrome favicons give a muddy halo'] },
+    arc: { name: 'B · Arc-ish tinted tiles', text: 'Each loaded tile takes its favicon\'s colour; a hibernated one drops to grey. Colour carries the loaded state, so the grid reads well, and it is lively.',
+      pros: ['Loaded vs hibernated obvious', 'Tiles easy to tell apart by colour'],
+      cons: ['Twelve hues fight the page, the space colour and the glass', 'Monochrome favicons (code hosts, news) give grey tiles that read as hibernated', 'The active tile must out-shout coloured neighbours: ring + shadow'] },
+    pill: { name: 'C · Compact pills', text: 'Pills 32 px high, four to six per row: twelve Essentials fit in two rows, half the height of the square variants. Hibernated pills are outlines, loaded ones filled, the active one a card; the speaker sits beside the icon.',
+      pros: ['Half the height: more room for the tree', 'Good for small laptop screens'],
+      cons: ['Small targets (32 px) and cramped badges', 'Reads as a toolbar rather than a set of places', 'Six per row at 320 px feels busy'] },
+    lumen: { name: 'D · Lumen', rec: true, text: '<b>Light means alive.</b> A hibernated Essential is an empty outlined well with a dimmed icon, a loaded one gets a frosted plate, the active one a solid card, the same card as the active tab row below. Each signal has its own place: attention is a dot in the top corner, audio a tiny equaliser under the icon, so they never collide and none of them depends on colour.',
+      pros: ['Maps 1:1 onto Helium\'s hibernate-on-close: after a restart most tiles are honestly empty wells and light up as you use them', 'Three luminance steps (outline → plate → card) read on glass and solid, light and dark, and for colour-blind users', 'Neutral tiles let favicons, the page and the space colour lead', 'Cheap in Views: rounded-rect fill + 1 px stroke, no colour extraction or blur'],
+      cons: ['Brand-new look, not Zen\'s; the outline wells need a tuned hairline per material'] },
+  };
+  function renderAbout() {
+    const a = ABOUT[opt.variant];
+    $('about').innerHTML = `<div class="ttl">${a.name}${a.rec ? '<span class="rec">Recommended</span>' : ''}</div><p>${a.text}</p>` +
+      `<ul>${a.pros.map(p => `<li><b class="m">+</b>${p}</li>`).join('')}${a.cons.map(c => `<li><b class="m">−</b>${c}</li>`).join('')}</ul>`;
+  }
+
+  const STATES = [
+    ['Hibernated', {}], ['Loaded', { loaded: true }], ['Hover', { loaded: true, hov: true }], ['Active', { loaded: true, active: true }],
+    ['Playing', { loaded: true, playing: true }], ['Attention', { loaded: true, attn: true }], ['Drop slot', { slot: true }],
+    ['Focused', { loaded: true, focus: true }], ['Dark icon', { loaded: true, fav: 'code' }],
+  ];
+  function renderSheet() {
+    for (const [elId, label] of [['sheetLight', 'Light'], ['sheetDark', 'Dark']]) {
+      const el = $(elId);
+      el.dataset.variant = opt.variant;
+      el.innerHTML = `<div class="pl">${label}</div><div class="cells">` + STATES.map(([cap, st]) =>
+        `<div class="cell">${tileHTML({ id: 'chat', t: cap, ...st })}<span class="cap">${cap}</span></div>`).join('') + '</div>';
+    }
+  }
+
+  function renderRule() {
+    const g = GEO[opt.variant];
+    const rows = [[200, 228], [232, 284], [288, 320]];
+    const cells = rows.map(([a, b]) => { const L = layout(8, opt.variant, a); const L12 = layout(12, opt.variant, a); return { a, b, cmax: L.cmax, c8: `${L.cols} × ${L.rows}`, c12: `${L12.cols} × ${L12.rows}` }; });
+    const cur = layout(1).cmax;
+    $('rule').innerHTML = `<b>Grid rule.</b> Tiles stretch to fill the row. <code>columns = clamp(⌊(inner + ${g.gap}) / (${g.min} + ${g.gap})⌋, ${g.minC}, ${g.maxC})</code>, then rows are balanced so no row has more than one empty cell (<code>rows = ⌈n / columns⌉</code>, <code>columns = ⌈n / rows⌉</code>): five tiles are 3 + 2, never 4 + 1. At most <b>12</b> Essentials; a thirteenth is refused, the grid outlines itself in red and the menu shows <i>12 of 12</i>.` +
+      `<div class="bp"><div class="h">Sidebar</div><div class="h">Max per row</div><div class="h">8 tiles · cols × rows</div><div class="h">12 tiles · cols × rows</div>` +
+      (opt.variant === 'pill'
+        ? [[200, 216], [220, 260], [264, 320]].map(([a, b]) => { const L = layout(8, 'pill', a), L12 = layout(12, 'pill', a); const on = opt.W >= a && opt.W <= b ? ' cur' : '';
+            return `<div class="${on}">${a}–${b} px</div><div class="${on}">${L.cmax}</div><div class="${on}">${L.cols} × ${L.rows}</div><div class="${on}">${L12.cols} × ${L12.rows}</div>`; }).join('')
+        : cells.map(c => { const on = opt.W >= c.a && opt.W <= c.b ? ' cur' : '';
+            return `<div class="${on}">${c.a}–${c.b} px</div><div class="${on}">${c.cmax}</div><div class="${on}">${c.c8}</div><div class="${on}">${c.c12}</div>`; }).join('')) + '</div>';
+  }
+
+  let chip = null;
+  function placeChip(slotEl, full) {
+    chip?.remove(); chip = null;
+    if (!opt.dragDemo) return;
+    const wr = win.getBoundingClientRect();
+    const r = (slotEl || $('ess')).getBoundingClientRect();
+    chip = document.createElement('div');
+    chip.className = 'chip';
+    chip.innerHTML = `${fav('board')}<span>Sprint board</span>${full ? '<span class="no"><svg width="12" height="12" viewBox="0 0 12 12"><circle cx="6" cy="6" r="5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="m2.6 9.4 6.8-6.8" stroke="currentColor" stroke-width="1.3"/></svg></span>' : ''}`;
+    chip.style.left = (r.left - wr.left + (full ? r.width * .42 : r.width * .55)) + 'px';
+    chip.style.top = (r.top - wr.top + (full ? r.height * .55 : r.height * .62)) + 'px';
+    win.appendChild(chip);
+  }
+
+  function render() {
+    win.dataset.variant = opt.variant; win.dataset.theme = opt.theme; win.dataset.material = opt.material;
+    win.style.setProperty('--sbw', opt.W + 'px');
+    renderUrl();
+    if (opt.dragDemo) {
+      const full = ess.length >= MAX;
+      const list = full ? ess : [...ess.slice(0, 2), '__slot', ...ess.slice(2)];
+      renderGrid(list, full);
+      renderPins(-1, 'board');
+      requestAnimationFrame(() => placeChip($('ess').querySelector('.slot'), full));
+    } else {
+      renderGrid(); renderPins(); chip?.remove(); chip = null;
+    }
+    renderTree(); renderReadout(); renderAbout(); renderSheet(); renderRule();
+  }
+
+  // ---------- actions ----------
+  let toastT = 0;
+  function toast(msg, undo) {
+    win.querySelector('.toast')?.remove();
+    const t = document.createElement('div');
+    t.className = 'toast';
+    t.innerHTML = `<span>${msg}</span>${undo ? '<button>Undo</button>' : ''}`;
+    if (undo) t.querySelector('button').onclick = () => { undo(); t.remove(); };
+    win.appendChild(t);
+    clearTimeout(toastT);
+    toastT = setTimeout(() => t.remove(), 3200);
+  }
+  function activate(kind, id) {
+    active = { kind, id };
+    if (kind !== 'tree') {
+      const s = S[id];
+      if (!s.loaded && s.cur !== s.home) s.cur = s.home;   // a hibernated Essential wakes up at its home page
+      s.loaded = true; s.attn = false;
+    }
+    render();
+  }
+  function unload(id) {
+    const s = S[id];
+    if (!s.loaded) return;
+    s.loaded = false; s.playing = false; s.attn = false;
+    if (active.kind === 'ess' && active.id === id) active = { kind: 'tree', id: 3 };
+    render();
+  }
+  function removeEss(id) {
+    const i = ess.indexOf(id);
+    if (i < 0) return;
+    const wasActive = active.kind === 'ess' && active.id === id;
+    ess.splice(i, 1);
+    if (S[id].loaded) {
+      tree.unshift({ d: 0, f: id, t: S[id].t, host: S[id].host, p: S[id].cur, from: id });
+      if (wasActive) active = { kind: 'tree', id: 0 };
+      else if (active.kind === 'tree') active.id++;
+      toast(`${S[id].t.split(' — ').pop()} is a normal tab now`);
+    } else {
+      if (wasActive) active = { kind: 'tree', id: 3 };
+      toast(`Removed ${S[id].t.split(' — ').pop()} from Essentials`, () => { ess.splice(i, 0, id); render(); });
+    }
+    render();
+  }
+
+  // ---------- context menu ----------
+  let menu = null;
+  function closeMenu() { menu?.remove(); menu = null; }
+  function openMenu(id, x, y) {
+    closeMenu();
+    const s = S[id], away = s.cur !== s.home;
+    const items = [
+      ['Open in new tab', null, () => toast('Opened a copy as a normal tab')],
+      '-',
+      [`Back to home page`, null, () => { s.cur = s.home; activate('ess', id); }, !away],
+      ['Use current page as home', null, () => { s.home = s.cur; render(); toast('Home page updated in all windows'); }, !away],
+      ['Edit home page…', null, () => toast('Opens a small URL editor')],
+      '-',
+      s.loaded ? ['Unload', 'Ctrl+W', () => unload(id)] : ['Load in background', null, () => { s.loaded = true; render(); }],
+      ...(s.playing ? [['Mute site', 'Ctrl+M', () => { s.playing = false; render(); }]] : []),
+      '-',
+      ['Remove from Essentials', null, () => removeEss(id), false, 'danger'],
+    ];
+    menu = document.createElement('div');
+    menu.className = 'menu';
+    menu.setAttribute('role', 'menu');
+    items.forEach(it => {
+      if (it === '-') { menu.insertAdjacentHTML('beforeend', '<div class="msep"></div>'); return; }
+      const [label, key, fn, dis, extra] = it;
+      const d = document.createElement('div');
+      d.className = 'mi' + (dis ? ' dis' : '') + (extra ? ' ' + extra : '');
+      d.setAttribute('role', 'menuitem');
+      d.innerHTML = `<span>${label}</span>${key ? `<span class="k">${key}</span>` : ''}`;
+      if (!dis) d.onclick = () => { closeMenu(); fn(); };
+      menu.appendChild(d);
+    });
+    win.appendChild(menu);
+    const wr = win.getBoundingClientRect();
+    const mw = menu.offsetWidth, mh = menu.offsetHeight;
+    menu.style.left = Math.min(x - wr.left, wr.width - mw - 8) + 'px';
+    menu.style.top = Math.min(y - wr.top, wr.height - mh - 8) + 'px';
+  }
+  document.addEventListener('pointerdown', e => { if (menu && !menu.contains(e.target)) closeMenu(); }, true);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(); });
+
+  // ---------- pointer: click, middle-click, drag ----------
+  const sidebar = $('sidebar');
+  let drag = null, justDragged = false;
+  sidebar.addEventListener('pointerover', e => { if (demoHover && e.target.closest('.tile')) { demoHover = null; $('ess').querySelector('.hov')?.classList.remove('hov'); } });
+  sidebar.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || opt.dragDemo) return;
+    const t = e.target.closest('.tile[data-id], .pinrow');
+    if (!t) return;
+    drag = { kind: t.dataset.kind, id: t.dataset.id, x0: e.clientX, y0: e.clientY, started: false, zone: null, index: -1 };
+  });
+  window.addEventListener('pointermove', e => {
+    if (!drag) return;
+    if (!drag.started) {
+      if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 5) return;
+      startDrag();
+    }
+    moveDrag(e);
+  });
+  window.addEventListener('pointerup', () => {
+    if (!drag) return;
+    const d = drag; drag = null;
+    if (d.started) { endDrag(d); justDragged = true; setTimeout(() => { justDragged = false; }, 0); }
+  });
+  function startDrag() {
+    drag.started = true;
+    win.classList.add('dragging');
+    const g = document.createElement('div');
+    if (drag.kind === 'ess') {
+      g.innerHTML = tileHTML({ id: drag.id, t: '', loaded: true, playing: S[drag.id].playing });
+      g.firstElementChild.classList.add('ghost');
+      g.firstElementChild.style.width = $('ess').querySelector(`[data-id="${drag.id}"]`).offsetWidth + 'px';
+    } else {
+      g.innerHTML = `<div class="chip" style="transform:translate(-30%,-50%)">${fav(drag.id)}<span>${S[drag.id].t}</span></div>`;
+    }
+    drag.ghost = g.firstElementChild;
+    win.appendChild(drag.ghost);
+  }
+  function inside(r, x, y, pad) { return x >= r.left - pad && x <= r.right + pad && y >= r.top - pad && y <= r.bottom + pad; }
+  function moveDrag(e) {
+    const wr = win.getBoundingClientRect();
+    drag.ghost.style.left = (e.clientX - wr.left) + 'px';
+    drag.ghost.style.top = (e.clientY - wr.top) + 'px';
+    const gridR = $('ess').getBoundingClientRect(), pinsR = $('pins').getBoundingClientRect();
+    let zone = null, index = -1;
+    const others = ess.filter(id => id !== drag.id);
+    if (inside(gridR, e.clientX, e.clientY, 10) || (!ess.length && inside(gridR, e.clientX, e.clientY, 24))) {
+      if (drag.kind === 'pin' && ess.length >= MAX) zone = 'full';
+      else {
+        zone = 'ess'; index = 0;
+        const gap = GEO[opt.variant].gap;
+        $('ess').querySelectorAll('.tile[data-id]').forEach(t => {
+          if (t.dataset.id === drag.id) return;
+          const r = t.getBoundingClientRect();
+          if (e.clientY > r.bottom + gap / 2 || (e.clientY >= r.top - gap / 2 && e.clientX > r.left + r.width / 2)) index++;
+        });
+      }
+    } else if (inside(pinsR, e.clientX, e.clientY, 8)) {
+      zone = 'pin'; index = 0;
+      $('pins').querySelectorAll('.pinrow').forEach(r => { if (r.dataset.id !== drag.id && e.clientY > r.getBoundingClientRect().top + 14) index++; });
+    }
+    if (zone === drag.zone && index === drag.index) return;
+    drag.zone = zone; drag.index = index;
+    const hideEss = drag.kind === 'ess' ? drag.id : null;
+    if (zone === 'ess') { const l = others.slice(); l.splice(index, 0, '__slot'); renderGrid(drag.kind === 'ess' ? l : (() => { const m = ess.slice(); m.splice(index, 0, '__slot'); return m; })()); }
+    else renderGrid(hideEss ? others : ess, zone === 'full');
+    renderPins(zone === 'pin' ? index : -1, drag.kind === 'pin' ? drag.id : null);
+  }
+  function endDrag(d) {
+    d.ghost.remove();
+    win.classList.remove('dragging');
+    if (d.zone === 'ess') {
+      if (d.kind === 'ess') { ess = ess.filter(id => id !== d.id); ess.splice(d.index, 0, d.id); }
+      else { pins = pins.filter(id => id !== d.id); ess.splice(d.index, 0, d.id); }
+    } else if (d.zone === 'pin') {
+      pins = pins.filter(id => id !== d.id); pins.splice(d.index, 0, d.id);
+      if (d.kind === 'ess') { ess = ess.filter(id => id !== d.id); if (active.kind === 'ess' && active.id === d.id) active = { kind: 'pin', id: d.id }; }
+    }
+    if (active.kind === 'pin' && ess.includes(active.id)) active = { kind: 'ess', id: active.id };
+    $('count').value = ess.length; $('count').nextElementSibling.textContent = ess.length;
+    render();
+  }
+
+  sidebar.addEventListener('click', e => {
+    if (justDragged) return;
+    if (e.target.closest('#homeBtn')) { const s = S[active.id]; s.cur = s.home; render(); return; }
+    const t = e.target.closest('[data-kind]');
+    if (!t || opt.dragDemo && t.dataset.kind !== 'tree') return;
+    activate(t.dataset.kind, t.dataset.kind === 'tree' ? +t.dataset.id : t.dataset.id);
+  });
+  sidebar.addEventListener('auxclick', e => {
+    const t = e.target.closest('.tile[data-id]');
+    if (e.button === 1 && t) { e.preventDefault(); unload(t.dataset.id); }
+  });
+  sidebar.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });
+  sidebar.addEventListener('contextmenu', e => {
+    const t = e.target.closest('.tile[data-id]');
+    if (!t) return;
+    e.preventDefault();
+    openMenu(t.dataset.id, e.clientX, e.clientY);
+  });
+  $('ess').addEventListener('keydown', e => {
+    const tiles = [...$('ess').querySelectorAll('.tile[data-id]')];
+    const i = tiles.indexOf(document.activeElement);
+    if (i < 0) return;
+    const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: lastCols, ArrowUp: -lastCols }[e.key];
+    if (step) { e.preventDefault(); tiles[Math.max(0, Math.min(tiles.length - 1, i + step))].focus(); }
+    else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); const r = tiles[i].getBoundingClientRect(); openMenu(tiles[i].dataset.id, r.left + 8, r.bottom + 4); }
+  });
+
+  // ---------- deep links: #variant=zen&theme=dark&material=solid&w=320&n=12&drag=1 ----------
+  const hp = new URLSearchParams(location.hash.slice(1));
+  for (const k of ['variant', 'theme', 'material']) if (hp.has(k)) opt[k] = hp.get(k);
+  if (hp.has('w')) { opt.W = Math.max(200, Math.min(320, +hp.get('w'))); $('width').value = opt.W; }
+  if (hp.has('n')) { $('count').value = Math.max(0, Math.min(MAX, +hp.get('n'))); ess = CATALOG.slice(0, +$('count').value); }
+  if (hp.get('drag') === '1') { opt.dragDemo = true; $('dragDemo').checked = true; }
+  const menuFor = hp.get('menu');
+
+  // ---------- controls ----------
+  function setSeg(k, v) {
+    opt[k] = v;
+    document.querySelectorAll(`.seg[data-k="${k}"] button`).forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  }
+  document.querySelectorAll('.seg').forEach(seg => {
+    setSeg(seg.dataset.k, opt[seg.dataset.k]);
+    seg.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { setSeg(seg.dataset.k, b.dataset.v); closeMenu(); render(); } });
+  });
+  const wEl = $('width'), cEl = $('count');
+  wEl.nextElementSibling.textContent = wEl.value + ' px';
+  cEl.nextElementSibling.textContent = cEl.value;
+  wEl.addEventListener('input', () => { opt.W = +wEl.value; wEl.nextElementSibling.textContent = wEl.value + ' px'; render(); });
+  cEl.addEventListener('input', () => {
+    ess = CATALOG.slice(0, +cEl.value); pins = PIN_BASE.slice();
+    if (active.kind !== 'tree' && !ess.includes(active.id) && !pins.includes(active.id)) active = { kind: 'tree', id: 3 };
+    if (active.kind === 'pin' && ess.includes(active.id)) active.kind = 'ess';
+    cEl.nextElementSibling.textContent = cEl.value; render();
+  });
+  $('dragDemo').addEventListener('change', e => { opt.dragDemo = e.target.checked; render(); });
+  new ResizeObserver(() => { if (opt.dragDemo) placeChip($('ess').querySelector('.slot'), ess.length >= MAX); }).observe(win);
+
+  render();
+  if (menuFor && ess.includes(menuFor)) {
+    const r = $('ess').querySelector(`[data-id="${menuFor}"]`).getBoundingClientRect();
+    openMenu(menuFor, r.left + r.width / 2, r.bottom - 6);
+  }
+})();
+</script>
+</body>
+</html>

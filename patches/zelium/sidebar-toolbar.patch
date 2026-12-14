@@ -1,0 +1,1522 @@
+diff --git a/chrome/browser/ui/actions/chrome_actions.cc b/chrome/browser/ui/actions/chrome_actions.cc
+index d55dd6e..730aed8 100644
+--- a/chrome/browser/ui/actions/chrome_actions.cc
++++ b/chrome/browser/ui/actions/chrome_actions.cc
+@@ -47,4 +47,15 @@ void InitializeActionIdStringMapping() {
+ 
+ #include "ui/actions/action_id_macros.inc"
+ #undef MAP_STRING_TO_ACTION_IDS
++
++  // zelium: the names pinned actions are kept by, not in a list above, which
++  // would renumber the actions. See docs/toolbar-history.md.
++  actions::ActionIdMap::AddActionIdToStringMappings(
++      actions::ActionIdMap::ActionIdToStringMap{
++          {kActionShowHistory, "kActionShowHistory"},
++          {kActionOptions, "kActionOptions"}});
++  actions::ActionIdMap::AddStringToActionIdMappings(
++      actions::ActionIdMap::StringToActionIdMap{
++          {"kActionShowHistory", kActionShowHistory},
++          {"kActionOptions", kActionOptions}});
+ }
+diff --git a/chrome/browser/ui/browser_actions.cc b/chrome/browser/ui/browser_actions.cc
+index e30808d..6b72c04 100644
+--- a/chrome/browser/ui/browser_actions.cc
++++ b/chrome/browser/ui/browser_actions.cc
+@@ -446,6 +446,15 @@ void BrowserActions::InitializeBrowserActions() {
+   InitializeNavigationActions();
+   InitializeSubmenuActions();
+   PopulateSynonyms();
++  // zelium: the history and settings pages can be pinned to the toolbar, see
++  // docs/toolbar-history.md.
++  for (const actions::ActionId id : {kActionShowHistory, kActionOptions}) {
++    actions::ActionManager::Get()
++        .FindAction(id, root_action_item_)
++        ->SetProperty(actions::kActionItemPinnableKey,
++                      std::underlying_type_t<actions::ActionPinnableState>(
++                          actions::ActionPinnableState::kPinnable));
++  }
+ }
+ 
+ void BrowserActions::PopulateSynonyms() {
+diff --git a/chrome/browser/ui/toolbar/pinned_toolbar/pinned_toolbar_actions_model.cc b/chrome/browser/ui/toolbar/pinned_toolbar/pinned_toolbar_actions_model.cc
+index a50ebdc..fc460db 100644
+--- a/chrome/browser/ui/toolbar/pinned_toolbar/pinned_toolbar_actions_model.cc
++++ b/chrome/browser/ui/toolbar/pinned_toolbar/pinned_toolbar_actions_model.cc
+@@ -19,6 +19,7 @@
+ #include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/ttc/core/features.h"
+ #include "chrome/browser/ui/actions/chrome_action_id.h"
++#include "chrome/browser/ui/tabs/zelium/workspace_prefs.h"
+ #include "chrome/browser/ui/toolbar/pinned_toolbar/pinned_toolbar_actions_model_factory.h"
+ #include "chrome/browser/ui/toolbar/toolbar_pref_names.h"
+ #include "chrome/common/chrome_features.h"
+@@ -222,6 +223,8 @@ void PinnedToolbarActionsModel::ResetToDefault() {
+   pref_service_->ClearPref(prefs::kShowMediaButton);
+   pref_service_->ClearPref(prefs::kShowVerticalTabsCollapseButton);
+   pref_service_->ClearPref(prefs::kShowDynamicNewTabButton);
++  // zelium: the workspaces' plus.
++  pref_service_->ClearPref(zelium::kShowWorkspaceCreatePref);
+ 
+   pref_service_->ClearPref(prefs::kShowHomeButton);
+   pref_service_->ClearPref(prefs::kShowForwardButton);
+@@ -235,6 +238,10 @@ bool PinnedToolbarActionsModel::IsDefault() const {
+     return *default_value == pref_service_->GetValue(pref_path);
+   };
+ 
++  // zelium: the workspaces' plus.
++  if (!is_default_pref_value(zelium::kShowWorkspaceCreatePref)) {
++    return false;
++  }
+   return std::ranges::all_of(
+       std::initializer_list{prefs::kPinnedActions, prefs::kShowHomeButton,
+                             prefs::kShowForwardButton,
+diff --git a/chrome/browser/ui/views/bookmarks/bookmark_page_action_controller.cc b/chrome/browser/ui/views/bookmarks/bookmark_page_action_controller.cc
+index 565c1ea..0d75e0a 100644
+--- a/chrome/browser/ui/views/bookmarks/bookmark_page_action_controller.cc
++++ b/chrome/browser/ui/views/bookmarks/bookmark_page_action_controller.cc
+@@ -108,6 +108,10 @@ void BookmarkPageActionController::UpdatePageActionVisibility() {
+ }
+ 
+ bool BookmarkPageActionController::ShouldShowPageAction() const {
++  // zelium: no star in the address field, see docs/compact-layout.md.
++  if ((true)) {
++    return false;
++  }
+   const auto& url = tab().GetContents()->GetLastCommittedURL();
+   return browser_defaults::bookmarks_enabled &&
+          edit_bookmarks_enabled_.GetValue() && url.is_valid() && !IsNTPUrl(url);
+diff --git a/chrome/browser/ui/views/frame/BUILD.gn b/chrome/browser/ui/views/frame/BUILD.gn
+index 006ddb4..f353409 100644
+--- a/chrome/browser/ui/views/frame/BUILD.gn
++++ b/chrome/browser/ui/views/frame/BUILD.gn
+@@ -706,12 +706,14 @@ source_set("windows_icon_painter") {
+   ]
+ }
+ 
++import("//chrome/browser/ui/views/frame/zelium/sources.gni")
++
+ # browser_view.h is the concrete views implementation of BrowserWindow. It is
+ # split out from //chrome/browser/ui:ui so that the many features which reach
+ # into the browser view can depend on it without depending on :ui, which would
+ # be circular for the many targets that :ui itself depends on.
+ source_set("browser_view_header") {
+-  public = [ "browser_view.h" ]
++  public = [ "browser_view.h" ] + zelium_frame_headers
+   public_deps = [
+     ":app_menu_button_observer",
+     ":browser_view_layout_params",
+@@ -756,7 +758,7 @@ source_set("browser_view_header") {
+ }
+ 
+ source_set("browser_view") {
+-  sources = [ "browser_view.cc" ]
++  sources = [ "browser_view.cc" ] + zelium_frame_sources
+   public_deps = [ ":browser_view_header" ]
+   deps = [
+     ":app_menu_button",
+diff --git a/chrome/browser/ui/views/frame/app_menu_button.cc b/chrome/browser/ui/views/frame/app_menu_button.cc
+index 3c2f622..9a8f519 100644
+--- a/chrome/browser/ui/views/frame/app_menu_button.cc
++++ b/chrome/browser/ui/views/frame/app_menu_button.cc
+@@ -23,6 +23,7 @@
+ #include "chrome/browser/ui/views/chrome_typography.h"
+ #include "chrome/browser/ui/views/frame/app_menu_button_observer.h"
+ #include "chrome/browser/ui/views/frame/browser_view.h"
++#include "chrome/browser/ui/views/frame/zelium/hooks/app_menu_hooks.h"
+ #include "chrome/browser/ui/views/toolbar/app_menu.h"
+ #include "chrome/browser/ui/views/toolbar/toolbar_ink_drop_util.h"
+ #include "ui/base/metadata/metadata_impl_macros.h"
+@@ -214,8 +215,8 @@ void AppMenuButton::SetIsMaximizedOrFullscreen(bool maximized_or_fullscreen) {
+   // when mirrored/RTL versus `right` in LTR).
+   int margin = 0;
+   if (maximized_or_fullscreen) {
+-    const gfx::Insets default_insets =
+-        ::GetLayoutInsets(LayoutInset::TOOLBAR_INTERIOR_MARGIN);
++    // zelium: the toolbar's own, which a bar beside the sidebar widens.
++    const gfx::Insets default_insets = zelium::GetToolbarInteriorMargin(*this);
+     margin = GetMirrored() ? default_insets.left() : default_insets.right();
+   }
+   ToolbarButton::SetTrailingMargin(margin);
+diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+index 6731b9e..81e9e94 100644
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -194,6 +194,7 @@
+ #include "chrome/browser/ui/views/frame/top_controls_slide_controller.h"
+ #include "chrome/browser/ui/views/frame/vertical_tab_strip_background_blur_backdrop.h"
+ #include "chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h"
++#include "chrome/browser/ui/views/frame/zelium/hooks/browser_view_hooks.h"
+ #include "chrome/browser/ui/views/frame/web_contents_close_handler.h"
+ #include "chrome/browser/ui/views/fullscreen_control/fullscreen_control_host.h"
+ #include "chrome/browser/ui/views/glic/glic_button_interface.h"
+@@ -453,8 +454,9 @@ constexpr int kZenModeRevealTriggerThickness = 6;
+ constexpr int kZenModeChromeHoverLeeway = 8;
+ constexpr base::TimeDelta kZenModeRevealAnimationDuration =
+     base::Milliseconds(200);
++// zelium: 1000 as in Zen, Helium has 3000.
+ constexpr base::TimeDelta kZenModeCursorExitGracePeriod =
+-    base::Milliseconds(3000);
++    base::Milliseconds(1000);
+ constexpr base::TimeDelta kZenModeHoverExitGracePeriod =
+     base::Milliseconds(150);
+ 
+@@ -1032,7 +1034,9 @@ BrowserView::BrowserView(BrowserWindowInterface* browser)
+           std::make_unique<ExclusiveAccessContextImpl>(*this)),
+       browser_(browser),
+       zen_top_chrome_animation_(this),
+-      zen_side_chrome_animation_(this) {
++      zen_side_chrome_animation_(this),
++      zelium_(std::make_unique<zelium::BrowserViewParts>(
++          *this, kZenModeHoverExitGracePeriod)) {
+   if (auto* manager = InitialWebUIWindowMetricsManager::From(browser_.get())) {
+     manager->OnBrowserWindowCreated();
+   }
+@@ -1127,6 +1131,8 @@ BrowserView::BrowserView(BrowserWindowInterface* browser)
+       BrowserViewLayoutViews::kShadowOverlayElementId);
+ 
+   side_panel_ = AddChildView(std::make_unique<SidePanel>(this));
++  // zelium: before the tab strip is made.
++  zelium_->StartWatchers();
+ 
+   // Tabstrip comes basically last because it should be before toolbar in the
+   // focus order but also needs to paint on top of everything.
+@@ -1291,6 +1297,11 @@ BrowserView::~BrowserView() {
+   // message loop, which may run by Browser destructor.
+   loading_animation_timer_.Stop();
+   zen_mode_event_monitor_.reset();
++  // zelium: nor may the monitor of the window buttons.
++  zelium::UpdateWindowControls(*this, false);
++  // Nor the slide of the sidebar, whose end asks the browser for its
++  // prefs.
++  zelium_->StopDockSlide();
+   app_menu_control_observation_.Reset();
+ 
+   // Reset autofill bubble handler to make sure it does not out-live toolbar,
+@@ -1419,7 +1430,8 @@ ClientFrameElementInfo BrowserView::GetFrameElementInfo() const {
+                 ->GetPreferredSize()
+                 .height()
+           : 0;
+-  if (toolbar_ && ShouldDrawVerticalTabStrip()) {
++  if (toolbar_ && ShouldDrawVerticalTabStrip() &&
++      !zelium::IsToolbarInSidebar(toolbar_.get())) {
+     info.toolbar_minimum_height = toolbar_->GetMinimumSize().height();
+   } else if (web_app_frame_toolbar_ && ShouldDrawWebAppFrameToolbar()) {
+     info.toolbar_minimum_height =
+@@ -1859,6 +1871,7 @@ void BrowserView::OnVerticalTabStripModeChanged(
+   if (vertical_initialized == should_be_vertical) {
+     // Mode is unchanged; just re-layout so alignment-dependent views update.
+     UpdateZenCollapseButtonVisibility();
++    zelium::UpdateSidebarToolbar(*this, vertical_tab_strip_region_view_);
+     vertical_tab_strip_region_view_->InvalidateLayout();
+     InvalidateLayout();
+     return;
+@@ -1872,6 +1885,7 @@ void BrowserView::OnVerticalTabStripModeChanged(
+     horizontal_tab_strip_region_view_->InitializeTabStrip();
+   }
+   UpdateZenModeTabStripCollapse();
++  zelium::UpdateSidebarToolbar(*this, vertical_tab_strip_region_view_);
+ 
+   GetFrameView()->OnTabStripStateChanged();
+ 
+@@ -1885,6 +1899,9 @@ void BrowserView::OnToolbarTabStripStateChanged(
+     return;
+   }
+ 
++  // zelium: the toolbar leaves the vertical strip before it takes this one.
++  zelium::UpdateSidebarToolbar(*this, vertical_tab_strip_region_view_);
++
+   if (controller && controller->IsCompactLayout() && GetIsNormalType()) {
+     toolbar_->AttachTabStripRegionView(horizontal_tab_strip_region_view_);
+   } else if (horizontal_tab_strip_region_view_->parent() != this) {
+@@ -1912,6 +1929,7 @@ void BrowserView::OnZenModeSideChromePinnedPrefChanged() {
+   }
+ 
+   UpdateZenModeTabStripCollapse();
++  zelium::UpdateSidebarToolbar(*this, vertical_tab_strip_region_view_);
+   if (IsZenModeSideChromePinned()) {
+     zen_side_chrome_animation_.Reset(1);
+   } else {
+@@ -1941,6 +1959,9 @@ void BrowserView::OnZenModeTopChromePinnedPrefChanged() {
+     return;
+   }
+ 
++  // zelium: the bar with the window buttons stays open with the top chrome.
++  zelium::UpdateSidebarToolbar(*this, vertical_tab_strip_region_view_);
++
+   const bool top_chrome_pinned = IsZenModeTopChromePinned();
+   if (top_chrome_pinned) {
+     RevealZenModeTopChromeImmediately();
+@@ -1999,6 +2020,8 @@ void BrowserView::UpdateZenModeState() {
+   UpdateZenModeEventMonitor();
+ 
+   if (zen_mode_enabled_ == zen_mode_enabled) {
++    // zelium: this also runs on layout changes and once the window is built.
++    zelium::UpdateSidebarToolbar(*this, vertical_tab_strip_region_view_);
+     if (zen_mode_enabled_) {
+       UpdateZenModeRevealFromCursor();
+     }
+@@ -2010,6 +2033,10 @@ void BrowserView::UpdateZenModeState() {
+   chrome::BrowserCommandController::From(browser_)->UpdateCommandEnabled(
+       IDC_TOGGLE_ZEN_MODE_TOP_CHROME_PIN, zen_mode_enabled);
+ 
++  // zelium: first, as what is revealed depends on where the toolbar is.
++  UpdateZenModeTabStripCollapse();
++  zelium::UpdateSidebarToolbar(*this, vertical_tab_strip_region_view_);
++
+   if (zen_mode_enabled_) {
+     // When entering zen mode with pinned chrome, snap that chrome fully shown.
+     // Unpinned chrome should slide out from its current position.
+@@ -2024,7 +2051,6 @@ void BrowserView::UpdateZenModeState() {
+     UpdateZenModeReveal(/*reveal_top=*/false, /*reveal_side=*/false);
+   }
+ 
+-  UpdateZenModeTabStripCollapse();
+   UpdateZenCollapseButtonVisibility();
+ 
+   if (!zen_mode_enabled_) {
+@@ -2151,11 +2177,16 @@ void BrowserView::UpdateZenModeReveal(bool reveal_top, bool reveal_side) {
+     reveal_top = true;
+   }
+ 
++  // zelium: what keeps the toolbar in sight keeps the strip when the toolbar
++  // is in it, see docs/frameless.md.
++  const bool toolbar_in_strip = zelium_->AdjustReveal(reveal_top, reveal_side);
++  bool& reveal_toolbar = toolbar_in_strip ? reveal_side : reveal_top;
++
+   // Keep the top chrome visible while the omnibox is focused.
+   const bool omnibox_focused = toolbar_ && toolbar_->location_bar_view() &&
+                                toolbar_->location_bar_view()->HasFocus();
+   if (omnibox_focused) {
+-    reveal_top = true;
++    reveal_toolbar = true;
+   }
+ 
+   // Keep the top chrome visible while a bubble/popup anchored inside the top
+@@ -2166,13 +2197,13 @@ void BrowserView::UpdateZenModeReveal(bool reveal_top, bool reveal_side) {
+ 
+   // Menus are not BubbleDialogDelegate widgets, so handle the app menu
+   // explicitly.
+-  if (!reveal_top) {
++  if (!reveal_toolbar) {
+     auto* toolbar_button_provider = ToolbarButtonProvider::From(browser_);
+     const AppMenuControl* app_menu_control =
+         toolbar_button_provider ? toolbar_button_provider->GetAppMenuControl()
+                                 : nullptr;
+     if (app_menu_control && app_menu_control->IsMenuShowing()) {
+-      reveal_top = true;
++      reveal_toolbar = true;
+     }
+   }
+ 
+@@ -2190,6 +2221,10 @@ void BrowserView::UpdateZenModeReveal(bool reveal_top, bool reveal_side) {
+   if (reveal_side) {
+     if (!zen_side_chrome_animation_.IsShowing()) {
+       zen_side_chrome_animation_.Show();
++      // zelium: as above, for the toolbar that comes with the strip.
++      if (toolbar_in_strip && toolbar_) {
++        toolbar_->AbortToolbarContainerAnimationsForZenReveal();
++      }
+     }
+   } else if (zen_side_chrome_animation_.IsShowing()) {
+     zen_side_chrome_animation_.Hide();
+@@ -2293,7 +2328,8 @@ bool IsSidePanelOpen(const SidePanel* side_panel) {
+ }  // namespace
+ 
+ bool BrowserView::HasOpenBubbleFromTopContainer() const {
+-  if (IsSidePanelOpen(side_panel_)) {
++  if (IsSidePanelOpen(side_panel_) &&
++      !zelium::IsToolbarInSidebar(toolbar_.get())) {
+     return true;
+   }
+   if (!top_container_ || !GetWidget()) {
+@@ -2310,7 +2346,8 @@ bool BrowserView::HasOpenBubbleFromTopContainer() const {
+ 
+ void BrowserView::AppMenuShown() {
+   if (zen_mode_enabled_) {
+-    UpdateZenModeReveal(/*reveal_top=*/true, /*reveal_side=*/false);
++    const bool in_strip = zelium::IsToolbarInSidebar(toolbar_.get());
++    UpdateZenModeReveal(/*reveal_top=*/!in_strip, /*reveal_side=*/in_strip);
+   }
+ }
+ 
+@@ -2351,7 +2388,8 @@ bool BrowserView::IsPointInZenSideChromeBounds(const gfx::Point& point) const {
+ 
+ bool BrowserView::GetCursorLocationInBrowserView(
+     gfx::Point* cursor_location) const {
+-  if (!zen_mode_event_monitor_) {
++  // zelium: a pointer that left the window is nowhere in it.
++  if (!zen_mode_event_monitor_ || zelium_->HasPointerLeftWindow()) {
+     return false;
+   }
+   *cursor_location = zen_mode_event_monitor_->GetLastMouseLocation();
+@@ -3171,7 +3209,9 @@ void BrowserView::SetFocusToLocationBar(bool is_user_initiated) {
+   // In zen mode, snap the toolbar to fully shown so the omnibox is visible
+   // and can receive focus.  A synchronous layout is required so the toolbar
+   // has non-zero height before FocusLocation runs.
+-  if (zen_mode_enabled_) {
++  // zelium: or the strip, when the omnibox is in it.
++  zelium_->RevealZenModeSideChromeImmediately();
++  if (zen_mode_enabled_ && !zelium::IsToolbarInSidebar(toolbar_.get())) {
+     RevealZenModeTopChromeImmediately();
+   }
+ 
+@@ -4025,6 +4065,9 @@ void BrowserView::ShowAppMenu() {
+       ImmersiveModeController::From(browser())->GetRevealedLock(
+           ImmersiveModeController::ANIMATE_REVEAL_NO);
+ 
++  // zelium: from the keyboard the strip with the menu's button may be hidden.
++  zelium_->RevealZenModeSideChromeImmediately();
++
+   control->ShowMenu();
+ }
+ 
+@@ -5025,7 +5068,8 @@ void BrowserView::OnWidgetActivationChanged(views::Widget* widget,
+   }
+ 
+   // Collapse zen mode chrome when the window is deactivated.
+-  if (!active && zen_mode_enabled_) {
++  // zelium: later, and a hidden sidebar that is out too.
++  if (!zelium_->OnActivationChanged() && !active && zen_mode_enabled_) {
+     UpdateZenModeReveal(/*reveal_top=*/false, /*reveal_side=*/false);
+   }
+ 
+@@ -5553,7 +5597,8 @@ int BrowserView::NonClientHitTest(const gfx::Point& point) {
+ 
+   // The empty spaces in toolbar should allow mouse events to fall
+   // through to the caption area.
+-  if (toolbar_) {
++  // zelium: the vertical tab strip asks a toolbar that is in it.
++  if (toolbar_ && !zelium::IsToolbarInSidebar(toolbar_.get())) {
+     gfx::Point test_point(point);
+     if (ConvertedHitTest(parent(), toolbar_, &test_point)) {
+       if (toolbar_->IsPositionInWindowCaption(test_point)) {
+@@ -5596,6 +5641,13 @@ int BrowserView::NonClientHitTest(const gfx::Point& point) {
+     }
+   }
+ 
++  // zelium: the window buttons in the strip are over an empty part of the
++  // toolbar, which would move the window.
++  if (zelium::IsOverWindowControlsInStrip(*this,
++                                          point_in_browser_view_coords)) {
++    return HTCLIENT;
++  }
++
+   if (vertical_tab_strip_region_view_ &&
+       vertical_tab_strip_region_view_->GetVisible()) {
+     // See if the mouse pointer is within the bounds of the
+@@ -5619,7 +5671,10 @@ int BrowserView::NonClientHitTest(const gfx::Point& point) {
+         return HTNOWHERE;
+       }
+     }
+-  } else if (GetTabStripVisible()) {
++  } else if (GetTabStripVisible() &&
++             !zelium::IsToolbarInSidebar(toolbar_.get())) {
++    // zelium: not with the toolbar in a vertical strip that zen mode hides,
++    // where the horizontal strip is not shown.
+     // Determine if the Horizontal TabStrip exists and is capable of being
+     // clicked on. We might be a popup window without a TabStrip. Use
+     // `GetTabStripVisible` as the tabstrip might have been hidden in immersive
+@@ -5676,6 +5731,12 @@ int BrowserView::NonClientHitTest(const gfx::Point& point) {
+     }
+   }
+ 
++  // zelium: the bar with the window buttons moves the window around them.
++  if (zelium::IsWindowControlsBarCaption(*this,
++                                         point_in_browser_view_coords)) {
++    return HTNOWHERE;
++  }
++
+   // If the point's y coordinate is below the top of the topmost view and
+   // otherwise within the bounds of this view, the point is considered to be
+   // within the client area.
+@@ -6109,6 +6170,8 @@ void BrowserView::AddedToWidget() {
+ 
+ void BrowserView::RemovedFromWidget() {
+   zen_mode_event_monitor_.reset();
++  // zelium: nor may the monitor of the window buttons.
++  zelium::UpdateWindowControls(*this, false);
+   app_menu_control_observation_.Reset();
+   CHECK(GetFocusManager());
+ #if BUILDFLAG(IS_WIN)
+@@ -6433,7 +6496,7 @@ void BrowserView::UpdateFastResizeForContentViews(bool fast_resize) {
+ }
+ 
+ int BrowserView::GetClientAreaTop() {
+-  if (!IsToolbarVisible()) {
++  if (!IsToolbarVisible() || zelium::IsToolbarInSidebar(toolbar_.get())) {
+     return 0;
+   }
+   views::View* top_view = toolbar_;
+@@ -6879,6 +6942,8 @@ void BrowserView::ShowAvatarBubbleFromAvatarButton(bool is_source_accelerator) {
+   if (AvatarToolbarButtonInterface* avatar_button =
+           ToolbarButtonProvider::From(browser_)
+               ->GetAvatarToolbarButtonInterface()) {
++    // zelium: from the keyboard the strip with the button may be hidden.
++    zelium_->RevealZenModeSideChromeImmediately();
+     avatar_button->ButtonPressed(is_source_accelerator);
+     return;
+   }
+@@ -7078,6 +7143,10 @@ void BrowserView::OnDidChangeFocus(View* focused_before, View* focused_now) {
+ }
+ 
+ void BrowserView::OnEvent(const ui::Event& event) {
++  // zelium: for a hidden sidebar too, and a pointer that left the window.
++  if (zelium_->OnEvent(event)) {
++    return;
++  }
+   if (!zen_mode_enabled_ || !event.IsMouseEvent()) {
+     return;
+   }
+diff --git a/chrome/browser/ui/views/frame/browser_view.h b/chrome/browser/ui/views/frame/browser_view.h
+index 83b0217..f9affe4 100644
+--- a/chrome/browser/ui/views/frame/browser_view.h
++++ b/chrome/browser/ui/views/frame/browser_view.h
+@@ -136,6 +136,10 @@ class NativeViewHost;
+ class WebView;
+ }  // namespace views
+ 
++namespace zelium {
++class BrowserViewParts;
++}  // namespace zelium
++
+ ///////////////////////////////////////////////////////////////////////////////
+ // BrowserView
+ //
+@@ -904,6 +908,8 @@ class BrowserView : public BrowserWindow,
+   friend class BrowserViewLayoutDelegateImplBrowsertest;
+   friend class TabCyclingEventHandler;
+   friend class TopControlsSlideControllerTest;
++  // zelium: all that zelium adds, see zelium/browser_view_parts.h.
++  friend class zelium::BrowserViewParts;
+   FRIEND_TEST_ALL_PREFIXES(BrowserViewTest, BrowserView);
+   FRIEND_TEST_ALL_PREFIXES(BrowserViewTest, AccessibleWindowTitle);
+   FRIEND_TEST_ALL_PREFIXES(BrowserViewTest, FullscreenControlHostLeakOnMac);
+@@ -1516,6 +1522,7 @@ class BrowserView : public BrowserWindow,
+   gfx::SlideAnimation zen_side_chrome_animation_;
+   base::OneShotTimer zen_cursor_exit_timer_;
+   std::optional<gfx::Point> zen_last_cursor_;
++  std::unique_ptr<zelium::BrowserViewParts> zelium_;
+   bool zen_mode_enabled_ = false;
+   // Ignore hover changes during native macOS fullscreen transitions.
+   bool zen_reveal_paused_ = false;
+diff --git a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
+index d226b78..b0ff5c1 100644
+--- a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
++++ b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
+@@ -45,6 +45,7 @@
+ #include "chrome/browser/ui/views/frame/tab_strip_region_view.h"
+ #include "chrome/browser/ui/views/frame/vertical_tab_strip_background_blur_backdrop.h"
+ #include "chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h"
++#include "chrome/browser/ui/views/frame/zelium/hooks/browser_view_tabbed_layout_impl_hooks.h"
+ #include "chrome/browser/ui/views/helium/frame_corner_radius.h"
+ #include "chrome/browser/ui/views/infobars/infobar_container_view.h"
+ #include "chrome/browser/ui/views/side_panel/side_panel.h"
+@@ -553,7 +554,10 @@ BrowserViewTabbedLayoutImpl::CalculateHorizontalLayout(
+   layout.min_content_width = kContentsContainerMinimumWidth;
+ 
+   // Get information about the vertical tabstrip, if present.
+-  const int toolbar_minimum_width = views().toolbar->GetMinimumSize().width();
++  const int toolbar_minimum_width =
++      IsParentedTo(views().toolbar, views().top_container)
++          ? views().toolbar->GetMinimumSize().width()
++          : 0;
+   int min_vertical_tab_strip_width = 0;
+   int preferred_vertical_tab_strip_width = 0;
+   if (layout_data_->tab_strip_type == TabStripType::kVertical) {
+@@ -800,7 +804,10 @@ int BrowserViewTabbedLayoutImpl::GetMinimumGrabHandlePadding() const {
+ 
+ gfx::Size BrowserViewTabbedLayoutImpl::GetMinimumMainAreaSize(
+     const BrowserLayoutParams& params) const {
+-  gfx::Size toolbar_size = views().toolbar->GetMinimumSize();
++  gfx::Size toolbar_size =
++      IsParentedTo(views().toolbar, views().top_container)
++          ? views().toolbar->GetMinimumSize()
++          : gfx::Size();
+   const auto tab_strip_type = delegate().GetTabStripType();
+   if (tab_strip_type == TabStripType::kVertical ||
+       GetHeliumLayout() != HeliumLayoutType::kClassic) {
+@@ -886,7 +893,8 @@ int BrowserViewTabbedLayoutImpl::GetCollapsedVerticalTabStripRelativeTop()
+ 
+   const auto& params = layout_data_->revised_params;
+ 
+-  if (delegate().IsToolbarVisible()) {
++  if (delegate().IsToolbarVisible() &&
++      IsParentedTo(views().toolbar, views().top_container)) {
+     return GetBoundsWithExclusion(params, views().toolbar).height();
+   }
+ 
+@@ -963,7 +971,8 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+   const bool infobar_visible = delegate().IsInfobarVisible();
+   const bool should_use_rounded_frame =
+       views().multi_contents_view->ShouldUseRoundedFrame();
+-  const BrowserLayoutParams top_container_parent_params = params;
++  // zelium: not const, the bar with the window buttons moves it down.
++  BrowserLayoutParams top_container_parent_params = params;
+   const bool vertical_right_aligned =
+       delegate().IsVerticalTabStripRightAligned();
+ 
+@@ -1156,6 +1165,24 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+                 0.0f);
+   }
+ 
++  // zelium: the window buttons are in the strip that is now placed, or in a
++  // bar above the page that moves it and what is beside it down.
++  if (const auto window_controls = zelium::GetWindowControlsBarLayout(
++          *views().browser_view, params.visual_client_area,
++          vertical_tab_strip_bounds)) {
++    layout.AddChild(window_controls->view, window_controls->bounds,
++                    window_controls->visible);
++    auto strip = layout.children.find(views().vertical_tab_strip_region_view);
++    if (zen.floating_vertical_tab_strip && strip != layout.children.end()) {
++      zelium::PutStripUnderWindowControlsBar(*window_controls,
++                                             zen.vertical_tab_strip_padding,
++                                             strip->second.bounds);
++    }
++    zelium::MoveBelowWindowControlsBar(*window_controls, params,
++                                       top_container_parent_params,
++                                       unclipped_contents_region);
++  }
++
+   // When the tabstrip isn't at the top or in constrained widths, the top
+   // container is laid out before all side panels.
+   if (horizontal_layout.force_top_container_to_top &&
+@@ -1442,9 +1469,13 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+   // especially obvious in split view, where turning the separator off provides
+   // the required top padding.
+   const auto& separator_info = layout_data_->separator_info;
++  // zelium: a page at the window's top edge has nothing to be separated from.
++  const bool page_at_window_top =
++      params.visual_client_area.y() ==
++      layout_data_->revised_params.visual_client_area.y();
+   views().multi_contents_view->SetTopChromeAttachmentState(
+       infobar_visible && should_use_rounded_frame,
+-      separator_info.multi_contents_separator &&
++      separator_info.multi_contents_separator && !page_at_window_top &&
+           (infobar_visible || !zen.enabled || zen.TopChromeVisible()));
+ 
+   // Updating the top, left and right insets for contents container view when
+@@ -1764,6 +1795,10 @@ void BrowserViewTabbedLayoutImpl::AdjustTopContainerForZenMode(
+   if (top_chrome_ratio >= 1.0f || views().browser_view->bounds().y() > 0) {
+     return;
+   }
++  // zelium: a toolbar in the tab strip left nothing on top to stand for.
++  if (!IsParentedTo(views().toolbar, views().top_container)) {
++    return;
++  }
+   if (top_container_layout.bounds.height() < kZenModeTopBorderHeight) {
+     top_container_layout.bounds.set_height(kZenModeTopBorderHeight);
+     params.SetTop(top_container_layout.bounds.bottom());
+diff --git a/chrome/browser/ui/views/frame/opaque_browser_frame_view.cc b/chrome/browser/ui/views/frame/opaque_browser_frame_view.cc
+index de30f86..66aa077 100644
+--- a/chrome/browser/ui/views/frame/opaque_browser_frame_view.cc
++++ b/chrome/browser/ui/views/frame/opaque_browser_frame_view.cc
+@@ -17,6 +17,8 @@
+ #include "chrome/browser/ui/views/frame/browser_view.h"
+ #include "chrome/browser/ui/views/frame/browser_widget.h"
+ #include "chrome/browser/ui/views/frame/caption_button_placeholder_container.h"
++#include "chrome/browser/ui/views/frame/zelium/hooks/common_hooks.h"
++#include "chrome/browser/ui/views/frame/zelium/hooks/opaque_browser_frame_view_hooks.h"
+ #include "chrome/browser/ui/views/frame/opaque_browser_frame_view_layout.h"
+ #include "chrome/browser/ui/views/frame/top_container_view.h"
+ #include "chrome/browser/ui/views/tab_icon_view.h"
+@@ -533,7 +535,11 @@ gfx::Size OpaqueBrowserFrameView::GetBrowserViewMinimumSize() const {
+ }
+ 
+ bool OpaqueBrowserFrameView::ShouldShowCaptionButtons() const {
+-  return GetShowWindowTitleBar();
++  // zelium: with the toolbar in the tab strip the window buttons are
++  // zelium's own, see window_controls.h, and the user may turn them off.
++  return GetShowWindowTitleBar() &&
++         !zelium::IsToolbarInSidebar(GetBrowserView()) &&
++         zelium::AreWindowControlsShown(GetBrowserView());
+ }
+ 
+ void OpaqueBrowserFrameView::SetCaptionButtonsOpacity(float opacity) {
+@@ -615,7 +621,7 @@ bool OpaqueBrowserFrameView::UseCustomFrame() const {
+ }
+ 
+ bool OpaqueBrowserFrameView::IsFrameCondensed() const {
+-  return BrowserFrameView::IsFrameCondensed() || !ShouldShowCaptionButtons();
++  return BrowserFrameView::IsFrameCondensed() || !GetShowWindowTitleBar();
+ }
+ 
+ OpaqueBrowserFrameView::FrameButtonStyle
+diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
+index 258d6c2..6e828a8 100644
+--- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
++++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
+@@ -44,6 +44,7 @@
+ #include "chrome/browser/ui/views/frame/safe_invoke/safe_invoke.h"
+ #include "chrome/browser/ui/views/frame/shadow_frame_view.h"
+ #include "chrome/browser/ui/views/frame/tab_strip_region_view.h"
++#include "chrome/browser/ui/views/frame/zelium/hooks/vertical_tab_strip_region_view_hooks.h"
+ #include "chrome/browser/ui/views/tabs/common/pinned_tab_container_view.h"
+ #include "chrome/browser/ui/views/tabs/common/root_tab_collection_node.h"
+ #include "chrome/browser/ui/views/tabs/common/tab_collection_node.h"
+@@ -300,6 +301,11 @@ bool VerticalTabStripRegionView::IsPositionInWindowCaption(
+     return false;
+   }
+ 
++  if (const std::optional<bool> in_toolbar =
++          zelium::IsSidebarToolbarCaption(*this, point)) {
++    return *in_toolbar;
++  }
++
+   if (content_area_view_->GetVisible() &&
+       IsHitInView(bottom_button_container_, point)) {
+     gfx::Point point_in_child = point;
+@@ -456,6 +462,11 @@ views::ProposedLayout VerticalTabStripRegionView::CalculateProposedLayout(
+ 
+   available.Inset(interior_margin_);
+ 
++  const gfx::Insets edge_insets = zelium::LayOutStripAroundToolbar(
++      *this, state_controller_->IsTabStripRightAligned(),
++      tab_strip_view() ? tab_strip_view()->GetPinnedTabsContainer() : nullptr,
++      layout, available);
++
+   // Just so that there's never a zero-size tabstrip.
+   available.set_height(std::max(1, available.height()));
+ 
+@@ -942,6 +953,10 @@ void VerticalTabStripRegionView::OnCollapseStateChanged(
+       state == tabs::VerticalTabStripCollapseState::kCollapsed) {
+     UpdateExpandOnHoverState();
+   }
++
++  if (browser_view()) {
++    zelium::UpdateSidebarToolbar(*browser_view(), this);
++  }
+ }
+ 
+ bool VerticalTabStripRegionView::IsCollapseButtonHovered() const {
+@@ -961,6 +976,16 @@ gfx::Rect VerticalTabStripRegionView::GetTabStripDraggableBounds() const {
+       GetLayoutConstant(
+           LayoutConstant::kVerticalTabStripUncollapsedVerticalPadding) -
+       tab_strip_draggable_bounds.y());
++  // zelium: the toolbar's foot is below the tabs and takes the padding's
++  // place, as in the layout.
++  if (const views::View* const toolbar = zelium::FindSidebarToolbar(*this)) {
++    const int foot =
++        zelium::GetSidebarToolbarInsets(*toolbar).bottom() -
++        GetLayoutConstant(
++            LayoutConstant::kVerticalTabStripUncollapsedVerticalPadding);
++    tab_strip_draggable_bounds.set_height(tab_strip_draggable_bounds.height() -
++                                          std::max(0, foot));
++  }
+   return tab_strip_draggable_bounds;
+ }
+ 
+diff --git a/chrome/browser/ui/views/location_bar/location_bar_view.cc b/chrome/browser/ui/views/location_bar/location_bar_view.cc
+index 13a0455..b915f41 100644
+--- a/chrome/browser/ui/views/location_bar/location_bar_view.cc
++++ b/chrome/browser/ui/views/location_bar/location_bar_view.cc
+@@ -963,6 +963,21 @@ void LocationBarView::Layout(PassKey) {
+         vertical_padding, location_height, false, kLeadingDecorationMaxFraction,
+         leading_intra_padding, icon_left, selected_keyword_view_);
+     selected_keyword_view_->SetKeyword(keyword);
++  } else if (zelium::GetAddressIcons(*this) !=
++             zelium::AddressIcons::kAsInChromium) {
++    // zelium: the site's icon at the field's end, the first trailing one. Not
++    // the search icon it is while the field is edited or empty, which says
++    // nothing of a site: the text has its room. Nor under a chip that takes
++    // its place, as in Chromium.
++    const bool site_icon =
++        !IsEditingOrEmpty() && !ShouldChipOverrideLocationIcon();
++    location_icon_view_->SetVisible(site_icon);
++    if (site_icon) {
++      trailing_decorations.AddDecoration(
++          vertical_padding, location_height, false, 0,
++          /*intra_item_padding=*/0, trailing_decorations_edge_padding,
++          location_icon_view_);
++    }
+   } else if (location_icon_view_->GetShowText() &&
+              !ShouldChipOverrideLocationIcon()) {
+     location_icon_view_->SetVisible(true);
+@@ -1063,6 +1078,15 @@ void LocationBarView::Layout(PassKey) {
+   // the rounded ends.
+   location_bounds.Intersect(GetLocalBoundsWithoutEndcaps());
+ 
++  // zelium: the icons at the field's end come and go. What the user is to
++  // see keeps them in sight.
++  bool keep_icons = clear_all_button_ && clear_all_button_->GetVisible();
++  for (ContentSettingImageView* view : content_setting_views_) {
++    keep_icons |= view->GetVisible();
++  }
++  zelium::LayoutAddressIcons(*this, keep_icons, GetLocalBoundsWithoutEndcaps(),
++                             location_bounds);
++
+   if (!ime_inline_autocomplete_view_->GetVisible() &&
+       !omnibox_additional_text_view_->GetVisible()) {
+     // Short circuit the below logic when the additional views aren't visible.
+@@ -2387,6 +2411,8 @@ void LocationBarView::OnOmniboxFocused() {
+       popup_host->OnOmniboxFocused();
+     }
+   }
++  // zelium: see OnAddressFocused().
++  zelium::OnAddressFocused(*this);
+ }
+ 
+ void LocationBarView::OpenOmniboxPopup(bool query_zps) {
+diff --git a/chrome/browser/ui/views/location_bar/location_icon_view.cc b/chrome/browser/ui/views/location_bar/location_icon_view.cc
+index c18d0a3..db7124d 100644
+--- a/chrome/browser/ui/views/location_bar/location_icon_view.cc
++++ b/chrome/browser/ui/views/location_bar/location_icon_view.cc
+@@ -18,6 +18,7 @@
+ #include "chrome/browser/ui/page_info/page_info_dialog.h"
+ #include "chrome/browser/ui/ui_features.h"
+ #include "chrome/browser/ui/view_ids.h"
++#include "chrome/browser/ui/views/frame/zelium/hooks/location_icon_view_hooks.h"
+ #include "chrome/browser/ui/views/location_bar/icon_label_bubble_view.h"
+ #include "chrome/browser/ui/views/location_bar/location_bar_util.h"
+ #include "chrome/browser/ui/views/location_bar/location_icon_state_helper.h"
+@@ -111,6 +112,10 @@ SkColor LocationIconView::GetForegroundColor() const {
+ }
+ 
+ bool LocationIconView::ShouldShowSeparator() const {
++  // zelium: nothing follows the icon at the field's end.
++  if (parent() && zelium::HasAddressIconsAtEnd(*parent())) {
++    return false;
++  }
+   return ShouldShowLabel();
+ }
+ 
+@@ -193,6 +198,10 @@ int LocationIconView::GetMinimumLabelTextWidth() const {
+ }
+ 
+ bool LocationIconView::GetShowText() const {
++  // zelium: no room for "Not secure" and the like at the field's end.
++  if (parent() && zelium::HasAddressIconsAtEnd(*parent())) {
++    return false;
++  }
+   return location_bar::ShouldShowSecurityChipText(
+       delegate_->GetLocationBarModel(), delegate_->GetWebContents(),
+       delegate_->IsEditingOrEmpty());
+diff --git a/chrome/browser/ui/views/omnibox/omnibox_popup_view_views.cc b/chrome/browser/ui/views/omnibox/omnibox_popup_view_views.cc
+index 1ff253b..b440b02 100644
+--- a/chrome/browser/ui/views/omnibox/omnibox_popup_view_views.cc
++++ b/chrome/browser/ui/views/omnibox/omnibox_popup_view_views.cc
+@@ -31,6 +31,7 @@
+ #include "chrome/browser/ui/views/omnibox/omnibox_row_view.h"
+ #include "chrome/browser/ui/views/omnibox/omnibox_view_views.h"
+ #include "chrome/browser/ui/views/omnibox/rounded_omnibox_results_frame.h"
++#include "chrome/browser/ui/views/omnibox/zelium_omnibox_popup_hooks.h"
+ #include "chrome/browser/ui/views/theme_copying_widget.h"
+ #include "components/omnibox/common/omnibox_feature_configs.h"
+ #include "components/omnibox/common/omnibox_metrics_utils.h"
+@@ -737,6 +738,8 @@ gfx::Rect OmniboxPopupViewViews::GetTargetBounds() const {
+   content_rect.Inset(
+       -RoundedOmniboxResultsFrame::GetLocationBarAlignmentInsets());
+   content_rect.set_height(popup_height);
++  // zelium: see FitPopupToField().
++  zelium::FitPopupToField(*location_bar_view_, popup_height, content_rect);
+ 
+   if (omnibox::IsWebUIOmniboxPopupEnabled() &&
+       !location_bar_view_->is_full_webui_omnibox() &&
+diff --git a/chrome/browser/ui/views/omnibox/omnibox_view_views.cc b/chrome/browser/ui/views/omnibox/omnibox_view_views.cc
+index 1a14108..366a417 100644
+--- a/chrome/browser/ui/views/omnibox/omnibox_view_views.cc
++++ b/chrome/browser/ui/views/omnibox/omnibox_view_views.cc
+@@ -59,6 +59,7 @@
+ #include "chrome/browser/ui/view_ids.h"
+ #include "chrome/browser/ui/views/chrome_layout_provider.h"
+ #include "chrome/browser/ui/views/frame/contents_web_view.h"
++#include "chrome/browser/ui/views/frame/zelium/hooks/omnibox_view_views_hooks.h"
+ #include "chrome/browser/ui/views/location_bar/icon_label_bubble_view.h"
+ #include "chrome/browser/ui/views/location_bar/location_bar_view.h"
+ #include "chrome/browser/ui/views/omnibox/omnibox_placeholder_util.h"
+@@ -88,6 +89,8 @@
+ #include "components/prefs/pref_service.h"
+ #include "components/search/search.h"
+ #include "components/search_engines/search_engines_switches.h"
++#include "components/search_engines/template_url.h"
++#include "components/search_engines/template_url_service.h"
+ #include "components/security_state/core/security_state.h"
+ #include "components/send_tab_to_self/metrics_util.h"
+ #include "components/strings/grit/components_strings.h"
+@@ -203,6 +206,11 @@ OmniboxViewViews::OmniboxViewViews(bool popup_window_mode,
+     pref_change_registrar_.Add(
+         prefs::kHeliumMinimalLocationBar,
+         base::BindRepeating(&OmniboxViewViews::Update, base::Unretained(this)));
++    // zelium: see UpdateSteadyStateTextAlignment().
++    pref_change_registrar_.Add(
++        prefs::kHeliumCenteredLocationBar,
++        base::BindRepeating(&OmniboxViewViews::UpdateSteadyStateTextAlignment,
++                            base::Unretained(this)));
+     pref_change_registrar_.Add(
+         omnibox::kPreventUrlElisionsInOmnibox,
+         base::BindRepeating(&OmniboxViewViews::Update, base::Unretained(this)));
+@@ -402,6 +410,21 @@ void OmniboxViewViews::InstallPlaceholderText() {
+   std::optional<std::u16string> maybe_a11y_placeholder_text;
+   omnibox::ComputePlaceholderText(*controller(), placeholder_text,
+                                   maybe_a11y_placeholder_text);
++  // zelium: shorten the default search-engine placeholder to "Search" in the
++  // narrow sidebar field and "Search with <engine>" in wider fields.
++  if (location_bar_view_ &&
++      controller()->edit_model()->keyword_placeholder().empty() &&
++      !omnibox::ShouldInstallAimPlaceholderText(*controller()) &&
++      !omnibox::ShouldInstallContextualTasksPlaceholderText(*controller())) {
++    if (const TemplateURLService* const service =
++            controller()->client()->GetTemplateURLService()) {
++      if (const TemplateURL* const dse = service->GetDefaultSearchProvider()) {
++        zelium::FormatOmniboxPlaceholder(*location_bar_view_, dse->short_name(),
++                                         placeholder_text,
++                                         maybe_a11y_placeholder_text);
++      }
++    }
++  }
+   SetPlaceholderText(placeholder_text);
+   const std::u16string a11y_text =
+       maybe_a11y_placeholder_text.value_or(placeholder_text);
+@@ -1020,6 +1043,10 @@ void OmniboxViewViews::UpdateSteadyStateTextAlignment() {
+       location_bar_view_ && location_bar_view_->GetProfile()) {
+     center_text = location_bar_view_->GetProfile()->GetPrefs()->GetBoolean(
+         prefs::kHeliumMinimalLocationBar);
++    // zelium: and only with "Centered address bar", see docs/compact-layout.md.
++    center_text =
++        center_text && location_bar_view_->GetProfile()->GetPrefs()->GetBoolean(
++                           prefs::kHeliumCenteredLocationBar);
+   }
+ 
+   SetHorizontalAlignment(center_text ? gfx::ALIGN_CENTER : gfx::ALIGN_LEFT);
+diff --git a/chrome/browser/ui/views/omnibox/rounded_omnibox_results_frame.cc b/chrome/browser/ui/views/omnibox/rounded_omnibox_results_frame.cc
+index c42ee93..0156451 100644
+--- a/chrome/browser/ui/views/omnibox/rounded_omnibox_results_frame.cc
++++ b/chrome/browser/ui/views/omnibox/rounded_omnibox_results_frame.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "chrome/browser/ui/views/omnibox/rounded_omnibox_results_frame.h"
+ 
++#include <algorithm>
+ #include <memory>
+ #include <utility>
+ 
+@@ -177,6 +178,15 @@ class TopBackgroundView : public views::View {
+         SkBlendMode::kSrc, false));
+   }
+ 
++  // zelium: for Layout(). The extra height is what a field in the vertical
++  // tab strip has over kLocationBarHeight, which sizes the cutout.
++  int GetLocationBarWidth() const { return location_bar_->Bounds().width(); }
++  int GetLocationBarExtraHeight() const {
++    return std::max(
++        0, location_bar_->Bounds().height() -
++               GetLayoutConstant(LayoutConstant::kLocationBarHeight));
++  }
++
+ #if !defined(USE_AURA)
+   // For non-Aura platforms, forward mouse events and cursor requests intended
+   // for the omnibox to the proper Widgets/Views. For Aura platforms, this is
+@@ -391,8 +401,21 @@ void RoundedOmniboxResultsFrame::Layout(PassKey) {
+     gfx::Rect top_bounds(contents_host_->GetContentsBounds());
+     top_bounds.set_height(GetNonResultSectionHeight(true));
+     top_bounds.Inset(GetLocationBarAlignmentInsets());
++    // zelium: the cutout follows a location bar that is taller than usual,
++    // and is no wider than the bar in the wider popup of a vertical tab strip.
++    const auto* const top_background =
++        views::AsViewClass<TopBackgroundView>(top_background_.get());
++    top_bounds.set_height(top_bounds.height() +
++                          top_background->GetLocationBarExtraHeight());
++    top_bounds.set_width(
++        std::min(top_bounds.width(), top_background->GetLocationBarWidth()));
+     top_background_->SetBoundsRect(top_bounds);
+   }
++#if defined(USE_AURA)
++  // zelium: events over the cutout pass through to the location bar, whose
++  // height may have changed while the popup is open.
++  UpdateWindowTargeter();
++#endif
+ 
+   // `contents_` is null once it has been extracted during widget teardown (see
+   // `OmniboxPopupPresenterBase::OnWidgetClosed()`). The widget can still be
+@@ -503,6 +526,14 @@ void RoundedOmniboxResultsFrame::OnMouseEvent(ui::MouseEvent* event) {
+ 
+ // Insets used to position |contents_| within |contents_host_|.
+ gfx::Insets RoundedOmniboxResultsFrame::GetContentInsets() const {
++  // zelium: the results start below a location bar that is taller than usual.
++  if (top_background_->GetVisible()) {
++    return gfx::Insets::TLBR(
++        GetNonResultSectionHeight(true) +
++            views::AsViewClass<TopBackgroundView>(top_background_.get())
++                ->GetLocationBarExtraHeight(),
++        0, 0, 0);
++  }
+   return gfx::Insets::TLBR(
+       GetNonResultSectionHeight(top_background_->GetVisible()), 0, 0, 0);
+ }
+diff --git a/chrome/browser/ui/views/profiles/profile_menu_view_base.cc b/chrome/browser/ui/views/profiles/profile_menu_view_base.cc
+index bee7680..1b84290 100644
+--- a/chrome/browser/ui/views/profiles/profile_menu_view_base.cc
++++ b/chrome/browser/ui/views/profiles/profile_menu_view_base.cc
+@@ -59,6 +59,7 @@
+ #include "ui/views/animation/ink_drop_impl.h"
+ #include "ui/views/background.h"
+ #include "ui/views/border.h"
++#include "ui/views/bubble/bubble_keep_in_window.h"
+ #include "ui/views/controls/button/button.h"
+ #include "ui/views/controls/button/image_button.h"
+ #include "ui/views/controls/button/image_button_factory.h"
+@@ -836,6 +837,13 @@ int ProfileMenuViewBase::GetMaxHeight() const {
+   // On Windows the bubble can also be show to the top of the anchor.
+   available_space =
+       std::max(available_space, anchor_rect.y() - screen_space.y());
++#else
++  // zelium: so can a bubble kept in the window, which it stays inside.
++  if (const auto window =
++          views::GetWindowBoundsForKeptBubbles(GetAnchorView())) {
++    available_space = std::max(window->bottom() - anchor_rect.bottom(),
++                               anchor_rect.y() - window->y());
++  }
+ #endif
+   return std::max(kMinimumScrollableContentHeight, available_space);
+ }
+diff --git a/chrome/browser/ui/views/toolbar/app_menu.cc b/chrome/browser/ui/views/toolbar/app_menu.cc
+index e409ecd..e435fae 100644
+--- a/chrome/browser/ui/views/toolbar/app_menu.cc
++++ b/chrome/browser/ui/views/toolbar/app_menu.cc
+@@ -60,6 +60,7 @@
+ #include "chrome/browser/ui/views/frame/app_menu_button.h"
+ #include "chrome/browser/ui/views/frame/browser_view.h"
+ #include "chrome/browser/ui/views/frame/toolbar_button_provider.h"
++#include "chrome/browser/ui/views/frame/zelium/hooks/app_menu_hooks.h"
+ #include "chrome/browser/ui/views/toolbar/app_menu_control.h"
+ #include "chrome/browser/upgrade_detector/upgrade_detector.h"
+ #include "chrome/grit/generated_resources.h"
+@@ -1065,9 +1066,13 @@ void AppMenu::RunMenu(views::MenuButtonController* host,
+   UMA_HISTOGRAM_ENUMERATION("WrenchMenu.MenuAction", MENU_ACTION_MENU_OPENED,
+                             LIMIT_MENU_ACTION);
+ 
++  // zelium: from the vertical tab strip the menu opens over the page.
+   menu_runner_->RunMenuAt(host->button()->GetWidget(), host,
+                           host->button()->GetAnchorBoundsInScreen(),
+-                          views::MenuAnchorPosition::kTopRight, source_type,
++                          zelium::GetSidebarToolbarMenuAnchor(
++                              *host->button(),
++                              views::MenuAnchorPosition::kTopRight),
++                          source_type,
+                           /*native_view_for_gestures=*/gfx::NativeView(),
+                           /*corners=*/std::nullopt,
+                           "Chrome.AppMenu.MenuHostInitToNextFramePresented");
+diff --git a/chrome/browser/ui/views/toolbar/browser_app_menu_button.cc b/chrome/browser/ui/views/toolbar/browser_app_menu_button.cc
+index a355e98..f10340f 100644
+--- a/chrome/browser/ui/views/toolbar/browser_app_menu_button.cc
++++ b/chrome/browser/ui/views/toolbar/browser_app_menu_button.cc
+@@ -41,6 +41,7 @@
+ #include "ui/views/animation/ink_drop_state.h"
+ #include "ui/views/controls/button/label_button_border.h"
+ #include "ui/views/metrics.h"
++#include "ui/views/vector_icons.h"
+ #include "ui/views/view.h"
+ #include "ui/views/view_class_properties.h"
+ 
+@@ -151,12 +152,8 @@ void BrowserAppMenuButton::UpdateThemeBasedState() {
+ }
+ 
+ void BrowserAppMenuButton::UpdateIcon() {
+-  const gfx::VectorIcon& icon =
+-      ui::TouchUiController::Get()->touch_ui()
+-          ? features::IsRoundedIconsEnabled() ? kMoreVertIcon
+-                                              : kBrowserToolsTouchOldIcon
+-      : features::IsRoundedIconsEnabled() ? kMoreVertIcon
+-                                          : kBrowserToolsChromeRefreshOldIcon;
++  // zelium: the dots lie in a row, see docs/compact-layout.md.
++  const gfx::VectorIcon& icon = views::kMoreHorizIcon;
+   const int icon_size = GetIconSize();
+ 
+   for (auto state : kButtonStates) {
+diff --git a/chrome/browser/ui/views/toolbar/pinned_toolbar_actions_container.cc b/chrome/browser/ui/views/toolbar/pinned_toolbar_actions_container.cc
+index a473fb0..8f1e359 100644
+--- a/chrome/browser/ui/views/toolbar/pinned_toolbar_actions_container.cc
++++ b/chrome/browser/ui/views/toolbar/pinned_toolbar_actions_container.cc
+@@ -28,6 +28,8 @@
+ #include "chrome/browser/ui/views/extensions/browser_action_drag_data.h"
+ #include "chrome/browser/ui/views/frame/browser_view.h"
+ #include "chrome/browser/ui/views/frame/toolbar_button_provider.h"
++#include "chrome/browser/ui/views/frame/zelium/hooks/common_hooks.h"
++#include "chrome/browser/ui/views/frame/zelium/hooks/toolbar_view_hooks.h"
+ #include "chrome/browser/ui/views/toolbar/download_button_views.h"
+ #include "chrome/browser/ui/views/toolbar/pinned_action_toolbar_button.h"
+ #include "chrome/browser/ui/views/toolbar/pinned_toolbar_actions_container_layout.h"
+@@ -554,11 +556,18 @@ void PinnedToolbarActionsContainer::AddPinnedActionButtonFor(
+     (*iter)->SetPinned(true);
+     pinned_buttons_.push_back(*iter);
+     popped_out_buttons_.erase(iter);
++    // zelium: with the toolbar in the vertical strip, a pinned button is in
++    // a zone of its own there, not here. See sidebar_toolbar.h.
++    zelium::PinPoppedOutToolbarButton(*this, *pinned_buttons_.back());
+   } else {
+     auto pinned_button = CreateOrGetButtonForAction(id);
+     auto* button = pinned_button.get();
+     pinned_button->SetPinned(true);
+-    pinned_buttons_.push_back(AddChildView(std::move(pinned_button)));
++    // zelium: or straight to its zone in the vertical strip, whose layout
++    // alone ever has it: not here first, for the strip to take it out of an
++    // animation of this layout. See sidebar_toolbar.h.
++    pinned_buttons_.push_back(
++        zelium::AddPinnedToolbarButton(*this, std::move(pinned_button)));
+     // If the added button was previously a cached permanent button then the
+     // icon may not be correct for the current state (i.e. touch ui).
+     if (button->IsPermanent()) {
+@@ -575,6 +584,33 @@ void PinnedToolbarActionsContainer::RemovePinnedActionButtonFor(
+   if (iter == pinned_buttons_.end()) {
+     return;
+   }
++  // zelium: with the toolbar in the vertical strip, whose zones have the
++  // pinned buttons (sidebar_toolbar.h), a button goes at once rather than
++  // fade out: from the zone that has it, which it would first have to leave
++  // for this container, and before the action is pinned again, which made a
++  // second button for a permanent one, as Downloads, while the first still
++  // faded. One that stays popped out comes back here, clean of what the strip
++  // set on it.
++  if ((*iter)->parent() != this ||
++      zelium::IsToolbarInSidebar(browser_view_.get())) {
++    PinnedActionToolbarButton* const button = *iter;
++    // Out of the list before the button may be deleted.
++    pinned_buttons_.erase(iter);
++    if (ShouldRemainPoppedOutInToolbar(button)) {
++      zelium::ReturnToolbarButtonToActionsContainer(*this, *button);
++      button->SetPinned(false);
++      popped_out_buttons_.push_back(button);
++      return;
++    }
++    // A view removed in the middle of an animation of this layout stayed in
++    // the layout the animation started from, which was then applied to a
++    // view that was no child of this any more: the layout is at rest first.
++    if (button->parent() == this) {
++      GetAnimatingLayoutManager()->ResetLayout();
++    }
++    RemoveButton(button);
++    return;
++  }
+   if (!ShouldRemainPoppedOutInToolbar(*iter)) {
+     GetAnimatingLayoutManager()->FadeOut(*iter);
+     GetAnimatingLayoutManager()->PostOrQueueAction(
+@@ -621,11 +657,19 @@ bool PinnedToolbarActionsContainer::ShouldRemainPoppedOutInToolbar(
+ 
+ void PinnedToolbarActionsContainer::RemoveButton(
+     PinnedActionToolbarButton* button) {
++  // zelium: from the zone of the vertical strip that may have it, clean of
++  // what the strip set on it, rather than back here first: adding it here
++  // started an animation of this layout with a view that was gone by its
++  // next frame. See sidebar_toolbar.h.
++  views::View* const parent = zelium::ReleaseToolbarButtonFromStrip(*button);
++  if (!parent) {
++    return;
++  }
+   if (!button->IsPermanent() && button->NeedsDelayedDestruction()) {
+     // Defer deletion of the view to allow the pressed event handler
+     // that triggers its removal to run to completion.
+     base::SingleThreadTaskRunner::GetCurrentDefault()->DeleteSoon(
+-        FROM_HERE, RemoveChildViewT(button));
++        FROM_HERE, parent->RemoveChildViewT(button));
+     base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+         FROM_HERE,
+         base::BindOnce(&PinnedToolbarActionsContainer::InvalidateLayout,
+@@ -634,7 +678,7 @@ void PinnedToolbarActionsContainer::RemoveButton(
+                        // mid-layout so the value passed here doesn't matter.
+                        /*avoid_propagate_during_layout=*/false));
+   } else {
+-    auto removed_button = RemoveChildViewT(button);
++    auto removed_button = parent->RemoveChildViewT(button);
+     if (removed_button->IsPermanent()) {
+       permanent_buttons_.push_back(std::move(removed_button));
+     }
+@@ -644,6 +688,12 @@ void PinnedToolbarActionsContainer::RemoveButton(
+ 
+ bool PinnedToolbarActionsContainer::IsOverflowed(actions::ActionId id) {
+   const auto* const button = GetButtonFor(id);
++  // zelium: a zone of the vertical strip that has the button lays it out,
++  // not this container, whose layouts don't have it: it is overflowed when
++  // that zone hid it for lack of room. See sidebar_toolbar.h.
++  if (button && button->parent() != this) {
++    return !button->GetVisible() || button->bounds().IsEmpty();
++  }
+   // TODO(crbug.com/40949386): If this container is not visible treat the
+   // elements inside as overflowed.
+ 
+@@ -712,6 +762,10 @@ void PinnedToolbarActionsContainer::ReorderViews() {
+   const auto ordered_pinned_ids = model_->PinnedActionIds();
+   for (auto id : ordered_pinned_ids) {
+     if (auto* button = GetPinnedButtonFor(id)) {
++      // zelium: not one the vertical strip took out of the container.
++      if (button->parent() != this) {
++        continue;
++      }
+       ReorderChildView(button, index);
+       index++;
+     }
+@@ -734,8 +788,11 @@ void PinnedToolbarActionsContainer::ReorderViews() {
+ 
+   // Add the dragged button in its location if a drag is active.
+   if (drop_info_.get()) {
+-    ReorderChildView(GetPinnedButtonFor(drop_info_->action_id),
+-                     drop_info_->index);
++    PinnedActionToolbarButton* const dragged =
++        GetPinnedButtonFor(drop_info_->action_id);
++    if (dragged && dragged->parent() == this) {
++      ReorderChildView(dragged, drop_info_->index);
++    }
+   }
+   // The divider exist and is after the pinned buttons if any
+   // exist.
+@@ -900,6 +957,12 @@ DownloadButton* PinnedToolbarActionsContainer::GetDownloadButton() {
+ views::BubbleAnchor PinnedToolbarActionsContainer::GetBubbleAnchor(
+     actions::ActionId action_id) {
+   if (IsOverflowed(action_id)) {
++    // zelium: the vertical strip has no overflow button, and a button its
++    // zone hid has no bounds to point at. See sidebar_toolbar.h.
++    if (views::View* const anchor =
++            zelium::GetHiddenToolbarButtonAnchor(GetButtonFor(action_id))) {
++      return views::BubbleAnchor(anchor);
++    }
+     if (browser_view_ && browser_view_->toolbar() &&
+         browser_view_->toolbar()->overflow_button() &&
+         browser_view_->toolbar()->overflow_button()->GetVisible()) {
+diff --git a/chrome/browser/ui/views/toolbar/toolbar_view.cc b/chrome/browser/ui/views/toolbar/toolbar_view.cc
+index cadcc4d..7959d82 100644
+--- a/chrome/browser/ui/views/toolbar/toolbar_view.cc
++++ b/chrome/browser/ui/views/toolbar/toolbar_view.cc
+@@ -82,6 +82,8 @@
+ #include "chrome/browser/ui/views/extensions/extensions_toolbar_desktop.h"
+ #include "chrome/browser/ui/views/frame/browser_view.h"
+ #include "chrome/browser/ui/views/frame/custom_corners_background.h"
++#include "chrome/browser/ui/views/frame/zelium/hooks/common_hooks.h"
++#include "chrome/browser/ui/views/frame/zelium/hooks/toolbar_view_hooks.h"
+ #include "chrome/browser/ui/views/frame/horizontal_tab_strip_region_view.h"
+ #include "chrome/browser/ui/views/frame/top_container_view.h"
+ #include "chrome/browser/ui/views/glic/glic_button_interface.h"
+@@ -1780,7 +1782,8 @@ void ToolbarView::Layout(PassKey) {
+     LayoutCommon();
+   }
+ 
+-  if (toolbar_controller_) {
++  // zelium: there is no overflow in the tab strip, see sidebar_toolbar.h.
++  if (toolbar_controller_ && !zelium::IsToolbarInSidebar(this)) {
+     // Need to determine whether the overflow button should be visible, and only
+     // update it if the visibility changes.
+     const bool was_overflow_button_visible =
+@@ -1800,6 +1803,8 @@ void ToolbarView::Layout(PassKey) {
+   // Call super implementation to ensure layout manager and child layouts
+   // happen.
+   LayoutSuperclass<AccessiblePaneView>(this);
++
++  zelium::LayoutSidebarToolbar(*this);
+ }
+ 
+ void ToolbarView::OnThemeChanged() {
+@@ -1850,6 +1855,11 @@ void ToolbarView::ChildPreferredSizeChanged(views::View* child) {
+ }
+ 
+ void ToolbarView::ChildVisibilityChanged(views::View* child) {
++  // zelium: the flex layout ignores the views the vertical tab strip places.
++  if (zelium::IsToolbarInSidebar(this) &&
++      child->GetProperty(views::kViewIgnoredByLayoutKey)) {
++    InvalidateLayout();
++  }
+   if (child == home_) {
+     if (!home_->GetVisible() && show_home_button_.GetValue()) {
+       base::UmaHistogramBoolean("Toolbar.Overflow.HomeButton", true);
+@@ -2013,8 +2023,8 @@ void ToolbarView::InitLayout() {
+ void ToolbarView::LayoutCommon() {
+   CHECK(display_mode_ == DisplayMode::kNormal, base::NotFatalUntil::M162);
+ 
+-  gfx::Insets interior_margin =
+-      GetLayoutInsets(LayoutInset::TOOLBAR_INTERIOR_MARGIN);
++  // zelium: a bar beside the sidebar has room of its own.
++  gfx::Insets interior_margin = zelium::GetToolbarInteriorMargin(*this);
+ 
+   if (app_menu_button_) {
+     const bool expanded = app_menu_button_->IsLabelPresentAndVisible();
+@@ -2061,8 +2071,6 @@ void ToolbarView::LayoutCommon() {
+       interior_margin.set_right(0);
+     }
+   }
+-  layout_manager_->SetInteriorMargin(interior_margin);
+-
+   // Extend buttons to the window edge if we're either in a maximized or
+   // fullscreen window. This makes the buttons easier to hit, see Fitts' law.
+   // Note on layout synchronization: In Chromium UI Views, window maximize,
+@@ -2070,9 +2078,11 @@ void ToolbarView::LayoutCommon() {
+   // geometry and invoke `ToolbarView::Layout()`. This layout pass guarantees
+   // `SetIsMaximizedOrFullscreen` remains reliably synchronized with window
+   // bounds without requiring supplemental widget observation hooks.
++  // zelium: in the tab strip, the toolbar doesn't reach the window's edges.
+   const bool is_maximized_or_fullscreen =
+-      browser_->GetWindow() && (browser_->GetWindow()->IsMaximized() ||
+-                                browser_->GetWindow()->IsFullscreen());
++      !zelium::IsToolbarInSidebar(this) && browser_->GetWindow() &&
++      (browser_->GetWindow()->IsMaximized() ||
++       browser_->GetWindow()->IsFullscreen());
+ 
+   const bool collapse_button_on_trailing_edge =
+       vertical_tabs_collapse_button_ &&
+@@ -2084,8 +2094,8 @@ void ToolbarView::LayoutCommon() {
+       !collapse_button_on_trailing_edge;
+ 
+   if (vertical_tabs_collapse_button_) {
+-    const gfx::Insets button_margin =
+-        GetLayoutInsets(LayoutInset::TOOLBAR_INTERIOR_MARGIN);
++    // zelium: the margin above, which the button reaches the edge across.
++    const gfx::Insets button_margin = zelium::GetToolbarInteriorMargin(*this);
+     vertical_tabs_collapse_button_->SetLeadingMargin(
+         is_maximized_or_fullscreen && collapse_button_on_leading_edge
+             ? button_margin.left()
+@@ -2120,6 +2130,10 @@ void ToolbarView::LayoutCommon() {
+   GetAppMenuControl()->SetIsMaximizedOrFullscreen(
+       is_maximized_or_fullscreen && !collapse_button_on_trailing_edge);
+ 
++  // zelium: after the buttons' margins, which size the strip's first row.
++  layout_manager_->SetInteriorMargin(
++      zelium::PrepareSidebarToolbarLayout(*this, interior_margin));
++
+   // Cast button visibility is controlled externally.
+ }
+ 
+@@ -2164,7 +2178,11 @@ void ToolbarView::UpdateToolbarLayout() {
+   UpdateVerticalTabsCollapseButton();
+   UpdateDynamicNewTabButton();
+ 
+-  if (vertical_tabs_collapse_button_) {
++  // zelium: not while a zone of the strip's toolbar has them, see
++  // sidebar_toolbar.h.
++  if (vertical_tabs_collapse_button_ &&
++      vertical_tabs_collapse_button_->parent() == this &&
++      (!app_menu_button_ || app_menu_button_->parent() == this)) {
+     const size_t target_index =
+         IsVerticalLayout() && IsVerticalTabsRightAligned()
+             ? GetIndexOf(app_menu_button_).value() + 1
+@@ -2260,8 +2278,9 @@ void ToolbarView::UpdateVerticalTabsCollapseButton() {
+                            show_vertical_tabs_collapse_button_.GetValue() &&
+                            !zen_hide;
+   // Let overflow layout decide whether the eligible button fits.
+-  if (should_show != layout_manager_->CanBeVisible(
+-          vertical_tabs_collapse_button_)) {
++  // zelium: or the layout of the strip's zone that has it.
++  if (should_show !=
++      zelium::CanToolbarButtonBeVisible(*vertical_tabs_collapse_button_)) {
+     vertical_tabs_collapse_button_->SetVisible(should_show);
+   }
+ 
+@@ -2403,6 +2422,11 @@ views::AccessiblePaneView* ToolbarView::GetAsAccessiblePaneView() {
+ 
+ views::BubbleAnchor ToolbarView::GetBubbleAnchor(
+     std::optional<actions::ActionId> action_id) {
++  // zelium: zen mode may hide the toolbar a bubble is about to open at.
++  if (browser_view_) {
++    zelium::RevealZenModeSideChromeImmediately(*browser_view_);
++  }
++
+   // If a pinned toolbar actions button exists for the action_id, return that.
+   if (pinned_toolbar_actions_ && action_id.has_value() &&
+       pinned_toolbar_actions_->IsActionPinnedOrPoppedOut(action_id.value())) {
+diff --git a/chrome/browser/ui/webui/side_panel/customize_chrome/customize_toolbar/customize_toolbar.mojom b/chrome/browser/ui/webui/side_panel/customize_chrome/customize_toolbar/customize_toolbar.mojom
+index 70b7230..a8a35ed 100644
+--- a/chrome/browser/ui/webui/side_panel/customize_chrome/customize_toolbar/customize_toolbar.mojom
++++ b/chrome/browser/ui/webui/side_panel/customize_chrome/customize_toolbar/customize_toolbar.mojom
+@@ -44,6 +44,12 @@ enum ActionId {
+   kContextualTasks,
+   kTtc,
+   kShowTabsFromOtherDevices,
++  // zelium: the history page.
++  kShowHistory,
++  // zelium: the settings page.
++  kOptions,
++  // zelium: the workspaces' plus, see docs/workspaces.md.
++  kCreateSpace,
+ };
+ 
+ // Unique identifiers for categories the actions can belong to.
+diff --git a/chrome/browser/ui/webui/side_panel/customize_chrome/customize_toolbar/customize_toolbar_handler.cc b/chrome/browser/ui/webui/side_panel/customize_chrome/customize_toolbar/customize_toolbar_handler.cc
+index c09e3b7..9033a0a 100644
+--- a/chrome/browser/ui/webui/side_panel/customize_chrome/customize_toolbar/customize_toolbar_handler.cc
++++ b/chrome/browser/ui/webui/side_panel/customize_chrome/customize_toolbar/customize_toolbar_handler.cc
+@@ -17,6 +17,7 @@
+ #include "chrome/browser/ui/actions/chrome_action_properties.h"
+ #include "chrome/browser/ui/browser_actions.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
++#include "chrome/browser/ui/tabs/zelium/workspace_prefs.h"
+ #include "chrome/browser/ui/toolbar/pinned_toolbar/pinned_toolbar_actions_model.h"
+ #include "chrome/browser/ui/ui_features.h"
+ #include "chrome/browser/ui/views/frame/browser_view.h"
+@@ -27,6 +28,7 @@
+ #include "chrome/common/pref_names.h"
+ #include "chrome/grit/branded_strings.h"
+ #include "chrome/grit/generated_resources.h"
++#include "chrome/grit/zelium_strings.h"
+ #include "components/contextual_tasks/public/features.h"
+ #include "components/feature_engagement/public/feature_constants.h"
+ #include "components/prefs/pref_service.h"
+@@ -88,6 +90,12 @@ MojoActionForChromeAction(actions::ActionId action_id) {
+       return side_panel::customize_chrome::mojom::ActionId::kShowBookmarks;
+     case kActionSidePanelShowHistoryCluster:
+       return side_panel::customize_chrome::mojom::ActionId::kShowHistoryCluster;
++    // zelium: the history page.
++    case kActionShowHistory:
++      return side_panel::customize_chrome::mojom::ActionId::kShowHistory;
++    // zelium: the settings page.
++    case kActionOptions:
++      return side_panel::customize_chrome::mojom::ActionId::kOptions;
+     case kActionHome:
+       return side_panel::customize_chrome::mojom::ActionId::kHome;
+     case kActionForward:
+@@ -156,6 +164,12 @@ std::optional<actions::ActionId> ChromeActionForMojoAction(
+       return kActionSidePanelShowBookmarks;
+     case side_panel::customize_chrome::mojom::ActionId::kShowHistoryCluster:
+       return kActionSidePanelShowHistoryCluster;
++    // zelium: the history page.
++    case side_panel::customize_chrome::mojom::ActionId::kShowHistory:
++      return kActionShowHistory;
++    // zelium: the settings page.
++    case side_panel::customize_chrome::mojom::ActionId::kOptions:
++      return kActionOptions;
+     case side_panel::customize_chrome::mojom::ActionId::
+         kShowTabsFromOtherDevices:
+       return kActionSidePanelShowTabsFromOtherDevices;
+@@ -286,6 +300,17 @@ CustomizeToolbarHandler::CustomizeToolbarHandler(
+       base::BindRepeating(&CustomizeToolbarHandler::OnActionPinnedChanged,
+                           base::Unretained(this), kActionMediaControls,
+                           prefs::kShowMediaButton));
++  // zelium: the Create Space switch, which has no action of Chromium's.
++  pref_change_registrar_.Add(
++      zelium::kShowWorkspaceCreatePref,
++      base::BindRepeating(
++          [](CustomizeToolbarHandler* handler) {
++            handler->client_->SetActionPinned(
++                side_panel::customize_chrome::mojom::ActionId::kCreateSpace,
++                handler->prefs()->GetBoolean(
++                    zelium::kShowWorkspaceCreatePref));
++          },
++          base::Unretained(this)));
+ }
+ 
+ CustomizeToolbarHandler::~CustomizeToolbarHandler() = default;
+@@ -466,6 +491,17 @@ void CustomizeToolbarHandler::ListActions(ListActionsCallback callback) {
+ 
+   actions.push_back(std::move(vertical_tabs_collapse_action));
+   actions.push_back(std::move(dynamic_new_tab_action));
++  // zelium: the workspaces' plus, see docs/workspaces.md.
++  actions.push_back(side_panel::customize_chrome::mojom::Action::New(
++      side_panel::customize_chrome::mojom::ActionId::kCreateSpace,
++      base::UTF16ToUTF8(
++          l10n_util::GetStringUTF16(IDS_ZELIUM_WORKSPACE_CREATE)),
++      prefs()->GetBoolean(zelium::kShowWorkspaceCreatePref), false,
++      side_panel::customize_chrome::mojom::CategoryId::kNavigation,
++      GURL(webui::EncodePNGAndMakeDataURI(
++          ui::ImageModel::FromVectorIcon(kAddCircleIcon, icon_color_id)
++              .Rasterize(&provider),
++          scale_factor))));
+ 
+   actions.push_back(std::move(extensions_action));
+   actions.push_back(std::move(media_controls_action));
+@@ -541,6 +577,12 @@ void CustomizeToolbarHandler::ListActions(ListActionsCallback callback) {
+              side_panel::customize_chrome::mojom::CategoryId::kTools);
+   add_action(kActionSidePanelShowHistoryCluster,
+              side_panel::customize_chrome::mojom::CategoryId::kTools);
++  // zelium: the history page, see docs/toolbar-history.md.
++  add_action(kActionShowHistory,
++             side_panel::customize_chrome::mojom::CategoryId::kTools);
++  // zelium: the settings page.
++  add_action(kActionOptions,
++             side_panel::customize_chrome::mojom::CategoryId::kTools);
+   add_action(kActionShowDownloads,
+              side_panel::customize_chrome::mojom::CategoryId::kTools);
+   add_action(kActionClearBrowsingData,
+@@ -598,6 +640,12 @@ void CustomizeToolbarHandler::ListCategories(ListCategoriesCallback callback) {
+ void CustomizeToolbarHandler::PinAction(
+     side_panel::customize_chrome::mojom::ActionId action_id,
+     bool pin) {
++  // zelium: the Create Space switch, which has no action of Chromium's.
++  if (action_id ==
++      side_panel::customize_chrome::mojom::ActionId::kCreateSpace) {
++    prefs()->SetBoolean(zelium::kShowWorkspaceCreatePref, pin);
++    return;
++  }
+   const std::optional<actions::ActionId> chrome_action =
+       ChromeActionForMojoAction(action_id);
+   if (!chrome_action.has_value()) {
+diff --git a/ui/views/BUILD.gn b/ui/views/BUILD.gn
+index 84ea2df..334c5d8 100644
+--- a/ui/views/BUILD.gn
++++ b/ui/views/BUILD.gn
+@@ -166,6 +166,7 @@ component("views") {
+     "bubble/bubble_dialog_model_host.h",
+     "bubble/bubble_dialog_utils.h",
+     "bubble/bubble_frame_view.h",
++    "bubble/bubble_keep_in_window.h",
+     "bubble/info_bubble.h",
+     "bubble/tooltip_icon.h",
+     "button_drag_utils.h",
+@@ -434,6 +435,7 @@ component("views") {
+     "bubble/bubble_dialog_model_host.cc",
+     "bubble/bubble_dialog_utils.cc",
+     "bubble/bubble_frame_view.cc",
++    "bubble/bubble_keep_in_window.cc",
+     "bubble/footnote_container_view.cc",
+     "bubble/info_bubble.cc",
+     "bubble/tooltip_icon.cc",
+diff --git a/ui/views/bubble/bubble_dialog_delegate_view.cc b/ui/views/bubble/bubble_dialog_delegate_view.cc
+index 7c694e3..7822753 100644
+--- a/ui/views/bubble/bubble_dialog_delegate_view.cc
++++ b/ui/views/bubble/bubble_dialog_delegate_view.cc
+@@ -53,6 +53,7 @@
+ #include "ui/views/accessibility/view_accessibility.h"
+ #include "ui/views/background.h"
+ #include "ui/views/bubble/bubble_frame_view.h"
++#include "ui/views/bubble/bubble_keep_in_window.h"
+ #include "ui/views/bubble_histograms_variant.h"
+ #include "ui/views/focus/focus_manager.h"
+ #include "ui/views/interaction/element_tracker_views.h"
+@@ -639,7 +640,9 @@ std::unique_ptr<FrameView> BubbleDialogDelegate::CreateFrameView(
+ 
+   frame->SetFootnoteMargins(margin.footnote);
+   frame->SetFootnoteView(DisownFootnoteView());
+-  frame->set_use_anchor_window_bounds(use_anchor_window_bounds_);
++  frame->set_use_anchor_window_bounds(
++      use_anchor_window_bounds_ ||
++      KeepsAnchoredBubblesInWindow(GetAnchorView()));
+   if (available_screen_bounds_callback_) {
+     frame->set_available_screen_bounds_callback(
+         available_screen_bounds_callback_);
+@@ -1059,7 +1062,8 @@ gfx::Rect BubbleDialogDelegate::GetBubbleBounds() {
+   bool has_anchor = GetAnchorView() || anchor_rect != gfx::Rect();
+ 
+   bool adjust_to_fix_available_bounds =
+-      adjust_if_offscreen_ && !anchor_minimized && has_anchor;
++      (adjust_if_offscreen_ || KeepsAnchoredBubblesInWindow(GetAnchorView())) &&
++      !anchor_minimized && has_anchor;
+ 
+   return GetBubbleFrameView()->GetUpdatedWindowBounds(
+       anchor_rect, arrow(), GetWidget()->client_view()->GetPreferredSize({}),
+diff --git a/ui/views/controls/menu/menu_controller.cc b/ui/views/controls/menu/menu_controller.cc
+index 15f97c6..52a298e 100644
+--- a/ui/views/controls/menu/menu_controller.cc
++++ b/ui/views/controls/menu/menu_controller.cc
+@@ -3512,7 +3512,9 @@ gfx::Rect MenuController::CalculateBubbleMenuBounds(
+     if (!monitor_bounds.IsEmpty()) {
+       int max_width = monitor_bounds.width() + border_insets.width();
+       int max_height = monitor_bounds.height() + border_insets.height();
+-      if (!IsContextMenu()) {
++      // zelium: not on Wayland, where these bounds aren't the screen's. The
++      // compositor flips or shrinks the menu.
++      if (!IsContextMenu() && !ShouldIgnoreScreenBoundsForMenus()) {
+         // In case of bubbles, the maximum width is limited by the space
+         // between the display corner and the target area + the tip size.
+         const bool is_bubble_menu =
+@@ -4657,6 +4659,19 @@ void MenuController::SetAnchorParametersForItem(MenuItemView* item,
+         anchor->anchor_position = ui::OwnedWindowAnchorPosition::kBottomLeft;
+         anchor->anchor_gravity = ui::OwnedWindowAnchorGravity::kBottomRight;
+       }
++      // zelium: a menu low in its window opens upwards, not under the window.
++      // The anchor is relative to the window here.
++      if (!IsCombobox() && owner_ &&
++          anchor->anchor_rect.bottom() >
++              owner_->GetWindowBoundsInScreen().height() * 3 / 4) {
++        const bool right = state_.anchor == MenuAnchorPosition::kTopRight;
++        anchor->anchor_position = right
++                                      ? ui::OwnedWindowAnchorPosition::kTopRight
++                                      : ui::OwnedWindowAnchorPosition::kTopLeft;
++        anchor->anchor_gravity = right
++                                     ? ui::OwnedWindowAnchorGravity::kTopLeft
++                                     : ui::OwnedWindowAnchorGravity::kTopRight;
++      }
+     }
+   }
+ }

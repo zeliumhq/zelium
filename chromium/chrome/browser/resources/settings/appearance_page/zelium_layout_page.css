@@ -1,0 +1,154 @@
+/* Copyright 2026 The zelium Authors
+ * You can use, redistribute, and/or modify this source code under
+ * the terms of the GPL-3.0 license that can be found in the LICENSE file. */
+
+/* #css_wrapper_metadata_start
+ * #type=style-lit
+ * #import=chrome://resources/cr_elements/cr_shared_style_lit.css.js
+ * #import=../settings_shared_lit.css.js
+ * #include=cr-shared-style-lit settings-shared-lit
+ * #css_wrapper_metadata_end */
+
+#browserLayout {
+  margin-top: 4px;
+}
+
+/* A name over pictures in the middle of a group, drawn as the
+ * group's own name is. The page's cards take it for a heading. */
+.eyebrow {
+  align-items: center;
+  display: flex;
+}
+
+.eyebrow h3 {
+  color: var(--zl-muted-foreground);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+  margin: 0;
+}
+
+/* The chips under a picture, for the switches the picture shows. */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+/* The window's frame in one row, what hides in the next. */
+.chips + .chips {
+  margin-top: 8px;
+}
+
+/* The address bar drawn at its own size on a piece of the desktop, in
+ * the tone of the miniatures' desktops. It shows the address bar's four
+ * switches: the address without its path, in the middle of the field when
+ * centered too, the loading progress along the lower edge and the zoom at
+ * the far end. */
+.address-stage {
+  align-items: center;
+  background: color-mix(in oklab, var(--zl-foreground) 6%, var(--zl-card));
+  border: 1px solid var(--zl-card-border);
+  border-radius: calc(var(--zl-radius-lg) + 1px);
+  display: flex;
+  height: 96px;
+  justify-content: center;
+  margin-top: 4px;
+  padding: 0 24px;
+}
+
+.address-field {
+  align-items: center;
+  background: var(--zl-card);
+  border-radius: var(--zl-radius-lg);
+  box-shadow: 0 0 0 1px
+      color-mix(in oklab, var(--zl-foreground) 10%, transparent),
+      0 2px 6px rgb(0 0 0 / 6%);
+  box-sizing: border-box;
+  color: var(--zl-foreground);
+  display: flex;
+  flex: 0 1 340px;
+  gap: 8px;
+  height: 34px;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0 10px;
+  position: relative;
+}
+
+.address-field svg {
+  color: var(--zl-muted-foreground);
+  fill: none;
+  flex: none;
+  height: 14px;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.75;
+  width: 14px;
+}
+
+.address-field .address {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.address-field .path {
+  color: var(--zl-faint);
+}
+
+.address-field[minimal] .path {
+  display: none;
+}
+
+/* The address is in the middle only with both switches on, as in the
+ * browser. The icon and the zoom then stand over the field's ends, so the
+ * middle is the field's own. */
+.address-field[minimal][centered] .address {
+  text-align: center;
+}
+
+.address-field[minimal][centered] svg {
+  left: 10px;
+  position: absolute;
+}
+
+.address-field .zoom {
+  background: var(--zl-muted);
+  border-radius: 5px;
+  color: var(--zl-muted-foreground);
+  display: none;
+  flex: none;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 18px;
+  padding: 0 6px;
+}
+
+.address-field[zoom] .zoom {
+  display: block;
+}
+
+.address-field[minimal][centered] .zoom {
+  position: absolute;
+  right: 8px;
+}
+
+.address-field .progress {
+  background: var(--zl-foreground);
+  bottom: 0;
+  height: 2px;
+  left: 0;
+  opacity: 0;
+  position: absolute;
+  transition: opacity 200ms;
+  width: 62%;
+}
+
+.address-field[progress] .progress {
+  opacity: .8;
+}

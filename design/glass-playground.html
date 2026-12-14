@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glass Playground</title>
+<!--
+  A mockup of zelium's sidebar layout for trying glass materials before writing them in C++.
+  Liquid glass uses `backdrop-filter: url(#svg-filter)` with an feDisplacementMap, which only
+  Chromium supports; in other browsers that mode falls back to plain blur.
+-->
+<style>
+  :root { --ctl-bg: var(--card, #f6f6f7); --ctl-fg: var(--foreground, #1d1d1f); --ctl-muted: var(--muted-foreground, #6b6b70); --ctl-border: var(--border, #e3e3e6); --ctl-accent: var(--primary, #4f46e5); }
+  .app { display: flex; flex-direction: column; gap: 12px; font-family: var(--font-sans, system-ui, sans-serif); }
+
+  /* ---------- mock window ---------- */
+  .win {
+    --blur: 14px; --bevel: 22; --tint: .35; --hl: .6; --sat: 160%;
+    --fg: #1c1c1f; --fg-soft: rgba(28,28,31,.62); --row-active: rgba(255,255,255,.72); --row-hover: rgba(255,255,255,.35);
+    --tint-rgb: 255,255,255; --solid: #efede9; --guide: rgba(28,28,31,.16);
+    position: relative; height: 460px; border-radius: 12px; overflow: hidden;
+    font: 12.5px/1.25 "Inter", system-ui, -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif; color: var(--fg);
+    box-shadow: 0 10px 30px rgba(0,0,0,.18), 0 0 0 1px rgba(0,0,0,.08);
+    user-select: none;
+  }
+  .win[data-theme="dark"] {
+    --fg: #f2f2f4; --fg-soft: rgba(242,242,244,.6); --row-active: rgba(255,255,255,.16); --row-hover: rgba(255,255,255,.08);
+    --tint-rgb: 26,26,30; --solid: #222226; --guide: rgba(255,255,255,.16);
+  }
+  .wallpaper { position: absolute; inset: 0;
+    background:
+      radial-gradient(40% 55% at 12% 20%, #7c9cff 0%, transparent 70%),
+      radial-gradient(35% 50% at 30% 85%, #ff9ec7 0%, transparent 70%),
+      radial-gradient(45% 60% at 85% 10%, #ffd38a 0%, transparent 70%),
+      radial-gradient(50% 60% at 80% 90%, #7de0c4 0%, transparent 70%),
+      linear-gradient(135deg, #c9d2ff, #f6d9ea); }
+  .win[data-theme="dark"] .wallpaper { filter: brightness(.42) saturate(1.2); }
+
+  /* page card */
+  .card { position: absolute; top: 8px; right: 8px; bottom: 8px; left: 224px; border-radius: 10px; overflow: hidden;
+    background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.14), 0 0 0 1px rgba(0,0,0,.06); transition: left .35s cubic-bezier(.2,.8,.2,1); }
+  .win[data-layout="compact"] .card { left: 8px; }
+  .page { height: 100%; overflow: auto; color: #18181b; font-family: "Inter", system-ui, "Helvetica Neue", Arial, sans-serif; }
+  .page::-webkit-scrollbar { width: 0; }
+  .site-bar { display: flex; align-items: center; gap: 14px; padding: 12px 22px; font-weight: 600; border-bottom: 1px solid #eee; }
+  .site-bar span { font-weight: 400; color: #666; }
+  .hero { height: 210px; position: relative; overflow: hidden;
+    background: linear-gradient(180deg, #1d2b64 0%, #6a3093 45%, #f8a170 80%, #ffd194 100%); }
+  .hero .sun { position: absolute; width: 120px; height: 120px; left: 46%; top: 92px; border-radius: 50%; background: radial-gradient(circle, #fff6d6 0%, #ffcf6a 60%, #ff9a3d 100%); }
+  .hero .ridge { position: absolute; left: 0; right: 0; bottom: 0; height: 90px; background: #2b1638; clip-path: polygon(0 60%, 12% 30%, 24% 55%, 38% 20%, 52% 50%, 66% 25%, 80% 55%, 92% 35%, 100% 50%, 100% 100%, 0 100%); }
+  .hero .ridge.b { height: 60px; background: #170c22; clip-path: polygon(0 50%, 18% 70%, 30% 40%, 46% 75%, 60% 45%, 76% 70%, 90% 40%, 100% 60%, 100% 100%, 0 100%); }
+  .hero .stripes { position: absolute; left: 0; top: 0; width: 230px; height: 100%; background: repeating-linear-gradient(90deg, rgba(255,255,255,.0) 0 18px, rgba(255,255,255,.18) 18px 22px); }
+  .article { padding: 18px 22px 28px; }
+  .article h1 { font-size: 22px; margin: 0 0 6px; letter-spacing: -.01em; }
+  .article p { color: #444; margin: 0 0 12px; line-height: 1.5; font-size: 13px; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0; }
+  .grid div { height: 86px; border-radius: 8px; }
+  .g1 { background: linear-gradient(135deg, #ff6b6b, #ffd93d); } .g2 { background: linear-gradient(135deg, #4facfe, #00f2fe); }
+  .g3 { background: linear-gradient(135deg, #43e97b, #38f9d7); } .g4 { background: linear-gradient(135deg, #fa709a, #fee140); }
+  .g5 { background: linear-gradient(135deg, #667eea, #764ba2); } .g6 { background: linear-gradient(135deg, #f093fb, #f5576c); }
+
+  /* sidebar */
+  .sidebar { position: absolute; top: 0; bottom: 0; left: 0; width: 216px; padding: 8px 8px 8px 10px; display: flex; flex-direction: column; gap: 6px;
+    transition: all .35s cubic-bezier(.2,.8,.2,1); border-radius: 0; }
+  .win[data-layout="compact"] .sidebar { top: 14px; bottom: 14px; left: 14px; width: 208px; border-radius: 16px; padding: 8px;
+    box-shadow: 0 12px 34px rgba(0,0,0,.28), 0 0 0 .5px rgba(0,0,0,.18); }
+  .topbar { display: flex; align-items: center; gap: 2px; height: 24px; color: var(--fg-soft); }
+  .topbar .ib { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 6px; }
+  .topbar .ib:hover { background: var(--row-hover); }
+  .topbar .sp { flex: 1; }
+  .wc { width: 10px; height: 10px; border-radius: 50%; background: var(--fg-soft); opacity: .45; margin-left: 6px; }
+  .url { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 9px; background: var(--row-hover); color: var(--fg); font-size: 12.5px; }
+  .url .lock { opacity: .55; }
+  .url .dim { color: var(--fg-soft); }
+  .ess { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 4px 0 2px; }
+  .tile { height: 40px; border-radius: 10px; display: grid; place-items: center; background: var(--row-hover); }
+  .tile.on { background: var(--row-active); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .fav { width: 16px; height: 16px; border-radius: 4px; display: grid; place-items: center; color: #fff; font-size: 9.5px; font-weight: 700; flex: none; }
+  .tile .fav { width: 20px; height: 20px; border-radius: 6px; font-size: 11px; }
+  .label { font-size: 10.5px; color: var(--fg-soft); padding: 6px 6px 2px; text-transform: uppercase; letter-spacing: .04em; display: flex; justify-content: space-between; }
+  .tabs { display: flex; flex-direction: column; gap: 1px; overflow: hidden; }
+  .row { position: relative; display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 8px; border-radius: 8px; white-space: nowrap; }
+  .row:hover { background: var(--row-hover); }
+  .row.on { background: var(--row-active); box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+  .row .t { overflow: hidden; text-overflow: ellipsis; flex: 1; }
+  .row .tw { width: 12px; flex: none; color: var(--fg-soft); font-size: 10px; text-align: center; }
+  .row .n { font-size: 10px; color: var(--fg-soft); background: var(--row-hover); border-radius: 6px; padding: 1px 5px; }
+  .row .guide { position: absolute; top: -1px; bottom: -1px; width: 1px; background: var(--guide); }
+  .sep { height: 1px; background: var(--guide); margin: 4px 6px; }
+  .grow { flex: 1; }
+  .foot { display: flex; align-items: center; gap: 8px; padding: 2px 6px; color: var(--fg-soft); }
+  .ws { width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; }
+  .ws i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; opacity: .55; }
+  .ws.on { background: var(--row-active); }
+  .ws.on i { opacity: 1; width: 9px; height: 9px; }
+  .ws svg, .url svg { display: block; }
+
+  /* floating address bar */
+  .float { position: absolute; left: 50%; top: 58px; width: 58%; transform: translateX(-30%); border-radius: 16px; padding: 8px;
+    box-shadow: 0 18px 50px rgba(0,0,0,.3), 0 0 0 .5px rgba(0,0,0,.2); display: none; }
+  .win[data-float="on"] .float { display: block; }
+  .float .q { height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 12px; font-size: 15px; border-radius: 10px; background: var(--row-hover); }
+  .float .caret { width: 1.5px; height: 18px; background: var(--fg); margin-left: -6px; }
+  .float .s { display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 12px; border-radius: 8px; }
+  .float .s.on { background: var(--row-active); }
+  .float .s .d { color: var(--fg-soft); margin-left: auto; font-size: 11px; }
+
+  /* ---------- materials ---------- */
+  .glass { isolation: isolate; }
+  .win[data-material="material"] .glass { background: var(--solid); }
+  .win[data-material="material"][data-layout="docked"] .sidebar { background: transparent; }
+  .win[data-material="frosted"] .glass,
+  .win[data-material="liquid"] .glass { background: rgba(var(--tint-rgb), var(--tint)); -webkit-backdrop-filter: blur(var(--blur)) saturate(var(--sat)); backdrop-filter: blur(var(--blur)) saturate(var(--sat)); }
+  .win[data-material="liquid"].svg-ok .sidebar { backdrop-filter: url(#lg-sidebar) saturate(var(--sat)); }
+  .win[data-material="liquid"].svg-ok .float { backdrop-filter: url(#lg-float) saturate(var(--sat)); }
+  .win[data-material="liquid"] .glass::after, .win[data-material="frosted"] .glass::after {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: -1;
+    background: linear-gradient(150deg, rgba(255,255,255,calc(var(--hl) * .22)) 0%, rgba(255,255,255,0) 38%); }
+  .win[data-material="liquid"] .glass::before {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 2;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,calc(var(--hl) * .95)), inset 1px 0 0 rgba(255,255,255,calc(var(--hl) * .45)),
+                inset -1px 0 0 rgba(255,255,255,calc(var(--hl) * .25)), inset 0 -1px 0 rgba(255,255,255,calc(var(--hl) * .35)),
+                inset 0 0 18px rgba(255,255,255,calc(var(--hl) * .12)); }
+  .win[data-layout="docked"][data-material="liquid"] .sidebar::before { box-shadow: inset -1px 0 0 rgba(255,255,255,calc(var(--hl) * .6)); }
+  .svgdefs { position: absolute; width: 0; height: 0; }
+
+  /* ---------- controls ---------- */
+  .ctl { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px 18px; padding: 14px 16px; border-radius: var(--radius, 10px);
+    background: var(--ctl-bg); border: 1px solid var(--ctl-border); color: var(--ctl-fg); font-size: 12.5px; }
+  .ctl .full { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+  .seg { display: inline-flex; border: 1px solid var(--ctl-border); border-radius: 8px; overflow: hidden; }
+  .seg button { all: unset; padding: 4px 10px; cursor: pointer; color: var(--ctl-muted); }
+  .seg button.on { background: var(--ctl-accent); color: var(--primary-foreground, #fff); }
+  .ctl label.sl { display: grid; grid-template-columns: 78px 1fr 44px; align-items: center; gap: 8px; color: var(--ctl-muted); }
+  .ctl label.sl output { text-align: right; color: var(--ctl-fg); font-variant-numeric: tabular-nums; }
+  .ctl input[type=range] { width: 100%; accent-color: var(--ctl-accent); }
+  .ctl .note { color: var(--ctl-muted); font-size: 11.5px; }
+  .ctl .chk { display: inline-flex; gap: 6px; align-items: center; color: var(--ctl-fg); cursor: pointer; }
+  .preset { all: unset; cursor: pointer; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--ctl-border); }
+  .preset:hover { border-color: var(--ctl-accent); }
+</style>
+</head>
+<body>
+<div class="app">
+  <svg class="svgdefs" aria-hidden="true">
+    <filter id="lg-sidebar" x="0" y="0" width="100%" height="100%" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="7" result="b"/>
+      <feImage result="map" preserveAspectRatio="none"/>
+      <feDisplacementMap in="b" in2="map" scale="60" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <filter id="lg-float" x="0" y="0" width="100%" height="100%" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="7" result="b"/>
+      <feImage result="map" preserveAspectRatio="none"/>
+      <feDisplacementMap in="b" in2="map" scale="60" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </svg>
+
+  <div class="win" id="win" data-layout="compact" data-material="liquid" data-theme="light" data-float="off">
+    <div class="wallpaper"></div>
+
+    <main class="card">
+      <div class="page">
+        <div class="site-bar">Aurora <span>Photos</span><span>Journal</span><span>About</span></div>
+        <div class="hero"><div class="stripes"></div><div class="sun"></div><div class="ridge"></div><div class="ridge b"></div></div>
+        <div class="article">
+          <h1>Night drive through the dunes</h1>
+          <p>Scroll the page under the sidebar: refraction bends the stripes and the sunset at the glass edge, while the middle stays clear and only blurred.</p>
+          <div class="grid"><div class="g1"></div><div class="g2"></div><div class="g3"></div><div class="g4"></div><div class="g5"></div><div class="g6"></div></div>
+          <p>The road kept turning back towards the sea. By the time the light was gone the sand had turned blue, then violet, then nothing at all, and the only colour left was the strip of the dashboard.</p>
+          <div class="grid"><div class="g5"></div><div class="g3"></div><div class="g1"></div></div>
+          <p>We stopped where the asphalt ended. Somebody had painted the last post orange, years ago.</p>
+          <div class="grid"><div class="g2"></div><div class="g6"></div><div class="g4"></div></div>
+        </div>
+      </div>
+    </main>
+
+    <aside class="sidebar glass" id="sidebar">
+      <div class="topbar">
+        <div class="ib">‹</div><div class="ib">›</div><div class="ib">↻</div><div class="sp"></div>
+        <div class="wc"></div><div class="wc"></div><div class="wc"></div>
+      </div>
+      <div class="url"><span class="lock"><svg width="11" height="12" viewBox="0 0 11 12"><rect x="1" y="5" width="9" height="6.5" rx="1.6" fill="currentColor"/><path d="M3 5V3.6a2.5 2.5 0 0 1 5 0V5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></span> aurora.photo<span class="dim">/journal</span></div>
+      <div class="ess">
+        <div class="tile on"><div class="fav" style="background:#24292f">G</div></div>
+        <div class="tile"><div class="fav" style="background:#e5484d">Y</div></div>
+        <div class="tile"><div class="fav" style="background:#2f80ed">M</div></div>
+        <div class="tile"><div class="fav" style="background:#7c3aed">K</div></div>
+      </div>
+      <div class="label"><span>Personal</span><span>⋯</span></div>
+      <div class="tabs">
+        <div class="row"><span class="tw"></span><div class="fav" style="background:#0ea5e9">C</div><span class="t">Calendar</span></div>
+        <div class="row"><span class="tw"></span><div class="fav" style="background:#16a34a">N</div><span class="t">Notes</span></div>
+      </div>
+      <div class="sep"></div>
+      <div class="tabs" id="tree"></div>
+      <div class="grow"></div>
+      <div class="foot"><div class="ws on" style="color:#6366f1"><i></i></div><div class="ws" style="color:#f59e0b"><i></i></div><div class="ws" style="color:#10b981"><i></i></div><div class="grow"></div><div class="ws"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M6 1.5v9M1.5 6h9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></div></div>
+    </aside>
+
+    <div class="float glass" id="float">
+      <div class="q">dune photogr<span class="caret"></span></div>
+      <div class="s on"><div class="fav" style="background:#f97316">A</div>dune photography — Aurora<span class="d">Switch to tab</span></div>
+      <div class="s"><div class="fav" style="background:#64748b">⌕</div>dune photography night<span class="d">Search</span></div>
+      <div class="s"><div class="fav" style="background:#64748b">⌕</div>dune photography tips<span class="d">Search</span></div>
+    </div>
+  </div>
+
+  <div class="ctl" id="ctl">
+    <div class="full">
+      <span class="seg" data-k="layout"><button data-v="docked">Docked</button><button data-v="compact">Compact</button></span>
+      <span class="seg" data-k="material"><button data-v="material">Material</button><button data-v="frosted">Frosted</button><button data-v="liquid">Liquid glass</button></span>
+      <span class="seg" data-k="theme"><button data-v="light">Light</button><button data-v="dark">Dark</button></span>
+      <label class="chk"><input type="checkbox" id="floatChk"> Floating address bar</label>
+    </div>
+    <label class="sl">Blur <input type="range" id="blur" min="0" max="40" value="14"><output></output></label>
+    <label class="sl">Refraction <input type="range" id="refr" min="0" max="160" value="60"><output></output></label>
+    <label class="sl">Edge width <input type="range" id="bevel" min="4" max="70" value="22"><output></output></label>
+    <label class="sl">Tint <input type="range" id="tint" min="0" max="90" value="35"><output></output></label>
+    <label class="sl">Highlight <input type="range" id="hl" min="0" max="100" value="60"><output></output></label>
+    <label class="sl">Saturation <input type="range" id="sat" min="100" max="240" value="160"><output></output></label>
+    <div class="full">
+      <span class="note">Presets:</span>
+      <button class="preset" data-p="subtle">Subtle</button>
+      <button class="preset" data-p="apple">Apple-like</button>
+      <button class="preset" data-p="frost">Arc frost</button>
+      <button class="preset" data-p="clear">Clear</button>
+      <span class="note" id="note"></span>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const win = document.getElementById('win');
+  const $ = id => document.getElementById(id);
+
+  // Sidebery-style tree: [depth, favicon colour, letter, title, state]
+  const tree = [
+    [0, '#24292f', 'G', 'zelium · GitHub', 'open'],
+    [1, '#24292f', 'G', 'Pull request #12: tree tabs', 'open'],
+    [2, '#24292f', 'G', 'Files changed', ''],
+    [1, '#24292f', 'G', 'Issues', ''],
+    [0, '#f97316', 'A', 'Night drive — Aurora', 'on'],
+    [0, '#2563eb', 'C', 'Chromium Code Search', 'closed:4'],
+    [0, '#e5484d', 'Y', 'Lo-fi beats to code to', ''],
+  ];
+  const treeEl = $('tree');
+  treeEl.innerHTML = tree.map(([d, c, l, t, s]) => {
+    const guides = Array.from({length: d}, (_, i) => `<span class="guide" style="left:${14 + i * 14}px"></span>`).join('');
+    const tw = s === 'open' ? '▾' : s.startsWith('closed') ? '▸' : '';
+    const n = s.startsWith('closed') ? `<span class="n">${s.split(':')[1]}</span>` : '';
+    return `<div class="row${s === 'on' ? ' on' : ''}" style="padding-left:${8 + d * 14}px">${guides}<span class="tw">${tw}</span><div class="fav" style="background:${c}">${l}</div><span class="t">${t}</span>${n}</div>`;
+  }).join('');
+
+  // Chromium renders backdrop-filter: url(); elsewhere liquid falls back to blur.
+  const isChromium = !!window.chrome || /Chrome\//.test(navigator.userAgent);
+  if (isChromium) win.classList.add('svg-ok');
+  $('note').textContent = isChromium ? '' : 'Refraction needs Chromium; this browser shows plain blur.';
+
+  // Displacement map for a rounded rectangle: inside an edge band of `bevel` px the backdrop is
+  // sampled further inwards, more so towards the edge, like light through a rounded glass rim.
+  function displacementMap(w, h, r, bevel) {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const ctx = c.getContext('2d');
+    const img = ctx.createImageData(w, h);
+    const px = img.data, hw = w / 2, hh = h / 2;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const lx = x + .5 - hw, ly = y + .5 - hh;
+        const qx = Math.abs(lx) - (hw - r), qy = Math.abs(ly) - (hh - r);
+        const sdf = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+        const inside = -sdf;
+        let dx = 0, dy = 0;
+        if (inside < bevel) {
+          let nx, ny;
+          if (qx > 0 && qy > 0) { const l = Math.hypot(qx, qy) || 1; nx = qx / l; ny = qy / l; }
+          else if (qx > qy) { nx = 1; ny = 0; } else { nx = 0; ny = 1; }
+          nx *= Math.sign(lx) || 1; ny *= Math.sign(ly) || 1;
+          const t = 1 - Math.max(inside, 0) / bevel;
+          const m = t * t;
+          dx = -nx * m; dy = -ny * m;
+        }
+        const i = (y * w + x) * 4;
+        px[i] = 128 + dx * 127; px[i + 1] = 128 + dy * 127; px[i + 2] = 128; px[i + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    return c.toDataURL();
+  }
+
+  function updateFilter(el, id) {
+    const w = Math.round(el.offsetWidth), h = Math.round(el.offsetHeight);
+    if (!w || !h) return;
+    const r = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
+    const f = document.getElementById(id);
+    const img = f.querySelector('feImage');
+    img.setAttribute('href', displacementMap(w, h, r, +$('bevel').value));
+    img.setAttribute('x', 0); img.setAttribute('y', 0);
+    img.setAttribute('width', w); img.setAttribute('height', h);
+    f.querySelector('feGaussianBlur').setAttribute('stdDeviation', +$('blur').value / 2);
+    f.querySelector('feDisplacementMap').setAttribute('scale', +$('refr').value);
+  }
+  let pending = 0;
+  function refreshFilters() {
+    cancelAnimationFrame(pending);
+    pending = requestAnimationFrame(() => { updateFilter($('sidebar'), 'lg-sidebar'); updateFilter($('float'), 'lg-float'); });
+  }
+
+  const sliders = {
+    blur: v => ['--blur', v + 'px', v + 'px'],
+    refr: v => [null, null, v],
+    bevel: v => ['--bevel', v, v + 'px'],
+    tint: v => ['--tint', v / 100, v + '%'],
+    hl: v => ['--hl', v / 100, v + '%'],
+    sat: v => ['--sat', v + '%', v + '%'],
+  };
+  function apply(id) {
+    const el = $(id), [prop, val, label] = sliders[id](+el.value);
+    if (prop) win.style.setProperty(prop, val);
+    el.nextElementSibling.textContent = label;
+  }
+  for (const id in sliders) {
+    apply(id);
+    $(id).addEventListener('input', () => { apply(id); refreshFilters(); });
+  }
+
+  function setSeg(k, v) {
+    win.dataset[k] = v;
+    document.querySelectorAll(`.seg[data-k="${k}"] button`).forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  }
+  document.querySelectorAll('.seg').forEach(seg => {
+    setSeg(seg.dataset.k, win.dataset[seg.dataset.k]);
+    seg.addEventListener('click', e => {
+      const b = e.target.closest('button');
+      if (b) { setSeg(seg.dataset.k, b.dataset.v); setTimeout(refreshFilters, 380); refreshFilters(); }
+    });
+  });
+  $('floatChk').addEventListener('change', e => { win.dataset.float = e.target.checked ? 'on' : 'off'; refreshFilters(); });
+
+  const presets = {
+    subtle: {blur: 14, refr: 60, bevel: 22, tint: 35, hl: 60, sat: 160},
+    apple:  {blur: 4,  refr: 130, bevel: 34, tint: 12, hl: 85, sat: 190},
+    frost:  {blur: 30, refr: 0,  bevel: 22, tint: 55, hl: 35, sat: 140},
+    clear:  {blur: 0,  refr: 90, bevel: 40, tint: 0,  hl: 70, sat: 120},
+  };
+  document.querySelectorAll('.preset').forEach(b => b.addEventListener('click', () => {
+    const p = presets[b.dataset.p];
+    for (const k in p) { $(k).value = p[k]; apply(k); }
+    if (win.dataset.material === 'material') setSeg('material', 'liquid');
+    refreshFilters();
+  }));
+
+  new ResizeObserver(refreshFilters).observe(win);
+  refreshFilters();
+})();
+</script>
+</body>
+</html>

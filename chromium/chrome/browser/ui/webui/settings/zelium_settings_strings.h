@@ -1,0 +1,87 @@
+// Copyright 2026 The zelium Authors
+// You can use, redistribute, and/or modify this source code under
+// the terms of the GPL-3.0 license that can be found in the LICENSE file.
+
+#ifndef CHROME_BROWSER_UI_WEBUI_SETTINGS_ZELIUM_SETTINGS_STRINGS_H_
+#define CHROME_BROWSER_UI_WEBUI_SETTINGS_ZELIUM_SETTINGS_STRINGS_H_
+
+#include "chrome/grit/zelium_strings.h"
+#include "content/public/browser/web_ui_data_source.h"
+#include "ui/base/webui/web_ui_util.h"
+
+namespace settings {
+
+// Adds the strings of zelium's own settings to chrome://settings: the
+// Appearance page's groups, cards and rows, and the areas of the sidebar.
+inline void AddZeliumStrings(content::WebUIDataSource* html_source) {
+  static constexpr webui::LocalizedString kLocalizedStrings[] = {
+      {"zeliumLayoutOnlySidebar", IDS_SETTINGS_ZELIUM_LAYOUT_ONLY_SIDEBAR},
+      {"zeliumLayoutOnlySidebarDescription",
+       IDS_SETTINGS_ZELIUM_LAYOUT_ONLY_SIDEBAR_DESCRIPTION},
+      {"zeliumLayoutTopToolbar", IDS_SETTINGS_ZELIUM_LAYOUT_TOP_TOOLBAR},
+      {"zeliumHideTopBar", IDS_SETTINGS_ZELIUM_HIDE_TOP_BAR},
+      {"zeliumHideTopBarDescription", IDS_SETTINGS_ZELIUM_HIDE_TOP_BAR_DESCRIPTION},
+      {"zeliumSystemTitleBar", IDS_SETTINGS_ZELIUM_SYSTEM_TITLE_BAR},
+      {"zeliumSystemTitleBarDescription",
+       IDS_SETTINGS_ZELIUM_SYSTEM_TITLE_BAR_DESCRIPTION},
+      {"zeliumWindowControls", IDS_SETTINGS_ZELIUM_WINDOW_CONTROLS},
+      {"zeliumWindowControlsDescription",
+       IDS_SETTINGS_ZELIUM_WINDOW_CONTROLS_DESCRIPTION},
+      {"zeliumSidebarOnRight", IDS_SETTINGS_ZELIUM_SIDEBAR_ON_RIGHT},
+      {"zeliumRoundedFrame", IDS_SETTINGS_ZELIUM_ROUNDED_FRAME},
+      {"zeliumSidebarAtEdge", IDS_SETTINGS_ZELIUM_SIDEBAR_AT_EDGE},
+      {"zeliumSidebarAtEdgeDescription",
+       IDS_SETTINGS_ZELIUM_SIDEBAR_AT_EDGE_DESCRIPTION},
+      {"zeliumSidebarShortcut", IDS_SETTINGS_ZELIUM_SIDEBAR_SHORTCUT},
+      {"zeliumGroupSidebar", IDS_SETTINGS_ZELIUM_GROUP_SIDEBAR},
+      {"zeliumGroupTabs", IDS_SETTINGS_ZELIUM_GROUP_TABS},
+      {"zeliumGroupAddressBar", IDS_SETTINGS_ZELIUM_GROUP_ADDRESS_BAR},
+      {"zeliumGroupWindow", IDS_SETTINGS_ZELIUM_GROUP_WINDOW},
+      {"zeliumGroupToolbar", IDS_SETTINGS_ZELIUM_GROUP_TOOLBAR},
+      {"zeliumGroupFonts", IDS_SETTINGS_ZELIUM_GROUP_FONTS},
+      {"zeliumAddressCentered", IDS_SETTINGS_ZELIUM_ADDRESS_CENTERED},
+      {"zeliumAddressMinimalUrl", IDS_SETTINGS_ZELIUM_ADDRESS_MINIMAL_URL},
+      {"zeliumAddressLoadingProgress",
+       IDS_SETTINGS_ZELIUM_ADDRESS_LOADING_PROGRESS},
+      {"zeliumAddressZoomIndicator",
+       IDS_SETTINGS_ZELIUM_ADDRESS_ZOOM_INDICATOR},
+      {"zeliumWindowCornerRadius", IDS_SETTINGS_ZELIUM_WINDOW_CORNER_RADIUS},
+      {"zeliumWindowCornerRadiusDescription",
+       IDS_SETTINGS_ZELIUM_WINDOW_CORNER_RADIUS_DESCRIPTION},
+      {"zeliumToolbarOnTopDescription",
+       IDS_SETTINGS_ZELIUM_TOOLBAR_ON_TOP_DESCRIPTION},
+      {"zeliumPowerbarCompact", IDS_SETTINGS_ZELIUM_POWERBAR_COMPACT},
+      {"zeliumPowerbarCompactDescription",
+       IDS_SETTINGS_ZELIUM_POWERBAR_COMPACT_DESCRIPTION},
+      {"zeliumDimUnloadedTabs", IDS_SETTINGS_ZELIUM_DIM_UNLOADED_TABS},
+      {"zeliumDimUnloadedTabsDescription",
+       IDS_SETTINGS_ZELIUM_DIM_UNLOADED_TABS_DESCRIPTION},
+      {"zeliumTabHeight", IDS_SETTINGS_ZELIUM_TAB_HEIGHT},
+      {"zeliumTabHeightDescription",
+       IDS_SETTINGS_ZELIUM_TAB_HEIGHT_DESCRIPTION},
+      {"zeliumTabHeightComfortable",
+       IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMFORTABLE},
+      {"zeliumTabHeightComfortableDescription",
+       IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMFORTABLE_DESCRIPTION},
+      {"zeliumTabHeightCompact", IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMPACT},
+      {"zeliumTabHeightCompactDescription",
+       IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMPACT_DESCRIPTION},
+      {"zeliumTreeTabs", IDS_SETTINGS_ZELIUM_TREE_TABS},
+      {"zeliumTreeTabsDescription", IDS_SETTINGS_ZELIUM_TREE_TABS_DESCRIPTION},
+      {"zeliumTabDepth", IDS_SETTINGS_ZELIUM_TAB_DEPTH},
+      {"zeliumTabDepthDescription", IDS_SETTINGS_ZELIUM_TAB_DEPTH_DESCRIPTION},
+      {"zeliumDimUnloadedEssentials",
+       IDS_SETTINGS_ZELIUM_DIM_UNLOADED_ESSENTIALS},
+      {"zeliumDimUnloadedEssentialsDescription",
+       IDS_SETTINGS_ZELIUM_DIM_UNLOADED_ESSENTIALS_DESCRIPTION},
+      {"zeliumMenuGroupBrowser", IDS_SETTINGS_ZELIUM_MENU_GROUP_BROWSER},
+      {"zeliumMenuGroupLook", IDS_SETTINGS_ZELIUM_MENU_GROUP_LOOK},
+      {"zeliumMenuGroupSafety", IDS_SETTINGS_ZELIUM_MENU_GROUP_SAFETY},
+      {"zeliumMenuGroupAdvanced", IDS_SETTINGS_ZELIUM_MENU_GROUP_ADVANCED},
+  };
+  html_source->AddLocalizedStrings(kLocalizedStrings);
+}
+
+}  // namespace settings
+
+#endif  // CHROME_BROWSER_UI_WEBUI_SETTINGS_ZELIUM_SETTINGS_STRINGS_H_

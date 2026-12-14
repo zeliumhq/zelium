@@ -1,0 +1,85 @@
+#!/bin/bash
+# Packs the development build on the buildbox into one archive for running it on a desktop:
+# .rbuild/dist/zelium-dev.tar.zst (about 260 MB). It unpacks to zelium-dev/, which holds the
+# files chrome needs at runtime (gn's runtime_deps), a launcher and an installer for the menu entry:
+#   tar --zstd -xf zelium-dev.tar.zst -C ~/.local/share && ~/.local/share/zelium-dev/install
+# The build uses Chromium's Debian sysroot, so any current distribution with NSS, GTK and the
+# usual X11/Wayland libraries runs it. --publish also uploads it to the private `dev` release.
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+# This checkout's tree on the buildbox.
+tree=$("$root/scripts/bb" path)
+mkdir -p "$root/.rbuild/dist"
+
+ssh buildbox "bash -s $tree" > "$root/.rbuild/dist/zelium-dev.tar.zst.part" <<'REMOTE'
+set -euo pipefail
+tree=~/$1
+cd "$tree/src"
+list=$tree/state/rdeps.txt
+if [[ ! -s $list || out/Dev/build.ninja -nt $list ]]; then
+  buildtools/linux64/gn desc out/Dev //chrome:chrome runtime_deps | sed "s|^\./||" | sort -u > $list
+fi
+extra=$(mktemp -d)
+trap 'rm -rf "$extra"' EXIT
+
+cat > "$extra/zelium-dev" <<'EOF'
+#!/bin/bash
+# Starts the zelium development build from wherever it was unpacked, with a profile of its own
+# (~/.config/zelium-dev), so an installed Helium or Chromium is left alone.
+here=$(dirname "$(readlink -f "$0")")
+# Names the window after zelium-dev.desktop (the Wayland app id), so the taskbar shows its icon.
+export CHROME_DESKTOP=zelium-dev.desktop
+# No VA-API: this is a component build, where it crashes the GPU process on a video's first frame.
+# See docs/dev-build.md.
+exec "$here/helium" --user-data-dir="${XDG_CONFIG_HOME:-$HOME/.config}/zelium-dev" \
+  --disable-accelerated-video-decode --disable-accelerated-video-encode "$@"
+EOF
+
+cat > "$extra/install" <<'EOF'
+#!/bin/bash
+# Adds "Zelium (dev)" to the application menu, pointing at this folder.
+set -euo pipefail
+here=$(dirname "$(readlink -f "$0")")
+apps=${XDG_DATA_HOME:-$HOME/.local/share}/applications
+mkdir -p "$apps"
+cat > "$apps/zelium-dev.desktop" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=Zelium (dev)
+GenericName=Web Browser
+Exec=$here/zelium-dev %U
+Icon=$here/product_logo_256.png
+StartupWMClass=zelium-dev
+Categories=Network;WebBrowser;
+MimeType=text/html;x-scheme-handler/http;x-scheme-handler/https;
+Actions=new-window;new-private-window;
+
+[Desktop Action new-window]
+Name=New Window
+Exec=$here/zelium-dev --new-window
+
+[Desktop Action new-private-window]
+Name=New Incognito Window
+Exec=$here/zelium-dev --incognito
+DESKTOP
+update-desktop-database "$apps" 2> /dev/null || true
+echo "Zelium (dev) is in the application menu; or run $here/zelium-dev"
+EOF
+chmod +x "$extra/zelium-dev" "$extra/install"
+
+# Every path goes under zelium-dev/ in the archive.
+nice -n 19 taskset -c 8-15 tar -c --transform 's|^|zelium-dev/|' \
+  -C out/Dev -T <(while read -r f; do [[ -e out/Dev/$f ]] && echo "$f"; done < $list) \
+  product_logo_256.png \
+  -C "$extra" zelium-dev install |
+  nice -n 19 taskset -c 8-15 zstd -T6 -12 -q
+REMOTE
+
+mv "$root/.rbuild/dist/zelium-dev.tar.zst.part" "$root/.rbuild/dist/zelium-dev.tar.zst"
+du -h "$root/.rbuild/dist/zelium-dev.tar.zst"
+
+# --publish replaces the archive of the private `dev` pre-release on GitHub, where desktops get it.
+if [[ ${1:-} == --publish ]]; then
+  gh release upload dev -R zeliumhq/zelium --clobber "$root/.rbuild/dist/zelium-dev.tar.zst"
+fi

@@ -1,0 +1,55 @@
+// Copyright 2026 The zelium Authors
+// You can use, redistribute, and/or modify this source code under
+// the terms of the GPL-3.0 license that can be found in the LICENSE file.
+
+#ifndef CHROME_BROWSER_UI_TABS_WORKSPACES_WORKSPACE_TAB_MENU_H_
+#define CHROME_BROWSER_UI_TABS_WORKSPACES_WORKSPACE_TAB_MENU_H_
+
+#include <memory>
+#include <optional>
+
+#include "components/tabs/public/tab_interface.h"
+
+class TabStripModel;
+
+namespace ui {
+class SimpleMenuModel;
+}  // namespace ui
+
+namespace zelium {
+
+// Commands of the tab context menu for workspaces, which TabStripModel doesn't
+// have. Their ids follow the Essentials' (essentials_menu.h).
+inline constexpr int kWorkspacePinTabCommandId = 3201;
+inline constexpr int kWorkspaceResetPinnedTabCommandId = 3202;
+inline constexpr int kWorkspaceReplacePinnedUrlCommandId = 3203;
+inline constexpr int kWorkspaceRenameTabCommandId = 3204;
+inline constexpr int kWorkspaceMoveToCommandId = 3205;
+
+// Adds Zen's items for the workspaces to the tab context menu `model` of
+// `context_tab` in `tab_strip`: Pin Tab or Unpin Tab (in its workspace), Move
+// to Space with the other workspaces, Rename…, and for a pinned tab
+// Reset Pinned Tab and Replace Pinned URL with Current. `move_submenu` keeps
+// the submenu for as long as the menu. Nothing for Essentials and windows
+// without workspaces.
+void AddWorkspaceTabItems(ui::SimpleMenuModel& model,
+                          TabStripModel& tab_strip,
+                          tabs::TabHandle context_tab,
+                          std::unique_ptr<ui::SimpleMenuModel>& move_submenu);
+
+// Whether `command_id` of the items above is enabled for `context_tab`, or
+// nullopt for any other command.
+std::optional<bool> IsWorkspaceTabCommandEnabled(
+    int command_id,
+    TabStripModel& tab_strip,
+    tabs::TabInterface* context_tab);
+
+// Runs `command_id` of the items above for `context_tab` and returns true, or
+// returns false for any other command.
+bool ExecuteWorkspaceTabCommand(int command_id,
+                                TabStripModel& tab_strip,
+                                tabs::TabInterface* context_tab);
+
+}  // namespace zelium
+
+#endif  // CHROME_BROWSER_UI_TABS_WORKSPACES_WORKSPACE_TAB_MENU_H_

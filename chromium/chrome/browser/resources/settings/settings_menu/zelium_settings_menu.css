@@ -1,0 +1,82 @@
+/* Copyright 2026 The zelium Authors
+ * You can use, redistribute, and/or modify this source code under
+ * the terms of the GPL-3.0 license that can be found in the LICENSE file. */
+
+/* #css_wrapper_metadata_start
+ * #type=style-lit
+ * #import=chrome://resources/cr_elements/cr_hidden_style_lit.css.js
+ * #import=chrome://resources/cr_elements/cr_icons_lit.css.js
+ * #import=chrome://resources/cr_elements/cr_nav_menu_item_style_lit.css.js
+ * #import=chrome://resources/cr_elements/cr_shared_vars.css.js
+ * #import=../settings_vars.css.js
+ * #include=cr-hidden-style-lit cr-icons-lit cr-nav-menu-item-style-lit
+ * #css_wrapper_metadata_end */
+
+/* The styles of 'settings-menu' in zelium, in place of Chromium's
+ * settings_menu.css: the sidebar in named areas with one item for each tab
+ * (zelium_tabs.ts), and Extensions and About at its foot. */
+:host {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  padding-bottom: 12px;
+  padding-top: 4px;
+}
+
+:host * {
+  -webkit-tap-highlight-color: transparent;
+}
+
+[role=navigation] {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+#menu {
+  color: var(--zl-sidebar-foreground);
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: fit-content;
+}
+
+/* An area's name is an eyebrow: small, faint, in sentence case. */
+.area-name {
+  align-items: center;
+  color: var(--zl-faint);
+  display: flex;
+  font-size: 12px;
+  font-weight: 500;
+  height: 28px;
+  line-height: 16px;
+  margin: 14px 12px 0;
+  padding: 0 10px;
+  user-select: none;
+}
+
+.area-name:first-child {
+  margin-top: 0;
+}
+
+.menu-spacer {
+  flex: 1;
+  min-height: 16px;
+}
+
+#extensionsLink cr-icon.external {
+  --iron-icon-height: 14px;
+  --iron-icon-width: 14px;
+  color: var(--zl-faint);
+  height: 14px;
+  margin-inline-start: auto;
+  width: 14px;
+}
+
+.menu-label {
+  overflow: hidden;
+  pointer-events: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

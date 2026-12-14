@@ -1,0 +1,330 @@
+/* Copyright 2026 The zelium Authors
+ * You can use, redistribute, and/or modify this source code under
+ * the terms of the GPL-3.0 license that can be found in the LICENSE file. */
+
+/* #css_wrapper_metadata_start
+ * #type=style-lit
+ * #css_wrapper_metadata_end */
+
+/* The picture draws the window as design/layout-settings.html does, with
+ * only its larger shapes: the window's surface holds the sidebar and the
+ * toolbar, the page is a plain card in it, and the sidebar is an address
+ * pill, three Essentials and a few tab pills. The window is measured in
+ * units of 1/560 of its width, so the picture reads the same at any size. */
+:host {
+  aspect-ratio: 16 / 10;
+  border-radius: var(--zl-radius-lg);
+  display: block;
+  overflow: hidden;
+  position: relative;
+}
+
+/* A layer is the desktop with the window on it, in one palette. The colors
+ * are mixed from the two tokens a palette sets, so a layer follows the
+ * page's light or dark mode unless it names its own. --m-surface is the
+ * window's own, --m-lift the pills and tiles on it, --m-active the active
+ * tab. */
+.layer {
+  --m-desk: color-mix(in oklab, var(--zl-foreground) 4%, var(--zl-card));
+  --m-surface: color-mix(in oklab, var(--zl-foreground) 10%, var(--zl-card));
+  --m-active: var(--zl-card);
+  --m-lift: color-mix(in oklab, var(--zl-foreground) 7%, var(--m-surface));
+  --m-edge: color-mix(in oklab, var(--zl-foreground) 16%, transparent);
+  --m-shadow: rgb(0 0 0 / 12%);
+  background: var(--m-desk);
+  container-type: size;
+  inset: 0;
+  position: absolute;
+}
+
+/* The values of zelium_tokens.css for light and for dark, for the pictures
+ * that show a mode whatever mode the page is in. */
+.layer[scheme='light'] {
+  --zl-card: #fff;
+  --zl-foreground: #171717;
+}
+
+/* In dark the active tab is lighter than the surface, as in Zen's dark
+ * theme, and the page is darker than the sidebar. */
+.layer[scheme='dark'] {
+  --zl-card: #1e1e1e;
+  --zl-foreground: #e6e6e6;
+  --m-active: color-mix(in oklab, var(--zl-foreground) 22%, var(--m-surface));
+  --m-shadow: rgb(0 0 0 / 30%);
+}
+
+@media (prefers-color-scheme: dark) {
+  .layer[scheme=''] {
+    --m-active: color-mix(in oklab, var(--zl-foreground) 22%,
+        var(--m-surface));
+    --m-shadow: rgb(0 0 0 / 30%);
+  }
+}
+
+/* The picture of the device's mode is the light one with the dark one over
+ * its right half, cut on a slant. */
+.layer + .layer {
+  clip-path: polygon(58% 0, 100% 0, 100% 100%, 42% 100%);
+}
+
+/* --u is one unit of the window, --r its corner radius, --side the
+ * sidebar's width, --top the height of the bar above the page, --g the
+ * margin around the page and --float the room around a part that floats. */
+.win {
+  --ease: 220ms cubic-bezier(.2, 0, 0, 1);
+  --r: 8px;
+  --float: calc(8 * var(--u));
+  --g: calc(10 * var(--u));
+  --side: calc(160 * var(--u));
+  --top: var(--g);
+  --u: calc(100cqw / 560);
+  aspect-ratio: 700 / 450;
+  background: var(--m-surface);
+  border-radius: var(--r);
+  box-shadow: 0 0 0 1px var(--m-edge);
+  container-type: size;
+  left: 12%;
+  overflow: hidden;
+  position: absolute;
+  right: 12%;
+  top: 50%;
+  translate: 0 -50%;
+}
+
+.win[layout='top'] {
+  --top: calc(40 * var(--u));
+}
+
+/* The system title bar: a band of the desktop's above the window, which
+ * moves all of it down, as the window's border does with what is laid out
+ * in it. The window's own units would be measured on the layer, of which
+ * the window takes 76%, see .win. */
+.win[titlebar] {
+  border-top: calc(26 * 76cqw / 560) solid
+      color-mix(in oklab, var(--zl-foreground) 18%, var(--zl-card));
+}
+
+.win i {
+  display: block;
+  flex: none;
+}
+
+/* The page is told from the surface by its fill alone, with no edge of its
+ * own, and its corners are concentric with the window's. */
+.page {
+  background: var(--zl-card);
+  border-radius: max(2px, var(--r) - var(--g));
+  bottom: var(--g);
+  left: var(--side);
+  position: absolute;
+  right: var(--g);
+  top: var(--top);
+  transition: inset var(--ease), border-radius var(--ease);
+}
+
+.win[right] .page {
+  left: var(--g);
+  right: var(--side);
+}
+
+.field {
+  background: var(--m-lift);
+  border-radius: calc(10 * var(--u));
+  display: block;
+  flex: none;
+  height: calc(32 * var(--u));
+}
+
+/* The top toolbar, with the address pill in its middle. */
+.bar {
+  align-items: center;
+  background: var(--m-surface);
+  display: none;
+  height: calc(40 * var(--u));
+  inset: 0 0 auto;
+  justify-content: center;
+  position: absolute;
+  transition: inset var(--ease), border-radius var(--ease),
+      box-shadow var(--ease);
+}
+
+.win[layout='top'] .bar {
+  display: flex;
+}
+
+.bar .field {
+  height: calc(24 * var(--u));
+  width: calc(220 * var(--u));
+}
+
+/* The sidebar: the address pill with only the sidebar, three Essentials and
+ * the tabs with the active one filled. */
+.side {
+  background: var(--m-surface);
+  bottom: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: calc(14 * var(--u));
+  left: 0;
+  padding: calc(12 * var(--u));
+  position: absolute;
+  top: 0;
+  transition: inset var(--ease), border-radius var(--ease),
+      box-shadow var(--ease);
+  width: var(--side);
+}
+
+.win[right] .side {
+  left: auto;
+  right: 0;
+}
+
+.win[layout='top'] .side {
+  padding-top: calc(2 * var(--u));
+  top: var(--top);
+}
+
+.win[layout='top'] .side .field {
+  display: none;
+}
+
+.essentials {
+  display: grid;
+  flex: none;
+  gap: calc(9 * var(--u));
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.essentials i {
+  background: var(--m-lift);
+  border-radius: calc(10 * var(--u));
+  height: calc(38 * var(--u));
+}
+
+.tabs {
+  display: flex;
+  flex-direction: column;
+  gap: calc(8 * var(--u));
+}
+
+.tabs i {
+  background: var(--m-lift);
+  border-radius: calc(9 * var(--u));
+  height: calc(28 * var(--u));
+}
+
+.tabs i[active] {
+  background: var(--m-active);
+}
+
+/* Raised tabs: the active tab and the Essentials get an edge and a soft
+ * shadow. */
+.win[raised] :is(.tabs i[active], .essentials i) {
+  box-shadow: 0 0 0 1px var(--m-edge), 0 calc(2 * var(--u))
+      calc(5 * var(--u)) var(--m-shadow);
+}
+
+/* Compact mode: the sidebar is hidden and floats over the page as a card,
+ * and the page takes the window's width. With the rounded frame it is a card
+ * with its margin all around, without it it reaches the window's edges below
+ * a bar on top. */
+.win[float-side] .page {
+  left: var(--g);
+  right: var(--g);
+}
+
+.win[float-side]:not([rounded]) .page {
+  --g: 0px;
+  border-radius: 0;
+}
+
+.win[layout='sidebar'][float-side]:not([rounded]) .page {
+  top: 0;
+}
+
+/* The floating sidebar has one even edge and a shadow that falls the same way
+ * on all four sides, and corners concentric with the window's. */
+.win[float-side] .side {
+  border-radius: max(2px, var(--r) - var(--float));
+  bottom: var(--float);
+  box-shadow: 0 0 0 1px var(--m-edge), 0 0 calc(14 * var(--u))
+      var(--m-shadow);
+  left: var(--float);
+  top: var(--float);
+}
+
+.win[float-side][right] .side {
+  left: auto;
+  right: var(--float);
+}
+
+/* Under the bar on top the card is level with the page card, as in the
+ * browser, and a little below the bar without one. */
+.win[layout='top'][float-side] .side {
+  padding-top: calc(12 * var(--u));
+  top: var(--top);
+}
+
+.win[layout='top'][float-side]:not([rounded]) .side {
+  top: calc(var(--top) + var(--float));
+}
+
+/* "Hide the top bar too": the bar is gone with the sidebar, and the page and
+ * the card have the window's top as they have its other edges. */
+.win[float-top][layout] .bar {
+  display: none;
+}
+
+.win[float-top][layout] .page {
+  top: var(--g);
+}
+
+.win[float-top][layout]:not([rounded]) .page {
+  top: 0;
+}
+
+.win[float-top][layout][float-side] .side {
+  top: var(--float);
+}
+
+/* A nearer view of the sidebar for a tab row style: a short window with a
+ * wide sidebar of tab pills. --u is one DIP of a row at this scale, and the
+ * pills keep the two styles' measures, with the gaps doubled so they read. */
+:host([rows]) {
+  aspect-ratio: 5 / 2;
+}
+
+.win[rows] {
+  --side: 52%;
+  --u: .47cqh;
+  aspect-ratio: auto;
+  inset: 14% 9%;
+  translate: none;
+}
+
+.win[rows] :is(.side .field, .essentials) {
+  display: none;
+}
+
+.win[rows] .side {
+  padding: calc(8 * var(--u)) 3.5cqw;
+}
+
+.win[rows] .tabs {
+  gap: calc(8 * var(--u));
+}
+
+.win[rows] .tabs i {
+  border-radius: calc(11 * var(--u));
+  height: calc(36 * var(--u));
+}
+
+.win[rows='compact'] .tabs {
+  gap: calc(6 * var(--u));
+}
+
+.win[rows='compact'] .tabs i {
+  border-radius: calc(8 * var(--u));
+  height: calc(29 * var(--u));
+}

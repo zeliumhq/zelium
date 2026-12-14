@@ -1,0 +1,36 @@
+// Copyright 2026 The zelium Authors
+// You can use, redistribute, and/or modify this source code under
+// the terms of the GPL-3.0 license that can be found in the LICENSE file.
+
+#ifndef CHROME_BROWSER_UI_VIEWS_FRAME_ZELIUM_HOOKS_LOCATION_BAR_VIEW_HOOKS_H_
+#define CHROME_BROWSER_UI_VIEWS_FRAME_ZELIUM_HOOKS_LOCATION_BAR_VIEW_HOOKS_H_
+
+#include "chrome/browser/ui/views/frame/zelium/address_icons_mode.h"
+
+class LocationBarView;
+
+namespace views {
+class View;
+}  // namespace views
+
+// zelium: what location_bar_view.cc calls of zelium's code, besides
+// common_hooks.h, which says why. Each declaration is a copy of one in the
+// header named above it, which has its documentation.
+namespace zelium {
+
+// address_icons.h
+AddressIcons GetAddressIcons(const views::View& location_bar);
+void SetAddressIconShown(views::View& icon, bool shown, bool animate);
+void ResetAddressIcon(views::View& icon);
+void UpdateAddressIcons(views::View& location_bar);
+void OnAddressLaidOut(views::View& location_bar);
+
+// powerbar.h
+void OnPowerbarAddressBlurred(LocationBarView& location_bar);
+void ClosePowerbarOf(LocationBarView& location_bar);
+bool IsInPowerbarCard(const views::View& view);
+int GetPowerbarFieldPadding(const LocationBarView& location_bar);
+
+}  // namespace zelium
+
+#endif  // CHROME_BROWSER_UI_VIEWS_FRAME_ZELIUM_HOOKS_LOCATION_BAR_VIEW_HOOKS_H_

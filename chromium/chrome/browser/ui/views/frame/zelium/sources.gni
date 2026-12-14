@@ -1,0 +1,92 @@
+# Copyright 2026 The zelium Authors
+# You can use, redistribute, and/or modify this source code under
+# the terms of the GPL-3.0 license that can be found in the LICENSE file.
+
+# zelium's files in //chrome/browser/ui/views/frame, as paths from that
+# directory. Its BUILD.gn adds them to the targets named below, so a new file
+# changes this list and no patch.
+
+# Headers of :browser_view_header.
+zelium_frame_headers = [
+  "zelium/address_icons.h",
+  "zelium/address_icons_mode.h",
+  "zelium/browser_overlays.h",
+  "zelium/browser_view_parts.h",
+  "zelium/floating_strip_shadow.h",
+  "zelium/hooks/app_menu_hooks.h",
+  "zelium/hooks/browser_commands_hooks.h",
+  "zelium/hooks/browser_frame_view_hooks.h",
+  "zelium/hooks/browser_navigator_hooks.h",
+  "zelium/hooks/browser_view_hooks.h",
+  "zelium/hooks/browser_view_tabbed_layout_impl_hooks.h",
+  "zelium/hooks/common_hooks.h",
+  "zelium/hooks/contents_container_view_hooks.h",
+  "zelium/hooks/layout_constants_hooks.h",
+  "zelium/hooks/location_bar_view_hooks.h",
+  "zelium/hooks/location_icon_view_hooks.h",
+  "zelium/hooks/multi_contents_background_view_hooks.h",
+  "zelium/hooks/multi_contents_view_hooks.h",
+  "zelium/hooks/omnibox_popup_view_views_hooks.h",
+  "zelium/hooks/omnibox_view_views_hooks.h",
+  "zelium/hooks/opaque_browser_frame_view_hooks.h",
+  "zelium/hooks/tab_view_vertical_layout_hooks.h",
+  "zelium/hooks/toolbar_view_hooks.h",
+  "zelium/hooks/vertical_new_tab_button_hooks.h",
+  "zelium/hooks/vertical_tab_strip_region_view_hooks.h",
+  "zelium/hooks/vertical_tab_style_views_hooks.h",
+  "zelium/powerbar.h",
+  "zelium/sidebar_hide.h",
+  "zelium/sidebar_metrics.h",
+  "zelium/sidebar_row_state.h",
+  "zelium/sidebar_surface.h",
+  "zelium/sidebar_toolbar.h",
+  "zelium/tab_rows.h",
+  "zelium/toolbar_customization.h",
+  "zelium/toolbar_place.h",
+  "zelium/top_bar_over_page.h",
+  "zelium/unloaded_tabs.h",
+  "zelium/window_controls.h",
+  "zelium/window_controls_bar_layout.h",
+  "zelium/window_corners.h",
+  "zelium/workspace_switcher.h",
+  "zelium/zen_mode_reveal.h",
+]
+
+# Sources of :browser_view.
+zelium_frame_sources = [
+  "zelium/address_icons.cc",
+  "zelium/browser_view_parts.cc",
+  "zelium/floating_strip_shadow.cc",
+  "zelium/fullscreen.cc",
+  "zelium/fullscreen.h",
+  "zelium/powerbar.cc",
+  "zelium/powerbar_panel.cc",
+  "zelium/powerbar_panel.h",
+  "zelium/powerbar_rows.cc",
+  "zelium/powerbar_rows.h",
+  "zelium/sidebar_animations.cc",
+  "zelium/sidebar_animations.h",
+  "zelium/sidebar_surface.cc",
+  "zelium/sidebar_toolbar.cc",
+  "zelium/sidebar_toolbar_drag.cc",
+  "zelium/sidebar_toolbar_drag.h",
+  "zelium/sidebar_toolbar_items.cc",
+  "zelium/sidebar_toolbar_items.h",
+  "zelium/sidebar_toolbar_layout.cc",
+  "zelium/sidebar_toolbar_motion.cc",
+  "zelium/sidebar_toolbar_motion.h",
+  "zelium/sidebar_toolbar_zones.cc",
+  "zelium/sidebar_toolbar_zones.h",
+  "zelium/tab_rows.cc",
+  "zelium/toolbar_customization.cc",
+  "zelium/top_bar_over_page.cc",
+  "zelium/top_edge_reveal_policy.cc",
+  "zelium/top_edge_reveal_policy.h",
+  "zelium/unloaded_tabs.cc",
+  "zelium/window_controls.cc",
+  "zelium/window_corners.cc",
+  "zelium/workspace_switcher.cc",
+]
+
+# Sources of :unit_tests.
+zelium_frame_unit_tests = [ "zelium/top_edge_reveal_policy_unittest.cc" ]

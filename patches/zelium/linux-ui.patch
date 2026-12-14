@@ -1,0 +1,223 @@
+diff --git a/chrome/browser/extensions/api/settings_private/prefs_util.cc b/chrome/browser/extensions/api/settings_private/prefs_util.cc
+index 14b7fab..d88d372 100644
+--- a/chrome/browser/extensions/api/settings_private/prefs_util.cc
++++ b/chrome/browser/extensions/api/settings_private/prefs_util.cc
+@@ -20,6 +20,7 @@
+ #include "chrome/browser/content_settings/generated_permission_prompting_behavior_pref.h"
+ #include "chrome/browser/extensions/api/settings_private/generated_prefs.h"
+ #include "chrome/browser/extensions/api/settings_private/generated_prefs_factory.h"
++#include "chrome/browser/extensions/api/settings_private/zelium_prefs.h"
+ #include "chrome/browser/extensions/settings_api_helpers.h"
+ #include "chrome/browser/glic/glic_pref_names.h"
+ #include "chrome/browser/metrics/profile_pref_names.h"
+@@ -237,6 +238,7 @@ const PrefsUtil::TypedPrefMap& PrefsUtil::GetAllowlistedKeys() {
+       settings_api::PrefType::kBoolean;
+   (*s_allowlist)[::prefs::kHeliumZenModeTopChromePinned] =
+       settings_api::PrefType::kBoolean;
++  zelium::AllowlistSettingsPrefs(*s_allowlist);
+   (*s_allowlist)[::prefs::kHeliumNativeFrameMaterials] =
+       settings_api::PrefType::kBoolean;
+ 
+diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+index bf147b9..6731b9e 100644
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -1199,6 +1199,8 @@ BrowserView::BrowserView(BrowserWindowInterface* browser)
+       prefs::kHeliumZenModeTopChromePinned,
+       base::BindRepeating(&BrowserView::OnZenModeTopChromePinnedPrefChanged,
+                           base::Unretained(this)));
++  zelium_->WatchSidebarHiddenPref(registrar_);
++  zelium::WatchWindowCorners(*this);
+   UpdateFullscreenAllowedFromPolicy(CanFullscreen());
+ 
+   WebUIContentsPreloadManager::GetInstance()->WarmupForBrowser(browser_.get());
+diff --git a/chrome/browser/ui/views/frame/contents_web_view.cc b/chrome/browser/ui/views/frame/contents_web_view.cc
+index 184614e..781a2aa 100644
+--- a/chrome/browser/ui/views/frame/contents_web_view.cc
++++ b/chrome/browser/ui/views/frame/contents_web_view.cc
+@@ -21,6 +21,7 @@
+ #include "ui/color/color_provider.h"
+ #include "ui/compositor/layer_solid_color.h"
+ #include "ui/compositor/layer_tree_owner.h"
++#include "ui/views/controls/native/native_view_host_rounded_corners.h"
+ #include "ui/views/view_class_properties.h"
+ #include "ui/views/widget/widget.h"
+ 
+@@ -48,6 +49,9 @@ ContentsWebView::ContentsWebView(content::BrowserContext* browser_context)
+   status_bubble_ = std::make_unique<StatusBubbleViews>(this);
+   status_bubble_->Reposition();
+   web_contents_close_handler_ = std::make_unique<WebContentsCloseHandler>(this);
++  // zelium: page layers that don't cover the corners let the browser show
++  // through a fast rounded corner's edge as a bright arc.
++  holder()->SetProperty(views::kNativeViewHostFastRoundedCornersKey, false);
+ }
+ 
+ ContentsWebView::~ContentsWebView() = default;
+diff --git a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
+index 64c092c..a07503a 100644
+--- a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
++++ b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
+@@ -69,6 +69,7 @@
+ #include "chrome/browser/ui/webui/settings/reset_settings_handler.h"
+ #include "chrome/browser/ui/webui/settings/settings_utils.h"
+ #include "chrome/browser/ui/webui/settings/shared_settings_localized_strings_provider.h"
++#include "chrome/browser/ui/webui/settings/zelium_settings_strings.h"
+ #include "chrome/browser/ui/webui/version/version_ui.h"
+ #include "chrome/common/channel_info.h"
+ #include "chrome/common/chrome_features.h"
+@@ -4751,6 +4752,7 @@ void AddLocalizedStrings(content::WebUIDataSource* html_source,
+   AddAiStrings(html_source);
+   AddAutofillStrings(html_source, profile, web_contents);
+   AddAppearanceStrings(html_source, profile);
++  AddZeliumStrings(html_source);
+   AddClearBrowsingDataStrings(html_source, profile);
+   AddCommonStrings(html_source, profile);
+   AddDownloadsStrings(html_source);
+diff --git a/chrome/common/pref_names.h b/chrome/common/pref_names.h
+index 88a831c..71a5900 100644
+--- a/chrome/common/pref_names.h
++++ b/chrome/common/pref_names.h
+@@ -538,6 +538,10 @@ inline constexpr char kHeliumZenModeSidebarPinned[] =
+ inline constexpr char kHeliumZenModeTopChromePinned[] =
+     "helium.browser.zen_mode_top_chrome_pinned";
+ 
++// zelium: the radius, in DIP, of the window's corners, see window_corners.h.
++inline constexpr char kZeliumWindowCornerRadius[] =
++    "zelium.window_corner_radius";
++
+ // A boolean pref set to true if the address bar should be centered.
+ // When false, the address bar uses the full available width.
+ inline constexpr char kHeliumCenteredLocationBar[] =
+diff --git a/ui/base/ui_base_features.cc b/ui/base/ui_base_features.cc
+index d71cd95..79e7d98 100644
+--- a/ui/base/ui_base_features.cc
++++ b/ui/base/ui_base_features.cc
+@@ -453,9 +453,13 @@ BASE_FEATURE(kNonBlockingOsClipboardReads, base::FEATURE_ENABLED_BY_DEFAULT);
+ // If enabled, all draw commands recorded on canvas are done in pixel aligned
+ // measurements. This also enables scaling of all elements in views and layers
+ // to be done via corner points. See https://crbug.com/720596 for details.
++// zelium: on Linux too. Without it Views records in DIPs and an image drawn
++// unfiltered lands between device pixels at a fractional scale such as 1.25,
++// where the GPU samples it torn along its diagonal. Toolbar icons then warp
++// and change shape on hover.
+ BASE_FEATURE(kEnablePixelCanvasRecording,
+              "enable-pixel-canvas-recording",
+-#if BUILDFLAG(IS_CHROMEOS)
++#if BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_LINUX)
+              base::FEATURE_ENABLED_BY_DEFAULT
+ #else
+              base::FEATURE_DISABLED_BY_DEFAULT
+diff --git a/ui/compositor/compositor.cc b/ui/compositor/compositor.cc
+index fb3d79e..83fb0f0 100644
+--- a/ui/compositor/compositor.cc
++++ b/ui/compositor/compositor.cc
+@@ -183,6 +183,11 @@ Compositor::Compositor(const viz::FrameSinkId& frame_sink_id,
+   // UI compositor always uses partial raster if not using zero-copy. Zero copy
+   // doesn't currently support partial raster.
+   settings.use_partial_raster = !settings.use_zero_copy;
++#if BUILDFLAG(IS_LINUX)
++  // zelium: with ANGLE on OpenGL, the default on Linux, a tile partially
++  // re-rastered in place keeps stale pixels under translucent UI.
++  settings.use_partial_raster = false;
++#endif
+ 
+   settings.prefer_rgba_4444 =
+       command_line->HasSwitch(switches::kUIEnableRGBA4444Textures);
+diff --git a/ui/ozone/platform/wayland/host/wayland_exchange_data_provider.cc b/ui/ozone/platform/wayland/host/wayland_exchange_data_provider.cc
+index dc4d796..bec00ce 100644
+--- a/ui/ozone/platform/wayland/host/wayland_exchange_data_provider.cc
++++ b/ui/ozone/platform/wayland/host/wayland_exchange_data_provider.cc
+@@ -305,6 +305,11 @@ void WaylandExchangeDataProvider::AddData(PlatformClipboard::Data data,
+ bool WaylandExchangeDataProvider::ExtractData(const std::string& mime_type,
+                                               std::string* out_content) const {
+   CHECK(out_content, base::NotFatalUntil::M163);
++  // zelium: KDE asks a toolbar button's drag for Chromium's pickled formats.
++  // That gets no data rather than ending the browser.
++  if (!IsMimeTypeSupported(mime_type)) {
++    return false;
++  }
+   CHECK(IsMimeTypeSupported(mime_type), base::NotFatalUntil::M163);
+ 
+   if (mime_type == ui::kMimeTypeMozillaUrl ||
+diff --git a/ui/views/BUILD.gn b/ui/views/BUILD.gn
+index fdd69ad..84ea2df 100644
+--- a/ui/views/BUILD.gn
++++ b/ui/views/BUILD.gn
+@@ -226,6 +226,7 @@ component("views") {
+     "controls/message_box_view.h",
+     "controls/native/native_view_host.h",
+     "controls/native/native_view_host_mac.h",
++    "controls/native/native_view_host_rounded_corners.h",
+     "controls/native/native_view_host_wrapper.h",
+     "controls/prefix_delegate.h",
+     "controls/prefix_selector.h",
+@@ -489,6 +490,7 @@ component("views") {
+     "controls/menu/submenu_view.cc",
+     "controls/message_box_view.cc",
+     "controls/native/native_view_host.cc",
++    "controls/native/native_view_host_rounded_corners.cc",
+     "controls/prefix_selector.cc",
+     "controls/progress_bar.cc",
+     "controls/progress_ring_utils.cc",
+diff --git a/ui/views/controls/native/native_view_host_aura.cc b/ui/views/controls/native/native_view_host_aura.cc
+index 771cbec..7c33b6a 100644
+--- a/ui/views/controls/native/native_view_host_aura.cc
++++ b/ui/views/controls/native/native_view_host_aura.cc
+@@ -24,6 +24,7 @@
+ #include "ui/compositor/paint_recorder.h"
+ #include "ui/gfx/geometry/rect.h"
+ #include "ui/views/controls/native/native_view_host.h"
++#include "ui/views/controls/native/native_view_host_rounded_corners.h"
+ #include "ui/views/painter.h"
+ #include "ui/views/view_class_properties.h"
+ #include "ui/views/widget/widget.h"
+@@ -325,9 +326,13 @@ void NativeViewHostAura::ApplyRoundedCorners() {
+     }
+   }
+ 
++  // zelium: see kNativeViewHostFastRoundedCornersKey.
++  const bool fast = host_->GetProperty(kNativeViewHostFastRoundedCornersKey);
+   if (layer->rounded_corner_radii() != radii) {
+     layer->SetRoundedCornerRadius(radii);
+-    layer->SetIsFastRoundedCorner(true);
++  }
++  if (!radii.IsEmpty() && layer->is_fast_rounded_corner() != fast) {
++    layer->SetIsFastRoundedCorner(fast);
+   }
+ }
+ 
+diff --git a/ui/views/widget/desktop_aura/desktop_native_widget_aura.cc b/ui/views/widget/desktop_aura/desktop_native_widget_aura.cc
+index db0bfaf..19866ea 100644
+--- a/ui/views/widget/desktop_aura/desktop_native_widget_aura.cc
++++ b/ui/views/widget/desktop_aura/desktop_native_widget_aura.cc
+@@ -594,7 +594,9 @@ void DesktopNativeWidgetAura::UpdateWindowTransparency() {
+   // Regardless of transparency or not, this root content window will always
+   // fill its bounds completely, so set this flag to true to avoid an
+   // unecessary clear before update.
+-  content_window_->SetFillsBoundsCompletely(true);
++  // zelium: not a transparent one. Its shadows, rounded corners and
++  // translucent views leave pixels that must be cleared before each raster.
++  content_window_->SetFillsBoundsCompletely(!transparent);
+ }
+ 
+ Widget::Widgets DesktopNativeWidgetAura::GetOwnedDesktopWidgets() {
+diff --git a/ui/views/widget/desktop_aura/desktop_window_tree_host_platform.cc b/ui/views/widget/desktop_aura/desktop_window_tree_host_platform.cc
+index fb96d56..adbdcbf 100644
+--- a/ui/views/widget/desktop_aura/desktop_window_tree_host_platform.cc
++++ b/ui/views/widget/desktop_aura/desktop_window_tree_host_platform.cc
+@@ -338,6 +338,7 @@ void DesktopWindowTreeHostPlatform::OnWidgetInitDone() {
+   // UpdateWindowTransparency and FillsBoundsCompletely accordingly.
+   desktop_native_widget_aura_->UpdateWindowTransparency();
+   GetContentWindow()->SetFillsBoundsCompletely(
++      !ShouldWindowContentsBeTransparent() &&
+       GetWindowMaskForClipping().isEmpty());
+ }
+ 
+@@ -1297,6 +1298,7 @@ void DesktopWindowTreeHostPlatform::ScheduleRelayout() {
+     // UpdateWindowTransparency and FillsBoundsCompletely accordingly.
+     desktop_native_widget_aura_->UpdateWindowTransparency();
+     GetContentWindow()->SetFillsBoundsCompletely(
++        !ShouldWindowContentsBeTransparent() &&
+         GetWindowMaskForClipping().isEmpty());
+   }
+ }

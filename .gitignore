@@ -1,0 +1,5 @@
+/.rbuild/
+/.src/
+/.src-wt/
+/.src.list
+__pycache__/

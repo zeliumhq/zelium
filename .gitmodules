@@ -1,0 +1,3 @@
+[submodule "helium-linux"]
+	path = helium-linux
+	url = https://github.com/imputnet/helium-linux

@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Syncs this checkout to its own Chromium tree on the buildbox and runs scripts/remote.sh there.
+#   scripts/bb start      prepare the tree if needed and build in the background
+#   scripts/bb status     progress, memory and state of the build
+#   scripts/bb log [N]    last N lines of the build log
+#   scripts/bb pause      stop the build until `resume` (progress is kept)
+#   scripts/bb resume
+#   scripts/bb stop       stop the build for good
+#   scripts/bb publish    make this tree the shared main build now
+#   scripts/bb trees      list your trees on the buildbox
+#   scripts/bb path       print this checkout's tree, relative to the buildbox home (no ssh)
+# Every checkout (clone or worktree, on any machine) has its own tree, named like rbuild names its
+# checkouts, so builds of different branches never step on each other. A new tree starts as a
+# copy-on-write clone of the shared main build (see remote.sh).
+set -euo pipefail
+
+root=$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)
+safe() { printf '%s' "$1" | tr -c 'A-Za-z0-9._-' '_'; }
+checkout=$(safe "$(basename "$root")")-$(printf '%s:%s' "$(uname -n)" "$root" | sha256sum | cut -c1-8)
+tree=zelium/trees/$checkout
+if [[ ${1:-} == path ]]; then
+  echo "$tree"
+  exit 0
+fi
+
+# A tree is built on one Helium: these commits decide whether a built tree can be reused. A
+# worktree does not check submodules out by itself.
+for sub in helium-linux helium-linux/helium-chromium; do
+  [[ -e $root/$sub/.git ]] || { echo "bb: $sub is not checked out; run: git submodule update --init --recursive" >&2; exit 1; }
+done
+base=$(git -C "$root/helium-linux" rev-parse --short=12 HEAD)-$(git -C "$root/helium-linux/helium-chromium" rev-parse --short=12 HEAD)
+branch=$(git -C "$root" symbolic-ref --quiet --short HEAD || true)
+
+host=${ZELIUM_HOST:-buildbox}
+ssh_opts=(-o BatchMode=yes -o ControlMaster=auto -o "ControlPath=${XDG_RUNTIME_DIR:-/tmp}/zelium-%C"
+  -o ControlPersist=10m -o ServerAliveInterval=15)
+# Like rbuild: without a `buildbox` alias, reach the container through the `vps` alias on its
+# published port.
+hostname_of() { ssh -G "$1" 2>/dev/null | awk '$1 == "hostname" {print $2}'; }
+if [[ -z ${ZELIUM_HOST:-} && $(hostname_of buildbox) == buildbox && $(hostname_of vps) != vps ]]; then
+  host=vps
+  ssh_opts+=(-p 2223)
+fi
+
+# Writes land as new files (rsync's default), so a build reading the old remote.sh keeps running.
+rsync -a --delete --mkpath -e "ssh ${ssh_opts[*]}" --exclude=.git --exclude=/.rbuild --exclude=/.src --exclude=/.src-wt --exclude=/.src.list "$root/" "$host:$tree/repo/"
+exec ssh "${ssh_opts[@]}" "$host" "$(printf '%q ' env ZELIUM_BRANCH="$branch" ZELIUM_BASE="$base" \
+  ZELIUM_ORIGIN="$(uname -n):$root" bash "$tree/repo/scripts/remote.sh" "$@")"

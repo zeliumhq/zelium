@@ -1,0 +1,735 @@
+diff --git a/chrome/browser/ui/browser_actions.cc b/chrome/browser/ui/browser_actions.cc
+index 6b72c04..a754a70 100644
+--- a/chrome/browser/ui/browser_actions.cc
++++ b/chrome/browser/ui/browser_actions.cc
+@@ -173,6 +173,7 @@
+ #include "chrome/browser/ui/views/file_system_access/file_system_access_bubble_controller.h"
+ #include "chrome/browser/ui/views/frame/browser_view.h"
+ #include "chrome/browser/ui/views/frame/toolbar_button_provider.h"
++#include "chrome/browser/ui/views/frame/zelium/hooks/common_hooks.h"
+ #include "chrome/browser/ui/views/js_optimization/js_optimizations_page_action_controller.h"
+ #include "chrome/browser/ui/views/location_bar/cookie_controls/cookie_controls_page_action_controller.h"
+ #include "chrome/browser/ui/views/location_bar/lens_overlay_homework_page_action_controller.h"
+@@ -1305,7 +1306,7 @@ void BrowserActions::InitializeChromeMenuActions() {
+                             chrome::ActionInvocationSource::kViewButton
+                         ? NewTabTypes::kNewTabButton
+                         : NewTabTypes::kNewTabCommand;
+-                chrome::NewTab(bwi, new_tab_type);
++                zelium::NewTabFromUser(bwi, new_tab_type);
+               },
+               bwi))
+           .SetActionId(kActionNewTab)
+diff --git a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
+index 4f02b09..b7d4f73 100644
+--- a/chrome/browser/ui/browser_command_controller.cc
++++ b/chrome/browser/ui/browser_command_controller.cc
+@@ -100,6 +100,7 @@
+ #include "chrome/browser/ui/user_education/browser_user_education_interface.h"
+ #include "chrome/browser/ui/views/download/bubble/download_toolbar_ui_controller.h"
+ #include "chrome/browser/ui/views/frame/browser_view.h"
++#include "chrome/browser/ui/views/frame/zelium/hooks/common_hooks.h"
+ #include "chrome/browser/ui/views/side_panel/tabs_from_other_devices/tabs_from_other_devices_side_panel_coordinator.h"
+ #include "chrome/browser/ui/web_applications/app_browser_controller.h"
+ #include "chrome/browser/ui/web_applications/web_app_dialog_utils.h"
+@@ -800,7 +801,7 @@ void BrowserCommandController::HandleCommandWithDisposition(
+       CloseWindow(browser_);
+       break;
+     case IDC_NEW_TAB: {
+-      NewTab(browser_, NewTabTypes::kNewTabCommand);
++      zelium::NewTabFromUser(browser_, NewTabTypes::kNewTabCommand);
+       break;
+     }
+     case IDC_NEW_TAB_TO_RIGHT: {
+diff --git a/chrome/browser/ui/browser_commands.cc b/chrome/browser/ui/browser_commands.cc
+index ac62443..d1dc997 100644
+--- a/chrome/browser/ui/browser_commands.cc
++++ b/chrome/browser/ui/browser_commands.cc
+@@ -1293,6 +1293,14 @@ base::WeakPtr<content::NavigationHandle> OpenCurrentURL(
+   // opener.
+   params.tabstrip_add_types =
+       AddTabTypes::ADD_FORCE_INDEX | AddTabTypes::ADD_INHERIT_OPENER;
++  // zelium: what was typed into the powerbar opens in a new tab, placed as
++  // the new tab command places one (AddTabAt()).
++  if (zelium::TakePowerbarNavigation(browser)) {
++    if (params.disposition == WindowOpenDisposition::kCurrentTab) {
++      params.disposition = WindowOpenDisposition::kNewForegroundTab;
++    }
++    params.tabstrip_add_types = AddTabTypes::ADD_ACTIVE;
++  }
+   params.input_start =
+       location_bar->navigation_params().match_selection_timestamp;
+   params.is_using_https_as_default_scheme =
+diff --git a/chrome/browser/ui/omnibox/BUILD.gn b/chrome/browser/ui/omnibox/BUILD.gn
+index 5ef6b73..b1201fa 100644
+--- a/chrome/browser/ui/omnibox/BUILD.gn
++++ b/chrome/browser/ui/omnibox/BUILD.gn
+@@ -32,6 +32,7 @@ source_set("omnibox") {
+       "ai_mode_page_action_controller.h",
+       "alternate_nav_infobar_delegate.h",
+       "chrome_omnibox_client.h",
++      "zelium/powerbar_state.h",
+       "chrome_omnibox_navigation_observer.h",
+       "clipboard_utils.h",
+       "omnibox_context_menu_controller.h",
+@@ -141,6 +142,7 @@ source_set("impl") {
+       "ai_mode_page_action_controller.cc",
+       "alternate_nav_infobar_delegate.cc",
+       "chrome_omnibox_client.cc",
++      "zelium/powerbar_state.cc",
+       "chrome_omnibox_navigation_observer.cc",
+       "clipboard_utils.cc",
+       "omnibox_context_menu_controller.cc",
+diff --git a/chrome/browser/ui/omnibox/chrome_omnibox_client.cc b/chrome/browser/ui/omnibox/chrome_omnibox_client.cc
+index 19d62d0..ca04bb7 100644
+--- a/chrome/browser/ui/omnibox/chrome_omnibox_client.cc
++++ b/chrome/browser/ui/omnibox/chrome_omnibox_client.cc
+@@ -4,6 +4,8 @@
+ 
+ #include "chrome/browser/ui/omnibox/chrome_omnibox_client.h"
+ 
++#include "chrome/browser/ui/omnibox/zelium/powerbar_state.h"
++
+ #include <stddef.h>
+ 
+ #include <algorithm>
+@@ -516,6 +518,11 @@ GURL ChromeOmniboxClient::GetContextualTasksInnerFrameURL() const {
+ 
+ metrics::OmniboxEventProto::PageClassification
+ ChromeOmniboxClient::GetPageClassification(bool is_prefetch) const {
++  // zelium: the powerbar's field is a new tab's. Its suggestions don't depend
++  // on the page under it.
++  if (zelium::IsPowerbarField(location_bar_)) {
++    return metrics::OmniboxEventProto::OTHER;
++  }
+   return location_bar_->GetLocationBarModel()->GetPageClassification(
+       is_prefetch);
+ }
+diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+index 9cb6e7b..611802d 100644
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -2216,7 +2216,8 @@ void BrowserView::UpdateZenModeReveal(bool reveal_top, bool reveal_side) {
+   // Keep the top chrome visible while the omnibox is focused.
+   const bool omnibox_focused = toolbar_ && toolbar_->location_bar_view() &&
+                                toolbar_->location_bar_view()->HasFocus();
+-  if (omnibox_focused) {
++  // zelium: not in the powerbar, where the field is out of the toolbar.
++  if (omnibox_focused && !zelium::IsPowerbarOpen(*this)) {
+     reveal_toolbar = true;
+   }
+ 
+@@ -3237,6 +3238,9 @@ void BrowserView::SetFocusToLocationBar(bool is_user_initiated) {
+     return;
+   }
+ 
++  // zelium: the address field is asked for in its own place, for this tab.
++  zelium::HidePowerbar(*this);
++
+   // In zen mode, snap the toolbar to fully shown so the omnibox is visible
+   // and can receive focus.  A synchronous layout is required so the toolbar
+   // has non-zero height before FocusLocation runs.
+diff --git a/chrome/browser/ui/views/location_bar/extension_debugger_warning_view.cc b/chrome/browser/ui/views/location_bar/extension_debugger_warning_view.cc
+index a71bdf8..b48ceb7 100644
+--- a/chrome/browser/ui/views/location_bar/extension_debugger_warning_view.cc
++++ b/chrome/browser/ui/views/location_bar/extension_debugger_warning_view.cc
+@@ -176,6 +176,34 @@ ExtensionDebuggerWarningView::ExtensionDebuggerWarningView(
+ 
+ ExtensionDebuggerWarningView::~ExtensionDebuggerWarningView() = default;
+ 
++void ExtensionDebuggerWarningView::SetSuppressed(bool suppressed) {
++  if (suppressed_ == suppressed) {
++    return;
++  }
++  suppressed_ = suppressed;
++  if (suppressed) {
++    shown_before_suppression_ = GetVisible();
++    // Not left behind, anchored to a chip that is gone.
++    if (bubble_) {
++      bubble_->Close();
++    }
++    ResetSlideAnimation(false);
++    SetVisible(false);
++    PreferredSizeChanged();
++    return;
++  }
++  if (std::exchange(shown_before_suppression_, false) &&
++      !ExtensionDebuggerWarningStatus::Get(profile_.get())
++           .GetExtensions()
++           .empty()) {
++    SetVisible(true);
++    ResetSlideAnimation(false);
++    PreferredSizeChanged();
++    return;
++  }
++  OnStatusChanged();
++}
++
+ bool ExtensionDebuggerWarningView::ShouldShowSeparator() const {
+   return false;
+ }
+@@ -229,6 +257,10 @@ void ExtensionDebuggerWarningView::OnStatusChanged() {
+       bubble_->Close();
+     }
+   }
++  // zelium: hidden while suppressed, see SetSuppressed().
++  if (suppressed_) {
++    return;
++  }
+   if (GetVisible() == should_show) {
+     return;
+   }
+diff --git a/chrome/browser/ui/views/location_bar/extension_debugger_warning_view.h b/chrome/browser/ui/views/location_bar/extension_debugger_warning_view.h
+index 95bb4d1..e3d39bb 100644
+--- a/chrome/browser/ui/views/location_bar/extension_debugger_warning_view.h
++++ b/chrome/browser/ui/views/location_bar/extension_debugger_warning_view.h
+@@ -38,6 +38,14 @@ class ExtensionDebuggerWarningView : public IconLabelBubbleView {
+       const ExtensionDebuggerWarningView&) = delete;
+   ~ExtensionDebuggerWarningView() override;
+ 
++  // zelium: while `suppressed`, the chip is hidden whatever the status says,
++  // and its bubble is closed. The address field is in the powerbar then,
++  // which shows nothing of the tab it is over (LocationBarView::Update()).
++  // Once it is no longer suppressed, a chip that showed before is back as
++  // it was, without its slide in again; one that is new since comes in as
++  // always.
++  void SetSuppressed(bool suppressed);
++
+  private:
+   // IconLabelBubbleView:
+   bool ShouldShowSeparator() const override;
+@@ -51,6 +59,9 @@ class ExtensionDebuggerWarningView : public IconLabelBubbleView {
+   const raw_ref<Profile> profile_;
+   raw_ptr<views::BubbleDialogModelHost> bubble_ = nullptr;
+   raw_ptr<views::BoxLayoutView> extension_list_ = nullptr;
++  // zelium: see SetSuppressed().
++  bool suppressed_ = false;
++  bool shown_before_suppression_ = false;
+   base::CallbackListSubscription status_changed_subscription_;
+   base::WeakPtrFactory<ExtensionDebuggerWarningView> weak_factory_{this};
+ };
+diff --git a/chrome/browser/ui/views/location_bar/location_bar_view.cc b/chrome/browser/ui/views/location_bar/location_bar_view.cc
+index 1b00fdb..20a2c55 100644
+--- a/chrome/browser/ui/views/location_bar/location_bar_view.cc
++++ b/chrome/browser/ui/views/location_bar/location_bar_view.cc
+@@ -285,9 +285,11 @@ LocationBarView::LocationBarView(BrowserWindowInterface* browser,
+               v->omnibox_popup_view_ && v->omnibox_popup_view_->popup_host() &&
+               v->omnibox_popup_view_->popup_host()
+                   ->CompletedFirstVisuallyNonEmptyPaint();
++          // zelium: no ring in the powerbar, where the field is the panel.
+           return v->GetOmniboxController()->edit_model()->is_caret_visible() &&
+                  !v->ShouldUsePopupOpenAppearance() &&
+-                 !full_popup_completed_first_paint;
++                 !full_popup_completed_first_paint &&
++                 !zelium::IsInPowerbar(*v);
+         }));
+     views::FocusRing::Get(this)->SetOutsetFocusRingDisabled(true);
+ 
+@@ -885,8 +887,11 @@ void LocationBarView::Layout(PassKey) {
+ 
+   // The padding between the left edges of the location bar and the LHS icon,
+   // e.g. the page info icon, the google G icon, the selected suggestion icon.
+-  int icon_left = GetLayoutConstant(
+-      LayoutConstant::kLocationBarLeadingDecorationEdgePadding);
++  // zelium: further from the ends of the powerbar's card.
++  int icon_left =
++      GetLayoutConstant(
++          LayoutConstant::kLocationBarLeadingDecorationEdgePadding) +
++      zelium::GetPowerbarFieldPadding(*this);
+   // The padding between the LHS icon and the text.
+   int text_left = GetLayoutConstant(
+       LayoutConstant::kLocationBarLeadingDecorationInnerPadding);
+@@ -930,8 +935,10 @@ void LocationBarView::Layout(PassKey) {
+   // hits ctrl-d).
+   const int vertical_padding = GetLayoutConstant(
+       LayoutConstant::kLocationBarPageInfoIconVerticalPadding);
+-  const int trailing_decorations_edge_padding = GetLayoutConstant(
+-      LayoutConstant::kLocationBarTrailingDecorationEdgePadding);
++  const int trailing_decorations_edge_padding =
++      GetLayoutConstant(
++          LayoutConstant::kLocationBarTrailingDecorationEdgePadding) +
++      zelium::GetPowerbarFieldPadding(*this);
+ 
+   const int location_height = std::max(height() - (vertical_padding * 2), 0);
+   // The largest fraction of the omnibox that can be taken by the EV or search
+@@ -1177,6 +1184,14 @@ bool LocationBarView::HasSecurityStateChanged() {
+ void LocationBarView::Update(WebContents* contents) {
+   TRACE_EVENT("omnibox", "LocationBarView::Update");
+   loading_progress_view_->SetWebContents(GetWebContents());
++  // zelium: the chip that says an extension debugs the browser shows while
++  // the field is in the toolbar alone. The powerbar's field opens a new tab
++  // and shows nothing of the tab it is over; the powerbar updates the field
++  // as it takes it and as it gives it back.
++  if (extension_debugger_warning_view_) {
++    extension_debugger_warning_view_->SetSuppressed(
++        zelium::IsInPowerbar(*this));
++  }
+ 
+   const bool skip_redundant_updates = base::FeatureList::IsEnabled(
+       omnibox::kOmniboxSkipRedundantLocationBarUpdates);
+@@ -1244,7 +1259,9 @@ bool LocationBarView::ShouldCloseOmniboxPopup(ui::MouseEvent* event) {
+ 
+   auto* const view = static_cast<views::View*>(event->target());
+   CHECK(view);
+-  return !Contains(view);
++  // zelium: nor in the powerbar's card, which has the suggestions' rows in
++  // this window.
++  return !Contains(view) && !zelium::IsInPowerbarCard(*view);
+ }
+ 
+ ChipController* LocationBarView::GetChipController() {
+@@ -1510,6 +1527,13 @@ bool LocationBarView::ShouldHidePageActionIcons() const {
+     return false;
+   }
+ 
++  // zelium: nor in the powerbar, whatever is typed: it opens a new tab and
++  // shows nothing of the tab it is over. The content setting icons and the
++  // permission indicators go with these (ShouldHideContentSettingImage()).
++  if (zelium::IsInPowerbar(*this)) {
++    return true;
++  }
++
+   // When the user is typing in the omnibox, the page action icons are no longer
+   // associated with the current omnibox text, so hide them.
+   if (GetOmniboxController()->edit_model()->user_input_in_progress()) {
+@@ -1650,6 +1674,13 @@ void LocationBarView::RefreshBackground() {
+     // applied.
+     border_color = color_provider->GetColor(kColorLocationBarBorderOnMismatch);
+   }
++  // zelium: PowerbarPanel paints the card itself; keep the field inside it
++  // seamless with no inner border even when the caret is not visible.
++  if (zelium::IsInPowerbar(*this)) {
++    background_color_ =
++        color_provider->GetColor(kColorOmniboxResultsBackground);
++    border_color = SK_ColorTRANSPARENT;
++  }
+ 
+   if (is_popup_mode_) {
+     SetBackground(views::CreateSolidBackground(background_color_));
+@@ -1846,6 +1877,14 @@ void LocationBarView::UpdateContentSettingsIcons() {
+ }
+ 
+ void LocationBarView::SaveStateToContents(WebContents* contents) {
++  // zelium: the powerbar's text is a new tab's, not this tab's, which keeps
++  // none: the powerbar dropped what was typed for it as it opened. The
++  // powerbar closes a task later, not within the tab switch.
++  if (zelium::IsInPowerbar(*this)) {
++    omnibox_view_->ResetTabState(contents);
++    zelium::ClosePowerbarOf(*this);
++    return;
++  }
+   if (is_full_webui_omnibox_) {
+     omnibox_popup_view_->SaveStateToTab(contents);
+   } else {
+@@ -2435,6 +2474,8 @@ void LocationBarView::OpenOmniboxPopup(bool query_zps) {
+ }
+ 
+ void LocationBarView::OnOmniboxBlurred() {
++  // zelium: see OnAddressBlurred().
++  zelium::OnAddressBlurred(*this);
+   loading_progress_view_->SetLocationBarFocused(IsFocusWithin());
+ 
+   if (views::FocusRing::Get(this)) {
+diff --git a/chrome/browser/ui/views/location_bar/location_icon_view.cc b/chrome/browser/ui/views/location_bar/location_icon_view.cc
+index db7124d..ae2e70c 100644
+--- a/chrome/browser/ui/views/location_bar/location_icon_view.cc
++++ b/chrome/browser/ui/views/location_bar/location_icon_view.cc
+@@ -362,6 +362,15 @@ void LocationIconView::UpdateBackground() {
+     ConfigureInkDropForRefresh2023(this, kColorOmniboxIconHover,
+                                    kColorOmniboxIconPressed);
+   }
++  // zelium: configuring the ink drop turns it on, at every update, also for
++  // the icon of a field that is edited or empty, which no click opens
++  // (IsTriggerableEvent()) and which Update() turns the ink drop off for only
++  // as the field starts to be edited. Hovered, that icon showed a plate as
++  // tall as the field: in the powerbar, which is edited or empty all the
++  // time, a tall bar around the magnifier. See docs/powerbar.md.
++  if (delegate_->IsEditingOrEmpty()) {
++    views::InkDrop::Get(this)->SetMode(views::InkDropHost::InkDropMode::OFF);
++  }
+ }
+ 
+ void LocationIconView::OnIconFetched(const gfx::Image& image) {
+diff --git a/chrome/browser/ui/views/omnibox/omnibox_match_cell_view.cc b/chrome/browser/ui/views/omnibox/omnibox_match_cell_view.cc
+index 82e9a73..4a79e2a 100644
+--- a/chrome/browser/ui/views/omnibox/omnibox_match_cell_view.cc
++++ b/chrome/browser/ui/views/omnibox/omnibox_match_cell_view.cc
+@@ -10,6 +10,7 @@
+ #include "chrome/browser/ui/color/chrome_color_id.h"
+ #include "chrome/browser/ui/layout_constants.h"
+ #include "chrome/browser/ui/omnibox/omnibox_theme.h"
++#include "chrome/browser/ui/omnibox/zelium/powerbar_state.h"
+ #include "chrome/browser/ui/views/chrome_typography.h"
+ #include "chrome/browser/ui/views/omnibox/omnibox_popup_view_views.h"
+ #include "chrome/browser/ui/views/omnibox/omnibox_text_view.h"
+@@ -552,6 +553,12 @@ gfx::Size OmniboxMatchCellView::CalculatePreferredSize(
+     // The height for traditional 1-line matches.
+     height = GetRowHeight();
+   }
++  // zelium: a row in the powerbar's card has more room, see
++  // docs/powerbar.md. Not an answer's, which is as high as its text.
++  if (layout_style_ != LayoutStyle::HISTORY_EMBEDDING_ANSWER &&
++      zelium::IsInPowerbarCard(*this)) {
++    height += zelium::GetPowerbarRowHeight() - GetRowHeight();
++  }
+ 
+   return gfx::Size(width, height);
+ }
+diff --git a/chrome/browser/ui/views/omnibox/omnibox_popup_view_views.cc b/chrome/browser/ui/views/omnibox/omnibox_popup_view_views.cc
+index b440b02..7724033 100644
+--- a/chrome/browser/ui/views/omnibox/omnibox_popup_view_views.cc
++++ b/chrome/browser/ui/views/omnibox/omnibox_popup_view_views.cc
+@@ -250,6 +250,9 @@ OmniboxPopupViewViews::OmniboxPopupViewViews(OmniboxViewViews* omnibox_view,
+       location_bar_view_(location_bar_view) {
+   controller->edit_model()->set_popup_view(this);
+   edit_model_observation_.Observe(controller->edit_model());
++  // zelium: rows the powerbar can hold in its card, see
++  // OnPowerbarRowsCreated().
++  zelium::OnPowerbarRowsCreated(location_bar_view_, *this);
+ 
+   if (omnibox_view_) {
+     GetViewAccessibility().SetPopupForId(
+@@ -314,10 +317,15 @@ void OmniboxPopupViewViews::UpdatePopupBounds() {
+   if (widget_) {
+     widget_->SetTargetBounds(GetTargetBounds());
+   }
++  // zelium: the powerbar's card is as high as the rows in it.
++  if (zelium::ArePowerbarRows(*this)) {
++    zelium::OnPopupTargetBounds(*location_bar_view_, GetTargetBounds());
++  }
+ }
+ 
+ bool OmniboxPopupViewViews::IsOpen() const {
+-  return widget_ != nullptr;
++  // zelium: or open in the powerbar's card, without a window.
++  return widget_ != nullptr || zelium::ArePowerbarRows(*this);
+ }
+ 
+ void OmniboxPopupViewViews::InvalidateLine(size_t line) {
+@@ -337,20 +345,28 @@ void OmniboxPopupViewViews::UpdatePopupAppearance() {
+           OmniboxPopupState::kAim &&
+       !autocomplete_controller->result().empty() &&
+       !omnibox_view_->IsImeShowingPopup();
+-  const bool was_open = !!widget_;
++  // zelium: IsOpen(), which knows the rows in the powerbar's card.
++  const bool was_open = IsOpen();
+ 
+   if (!should_be_open) {
+     if (was_open) {
+       // Check whether omnibox should not close per UI DevTools settings.
+-      if (!widget_->ShouldHandleNativeWidgetActivationChanged(false)) {
++      if (widget_ &&
++          !widget_->ShouldHandleNativeWidgetActivationChanged(false)) {
+         return;
+       }
+       // Drop stale metrics callbacks.
+       metrics_weak_factory_.InvalidateWeakPtrs();
+ 
+-      widget_->CloseAnimated();  // This will eventually delete the popup.
+-      widget_->RemoveObserver(&widget_observer_helper_);
+-      widget_.reset();
++      // zelium: the powerbar lets go of the rows in its card.
++      if (zelium::ArePowerbarRows(*this)) {
++        zelium::ReleasePowerbarRows(*location_bar_view_, *this);
++      } else {
++        widget_->CloseAnimated();  // This will eventually delete the popup.
++        widget_->RemoveObserver(&widget_observer_helper_);
++        widget_.reset();
++      }
++      zelium::OnPowerbarPopupBounds(*location_bar_view_, gfx::Rect());
+ 
+       // Update the popup state manager that the classic popup is closing.
+       // Do this AFTER widget operations. `LocationBarView` is subscribed to
+@@ -378,7 +394,8 @@ void OmniboxPopupViewViews::UpdatePopupAppearance() {
+ 
+   // Ensure that we have an existing popup widget prior to creating the result
+   // views to ensure the proper initialization of the views hierarchy.
+-  if (!was_open) {
++  // zelium: unless the powerbar's card holds the rows, without a window.
++  if (!was_open && !zelium::HoldPowerbarRows(*location_bar_view_, *this)) {
+     // Drop stale metrics callbacks.
+     metrics_weak_factory_.InvalidateWeakPtrs();
+ 
+@@ -453,10 +470,20 @@ void OmniboxPopupViewViews::UpdatePopupAppearance() {
+   }
+ 
+   UpdateContextualSuggestionsGroup(grouped_matches_start_index);
+-  widget_->SetTargetBounds(GetTargetBounds());
++  // zelium: rows in the powerbar's card have no window.
++  if (widget_) {
++    widget_->SetTargetBounds(GetTargetBounds());
++  }
++  // zelium: the powerbar's card is as high as the rows in it.
++  zelium::OnPopupTargetBounds(*location_bar_view_, GetTargetBounds());
+ 
+   if (!was_open) {
+-    widget_->ShowAnimated();
++    // zelium: the powerbar's card comes in with the rows in it.
++    if (widget_) {
++      widget_->ShowAnimated();
++    } else {
++      zelium::ShowPowerbarRows(*location_bar_view_);
++    }
+ 
+     // Popup is now expanded and first item will be selected.
+     UpdateAccessibleStates();
+diff --git a/chrome/browser/ui/views/omnibox/omnibox_result_view.cc b/chrome/browser/ui/views/omnibox/omnibox_result_view.cc
+index 0570f8c..93e4268 100644
+--- a/chrome/browser/ui/views/omnibox/omnibox_result_view.cc
++++ b/chrome/browser/ui/views/omnibox/omnibox_result_view.cc
+@@ -25,6 +25,7 @@
+ #include "chrome/browser/ui/views/omnibox/omnibox_suggestion_button_row_view.h"
+ #include "chrome/browser/ui/views/omnibox/omnibox_text_view.h"
+ #include "chrome/browser/ui/views/omnibox/remove_suggestion_bubble.h"
++#include "chrome/browser/ui/views/omnibox/zelium_omnibox_popup_hooks.h"
+ #include "chrome/grit/generated_resources.h"
+ #include "components/omnibox/browser/autocomplete_match_type.h"
+ #include "components/omnibox/browser/omnibox.mojom-shared.h"
+@@ -371,6 +372,8 @@ void OmniboxResultView::SetMatch(const AutocompleteMatch& match) {
+               : views::MinimumFlexSizeRule::kScaleToMinimum,
+           views::MaximumFlexSizeRule::kPreferred)
+           .WithOrder(2));
++  // zelium: see FlexPowerbarRowText().
++  zelium::FlexPowerbarRowText(*suggestion_view_, match_.IsToolbelt());
+ 
+   suggestion_view_->OnMatchUpdate(this, match_);
+   UpdateDividerLineVisibility();
+@@ -747,6 +750,9 @@ void OmniboxResultView::UpdateRemoveSuggestionVisibility() {
+       (GetMatchSelected() || IsMouseHovered());
+ 
+   remove_suggestion_button_->SetVisible(new_visibility);
++  // zelium: see ReservePowerbarRowButton().
++  zelium::ReservePowerbarRowButton(*button_row_, *remove_suggestion_button_,
++                                   new_visibility);
+ 
+   if (old_visibility != new_visibility) {
+     InvalidateLayout();
+diff --git a/chrome/browser/ui/views/omnibox/omnibox_row_view.cc b/chrome/browser/ui/views/omnibox/omnibox_row_view.cc
+index 880b331..7c2b79f 100644
+--- a/chrome/browser/ui/views/omnibox/omnibox_row_view.cc
++++ b/chrome/browser/ui/views/omnibox/omnibox_row_view.cc
+@@ -6,6 +6,7 @@
+ 
+ #include "base/strings/string_number_conversions.h"
+ #include "chrome/browser/ui/omnibox/omnibox_theme.h"
++#include "chrome/browser/ui/omnibox/zelium/powerbar_state.h"
+ #include "chrome/browser/ui/views/omnibox/omnibox_header_view.h"
+ #include "chrome/browser/ui/views/omnibox/omnibox_match_cell_view.h"
+ #include "chrome/browser/ui/views/omnibox/omnibox_popup_view_views.h"
+@@ -100,6 +101,11 @@ views::View* OmniboxRowView::GetActiveAuxiliaryButtonForAccessibility() const {
+ }
+ 
+ gfx::Insets OmniboxRowView::GetInsets() const {
++  // zelium: further from the sides of the powerbar's card.
++  if (zelium::IsInPowerbarCard(*this)) {
++    return gfx::Insets::TLBR(2, zelium::GetPowerbarRowSideInset(), 0,
++                             zelium::GetPowerbarRowSideInset());
++  }
+   return gfx::Insets::TLBR(2, 4, 0, 4);
+ }
+ 
+diff --git a/chrome/browser/ui/views/omnibox/omnibox_suggestion_button_row_view.cc b/chrome/browser/ui/views/omnibox/omnibox_suggestion_button_row_view.cc
+index 0bec872..0e4cddb 100644
+--- a/chrome/browser/ui/views/omnibox/omnibox_suggestion_button_row_view.cc
++++ b/chrome/browser/ui/views/omnibox/omnibox_suggestion_button_row_view.cc
+@@ -13,6 +13,7 @@
+ #include "chrome/browser/ui/omnibox/omnibox_controller.h"
+ #include "chrome/browser/ui/omnibox/omnibox_edit_model.h"
+ #include "chrome/browser/ui/omnibox/omnibox_theme.h"
++#include "chrome/browser/ui/omnibox/zelium/powerbar_state.h"
+ #include "chrome/browser/ui/views/chrome_layout_provider.h"
+ #include "chrome/browser/ui/views/chrome_typography.h"
+ #include "chrome/browser/ui/views/location_bar/location_bar_util.h"
+@@ -192,7 +193,9 @@ class OmniboxSuggestionButtonRowLayout : public views::LayoutManager {
+ 
+     // Spacious density centers the buttons vertically, since the row is
+     // taller than the buttons.
+-    const bool center_vertically = IsSpaciousUiDensity();
++    // zelium: so are the powerbar's rows.
++    const bool center_vertically =
++        IsSpaciousUiDensity() || zelium::IsInPowerbarCard(*host);
+     const int y = row_insets_.top() + button_insets_.top();
+     int current_x = row_insets_.left();
+     bool allow_expansion = true;
+diff --git a/chrome/browser/ui/views/omnibox/omnibox_view_views.cc b/chrome/browser/ui/views/omnibox/omnibox_view_views.cc
+index 366a417..0f85262 100644
+--- a/chrome/browser/ui/views/omnibox/omnibox_view_views.cc
++++ b/chrome/browser/ui/views/omnibox/omnibox_view_views.cc
+@@ -59,6 +59,7 @@
+ #include "chrome/browser/ui/view_ids.h"
+ #include "chrome/browser/ui/views/chrome_layout_provider.h"
+ #include "chrome/browser/ui/views/frame/contents_web_view.h"
++#include "chrome/browser/ui/views/frame/zelium/hooks/common_hooks.h"
+ #include "chrome/browser/ui/views/frame/zelium/hooks/omnibox_view_views_hooks.h"
+ #include "chrome/browser/ui/views/location_bar/icon_label_bubble_view.h"
+ #include "chrome/browser/ui/views/location_bar/location_bar_view.h"
+@@ -2219,6 +2220,11 @@ bool OmniboxViewViews::ShouldShowPlaceholderText() const {
+     return false;
+   }
+ 
++  // zelium: the powerbar opens empty and focused, and says what it is for.
++  if (location_bar_view_ && zelium::IsInPowerbar(*location_bar_view_)) {
++    return true;
++  }
++
+   return omnibox::ShouldShowPlaceholderText(
+       *controller(),
+       /*in_popup_state_transition=*/location_bar_view_ &&
+@@ -2768,6 +2774,11 @@ void OmniboxViewViews::PerformDrop(
+ }
+ 
+ void OmniboxViewViews::UpdatePlaceholderTextColor() {
++  // zelium: dim in the powerbar, where it is shown beside the caret.
++  if (location_bar_view_ && zelium::IsInPowerbar(*location_bar_view_)) {
++    SetPlaceholderTextColorId(kColorOmniboxForegroundDisabled);
++    return;
++  }
+   SetPlaceholderTextColorId(omnibox::ShouldUseDimPlaceholderColor(*controller())
+                                 ? kColorOmniboxForegroundDisabled
+                                 : kColorOmniboxText);
+diff --git a/chrome/browser/ui/views/tabs/browser_tab_strip_controller.cc b/chrome/browser/ui/views/tabs/browser_tab_strip_controller.cc
+index 0674b14..b7c1adf 100644
+--- a/chrome/browser/ui/views/tabs/browser_tab_strip_controller.cc
++++ b/chrome/browser/ui/views/tabs/browser_tab_strip_controller.cc
+@@ -50,6 +50,7 @@
+ #include "chrome/browser/ui/views/frame/browser_view.h"
+ #include "chrome/browser/ui/views/frame/browser_widget.h"
+ #include "chrome/browser/ui/views/frame/glass_frame_service.h"
++#include "chrome/browser/ui/views/frame/zelium/hooks/common_hooks.h"
+ #include "chrome/browser/ui/views/frame/tab_strip_region_view.h"
+ #include "chrome/browser/ui/views/tabs/groups/tab_group_accessibility.h"
+ #include "chrome/browser/ui/views/tabs/shared/tab_strip_types.h"
+@@ -466,7 +467,8 @@ void BrowserTabStripController::OnDropIndexUpdate(
+ }
+ 
+ void BrowserTabStripController::CreateNewTab(NewTabTypes context) {
+-  chrome::NewTab(browser_view_->browser(), context);
++  // zelium: the powerbar, see docs/powerbar.md.
++  zelium::NewTabFromUser(browser_view_->browser(), context);
+ }
+ 
+ void BrowserTabStripController::OnStartedDragging() {
+diff --git a/chrome/browser/ui/views/toolbar/toolbar_view.cc b/chrome/browser/ui/views/toolbar/toolbar_view.cc
+index bd55a61..985041b 100644
+--- a/chrome/browser/ui/views/toolbar/toolbar_view.cc
++++ b/chrome/browser/ui/views/toolbar/toolbar_view.cc
+@@ -1826,7 +1826,7 @@ void ToolbarView::OnThemeChanged() {
+ }
+ 
+ void ToolbarView::NewTabButtonPressed(const ui::Event& event) {
+-  chrome::NewTab(browser_, NewTabTypes::kNewTabButton);
++  zelium::NewTabFromUser(browser_, NewTabTypes::kNewTabButton);
+ }
+ 
+ void ToolbarView::VerticalTabsCollapseButtonPressed(const ui::Event& event) {
+diff --git a/components/omnibox/browser/autocomplete_controller.cc b/components/omnibox/browser/autocomplete_controller.cc
+index b5c1aac..85d267a 100644
+--- a/components/omnibox/browser/autocomplete_controller.cc
++++ b/components/omnibox/browser/autocomplete_controller.cc
+@@ -1914,6 +1914,13 @@ void AutocompleteController::AttachActions() {
+ 
+     internal_result_.AttachPedalsToMatches(input_, *provider_client_);
+   }
++#if !BUILDFLAG(IS_ANDROID) && !BUILDFLAG(IS_IOS)
++  // zelium: the sites an empty field lists (docs/powerbar.md) get the
++  // button that switches to their tab, as suggestions for typed text do.
++  if (input_.IsZeroSuggest()) {
++    internal_result_.ConvertOpenTabMatches(provider_client_.get(), &input_);
++  }
++#endif
+ 
+   internal_result_.TrimOmniboxActions(input_.IsZeroSuggest());
+ #if !BUILDFLAG(IS_ANDROID) && !BUILDFLAG(IS_IOS)
+diff --git a/components/omnibox/browser/most_visited_sites_provider.cc b/components/omnibox/browser/most_visited_sites_provider.cc
+index fbaef59..f00a845 100644
+--- a/components/omnibox/browser/most_visited_sites_provider.cc
++++ b/components/omnibox/browser/most_visited_sites_provider.cc
+@@ -24,6 +24,7 @@
+ #include "components/omnibox/browser/page_classification_functions.h"
+ #include "components/omnibox/browser/suggestion_group_util.h"
+ #include "components/omnibox/browser/tab_matcher.h"
++#include "components/omnibox/browser/zelium_most_visited_sites.h"
+ #include "components/omnibox/browser/zero_suggest_provider.h"
+ #include "components/omnibox/common/omnibox_feature_configs.h"
+ #include "components/omnibox/common/omnibox_features.h"
+@@ -169,6 +170,14 @@ bool BuildAutocompleteMatches(AutocompleteProvider* provider,
+     tab_titles.insert(tab.title);
+     tab_stripped_urls.insert((StripURL(client, tab.url, replacements).spec()));
+   }
++  // zelium: a site that is open in a tab stays in the list, with the button
++  // that switches to it. Only the page the user is on is left out.
++  tab_titles.clear();
++  tab_stripped_urls.clear();
++  if (input.current_url().is_valid()) {
++    tab_stripped_urls.insert(
++        StripURL(client, input.current_url(), replacements).spec());
++  }
+ 
+   size_t num_of_matches = 0;
+   for (const auto& url : urls) {
+@@ -339,7 +348,9 @@ void MostVisitedSitesProvider::Start(const AutocompleteInput& input,
+         url_suggestions_on_focus_config.MostVisitedPrefetchingEnabled();
+     CHECK(prefetching_enabled || cached_sites_.empty());
+     // Used cached sites if prefetching is enabled.
+-    if (prefetching_enabled) {
++    // zelium: when there are any. Nothing prefetches them here, so the first
++    // request waits for the history service.
++    if (prefetching_enabled && !cached_sites_.empty()) {
+       OnMostVisitedUrlsAvailable(input, cached_sites_);
+     }
+     // Queries the HistoryService for sites. If prefetching is enabled, this
+@@ -438,7 +449,16 @@ void MostVisitedSitesProvider::OnMostVisitedUrlsFromHistoryServiceAvailable(
+ 
+   if (omnibox_feature_configs::OmniboxUrlSuggestionsOnFocus::Get()
+           .MostVisitedPrefetchingEnabled()) {
++    // zelium: a request that had no cached sites to show is still waiting.
++    const bool waiting = !done_;
+     UpdateCachedSites(sites);
++    if (waiting) {
++      OnMostVisitedUrlsAvailable(input, sites);
++      // The listeners hear that the request is over without sites too.
++      if (sites.empty()) {
++        NotifyListeners(false);
++      }
++    }
+   } else {
+     OnMostVisitedUrlsAvailable(input, sites);
+   }
+@@ -468,6 +488,11 @@ bool MostVisitedSitesProvider::AllowMostVisitedSitesSuggestions(
+     return false;
+   }
+ 
++  // zelium: see zelium_most_visited_sites.h.
++  if ((true)) {
++    return zelium::ListsMostVisitedSites(input, client);
++  }
++
+   // Check whether current context is one that supports MV tiles.
+   // Any context other than those listed below will be rejected.
+   if (!omnibox::SupportsMostVisitedSites(page_class)) {
+diff --git a/components/omnibox/common/omnibox_feature_configs.cc b/components/omnibox/common/omnibox_feature_configs.cc
+index 2218053..7d868b8 100644
+--- a/components/omnibox/common/omnibox_feature_configs.cc
++++ b/components/omnibox/common/omnibox_feature_configs.cc
+@@ -554,8 +554,9 @@ OmniboxZpsSuggestionLimit::OmniboxZpsSuggestionLimit() {
+                                  "OmniboxZpsMaxSearchSuggestions", 6)
+           .Get();
+   max_url_suggestions =
++      // zelium: 5 and not 0, the powerbar's rows.
+       base::FeatureParam<size_t>(&kOmniboxZpsSuggestionLimit,
+-                                 "OmniboxZpsMaxUrlSuggestions", 0)
++                                 "OmniboxZpsMaxUrlSuggestions", 5)
+           .Get();
+ }
+ 
+@@ -569,9 +570,10 @@ OmniboxZpsSuggestionLimit& OmniboxZpsSuggestionLimit::operator=(
+     OmniboxZpsSuggestionLimit&&) = default;
+ OmniboxZpsSuggestionLimit::~OmniboxZpsSuggestionLimit() = default;
+ 
++// zelium: on, for the sites an empty powerbar lists. See docs/powerbar.md.
+ BASE_FEATURE(OmniboxUrlSuggestionsOnFocus::kOmniboxUrlSuggestionsOnFocus,
+              "OmniboxUrlSuggestionsOnFocus",
+-             base::FEATURE_DISABLED_BY_DEFAULT);
++             base::FEATURE_ENABLED_BY_DEFAULT);
+ OmniboxUrlSuggestionsOnFocus::OmniboxUrlSuggestionsOnFocus() {
+   const char kMvtScoringParamRecencyFactor_Classic[] = "default";
+   enabled = base::FeatureList::IsEnabled(kOmniboxUrlSuggestionsOnFocus);

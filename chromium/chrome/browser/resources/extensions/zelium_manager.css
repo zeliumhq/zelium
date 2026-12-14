@@ -1,0 +1,43 @@
+/* Copyright 2026 The zelium Authors
+ * You can use, redistribute, and/or modify this source code under
+ * the terms of the GPL-3.0 license that can be found in the LICENSE file. */
+
+/* #css_wrapper_metadata_start
+ * #type=style-lit
+ * #import=./manager.css.js
+ * #import=./zelium_manager.js
+ * #include=manager
+ * #css_wrapper_metadata_end */
+
+/* The import of zelium_manager.js starts the pointer focus tracking as soon
+ * as the manager loads these styles. */
+
+/* Rows keep off the edges of the cards they sit in and a hairline parts them,
+ * as in settings. The page is an app and takes no text selection outside
+ * values (zelium_item.css, detail_view.css, zelium_error_page.css). The
+ * sidebar is as wide as settings' sidebar. */
+:host {
+  --cr-section-padding: 16px;
+  --cr-separator-line: 1px solid var(--zl-row-border);
+  --sidebar-width: 248px;
+  user-select: none;
+}
+
+/* The sidebar is a column of the sidebar's surface, as in settings, under the
+ * toolbar's title (zelium_toolbar.css), with the page beside it. */
+#left:not([hidden]) {
+  background: var(--zl-sidebar);
+  border-inline-end: 1px solid var(--zl-sidebar-border);
+  box-sizing: border-box;
+  flex: 0 0 var(--sidebar-width);
+}
+
+#right {
+  display: none;
+}
+
+/* The sidebar's muted text in both color modes. A rule from this tree beats
+ * the sidebar's own :host rules. */
+extensions-sidebar {
+  --sidebar-inactive-color: var(--zl-sidebar-muted-foreground);
+}
