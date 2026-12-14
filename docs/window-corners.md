@@ -56,8 +56,11 @@ profile, and a Guest window, has its own value. Incognito reads the profile's.
 
 ## What follows the radius
 
-`GetRadiusInWindowCorner(browser_view, gap)` = `max(0, radius - gap)`: the corner concentric with
-the window's for a card `gap` inside its edges, down to a square one, whatever the window's state.
+`GetRadiusInWindowCorner(browser_view, gap)` uses exact Euclidean concentricity (`radius - gap`)
+once `radius >= 2 * gap` (16 for an 8 DIP gap), and scales proportionally (`round(radius / 2)`)
+between 0 and `2 * gap` so small rounded windows (such as 8 px on Windows 11) keep gentle rounded
+cards instead of collapsing to 0 px squares while `0` stays strictly square, whatever the window's
+state.
 
 - The page card and the panes of a split: gap `kPageCardInset` (8). `ContentsContainerView` keeps
   the radius it was rounded with and takes a new one in `UpdateBorderAndOverlay()`; the card's
@@ -67,9 +70,10 @@ the window's for a card `gap` inside its edges, down to a square one, whatever t
   (`kZenModeVTSPadding`, 8), with nothing added: the two meet corner to corner under a bar across
   the top, and a floating card rounder than the page card shows the page's corner beside its own
   (tab-rows.md has the history). Its shadow has the same radius.
-- The Essentials tiles, docked or floating: concentric with the floating card's corner, 8 DIP
-  into which the first tile sits, `max(0, radius - 16)` up to half the tile's height
-  (`GetEssentialTileExpandedCornerRadius(view)`, tab-rows.md).
+- The Essentials tiles, docked or floating: exact concentricity (`card - 8`) once the card reaches
+  18 DIP (tile 10), and scaled proportionally (`round(card * 10 / 18)`) below that down to 0, capped
+  at half the tile's height (`GetEssentialTileExpandedCornerRadius(view)`, tab-rows.md). This avoids
+  both the equal-radius corner wedge (`card == tile`) and 0–4 DIP square-tile collapse at 16–20 px.
 - The bar with the window buttons that slides over the page rounds what shows of the page card
   under it with the card's radius, and paints the card's outline and shadow there
   (compact-layout.md). So does the toolbar on top when it hides with the sidebar and slides over
@@ -78,10 +82,11 @@ the window's for a card `gap` inside its edges, down to a square one, whatever t
 | Setting | Page card | Floating card | Essentials tile |
 | --- | --- | --- | --- |
 | 0 | 0 | 0 | 0 |
-| 12 | 4 | 4 | 0 |
-| 16 | 8 | 8 | 0 |
-| 20 (default) | 12 | 12 | 4 |
-| 24 | 16 | 16 | 8 |
+| 8 | 4 | 4 | 2 |
+| 12 | 6 | 6 | 3 |
+| 16 | 8 | 8 | 4 |
+| 20 (default) | 12 | 12 | 7 |
+| 24 | 16 | 16 | 9 |
 | 28 | 20 | 20 | 12 |
 | 32 | 24 | 24 | 16 |
 | 40 | 32 | 32 | 23 (Comfortable) / 22 (Compact): half the tile, 1 DIP short of concentric |

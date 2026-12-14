@@ -149,19 +149,34 @@ void RestyleTree(views::View& view) {
 }
 
 // The radius of an expanded tile in the window of `browser_view`, see
-// GetEssentialTileExpandedCornerRadius(const views::View&): concentric with
-// the floating card's corner, kSidebarEdgeInset into which the first tile
-// sits, down to square corners. No more than half the tile's height: a larger
-// card's corner has no room on a tile, which is a pill then, and every path of
-// the tile (its fill, its clip, its focus ring, the drop slot) comes out the
-// same without Skia scaling the radii down.
+// GetEssentialTileExpandedCornerRadius(const views::View&): exact Euclidean
+// concentricity (card - kSidebarEdgeInset) once the card is round enough to
+// reach the style's own tile radius (card >= tile_corner_radius + inset);
+// below that, scaled proportionally down to 0 so a rounded card (e.g. 8 or
+// 12 DIP at 16 or 20 px) never collapses tiles to 0 or 4 DIP rectangles while
+// staying strictly less than the card's radius (no non-concentric corner
+// wedge). No more than half the tile's height: a larger card's corner has no
+// room on a tile, which is a pill then, and every path of the tile (its fill,
+// its clip, its focus ring, the drop slot) comes out the same without Skia
+// scaling the radii down.
 int GetTileRadius(const BrowserView* browser_view) {
-  const int radius =
-      UsesSidebarSurface(browser_view)
-          ? std::max(0, GetFloatingSidebarCornerRadius(browser_view) -
-                            kSidebarEdgeInset)
-          : GetMetrics().tile_corner_radius;
-  return std::min(radius, GetMetrics().tile_height / 2);
+  const TabRowMetrics& metrics = GetMetrics();
+  int radius = metrics.tile_corner_radius;
+  if (UsesSidebarSurface(browser_view)) {
+    const int card = GetFloatingSidebarCornerRadius(browser_view);
+    // Exact Euclidean concentricity (card - 8) from card == 18 (tile 10) up;
+    // proportional 5/9 scaling below 18 so 8 -> 4, 12 -> 7, 16 -> 9, 0 -> 0.
+    constexpr int kConcentricKnee = 18;
+    constexpr int kKneeTileRadius = kConcentricKnee - kSidebarEdgeInset;
+    if (card <= 0) {
+      radius = 0;
+    } else if (card >= kConcentricKnee) {
+      radius = card - kSidebarEdgeInset;
+    } else {
+      radius = (card * kKneeTileRadius + kConcentricKnee / 2) / kConcentricKnee;
+    }
+  }
+  return std::min(radius, metrics.tile_height / 2);
 }
 
 }  // namespace

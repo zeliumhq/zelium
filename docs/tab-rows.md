@@ -163,24 +163,23 @@ at both styles:
 - below the tiles to the first row's fill (`GetEssentialsBottomPadding()`, less the row's own
   line above its fill in Comfortable).
 
-Corners follow one formula where one shape sits inside another: the inner radius is the outer
-radius less the inset between them, `r_inner = r_outer - inset`, at least 0.
+Corners follow one continuous rule where one shape sits inside another at inset `gap`: exact
+Euclidean concentricity (`r_inner = r_outer - gap`) once `r_outer` reaches the knee where `r_inner`
+meets its natural radius, and proportional scaling down to 0 below the knee so a rounded container
+never collapses its child into a 0 px square while always keeping `r_inner < r_outer`.
 
-- The floating card, hidden or in compact mode, has the page card's radius, the window's
-  corner radius less the 8 DIP both cards keep from the window's edges (window-corners.md),
-  whatever that is (`zelium::GetFloatingSidebarCornerRadius()`): 12 DIP at the default, in a
-  normal, maximized or fullscreen window alike. The two cards meet corner to corner under a bar
-  across the top, and any other radius shows the page's corner beside the card's.
-- An expanded Essentials tile is concentric with the floating card's corner, into which the first
-  tile sits 8 DIP from both edges: the card's radius less 8, at all four corners, docked or
-  floating (`zelium::GetEssentialTileExpandedCornerRadius(view)`). That is the window's corner
-  radius less 16, down to square tiles, and no more than half the tile's height (23 DIP in
-  Comfortable, 22 in Compact) so every contour (fill, clip, focus ring, drop slot) stays
-  consistent at large settings: 0 up to a setting of 16, 4 DIP at the default 20, 8 at 24, 12 at
-  28, 16 at 32, 23 at 40. The same docked as floating, so the tiles keep their shape as the
-  sidebar hides and comes back. `TabRowStyleWatcher` watches `kZeliumWindowCornerRadius` to
-  repaint the tiles even when `rounded_frame` is off and the strip is docked. A window without
-  the sidebar surface keeps the style's own 11 or 12 DIP.
+- The floating card, hidden or in compact mode, has the page card's radius (`window-corners.md`),
+  whatever that is (`zelium::GetFloatingSidebarCornerRadius()`): 12 DIP at the default 20, 8 at 16,
+  4 at 8, 0 at 0, in a normal, maximized or fullscreen window alike. The two cards meet corner to
+  corner under a bar across the top, and any other radius shows the page's corner beside the card's.
+- An expanded Essentials tile uses exact concentricity (`card - 8`) once the card reaches 18 DIP
+  (tile 10), and scales proportionally (`round(card * 10 / 18)`) below that down to 0, at all four
+  corners, docked or floating (`zelium::GetEssentialTileExpandedCornerRadius(view)`), capped at half
+  the tile's height (23 DIP in Comfortable, 22 in Compact): 0 at setting 0, 2 at 8, 4 at 16, 7 at
+  the default 20, 9 at 24, 12 at 28, 16 at 32, 23 at 40. The same docked as floating, so the tiles
+  keep their shape as the sidebar hides and comes back. `TabRowStyleWatcher` watches
+  `kZeliumWindowCornerRadius` to repaint the tiles even when `rounded_frame` is off and the strip is
+  docked. A window without the sidebar surface keeps the style's own 11 or 12 DIP.
 - A tile in one of the card's corners would take, at that corner alone, the card's radius less
   its inset, `max(dx, dy)` from the card's edges, up to half the tile's side, but never less than
   its own radius (`zelium::GetCornersInStrip()`): one corner squarer than the other three looks

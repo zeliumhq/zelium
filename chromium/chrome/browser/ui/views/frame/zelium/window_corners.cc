@@ -90,7 +90,21 @@ DEFINE_OWNED_UI_CLASS_PROPERTY_KEY(WindowCornersWatcher, kWindowCornersWatcherKe
 int GetRadiusInWindowCorner(const BrowserView* browser_view, int gap) {
   const int radius = browser_view ? GetRadiusOfPref(*browser_view)
                                   : kDefaultWindowCornerRadius;
-  return std::max(0, radius - gap);
+  if (radius <= 0) {
+    return 0;
+  }
+  if (gap <= 0) {
+    return radius;
+  }
+  // Exact Euclidean concentricity (radius - gap) once the window is round
+  // enough to leave at least `gap` inside (radius >= 2 * gap); below that,
+  // scale proportionally down to 0 so a small rounded window (e.g. 8 px on
+  // Win11) does not collapse cards into sharp 0 px rectangles.
+  const int knee = 2 * gap;
+  if (radius >= knee) {
+    return radius - gap;
+  }
+  return (radius * gap + knee / 2) / knee;
 }
 
 void WatchWindowCorners(BrowserView& browser_view) {
