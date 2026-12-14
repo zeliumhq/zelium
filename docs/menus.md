@@ -23,12 +23,17 @@ GPUI rounds them to whole pixels. `MenuConfig::InitPlatform()` (`menu_config_lin
 - the card is rounded at 10 DIP, with a 1 DIP hairline inside its edge and 3 DIP of padding inside
   that, so rows start 4 DIP in from every side (`menu_horizontal_border_size`,
   `rounded_menu_vertical_border_size`)
-- text is 14 DIP whatever the system font size, a row 30 DIP tall, 2 DIP between rows
+- text is the system font at 13 DIP whatever its size on the desktop, a row 30 DIP tall, 2 DIP
+  between rows
 - an icon is 14 DIP, 8 DIP in from the row's edge, with 7 DIP to the label
-- a row's hover fill is rounded at 5 DIP
+- a row's hover fill is rounded at 6 DIP, the card's 10 less the 4 DIP the rows stand inside its
+  edge, so the two curves are concentric, as Sonora's `tucked()` radius is
 - a separator is a 1 DIP line in the hairline's colour with 3 DIP above it and 4 below, inset
   8 DIP from the row's sides, so it lines up with the icons
-- a submenu's arrow, a check and a shortcut end 8 DIP from the row's edge
+- the ink of a submenu's arrow, a check and a shortcut ends about 9 DIP from the row's edge, as
+  the ink of the icons at the start begins about 9 DIP from the other
+- a submenu opens 80 ms after the pointer comes onto its row, not Chromium's 400 (`show_delay`):
+  Sonora opens one at once, and 80 ms still lets the pointer cross a row without opening it
 - the shadow is elevation 4, a small one like Sonora's `shadow_md`, for menus and submenus alike
 
 Sonora's rows are 29 DIP with their content 10.5 DIP in from the sides. On 2026-12-13 the user
@@ -37,13 +42,29 @@ asked for the same space at the sides as above and below ("сделай один
 are a pixel taller and the 14 DIP icon stands 8 DIP from every edge of its row.
 
 Two things stay apart from Sonora's. Its text is the Inter it embeds, which the desktop may not
-have, and the menus keep the system font. Its card is 82% opaque over a blur of what is under it,
-and a menu here is a window of its own, which cannot blur what is behind it, so the card is opaque,
-as Sonora's is with blur turned off.
+have, and the menus keep the system font; the user chose on 2026-12-14 to keep it, and Zelium's
+palette, rather than bundle Inter. Sonora's 14 DIP is set in Inter, and the desktop's fonts (Noto
+Sans on KDE, DejaVu Sans elsewhere) are wider, so at 14 they read a size larger than the rest of
+Zelium. The menus take 13 DIP, the size of the tabs, the sidebar, the address field and the WebUI
+menus. Its card is 82% opaque over a blur of what is under it, and a menu here is a window of its
+own, which cannot blur what is behind it, so the card is opaque, as Sonora's is with blur turned
+off.
 
 The hairline is drawn by `MenuCardBackground` in `menu_scroll_view_container.cc`, which replaces
-the bubble's background: the fill, then a 1 DIP stroke in `kColorMenuBorder`. The bubble border
-itself draws only the shadow.
+the bubble's background: the fill, then a stroke in `kColorMenuBorder`. The bubble border itself
+draws only the shadow. The card is drawn in the canvas's pixels, read from its matrix: its edges
+are rounded to whole pixels and the stroke is 1 DIP rounded to whole pixels, a half rounded down
+as GPUI rounds Sonora's (1 pixel at 1×, 1.25× and 1.5×, 2 at 2×), so the hairline stays sharp at a
+fractional scale.
+
+`MenuItemView::PaintBackground()` draws the hover fill itself, anti-aliased, where
+`NativeTheme::PaintMenuItemBackground()` left the corners stepped. Under the GTK or Qt theme the
+native theme still paints it.
+
+Arrows and checks are lucide glyphs in a 14 DIP box at the row's end, and their ink does not fill
+the box: the chevron's ends 4.7 DIP inside it, the check's 1.75. Each box moves out by that much
+less 1 DIP, rounded (`GetInkTrim()`), 4 DIP for the arrow and 1 for the check, so their ink ends
+where a shortcut's does. In RTL the layout mirrors the box and the arrow flips with it.
 
 A check sits where a submenu's arrow does, and a radio item shows the same check while it is
 chosen and nothing otherwise, as Sonora draws one "✓" for both. A box or radio item therefore no
@@ -59,9 +80,22 @@ some menus wide. The user asked on 2026-12-13 for icons in place of key names ("
 at 12 DIP: Shift (⇧), the arrows, Enter, Backspace, Tab and Space. Ctrl, Alt and Super stay words,
 as Windows and Linux keyboards print them and as Sonora names them on Linux. The Mac's ⌃ and ⌥
 mean nothing there. The words are Chromium's own `IDS_APP_*_KEY`, so they are translated, and
-other keys take the name Chromium gives them ("Z", "F5", "Esc"). Keys stand 3 DIP apart with no
+other keys take the name Chromium gives them ("Z", "F5", "Esc"). Keys stand 4 DIP apart with no
 "+" between them: "Ctrl ⇧ V", "Alt ←". `GetShortcutKeys()` in `menu_item_view.cc` builds them
 from the item's accelerator, and the item's trailing width counts them.
+
+The column is quieter than the labels and lines up with them (2026-12-14):
+
+- names are the label's font at 12 DIP, regular (the label's weight where that is lighter), in
+  `muted_foreground`, and they stand on the label's baseline rather than centred on their own
+- the icons of keys are 12 DIP, centred on the height of the names' capitals. Lucide leaves up to
+  2 DIP of empty box beside an icon's ink, so each icon is trimmed to about 1 DIP on either side,
+  the room a letter keeps (`GetInkTrim()`), and the gap between keys looks the same whether a key
+  is a word or an icon
+- the colour stays muted under the pointer; Chromium turned it into the selected colour. On a
+  fill the GTK or Qt theme or a delegate picks, which may be strong, it still does
+- the column stands 24 DIP after the longest label, not 8, so labels and shortcuts read as two
+  columns (`SubmenuView::CalculatePreferredSize()`). A menu with only checks and arrows keeps 8
 
 ## Shorter labels
 
@@ -90,9 +124,9 @@ Without a theme the user picked, the same condition as Zen's default colours els
 (`zelium_color_mixer.cc`), menus take Sonora's palette in dark and light: `popover` for the card,
 `border` for the hairline and separators, `secondary_hover` under the pointer, `secondary_active`
 on a highlighted item, `popover_foreground` for text and icons, `muted_foreground` for what is
-disabled and for shortcuts. An extension, GTK or Qt theme keeps Chromium's menu colours, which
-follow it, with Sonora's geometry. `kColorMenuBackground` also colours the renderer's `<select>`
-popups, so they follow.
+disabled and for shortcuts, which stay muted under the pointer. An extension, GTK or Qt theme
+keeps Chromium's menu colours, which follow it, with Sonora's geometry. `kColorMenuBackground`
+also colours the renderer's `<select>` popups, so they follow.
 
 ## Icons
 
