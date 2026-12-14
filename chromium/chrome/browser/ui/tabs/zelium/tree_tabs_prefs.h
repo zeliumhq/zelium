@@ -8,8 +8,8 @@
 namespace zelium {
 
 // A boolean pref of the profile, off by default: whether the vertical tab
-// strip is a tree (docs/tree-tabs.md). Off, it is a flat list and the tree
-// neither places tabs nor reads or writes its session data.
+// strip is a tree (docs/tree-tabs.md). Off, it is a flat list; the tree is
+// kept, and saved with the session, for when it is turned on again.
 inline constexpr char kTreeTabsPref[] = "zelium.tree_tabs";
 
 }  // namespace zelium

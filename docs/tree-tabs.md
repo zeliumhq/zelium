@@ -11,30 +11,57 @@ off by default"). `zelium.tree_tabs` (`zelium::kTreeTabsPref`,
 `chrome/browser/ui/tabs/zelium/tree_tabs_prefs.h`) is a boolean pref of the profile, false by
 default, in `settings_private`'s list.
 
-Off, the strip is a flat list as in Zen. Each window's `TabTreeModel` still exists, so no hook
-changes, but every tab in it is a root and the model does nothing with that:
+Off, the strip is a flat list as in Zen, but the tree is not thrown away: each window's
+`TabTreeModel` keeps every tab's parent and fold, keeps them valid and saves them with the session,
+and nothing shows them or acts on them. The public queries (`GetParent`, `GetDepth`,
+`HasChildren`, `GetDescendantCount`, `IsCollapsed`, `IsHidden`, `IsDragged`) report a flat strip;
+the model's own code works on the kept tree through private twins (`ParentOf`, `DepthOf`,
+`CountDescendants`, `IsFolded`, `IsInFoldedBranch`).
 
 - `PlaceNewTab` leaves the index and group to Chromium and Helium, so a link opens where Chromium
-  puts it and Ctrl+T where Helium's next-to-active pref says.
-- `OnTabInserted` makes the tab a root and drops a restored tree state stashed on its contents, so
-  the tree data of an older session is read and ignored. A tab brought into the window by a drag
-  keeps no parent either.
-- No indentation, guide lines, chevron or count badge: they all follow parents and folds, and
-  there are none. Folding is refused (`SetCollapsed`), dragging moves single tabs (no level from
-  sideways travel, `UpdateDrag` and `PlaceDraggedBranches` do nothing), closing a tab never takes
-  a branch along.
-- Normalization does not run, and neither the session nor the history gets tree keys
-  (`GetExtraData` is empty, `SaveToSession` returns). Keys written before stay in the session file
-  until Chromium rebuilds it, which re-emits none; they are ignored while the tree is off.
+  puts it and Ctrl+T where Helium's next-to-active pref says. `OnTabInserted` makes the new tab a
+  root.
+- No indentation, guide lines, chevron or count badge: they all follow the queries, which see
+  neither parents nor folds. Folding is refused (`SetCollapsed`), dragging moves single tabs
+  (`AddBranchesToDrag` adds nothing and carries no tree to another window, no level from sideways
+  travel), a right click on the close button closes the tab alone (`SetClosesWithBranch` is
+  refused), closing a folded parent closes only it, and Chromium's openers are left alone, so
+  Chromium picks the next active tab. Activating a tab inside a kept fold doesn't unfold it.
+- A tab that closes or leaves for another window takes no branch along: its children move up to its
+  parent (`OnTabRemoved`), so no tab keeps a parent that is gone. Its history entry keeps its
+  parent, fold and children, so Ctrl+Shift+T, on or off, puts it back where it was in the tree and
+  makes it their parent again while they are still right below it (`AdoptRestoredChildren`).
+- Normalization keeps running, so the kept tree always holds the invariants below. A tab opened,
+  moved, pinned or grouped meanwhile is marked (`Node::changed_while_off`), and the next pass fits
+  it in where it stands: under its own parent if that is still above it, or under the parent of the
+  tab below its branch if that one is deeper, so a tab landing inside a branch joins it instead of
+  cutting it in two; with neither, at the top level. The children a moved tab left behind go to the
+  closest of its old ancestors still above them, as if it had closed. Tabs nobody moved keep their
+  parents, so a branch moved as a whole (a workspace's tabs rearranged, a tab group moved) stays
+  intact. The pass doesn't unfold the active tab's branch and notifies nobody, as nothing shows.
+- The session and history get the tree keys as when on (`GetExtraData`, `SaveToSession`), and a
+  restored tab takes its stashed id, parent and fold back. So the tree survives a restart with the
+  pref off, and no row is hidden then: hiding goes through `IsHidden`.
 
-Turning it off or on goes through `TabTreeModel::OnEnabledChanged`: every tab becomes a root,
-unfolded, closing marks and restored children are dropped, and the views lay the strip out again.
-So a tree turned off is gone, and a tree turned on starts flat, from the tabs open now; links
-opened afterwards build it. Turned on, the flat tree is written to the session at once.
+Turning it off or on goes through `TabTreeModel::OnEnabledChanged`, which keeps the tree. Turned
+off, the views lay the strip out flat, and a folded branch's rows come back with the unfold
+animation. Turned on, the tabs changed since the last pass are fitted in first, then the folded
+branches holding the active or a selected tab unfold, so the tab the user is on never vanishes
+under a fold, and the strip shows the tree again with its folds; rows of other folded branches
+fold away with the fold animation. Off and on again without changing anything else gives the same
+tree, parents and folds.
 
-Seen on the desktop's headless screen, build 57: with the pref on, two links middle-clicked on the
-active tab became its indented children with a guide line; set off, the strip went flat with no
-line; set on again, it stayed flat. The test profile, which had never set the pref, opened with the tree off.
+Before 2026-12-14 turning the tree off or on made every tab a root, unfolded, and the tree was not
+saved while off. A session saved then simply has no tree keys, and its tabs come back as roots.
+
+Seen in the VM on 2026-12-14, tree R > A > (A1 > A11, A2), B: with A folded, off showed all six
+tabs flat, and a favicon click there folded nothing; on brought back A folded with its count and,
+unfolded, every level. With A11 active (activated while off) inside the folds of A and A1 and B > B1
+folded, on unfolded A and A1 and left B folded. Off: closing A1 lifted A11 to A, and Ctrl+Shift+T
+made A1 its parent again; a link opened from A (Chromium put it right below A) came back as A's
+child; B moved up into A's branch with Ctrl+Shift+PgUp came back as A's child and B1, left behind,
+as R's. Folded, set off, closed and restored with `--restore-last-session`, the strip came back flat
+with every tab shown, and on gave back the fold and the levels. Both exits were Normal.
 
 ## What the native vertical strip already gives us
 
