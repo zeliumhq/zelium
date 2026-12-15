@@ -57,6 +57,7 @@
   "IDS_SETTINGS_ZELIUM_MENU_GROUP_LOOK": "Affichage",
   "IDS_SETTINGS_ZELIUM_MENU_GROUP_SAFETY": "Protection",
   "IDS_SETTINGS_ZELIUM_MENU_GROUP_ADVANCED": "Avancé",
+  "IDS_SETTINGS_ZELIUM_MENU_PRIVACY": "Confidentialité",
   "IDS_SETTINGS_ZELIUM_STARTUP_BOOST": "Démarrage accéléré",
   "IDS_SETTINGS_ZELIUM_STARTUP_BOOST_DESCRIPTION": "Après la fermeture de la dernière fenêtre, Zelium redémarre en arrière-plan pour s'ouvrir plus vite. Quittez Zelium pour l'arrêter.",
   "IDS_SETTINGS_ZELIUM_STARTUP_BOOST_AT_LOGIN": "Démarrer en arrière-plan à l'ouverture de session",

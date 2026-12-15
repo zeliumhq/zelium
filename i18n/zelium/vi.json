@@ -57,6 +57,7 @@
   "IDS_SETTINGS_ZELIUM_MENU_GROUP_LOOK": "Hiển thị",
   "IDS_SETTINGS_ZELIUM_MENU_GROUP_SAFETY": "An toàn",
   "IDS_SETTINGS_ZELIUM_MENU_GROUP_ADVANCED": "Nâng cao",
+  "IDS_SETTINGS_ZELIUM_MENU_PRIVACY": "Quyền riêng tư",
   "IDS_SETTINGS_ZELIUM_STARTUP_BOOST": "Tăng tốc khởi động",
   "IDS_SETTINGS_ZELIUM_STARTUP_BOOST_DESCRIPTION": "Sau khi bạn đóng cửa sổ cuối cùng, Zelium khởi động lại trong nền để mở nhanh hơn. Thoát Zelium để dừng việc này.",
   "IDS_SETTINGS_ZELIUM_STARTUP_BOOST_AT_LOGIN": "Khởi động trong nền khi đăng nhập",

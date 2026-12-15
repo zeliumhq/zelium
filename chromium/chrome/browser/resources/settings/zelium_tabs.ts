@@ -20,6 +20,11 @@ import {Router} from './router.js';
  */
 export interface ZeliumTab {
   title: string;
+  /**
+   * The name of its menu item. It is the title, unless the area's name over
+   * the item says part of it: Privacy and security is Privacy under Safety.
+   */
+  label: string;
   /** The item's icon, a name of the zl: set in cr_elements/icons.html.ts. */
   icon: string;
   pages: Route[];
@@ -33,16 +38,21 @@ export interface ZeliumArea {
 
 /**
  * The areas of the settings sidebar and their tabs, in its order. A tab
- * without a title of its own takes its first page's. A page the profile does
- * not have is left out of its tab, a tab without pages out of its area and an
- * area without tabs out of the sidebar. A guest is left with the search
- * engine alone.
+ * without a title of its own takes its first page's, and one without a label
+ * its title. A page the profile does not have is left out of its tab, a tab
+ * without pages out of its area and an area without tabs out of the sidebar.
+ * A guest is left with the search engine alone.
  */
 export function getZeliumAreas(): ZeliumArea[] {
   const r = routes;
   const areas: Array<{
     title: string,
-    tabs: Array<{title?: string, icon: string, pages: Array<Route|undefined>}>,
+    tabs: Array<{
+      title?: string,
+      label?: string,
+      icon: string,
+      pages: Array<Route|undefined>,
+    }>,
   }> = [
     {
       title: loadTimeData.getString('zeliumMenuGroupBrowser'),
@@ -68,7 +78,11 @@ export function getZeliumAreas(): ZeliumArea[] {
     {
       title: loadTimeData.getString('zeliumMenuGroupSafety'),
       tabs: [
-        {icon: 'zl:shield', pages: [r.PRIVACY]},
+        {
+          label: loadTimeData.getString('zeliumMenuPrivacy'),
+          icon: 'zl:shield',
+          pages: [r.PRIVACY],
+        },
         {
           title: loadTimeData.getString('siteSettings'),
           icon: 'zl:globe',
@@ -91,11 +105,8 @@ export function getZeliumAreas(): ZeliumArea[] {
     for (const tab of area.tabs) {
       const pages = tab.pages.filter((page): page is Route => !!page);
       if (pages.length > 0) {
-        tabs.push({
-          title: tab.title || pages[0].title || '',
-          icon: tab.icon,
-          pages,
-        });
+        const title = tab.title || pages[0].title || '';
+        tabs.push({title, label: tab.label || title, icon: tab.icon, pages});
       }
     }
     if (tabs.length > 0) {

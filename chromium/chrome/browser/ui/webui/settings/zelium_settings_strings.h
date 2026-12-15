@@ -12,7 +12,8 @@
 namespace settings {
 
 // Adds the strings of zelium's own settings to chrome://settings: the
-// Appearance page's groups, cards and rows, and the areas of the sidebar.
+// Appearance page's groups, cards and rows, and the areas and short item
+// names of the sidebar.
 inline void AddZeliumStrings(content::WebUIDataSource* html_source) {
   static constexpr webui::LocalizedString kLocalizedStrings[] = {
       {"zeliumLayoutOnlySidebar", IDS_SETTINGS_ZELIUM_LAYOUT_ONLY_SIDEBAR},
@@ -78,6 +79,7 @@ inline void AddZeliumStrings(content::WebUIDataSource* html_source) {
       {"zeliumMenuGroupLook", IDS_SETTINGS_ZELIUM_MENU_GROUP_LOOK},
       {"zeliumMenuGroupSafety", IDS_SETTINGS_ZELIUM_MENU_GROUP_SAFETY},
       {"zeliumMenuGroupAdvanced", IDS_SETTINGS_ZELIUM_MENU_GROUP_ADVANCED},
+      {"zeliumMenuPrivacy", IDS_SETTINGS_ZELIUM_MENU_PRIVACY},
       {"zeliumStartupBoost", IDS_SETTINGS_ZELIUM_STARTUP_BOOST},
       {"zeliumStartupBoostDescription",
        IDS_SETTINGS_ZELIUM_STARTUP_BOOST_DESCRIPTION},

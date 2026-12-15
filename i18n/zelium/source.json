@@ -57,6 +57,7 @@
   "IDS_SETTINGS_ZELIUM_MENU_GROUP_LOOK": "Look",
   "IDS_SETTINGS_ZELIUM_MENU_GROUP_SAFETY": "Safety",
   "IDS_SETTINGS_ZELIUM_MENU_GROUP_ADVANCED": "Advanced",
+  "IDS_SETTINGS_ZELIUM_MENU_PRIVACY": "Privacy",
   "IDS_SETTINGS_ZELIUM_STARTUP_BOOST": "Startup boost",
   "IDS_SETTINGS_ZELIUM_STARTUP_BOOST_DESCRIPTION": "After you close the last window, Zelium restarts in the background so it opens faster. Quit Zelium to stop it.",
   "IDS_SETTINGS_ZELIUM_STARTUP_BOOST_AT_LOGIN": "Start in background at login",

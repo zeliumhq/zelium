@@ -57,6 +57,7 @@
   "IDS_SETTINGS_ZELIUM_MENU_GROUP_LOOK": "Stile",
   "IDS_SETTINGS_ZELIUM_MENU_GROUP_SAFETY": "Protezione",
   "IDS_SETTINGS_ZELIUM_MENU_GROUP_ADVANCED": "Avanzate",
+  "IDS_SETTINGS_ZELIUM_MENU_PRIVACY": "Privacy",
   "IDS_SETTINGS_ZELIUM_STARTUP_BOOST": "Avvio rapido",
   "IDS_SETTINGS_ZELIUM_STARTUP_BOOST_DESCRIPTION": "Dopo la chiusura dell'ultima finestra, Zelium si riavvia in background per aprirsi più velocemente. Esci da Zelium per interromperlo.",
   "IDS_SETTINGS_ZELIUM_STARTUP_BOOST_AT_LOGIN": "Avvia in background all'accesso",

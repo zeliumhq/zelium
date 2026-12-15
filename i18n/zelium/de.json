@@ -57,6 +57,7 @@
   "IDS_SETTINGS_ZELIUM_MENU_GROUP_LOOK": "Aussehen",
   "IDS_SETTINGS_ZELIUM_MENU_GROUP_SAFETY": "Schutz",
   "IDS_SETTINGS_ZELIUM_MENU_GROUP_ADVANCED": "Erweitert",
+  "IDS_SETTINGS_ZELIUM_MENU_PRIVACY": "Datenschutz",
   "IDS_SETTINGS_ZELIUM_STARTUP_BOOST": "Startbeschleunigung",
   "IDS_SETTINGS_ZELIUM_STARTUP_BOOST_DESCRIPTION": "Nachdem Sie das letzte Fenster geschlossen haben, startet Zelium im Hintergrund neu, damit es schneller öffnet. Beenden Sie Zelium, um das zu stoppen.",
   "IDS_SETTINGS_ZELIUM_STARTUP_BOOST_AT_LOGIN": "Bei der Anmeldung im Hintergrund starten",

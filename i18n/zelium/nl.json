@@ -57,6 +57,7 @@
   "IDS_SETTINGS_ZELIUM_MENU_GROUP_LOOK": "Uiterlijk",
   "IDS_SETTINGS_ZELIUM_MENU_GROUP_SAFETY": "Bescherming",
   "IDS_SETTINGS_ZELIUM_MENU_GROUP_ADVANCED": "Geavanceerd",
+  "IDS_SETTINGS_ZELIUM_MENU_PRIVACY": "Privacy",
   "IDS_SETTINGS_ZELIUM_STARTUP_BOOST": "Snellere start",
   "IDS_SETTINGS_ZELIUM_STARTUP_BOOST_DESCRIPTION": "Nadat je het laatste venster sluit, start Zelium opnieuw op de achtergrond zodat het sneller opent. Sluit Zelium af om dit te stoppen.",
   "IDS_SETTINGS_ZELIUM_STARTUP_BOOST_AT_LOGIN": "Op de achtergrond starten bij inloggen",
