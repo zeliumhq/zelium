@@ -13,7 +13,9 @@
 #include "base/command_line.h"
 #include "base/functional/bind.h"
 #include "base/location.h"
+#include "base/memory/scoped_refptr.h"
 #include "base/no_destructor.h"
+#include "base/one_shot_event.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/task/thread_pool.h"
 #include "build/build_config.h"
@@ -36,6 +38,13 @@
 #include "components/prefs/pref_registry_simple.h"
 #include "components/prefs/pref_service.h"
 #include "content/public/common/content_switches.h"
+#include "extensions/browser/extension_registry.h"
+#include "extensions/browser/extension_system.h"
+#include "extensions/browser/process_manager.h"
+#include "extensions/common/extension.h"
+#include "extensions/common/manifest_handlers/background_info.h"
+#include "extensions/common/mojom/api_permission_id.mojom-shared.h"
+#include "extensions/common/permissions/permissions_data.h"
 
 #if BUILDFLAG(IS_LINUX)
 #include "base/nix/xdg_util.h"
@@ -68,6 +77,10 @@ bool HasNoBrowserWindows() {
   GlobalBrowserCollection* collection = GlobalBrowserCollection::GetInstance();
   return !collection || collection->IsEmpty();
 }
+
+// Set once a background launch holds back no extension any more: its first
+// window opened, it waits for no window, or the manager is gone.
+bool g_extension_deferral_over = false;
 
 }  // namespace
 
@@ -115,9 +128,21 @@ StartupBoostManager::StartupBoostManager(PrefService* local_state,
         KeepAliveOrigin::BACKGROUND_MODE_MANAGER,
         KeepAliveRestartOption::ENABLED);
     if (profile) {
+      Profile* original_profile = profile->GetOriginalProfile();
       profile_keep_alive_ = ScopedProfileKeepAlive::TryAcquire(
-          profile->GetOriginalProfile(),
-          ProfileKeepAliveOrigin::kBackgroundMode);
+          original_profile, ProfileKeepAliveOrigin::kBackgroundMode);
+      // Those extensions that block requests start now, the others with the
+      // first window (ShouldDeferExtensionStartup()). The extension system is
+      // ready by now, as loading the profile readies it; the task runs once
+      // the main loop does.
+      if (extensions::ExtensionSystem* extension_system =
+              extensions::ExtensionSystem::Get(original_profile)) {
+        extension_system->ready().Post(
+            FROM_HERE,
+            base::BindOnce(&StartupBoostManager::StartRequestBlockingExtensions,
+                           weak_factory_.GetWeakPtr(),
+                           original_profile->GetWeakPtr()));
+      }
     }
     StartSettleTimer();
     StartUpdateChecks();
@@ -129,6 +154,9 @@ StartupBoostManager::StartupBoostManager(PrefService* local_state,
 }
 
 StartupBoostManager::~StartupBoostManager() {
+  // The main loop has ended: nothing is held back, and nothing starts now.
+  g_extension_deferral_over = true;
+  deferred_extensions_started_ = true;
   ReleaseKeepAlives();
 }
 
@@ -172,6 +200,11 @@ void StartupBoostManager::OnQuitCancelled() {
 }
 
 void StartupBoostManager::OnBrowserCreated(BrowserWindowInterface* browser) {
+  // ChromeProcessManagerDelegate starts the extensions of the window's
+  // profile, whichever of us it tells first; this starts those of the other
+  // loaded profiles.
+  StartDeferredExtensions();
+
   // A window waits for the user: its close starts the next binary, as any
   // close does.
   StopUpdateChecks();
@@ -246,6 +279,63 @@ void StartupBoostManager::StartSettleTimer() {
       FROM_HERE, std::clamp(kSettleDelay - elapsed, base::TimeDelta(),
                             kSettleDelay),
       base::BindOnce(&StartupBoostManager::Settle, base::Unretained(this)));
+}
+
+void StartupBoostManager::StartRequestBlockingExtensions(
+    base::WeakPtr<Profile> profile) {
+  // A window opened first, which started all of them, or the process waits no
+  // more.
+  if (!profile || !ShouldDeferExtensionStartup() ||
+      browser_shutdown::IsTryingToQuit()) {
+    return;
+  }
+  extensions::ProcessManager* process_manager =
+      extensions::ProcessManager::Get(profile.get());
+  if (!process_manager) {
+    return;
+  }
+  // What ProcessManager::CreateStartupBackgroundHosts() does for these alone.
+  // When the window opens, it skips their pages, which exist
+  // (ProcessManager::CreateBackgroundHost() makes one per extension), and sends
+  // them runtime.onStartup with the others.
+  for (const scoped_refptr<const extensions::Extension>& extension :
+       extensions::ExtensionRegistry::Get(profile.get())->enabled_extensions()) {
+    if (extensions::BackgroundInfo::HasPersistentBackgroundPage(
+            extension.get()) &&
+        extension->permissions_data()->HasAPIPermission(
+            extensions::mojom::APIPermissionID::kWebRequestBlocking)) {
+      process_manager->CreateBackgroundHost(
+          extension.get(),
+          extensions::BackgroundInfo::GetBackgroundURL(extension.get()));
+    }
+  }
+}
+
+void StartupBoostManager::StartDeferredExtensions() {
+  // From now on ShouldDeferExtensionStartup() is false, so the calls below
+  // start what they find held back, and so does a profile that loads later.
+  g_extension_deferral_over = true;
+  // A process on its way out starts nothing; if it stays after all (a quit
+  // cancelled), the next window starts them.
+  if (!background_launch_ || deferred_extensions_started_ ||
+      browser_shutdown::IsTryingToQuit() ||
+      browser_shutdown::HasShutdownStarted() ||
+      g_browser_process->IsShuttingDown()) {
+    return;
+  }
+  deferred_extensions_started_ = true;
+  // ChromeProcessManagerDelegate::OnProfileAdded() does the same for a profile
+  // that loads. ProcessManager starts its extensions once, whoever asks.
+  ProfileManager* profile_manager = g_browser_process->profile_manager();
+  if (!profile_manager) {
+    return;
+  }
+  for (Profile* profile : profile_manager->GetLoadedProfiles()) {
+    if (extensions::ProcessManager* process_manager =
+            extensions::ProcessManager::Get(profile)) {
+      process_manager->MaybeCreateStartupBackgroundHosts();
+    }
+  }
 }
 
 void StartupBoostManager::StartUpdateChecks() {
@@ -449,6 +539,10 @@ void StartupBoostManager::ReleaseKeepAlives() {
   std::unique_ptr<ScopedKeepAlive> keep_alive = std::move(keep_alive_);
   profile_keep_alive.reset();
   keep_alive.reset();
+  // A process that waits for no window, as Startup boost was turned off and
+  // something else keeps it alive, runs its extensions as any process does. One
+  // that has begun to shut down starts nothing.
+  StartDeferredExtensions();
 }
 
 void RegisterLocalStatePrefs(PrefRegistrySimple* registry) {
@@ -463,18 +557,35 @@ bool IsQuitCommandLine(const base::CommandLine& command_line) {
   return command_line.HasSwitch(kQuitSwitch);
 }
 
+bool IsBackgroundLaunch() {
+  static std::optional<bool> background_launch;
+  if (!background_launch) {
+    PrefService* local_state =
+        g_browser_process ? g_browser_process->local_state() : nullptr;
+    if (!local_state) {
+      return false;
+    }
+    const base::CommandLine& command_line =
+        *base::CommandLine::ForCurrentProcess();
+    background_launch = command_line.HasSwitch(::switches::kNoStartupWindow) &&
+                        local_state->GetBoolean(kEnabledPref) &&
+                        !IsAutomated(command_line);
+  }
+  return *background_launch;
+}
+
+bool ShouldDeferExtensionStartup() {
+  return !g_extension_deferral_over && IsBackgroundLaunch() &&
+         HasNoBrowserWindows();
+}
+
 void OnBrowserStarting(Profile* profile) {
   PrefService* local_state = g_browser_process->local_state();
   if (!local_state || Instance()) {
     return;
   }
-  const base::CommandLine& command_line =
-      *base::CommandLine::ForCurrentProcess();
-  const bool background_launch =
-      command_line.HasSwitch(::switches::kNoStartupWindow) &&
-      local_state->GetBoolean(kEnabledPref) && !IsAutomated(command_line);
   Instance() = std::make_unique<StartupBoostManager>(local_state, profile,
-                                                     background_launch);
+                                                     IsBackgroundLaunch());
 }
 
 void OnMainMessageLoopEnded() {

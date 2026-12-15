@@ -25,11 +25,15 @@ void RegisterLocalStatePrefs(PrefRegistrySimple* registry);
 
 // chrome/browser/chrome_browser_main.cc
 bool IsQuitCommandLine(const base::CommandLine& command_line);
+bool IsBackgroundLaunch();
 void OnBrowserStarting(Profile* profile);
 void OnMainMessageLoopEnded();
 
 // chrome/browser/ui/startup/startup_browser_creator.cc
 bool HandleCommandLineFromAnotherProcess(const base::CommandLine& command_line);
+
+// chrome/browser/extensions/chrome_process_manager_delegate.cc
+bool ShouldDeferExtensionStartup();
 
 // chrome/browser/lifetime/application_lifetime_desktop.cc
 void OnQuitRequested();
