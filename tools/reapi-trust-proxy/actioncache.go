@@ -169,16 +169,17 @@ func (c *actionCache) acceptable(ar *rpb.ActionResult) error {
 	if ar == nil {
 		return fmt.Errorf("missing action_result")
 	}
-	if ar.ExitCode != 0 {
-		return fmt.Errorf("refusing to cache a failed action (exit code %d)", ar.ExitCode)
-	}
 	return validateActionResult(ar)
 }
 
-// validateActionResult checks that every digest is a well-formed SHA-256
-// digest, that inline contents (stdout, stderr, files) match their digests,
-// and that every output path stays inside the action's working directory.
+// validateActionResult checks that the action succeeded, that every digest is a
+// well-formed SHA-256 digest, that inline contents (stdout, stderr, files)
+// match their digests, and that every output path stays inside the action's
+// working directory.
 func validateActionResult(ar *rpb.ActionResult) error {
+	if ar.ExitCode != 0 {
+		return fmt.Errorf("refusing failed action (exit code %d)", ar.ExitCode)
+	}
 	for _, f := range ar.OutputFiles {
 		if err := validOutputPath(f.Path); err != nil {
 			return fmt.Errorf("output %q: %w", f.Path, err)
