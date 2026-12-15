@@ -1,0 +1,32 @@
+/* Copyright 2026 The zelium Authors
+ * You can use, redistribute, and/or modify this source code under
+ * the terms of the GPL-3.0 license that can be found in the LICENSE file. */
+
+/* #css_wrapper_metadata_start
+ * #type=style-lit
+ * #import=chrome://resources/cr_elements/cr_shared_style_lit.css.js
+ * #import=chrome://resources/cr_elements/md_select_lit.css.js
+ * #import=../settings_shared_lit.css.js
+ * #import=../settings_vars.css.js
+ * #include=cr-shared-style-lit settings-shared-lit md-select-lit
+ * #css_wrapper_metadata_end */
+
+/* The row of a card (zelium_cards.ts): the host carries the card's edges and
+ * hairline, so the row inside draws no separator of its own (.first). */
+:host {
+  display: block;
+}
+
+/* Restart stands before the menu, so the menu keeps the place of the
+ * controls in the rows around it. */
+#restart {
+  flex: none;
+  margin-inline-end: 8px;
+}
+
+/* Wider than a menu's 200px, which cut "System: English (United States)"
+ * and most names given in two languages. */
+#select {
+  --md-select-width: 280px;
+  flex: none;
+}
