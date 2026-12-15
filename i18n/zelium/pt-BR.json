@@ -57,6 +57,7 @@
   "IDS_SETTINGS_ZELIUM_MENU_GROUP_LOOK": "Visual",
   "IDS_SETTINGS_ZELIUM_MENU_GROUP_SAFETY": "Proteção",
   "IDS_SETTINGS_ZELIUM_MENU_GROUP_ADVANCED": "Avançado",
+  "IDS_SETTINGS_ZELIUM_MENU_PRIVACY": "Privacidade",
   "IDS_SETTINGS_ZELIUM_STARTUP_BOOST": "Inicialização acelerada",
   "IDS_SETTINGS_ZELIUM_STARTUP_BOOST_DESCRIPTION": "Depois que você fecha a última janela, o Zelium é reiniciado em segundo plano para abrir mais rápido. Saia do Zelium para interromper isso.",
   "IDS_SETTINGS_ZELIUM_STARTUP_BOOST_AT_LOGIN": "Iniciar em segundo plano ao fazer login",

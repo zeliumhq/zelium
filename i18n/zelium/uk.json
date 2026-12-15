@@ -57,6 +57,7 @@
   "IDS_SETTINGS_ZELIUM_MENU_GROUP_LOOK": "Вигляд",
   "IDS_SETTINGS_ZELIUM_MENU_GROUP_SAFETY": "Захист",
   "IDS_SETTINGS_ZELIUM_MENU_GROUP_ADVANCED": "Додатково",
+  "IDS_SETTINGS_ZELIUM_MENU_PRIVACY": "Конфіденційність",
   "IDS_SETTINGS_ZELIUM_STARTUP_BOOST": "Прискорення запуску",
   "IDS_SETTINGS_ZELIUM_STARTUP_BOOST_DESCRIPTION": "Після закриття останнього вікна Zelium перезапускається у фоні, щоб швидше відкриватися. Щоб зупинити його, вийдіть із Zelium.",
   "IDS_SETTINGS_ZELIUM_STARTUP_BOOST_AT_LOGIN": "Запускати у фоні під час входу в систему",

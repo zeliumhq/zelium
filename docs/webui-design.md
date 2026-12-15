@@ -48,17 +48,22 @@ directly.
   rows keep the arrow.
 - The menu has more tabs than Chromium's pages, in areas named by eyebrows (sentence case, 12 px,
   weight 500, `--zl-faint`): Browser (General, Search engine, Downloads, Languages, Profiles), Look
-  (Appearance, Accessibility), Safety (Privacy and security, Site settings) and Advanced
-  (Performance, System, Reset settings), with Extensions and About at its foot. The areas were
-  Privacy and System until the user pointed out on 2026-12-12 that each repeated the item under
-  it. No area name repeats a word of its items. `getZeliumTabs()`
-  in `route.ts` defines them. A tab can hold several of Chromium's pages, which settings-main shows
-  one after another (General is On startup and Default browser). Each item has an outline icon
+  (Appearance, Accessibility), Safety (Privacy, Site settings) and Advanced (Performance, System,
+  Reset settings), with Extensions and About at its foot. The areas were Privacy and System until
+  the user pointed out on 2026-12-12 that each repeated the item under it. No area name repeats a
+  word of its items. `getZeliumAreas()` in `zelium_tabs.ts` defines them. A tab can hold several
+  of Chromium's pages, which settings-main shows one after another (General is On startup and
+  Default browser). Each item has an outline icon
   from the `zl:` set in `cr_elements/icons.html.ts`. The area names are
   `IDS_SETTINGS_ZELIUM_MENU_GROUP_*`.
+- An item may have a shorter name than its tab's title where the area's name says the rest:
+  Privacy and security is Privacy under Safety (`IDS_SETTINGS_ZELIUM_MENU_PRIVACY`), since
+  Chromium's Russian "Конфиденциальность и безопасность" ended in an ellipsis in the sidebar
+  (2026-12-15). The page keeps the full name as its heading, where there is room for it and no
+  area name says the rest, and its section's title, which repeats the heading, stays hidden.
 - An item's name stays on one line and ends in an ellipsis where the sidebar is too narrow for it,
-  as for Chromium's Russian "Конфиденциальность и безопасность"; the item then shows the whole
-  name in its tooltip, set as the pointer comes over it (`zelium_settings_menu.html.ts`). The
+  as a long translation can; the item then shows the whole name in its tooltip, set as the
+  pointer comes over it (`zelium_settings_menu.html.ts`). The
   menu keeps the sidebar's width: Chromium's `min-width: fit-content` on `#menu` widened it to
   its longest name and put a horizontal scrollbar under the sidebar (seen 2026-12-15).
 - settings-main shows the tab's title as an h1. A section whose title repeats it hides its own and

@@ -57,6 +57,7 @@
   "IDS_SETTINGS_ZELIUM_MENU_GROUP_LOOK": "Styl",
   "IDS_SETTINGS_ZELIUM_MENU_GROUP_SAFETY": "Ochrona",
   "IDS_SETTINGS_ZELIUM_MENU_GROUP_ADVANCED": "Zaawansowane",
+  "IDS_SETTINGS_ZELIUM_MENU_PRIVACY": "Prywatność",
   "IDS_SETTINGS_ZELIUM_STARTUP_BOOST": "Przyspieszenie uruchamiania",
   "IDS_SETTINGS_ZELIUM_STARTUP_BOOST_DESCRIPTION": "Po zamknięciu ostatniego okna Zelium uruchamia się ponownie w tle, aby otwierać się szybciej. Zakończ Zelium, aby to zatrzymać.",
   "IDS_SETTINGS_ZELIUM_STARTUP_BOOST_AT_LOGIN": "Uruchamiaj w tle po zalogowaniu",

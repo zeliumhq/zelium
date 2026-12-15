@@ -27,7 +27,7 @@ export function getHtml(this: SettingsMenuElement) {
         <a role="menuitem" id="${tab.pages[0].path.slice(1)}"
             href="${tab.pages[0].path}" class="cr-nav-menu-item">
           <cr-icon icon="${tab.icon}"></cr-icon>
-          <span class="menu-label">${tab.title}</span>
+          <span class="menu-label">${tab.label}</span>
         </a>
       `)}
     `)}

@@ -57,6 +57,7 @@
   "IDS_SETTINGS_ZELIUM_MENU_GROUP_LOOK": "Zobrazení",
   "IDS_SETTINGS_ZELIUM_MENU_GROUP_SAFETY": "Bezpečnost",
   "IDS_SETTINGS_ZELIUM_MENU_GROUP_ADVANCED": "Pokročilé",
+  "IDS_SETTINGS_ZELIUM_MENU_PRIVACY": "Soukromí",
   "IDS_SETTINGS_ZELIUM_STARTUP_BOOST": "Zrychlené spouštění",
   "IDS_SETTINGS_ZELIUM_STARTUP_BOOST_DESCRIPTION": "Po zavření posledního okna se Zelium znovu spustí na pozadí, aby se otevřelo rychleji. Chcete-li to zastavit, ukončete Zelium.",
   "IDS_SETTINGS_ZELIUM_STARTUP_BOOST_AT_LOGIN": "Spouštět na pozadí po přihlášení",

@@ -195,6 +195,9 @@
   <message name="IDS_SETTINGS_ZELIUM_MENU_GROUP_ADVANCED" desc="The small heading over the group of items in the settings sidebar about the computer the browser runs on and its upkeep: Performance, System and Reset settings. It must not repeat a word of the items under it.">
     Advanced
   </message>
+  <message name="IDS_SETTINGS_ZELIUM_MENU_PRIVACY" desc="The label of the item in the settings sidebar that opens the Privacy and security page. It stands under the Safety heading, which says the rest, so it is as short as the language allows, one word where it can be. The page keeps its full name as its heading.">
+    Privacy
+  </message>
 
   <!-- Startup boost: see docs/startup-boost.md -->
   <message name="IDS_SETTINGS_ZELIUM_STARTUP_BOOST" desc="Label of the toggle on the System page of settings that keeps the browser running in the background after its last window closes, so that it opens faster next time. Named after the same feature of Microsoft Edge.">

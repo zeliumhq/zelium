@@ -57,6 +57,7 @@
   "IDS_SETTINGS_ZELIUM_MENU_GROUP_LOOK": "Tasarım",
   "IDS_SETTINGS_ZELIUM_MENU_GROUP_SAFETY": "Koruma",
   "IDS_SETTINGS_ZELIUM_MENU_GROUP_ADVANCED": "Gelişmiş",
+  "IDS_SETTINGS_ZELIUM_MENU_PRIVACY": "Gizlilik",
   "IDS_SETTINGS_ZELIUM_STARTUP_BOOST": "Başlatma hızlandırma",
   "IDS_SETTINGS_ZELIUM_STARTUP_BOOST_DESCRIPTION": "Son pencereyi kapattıktan sonra Zelium daha hızlı açılması için arka planda yeniden başlar. Bunu durdurmak için Zelium'dan çıkın.",
   "IDS_SETTINGS_ZELIUM_STARTUP_BOOST_AT_LOGIN": "Oturum açılınca arka planda başlat",
