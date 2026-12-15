@@ -274,6 +274,10 @@ prepare() {
   if [[ -d $repo/chromium ]]; then
     python3 "$helium/utils/mount.py" mount -d "$repo/chromium" "$src" || return 1
   fi
+  # Helium's translations and zelium's own go into the tree's .xtb files. A file is written only
+  # when its content changes, so a sync that changes nothing repacks nothing (docs/translations.md).
+  say "applying translations"
+  python3 "$repo/scripts/apply_i18n.py" --tree "$src" --quiet || return 1
 
   say "writing GN args for $out"
   mkdir -p "$src/$out"

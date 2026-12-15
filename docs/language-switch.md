@@ -133,8 +133,9 @@ asks first (`relaunch-confirmation-dialog`), then restarts through `LifetimeBrow
   a new process, which reads the new language as well.
 - GTK's own dialogs (the file chooser, the print dialog) and other parts that GTK or the desktop
   draw take their language from the environment, which the browser doesn't change.
-- Zelium's own strings have no translations: they stay English in every language, this row's
-  included, which keeps it easy to find after a wrong pick.
+- Zelium's own strings are translated into 16 languages (`docs/translations.md`) and stay
+  English in the others. This row is translated too; the menu names every language in itself
+  (`Deutsch`, `Русский`), so a wrong pick can still be undone from it.
 - `--lang` locks the row, with a note that says so. The `ApplicationLocaleValue` policy is Windows
   only, so on Linux nothing else does.
 - Languages the browser has no strings for aren't offered; picking one by hand in Local State

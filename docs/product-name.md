@@ -32,7 +32,10 @@ their messages, and zelium's patches keep applying.
 - ChromeOS, Chromebook and `chrome://` addresses. The pattern wants the whole word with its
   capital letter.
 - A name with an ending glued to it, as Finnish writes "Chromiumin". Helium's script misses
-  those as well.
+  those as well. In Helium's translations `scripts/apply_i18n.py` renames them when it writes
+  them into the tree (`docs/translations.md`); Chromium's keep them.
+- In a translation, Helium's services, servers and partner are renamed: grit knows them by the
+  English words after the name, which a translation doesn't have.
 
 ## Not renamed
 
