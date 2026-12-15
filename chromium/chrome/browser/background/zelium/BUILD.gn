@@ -1,0 +1,52 @@
+# Copyright 2026 The zelium Authors
+# You can use, redistribute, and/or modify this source code under
+# the terms of the GPL-3.0 license that can be found in the LICENSE file.
+
+# Startup boost (docs/startup-boost.md).
+
+# What Chromium's files include: the functions they call and the names of the
+# prefs. Neither header includes anything, so a change to the feature
+# rebuilds none of the files around it.
+source_set("hooks") {
+  public = [
+    "startup_boost_hooks.h",
+    "startup_boost_prefs.h",
+  ]
+}
+
+if (!is_android) {
+  source_set("zelium") {
+    sources = [
+      "startup_boost_manager.cc",
+      "startup_boost_manager.h",
+    ]
+    if (is_linux) {
+      sources += [
+        "startup_boost_autostart_linux.cc",
+        "startup_boost_autostart_linux.h",
+      ]
+    }
+
+    deps = [
+      ":hooks",
+      "//base",
+      "//chrome/app:branded_strings",
+      "//chrome/app:zelium_strings",
+      "//chrome/browser:browser_process",
+      "//chrome/browser/lifetime",
+      "//chrome/browser/lifetime:termination_notification",
+      "//chrome/browser/profiles:profile",
+      "//chrome/browser/profiles:profile_manager",
+      "//chrome/browser/profiles:profile_util",
+      "//chrome/browser/profiles/keep_alive",
+      "//chrome/browser/ui/browser_window",
+      "//chrome/common",
+      "//chrome/common:constants",
+      "//chrome/common:non_code_constants",
+      "//components/keep_alive_registry",
+      "//components/prefs",
+      "//content/public/common",
+      "//ui/base",
+    ]
+  }
+}
