@@ -10,35 +10,16 @@
 
 import {html} from 'chrome://resources/lit/v3_0/lit.rollup.js';
 
-import {getZeliumAreas} from '../zelium_tabs.js';
+import {getZeliumAreas, onZeliumMenuMouseover} from '../zelium_tabs.js';
 
 import type {SettingsMenuElement} from './settings_menu.js';
-
-/**
- * Gives an item whose name ends in an ellipsis the whole name as its tooltip
- * when the pointer comes over it, and takes it away again once the name fits.
- * Extensions keeps a tooltip of its own.
- */
-function onMenuMouseOver(e: MouseEvent) {
-  const item = (e.target as Element).closest<HTMLElement>(
-      '.cr-nav-menu-item:not(#extensionsLink)');
-  const label = item?.querySelector<HTMLElement>('.menu-label');
-  if (!item || !label) {
-    return;
-  }
-  if (label.scrollWidth > label.clientWidth) {
-    item.title = label.textContent || '';
-  } else {
-    item.removeAttribute('title');
-  }
-}
 
 export function getHtml(this: SettingsMenuElement) {
   return html`<!--_html_template_start_-->
 <div role="navigation">
   <cr-menu-selector id="menu" selectable="a:not(#extensionsLink)"
       attr-for-selected="href" @iron-activate="${this.onIronActivate_}"
-      @click="${this.onLinkClick_}" @mouseover="${onMenuMouseOver}"
+      @click="${this.onLinkClick_}" @mouseover="${onZeliumMenuMouseover}"
       selected-attribute="selected">
     ${getZeliumAreas().map(area => html`
       <div class="area-name" role="presentation">${area.title}</div>
