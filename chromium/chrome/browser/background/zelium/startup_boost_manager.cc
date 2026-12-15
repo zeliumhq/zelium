@@ -31,6 +31,7 @@
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/profiles/profile_manager.h"
 #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
+#include "chrome/common/buildflags.h"
 #include "chrome/common/chrome_switches.h"
 #include "chrome/common/pref_names.h"
 #include "components/keep_alive_registry/keep_alive_types.h"
@@ -74,6 +75,9 @@ bool IsAutomated(const base::CommandLine& command_line) {
 }
 
 bool HasNoBrowserWindows() {
+  if (!g_browser_process) {
+    return true;
+  }
   GlobalBrowserCollection* collection = GlobalBrowserCollection::GetInstance();
   return !collection || collection->IsEmpty();
 }
@@ -291,7 +295,9 @@ void StartupBoostManager::StartRequestBlockingExtensions(
   }
   extensions::ProcessManager* process_manager =
       extensions::ProcessManager::Get(profile.get());
-  if (!process_manager) {
+  extensions::ExtensionRegistry* registry =
+      extensions::ExtensionRegistry::Get(profile.get());
+  if (!process_manager || !registry) {
     return;
   }
   // What ProcessManager::CreateStartupBackgroundHosts() does for these alone.
@@ -299,7 +305,7 @@ void StartupBoostManager::StartRequestBlockingExtensions(
   // (ProcessManager::CreateBackgroundHost() makes one per extension), and sends
   // them runtime.onStartup with the others.
   for (const scoped_refptr<const extensions::Extension>& extension :
-       extensions::ExtensionRegistry::Get(profile.get())->enabled_extensions()) {
+       registry->enabled_extensions()) {
     if (extensions::BackgroundInfo::HasPersistentBackgroundPage(
             extension.get()) &&
         extension->permissions_data()->HasAPIPermission(
@@ -575,8 +581,19 @@ bool IsBackgroundLaunch() {
 }
 
 bool ShouldDeferExtensionStartup() {
-  return !g_extension_deferral_over && IsBackgroundLaunch() &&
-         HasNoBrowserWindows();
+  if (g_extension_deferral_over || !IsBackgroundLaunch() ||
+      !HasNoBrowserWindows()) {
+    return false;
+  }
+#if BUILDFLAG(ENABLE_BACKGROUND_MODE)
+  // Chromium's background mode runs background apps without windows.
+  if (g_browser_process && g_browser_process->local_state() &&
+      g_browser_process->local_state()->GetBoolean(
+          prefs::kBackgroundModeEnabled)) {
+    return false;
+  }
+#endif
+  return true;
 }
 
 void OnBrowserStarting(Profile* profile) {
@@ -604,9 +621,11 @@ bool HandleCommandLineFromAnotherProcess(
     return true;
   }
   // Another background launch (the login's, as Zelium already runs) opens
-  // nothing and is no launch of the user's.
+  // nothing and is no launch of the user's. Returning true while windowless
+  // stops ProcessCommandLineWithProfile() from loading every last-opened
+  // profile for nothing.
   if (command_line.HasSwitch(::switches::kNoStartupWindow)) {
-    return false;
+    return HasNoBrowserWindows();
   }
 #if BUILDFLAG(IS_LINUX)
   // A launch into a process without windows may restore the last session
