@@ -27,9 +27,10 @@ void SetLaunchAtLogin(bool enabled);
 std::string GetAutostartFileName(const base::FilePath& user_data_dir);
 
 // The command the entry runs: the launcher in ZELIUM_LAUNCHER (scripts/pack's
-// launcher exports it, and it passes its own --user-data-dir), else the
-// wrapper in CHROME_WRAPPER (Helium's packages), else this binary, with this
-// process's --user-data-dir if it was given one; and --no-startup-window.
+// launcher exports it, and it passes its own --user-data-dir before the
+// arguments it is given), else the wrapper in CHROME_WRAPPER (Helium's
+// packages), else this binary; with this process's --user-data-dir if it was
+// given one, which wins over the launcher's; and --no-startup-window.
 base::CommandLine GetAutostartCommandLine(const base::FilePath& user_data_dir);
 
 // The whole desktop entry for `command`.

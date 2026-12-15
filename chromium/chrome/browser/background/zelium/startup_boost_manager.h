@@ -41,9 +41,19 @@ inline constexpr char kQuitSwitch[] = "zelium-quit";
 inline constexpr base::TimeDelta kSettleDelay = base::Seconds(30);
 
 // From this many failed background launches in a row on, closing the last
-// window starts no new one, until one settles (Zelium started at login) or
-// Startup boost is turned on again in the settings.
+// window starts no new one, until one settles (Zelium started at login),
+// Startup boost is turned on again in the settings, or kBackgroundRetryDelay
+// has passed since the last one.
 inline constexpr int kMaxBackgroundFailures = 2;
+
+// With kMaxBackgroundFailures reached, a window's close starts one background
+// launch again once the last one started this long ago, so Startup boost isn't
+// off for good where nothing at login lets one settle.
+inline constexpr base::TimeDelta kBackgroundRetryDelay = base::Hours(24);
+
+// How often a background launch waiting without windows looks for a new
+// binary, which it then starts in its place.
+inline constexpr base::TimeDelta kUpdateCheckInterval = base::Seconds(60);
 
 // Startup boost, Edge's way of making the browser open fast
 // (docs/startup-boost.md). Closing the last window lets Zelium exit as usual,
@@ -73,7 +83,8 @@ class StartupBoostManager : public BrowserCollectionObserver {
   void Quit();
 
   // Another process passed its command line on: the user launched Zelium, so
-  // a background launch has done its job and settles.
+  // a background launch has done its job, settles, and looks for a new binary
+  // no more.
   void OnUserLaunch();
 
   // A quit was asked for (chrome::CloseAllBrowsersAndQuit()) or the session
@@ -100,11 +111,29 @@ class StartupBoostManager : public BrowserCollectionObserver {
   // count it as a crash.
   void MarkCleanExit();
 
+  // Starts the settle timer for what is left of kSettleDelay.
+  void StartSettleTimer();
+
+  // While the background launch waits without windows, it looks for a new
+  // binary every kUpdateCheckInterval, off the UI thread.
+  void StartUpdateChecks();
+  void StopUpdateChecks();
+  void CheckForUpdate();
+  void OnUpdateCheckResult(bool update_pending);
+
   void OnEnabledChanged();
   void UpdateAutostart();
   void OnClosingAllBrowsers(bool closing);
   void OnAppTerminating();
+
+  // Whether anything rules out a background launch after this process, whatever
+  // ends it.
+  bool CanRelaunchInBackground() const;
+  // Whether this process's end is to start a background launch.
   bool ShouldRelaunchInBackground() const;
+  // Whether the crash-loop guard lets a window's close start a background
+  // launch.
+  bool IsBackgroundLaunchAllowed() const;
 
   // Lets go of the background process's keep-alives, after a return to the
   // message loop: letting go may start the shutdown.
@@ -116,16 +145,24 @@ class StartupBoostManager : public BrowserCollectionObserver {
   const base::Time launch_time_;
   bool settled_ = false;
   bool explicit_quit_ = false;
+  // The background launch let go of its keep-alives to start a new binary in
+  // its place.
+  bool relaunching_for_update_ = false;
+  bool update_check_pending_ = false;
 
   std::unique_ptr<ScopedKeepAlive> keep_alive_;
   std::unique_ptr<ScopedProfileKeepAlive> profile_keep_alive_;
 
   PrefChangeRegistrar registrar_;
   base::OneShotTimer settle_timer_;
+  base::RepeatingTimer update_check_timer_;
   base::CallbackListSubscription closing_all_browsers_subscription_;
   base::CallbackListSubscription app_terminating_subscription_;
   base::ScopedObservation<GlobalBrowserCollection, BrowserCollectionObserver>
       browser_collection_observation_{this};
+  // Invalidated when the update checks stop, so a check's reply that comes
+  // after it does nothing.
+  base::WeakPtrFactory<StartupBoostManager> update_check_weak_factory_{this};
   base::WeakPtrFactory<StartupBoostManager> weak_factory_{this};
 };
 

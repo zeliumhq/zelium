@@ -39,6 +39,12 @@ both, and `browser_shutdown` relaunches the binary with the process's switches,
 taken out (`GetRelaunchCommandLine()`, `kSwitchesToRemoveOnAutorestart`). `kWasRestarted` is not
 set: it would make the new process restore the last session in windows of its own.
 
+Only `ShutdownPreThreadsStop()` reads the two restart prefs, and it clears them. A shutdown that
+hangs or is killed after `OnAppTerminating()` leaves them set, and they would turn the next restart
+(chrome://restart, an update) into a background one, or keep Startup boost from relaunching at all
+(a pending restart rules it out, see below). The manager clears both when it is created, unless a
+quit has begun by then.
+
 A process started with `--no-startup-window` while Startup boost is on holds two keep-alives,
 the origins Chromium's own background mode uses (`KeepAliveOrigin::BACKGROUND_MODE_MANAGER`,
 `ProfileKeepAliveOrigin::kBackgroundMode`, so `keep_alive_types.h`, which most of the browser
@@ -46,6 +52,35 @@ includes, is unchanged): one for the browser process, one for the startup profil
 window lets go of them, after a return to the message loop; from then on the windows keep the
 process alive, as in any Zelium, and closing the last one starts the cycle again. Turning
 Startup boost off lets go of them too, and so does a quit.
+
+When the user launches Zelium into a process without windows and "Continue where you left off" is
+on, `StartupBrowserCreatorImpl::MaybeAsyncRestore()` restores the session, and its windows never
+pass through `OpenTabsInBrowser()`, which hands the launch's XDG activation token to the window.
+`HandleCommandLineFromAnotherProcess()` sets that token (`--xdg-activation-token`, or
+`--desktop-startup-id`) as the global one (`base::nix::SetActivationToken()`) whenever no browser
+window is open, so the first window that activates takes it and KWin on Wayland gives it the focus.
+`OpenTabsInBrowser()` takes the global token too, so it never lingers for a later window.
+
+## A new binary while waiting
+
+A background process that waits a long time without windows would go on running the old binary
+after an update or a new build unpacked over it. While it holds its keep-alives, it checks every
+60 seconds (`kUpdateCheckInterval`) whether the binary changed, with
+`upgrade_util::IsUpdatePendingRestart()` (the binary's modification time against the one
+`ChromeBrowserMainParts` saved at the start) on a `MayBlock`, `BEST_EFFORT` task. When it changed
+and the process still has no windows when the reply comes, the process starts the new binary in its
+place, the way a window's close does: it stops its timers, clears `bg_unclean_start` without
+counting a failure, and lets go of its keep-alives. `BrowserProcessImpl::Unpin()` then calls
+`chrome::ShutdownIfNeeded()`, which notifies `OnAppTerminating()` with no shutdown type
+(`kNotValid`), and the manager sets up the background relaunch, again without `kWasRestarted`. The
+crash-loop guard has no say there: the relaunch replaces a background process, it doesn't add one.
+`chrome::AttemptExit()` would not do: it is a quit (`OnClosingAllBrowsers(true)`).
+
+The checks stop when a window opens, the user launches Zelium, a quit begins, or the process ends.
+Chromium's own check, `BrowserProcessImpl::OnAutoupdateTimer()`, runs every six hours and restarts
+with `chrome::AttemptRestartWithMode(RelaunchMode::kBackground)`, which sets `kWasRestarted` and
+keeps session data; this one gets there first unless the binary changes in the minute before that
+timer fires.
 
 ## Quit and close
 
@@ -62,7 +97,11 @@ Closing the last window relaunches; quitting does not. Both end with
 
 It is cleared by a hook in `BrowserCloseManager::CancelBrowserClose()`: a beforeunload or
 downloads prompt that cancels the quit leaves the windows open, and closing them later is an
-ordinary close. The callback's false, which would say the same, is sent on macOS only.
+ordinary close. The callback's false says the same and clears it too; it comes from
+`UnloadController::CancelWindowClose()` on every platform when a beforeunload prompt cancels a
+window's close (on macOS also from a cancelled termination), but a quit cancelled at the downloads
+prompt sends none, hence the hook. A cancelled quit starts the settle timer again for what is left of
+the 30 seconds.
 
 No relaunch either when:
 
@@ -70,7 +109,8 @@ No relaunch either when:
   ends (`kNotValid`);
 - a restart is already set up (`kRestartLastSessionOnShutdown` is true: chrome://restart, an
   update, a flag change);
-- the browser is driven by a script (`--enable-automation`, `--headless`). `--test-type` is not
+- the browser is driven by a script (`--enable-automation`, `--remote-debugging-pipe`,
+  `--headless`). `--test-type` is not
   excluded: `scripts/zelium-gui` passes it to every instabox run;
 - a loaded profile is marked for deletion;
 - the crash-loop guard says so (below).
@@ -91,7 +131,7 @@ prefs of Local State count failed background launches:
 | Pref | Meaning |
 | --- | --- |
 | `zelium.startup_boost.bg_unclean_start` | a background launch is running and hasn't settled or exited cleanly |
-| `zelium.startup_boost.bg_launch_time` | when it started, for diagnosis |
+| `zelium.startup_boost.bg_launch_time` | when the last background launch started, for the daily retry |
 | `zelium.startup_boost.bg_crash_count` | failed background launches in a row |
 
 A background launch settles when the user launches Zelium in it (a command line through the
@@ -103,9 +143,18 @@ when:
 - it ends with a window close before it settled and the user never launched it: something else
   opened that window.
 
-Settling sets the count to 0. From `kMaxBackgroundFailures` (2) failures on, closing the last
-window starts no background launch, until one settles (Zelium started at login) or Startup boost
-is turned on again. A window of the background process clears `bg_unclean_start` without settling,
+Settling sets the count to 0. Settling and a clean exit write Local State at once, as the start
+does: a kill within the next ten seconds, before Local State's own write, would otherwise leave
+`bg_unclean_start` set and count a crash. A quit or the process's end stops the settle timer, so a
+settle at 30 seconds can't clear a failure that `OnAppTerminating()` has just counted.
+
+From `kMaxBackgroundFailures` (2) failures on, closing the last window starts no background
+launch, until one settles (Zelium started at login), Startup boost is turned on again, or a day
+(`kBackgroundRetryDelay`) has passed since the last background launch started
+(`bg_launch_time`): then one more is tried. It records its own launch time, so if it fails too,
+the next try is a day later; if it settles, the count goes back to 0. Without that, Startup boost
+would stay off for good wherever "Start in background at login" is off. A launch time ahead of
+the clock (the clock went back) allows a try as well. A window of the background process clears `bg_unclean_start` without settling,
 so a crash of the browser after that is not the background launch's, and an extension that opens
 a window at every start still counts.
 
@@ -126,7 +175,7 @@ start and on every change of the two prefs; an unchanged entry isn't rewritten.
 Type=Application
 Name=Zelium
 Comment=Preloads Zelium in the background so it opens faster
-Exec=/home/user/.local/share/zelium-dev/zelium-dev --no-startup-window
+Exec=/home/user/.local/share/zelium-dev/zelium-dev --user-data-dir=/home/user/.config/zelium-dev --no-startup-window
 TryExec=/home/user/.local/share/zelium-dev/zelium-dev
 Terminal=false
 X-GNOME-Autostart-enabled=true
@@ -138,8 +187,13 @@ X-GNOME-Autostart-Delay=15
 1. `$ZELIUM_LAUNCHER`, which `scripts/pack`'s launcher sets to its own path, so the login starts
    the browser with the launcher's user data directory, flags and `HELIUM_DESKTOP`;
 2. `$CHROME_WRAPPER`, which Helium's wrapper script sets;
-3. the binary itself, with `--user-data-dir` only when the process was given one: an explicit
-   `--user-data-dir` also changes the window's class.
+3. the binary itself.
+
+Then `--user-data-dir`, only when the process was given one: an explicit `--user-data-dir` also
+changes the window's class. The launcher passes its own before the arguments it is given, and the
+last `--user-data-dir` wins, so a profile started through the launcher with a directory of its own
+starts that directory at login, not the launcher's. Under the launcher the process always has the
+switch, so the entry always names the directory, the same one in the usual case.
 
 Arguments are quoted as the Desktop Entry Specification's Exec key asks. `TryExec` makes the
 desktop skip the entry once the program is gone. `X-GNOME-Autostart-Delay` lets the desktop come
@@ -171,7 +225,10 @@ up first on GNOME; KDE and systemd's `xdg-autostart-generator` ignore it.
 - The last window's close is `kWindowClose` only when nothing but windows keeps the browser alive
   (`UnloadController`: `IsKeepingAliveOnlyByBrowserOrigin()`). With a background app of Chromium's
   background mode, or another keep-alive held at that moment, the process stays or ends later with
-  no shutdown type, and no background launch follows.
+  no shutdown type, and no background launch follows. The same keep-alive keeps a background
+  process that found a new binary from exiting; it starts the new binary once that keep-alive goes,
+  unless a window opens first.
 - No unit tests yet. To check by hand, on the instabox: the close, relaunch, open, close cycle;
   Quit from the menu and from the desktop entry; a killed background process twice in a row; the
-  autostart entry on KDE.
+  autostart entry on KDE; a new build unpacked while a background process waits; the focus of a
+  restored session's window on KWin.

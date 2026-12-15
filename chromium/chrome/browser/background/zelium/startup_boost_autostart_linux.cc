@@ -140,16 +140,12 @@ std::string GetAutostartFileName(const base::FilePath& user_data_dir) {
 
 base::CommandLine GetAutostartCommandLine(const base::FilePath& user_data_dir) {
   std::unique_ptr<base::Environment> environment = base::Environment::Create();
+  base::FilePath program;
   if (std::optional<std::string> launcher =
           GetNonEmptyEnvVar(*environment, kLauncherEnvVar)) {
-    base::CommandLine command{base::FilePath(*launcher)};
-    command.AppendSwitch(::switches::kNoStartupWindow);
-    return command;
-  }
-
-  base::FilePath program;
-  if (std::optional<std::string> wrapper =
-          GetNonEmptyEnvVar(*environment, kWrapperEnvVar)) {
+    program = base::FilePath(*launcher);
+  } else if (std::optional<std::string> wrapper =
+                 GetNonEmptyEnvVar(*environment, kWrapperEnvVar)) {
     program = base::FilePath(*wrapper);
   } else {
     base::PathService::Get(base::FILE_EXE, &program);
@@ -157,7 +153,9 @@ base::CommandLine GetAutostartCommandLine(const base::FilePath& user_data_dir) {
   base::CommandLine command(program);
   // Only when this process was given one: an explicit --user-data-dir also
   // changes the window's class, which would part its windows from the
-  // desktop entry's icon.
+  // desktop entry's icon. A launcher or wrapper that passes one of its own
+  // puts the arguments it is given after it, and the last --user-data-dir
+  // wins, so the entry starts this directory and not the launcher's.
   if (base::CommandLine::ForCurrentProcess()->HasSwitch(
           ::switches::kUserDataDir)) {
     command.AppendSwitchPath(::switches::kUserDataDir, user_data_dir);

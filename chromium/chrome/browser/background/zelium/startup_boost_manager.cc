@@ -4,7 +4,10 @@
 
 #include "chrome/browser/background/zelium/startup_boost_manager.h"
 
+#include <algorithm>
 #include <memory>
+#include <optional>
+#include <string>
 #include <utility>
 
 #include "base/command_line.h"
@@ -12,6 +15,7 @@
 #include "base/location.h"
 #include "base/no_destructor.h"
 #include "base/task/single_thread_task_runner.h"
+#include "base/task/thread_pool.h"
 #include "build/build_config.h"
 #include "chrome/browser/background/zelium/startup_boost_prefs.h"
 #include "chrome/browser/browser_process.h"
@@ -34,7 +38,9 @@
 #include "content/public/common/content_switches.h"
 
 #if BUILDFLAG(IS_LINUX)
+#include "base/nix/xdg_util.h"
 #include "chrome/browser/background/zelium/startup_boost_autostart_linux.h"
+#include "chrome/browser/first_run/upgrade_util.h"
 #endif
 
 namespace zelium::startup_boost {
@@ -50,11 +56,17 @@ std::unique_ptr<StartupBoostManager>& Instance() {
   return *instance;
 }
 
-// A browser that a script drives (WebDriver, Puppeteer) or a headless one
-// stays ended when it ends, and does not wait in the background.
+// A browser that a script drives (WebDriver, Puppeteer, CDP over a pipe) or a
+// headless one stays ended when it ends, and does not wait in the background.
 bool IsAutomated(const base::CommandLine& command_line) {
   return command_line.HasSwitch(::switches::kEnableAutomation) ||
+         command_line.HasSwitch(::switches::kRemoteDebuggingPipe) ||
          command_line.HasSwitch(kHeadlessSwitch);
+}
+
+bool HasNoBrowserWindows() {
+  GlobalBrowserCollection* collection = GlobalBrowserCollection::GetInstance();
+  return !collection || collection->IsEmpty();
 }
 
 }  // namespace
@@ -66,6 +78,16 @@ StartupBoostManager::StartupBoostManager(PrefService* local_state,
       background_launch_(background_launch),
       launch_time_(base::Time::Now()) {
   RecordStart();
+
+  // Only ShutdownPreThreadsStop() reads these, and clears them. Still set now,
+  // an earlier shutdown hung or was killed after it set them up, and they would
+  // turn the next restart (chrome://restart, an update) into a background one,
+  // or keep Startup boost from relaunching. Nothing this early has set up a
+  // restart of its own, which would have begun a quit.
+  if (!browser_shutdown::IsTryingToQuit()) {
+    local_state_->ClearPref(prefs::kRestartLastSessionOnShutdown);
+    local_state_->ClearPref(prefs::kRestartInBackgroundOnShutdown);
+  }
 
   registrar_.Init(local_state_);
   registrar_.Add(kEnabledPref,
@@ -97,9 +119,8 @@ StartupBoostManager::StartupBoostManager(PrefService* local_state,
           profile->GetOriginalProfile(),
           ProfileKeepAliveOrigin::kBackgroundMode);
     }
-    settle_timer_.Start(FROM_HERE, kSettleDelay,
-                        base::BindOnce(&StartupBoostManager::Settle,
-                                       base::Unretained(this)));
+    StartSettleTimer();
+    StartUpdateChecks();
   }
 
   // The entry follows the prefs and the launcher, which may have moved since
@@ -125,11 +146,18 @@ void StartupBoostManager::Quit() {
 }
 
 void StartupBoostManager::OnUserLaunch() {
+  // The launch may open its window only after a session restore, or none (the
+  // profile picker): a new binary is started at the next window's close.
+  StopUpdateChecks();
   Settle();
 }
 
 void StartupBoostManager::OnQuitRequested() {
   explicit_quit_ = true;
+  // A settle in the middle of the quit would clear the failure that
+  // OnAppTerminating() may count.
+  settle_timer_.Stop();
+  StopUpdateChecks();
   MarkCleanExit();
   // Nothing of Startup boost may keep a quitting Zelium alive.
   ReleaseKeepAlivesSoon();
@@ -137,9 +165,17 @@ void StartupBoostManager::OnQuitRequested() {
 
 void StartupBoostManager::OnQuitCancelled() {
   explicit_quit_ = false;
+  // The windows stay, and the background launch settles as it would have.
+  if (background_launch_ && !settled_) {
+    StartSettleTimer();
+  }
 }
 
 void StartupBoostManager::OnBrowserCreated(BrowserWindowInterface* browser) {
+  // A window waits for the user: its close starts the next binary, as any
+  // close does.
+  StopUpdateChecks();
+  relaunching_for_update_ = false;
   if (!keep_alive_ && !profile_keep_alive_) {
     return;
   }
@@ -178,14 +214,96 @@ void StartupBoostManager::Settle() {
   }
   settled_ = true;
   settle_timer_.Stop();
-  local_state_->SetBoolean(kBackgroundUncleanStartPref, false);
-  local_state_->SetInteger(kBackgroundCrashCountPref, 0);
+  bool changed = false;
+  if (local_state_->GetBoolean(kBackgroundUncleanStartPref)) {
+    local_state_->SetBoolean(kBackgroundUncleanStartPref, false);
+    changed = true;
+  }
+  if (local_state_->GetInteger(kBackgroundCrashCountPref) != 0) {
+    local_state_->SetInteger(kBackgroundCrashCountPref, 0);
+    changed = true;
+  }
+  // Written at once: a kill before Local State's next write would leave
+  // kBackgroundUncleanStartPref set, and the next start would count a crash.
+  if (changed) {
+    local_state_->CommitPendingWrite();
+  }
 }
 
 void StartupBoostManager::MarkCleanExit() {
-  if (background_launch_ && !settled_) {
-    local_state_->SetBoolean(kBackgroundUncleanStartPref, false);
+  if (!background_launch_ || settled_ ||
+      !local_state_->GetBoolean(kBackgroundUncleanStartPref)) {
+    return;
   }
+  local_state_->SetBoolean(kBackgroundUncleanStartPref, false);
+  // As in Settle(): a kill on the way out must not count as a crash.
+  local_state_->CommitPendingWrite();
+}
+
+void StartupBoostManager::StartSettleTimer() {
+  const base::TimeDelta elapsed = base::Time::Now() - launch_time_;
+  settle_timer_.Start(
+      FROM_HERE, std::clamp(kSettleDelay - elapsed, base::TimeDelta(),
+                            kSettleDelay),
+      base::BindOnce(&StartupBoostManager::Settle, base::Unretained(this)));
+}
+
+void StartupBoostManager::StartUpdateChecks() {
+#if BUILDFLAG(IS_LINUX)
+  // Chromium's own check, BrowserProcessImpl::OnAutoupdateTimer(), runs every
+  // six hours and restarts with chrome::AttemptRestartWithMode(), which sets
+  // kWasRestarted and keeps session data. This one finds a new binary within
+  // a minute and starts it as a window's close does.
+  update_check_timer_.Start(
+      FROM_HERE, kUpdateCheckInterval,
+      base::BindRepeating(&StartupBoostManager::CheckForUpdate,
+                          base::Unretained(this)));
+#endif
+}
+
+void StartupBoostManager::StopUpdateChecks() {
+  update_check_timer_.Stop();
+  update_check_weak_factory_.InvalidateWeakPtrs();
+  update_check_pending_ = false;
+}
+
+void StartupBoostManager::CheckForUpdate() {
+#if BUILDFLAG(IS_LINUX)
+  if (update_check_pending_) {
+    return;
+  }
+  update_check_pending_ = true;
+  // upgrade_util::IsUpdatePendingRestart() reads the binary's modification
+  // time, saved by ChromeBrowserMainParts at the start, and compares it with
+  // the file's now: disk access, as in BrowserProcessImpl::OnAutoupdateTimer().
+  base::ThreadPool::PostTaskAndReplyWithResult(
+      FROM_HERE,
+      {base::MayBlock(), base::TaskPriority::BEST_EFFORT,
+       base::TaskShutdownBehavior::CONTINUE_ON_SHUTDOWN},
+      base::BindOnce(&upgrade_util::IsUpdatePendingRestart),
+      base::BindOnce(&StartupBoostManager::OnUpdateCheckResult,
+                     update_check_weak_factory_.GetWeakPtr()));
+#endif
+}
+
+void StartupBoostManager::OnUpdateCheckResult(bool update_pending) {
+  update_check_pending_ = false;
+  // Still without windows when the reply came, and not on its way out.
+  if (!update_pending || !keep_alive_ || !HasNoBrowserWindows() ||
+      browser_shutdown::IsTryingToQuit() || !CanRelaunchInBackground()) {
+    return;
+  }
+  // The new binary takes this process's place: it exits cleanly, without a
+  // failure for the crash-loop guard, and OnAppTerminating() sets up the
+  // background launch, without kWasRestarted. Letting go of the keep-alives
+  // ends the process as when Startup boost is turned off:
+  // BrowserProcessImpl::Unpin() calls chrome::ShutdownIfNeeded(), which
+  // notifies OnAppTerminating() with no shutdown type (kNotValid).
+  StopUpdateChecks();
+  settle_timer_.Stop();
+  relaunching_for_update_ = true;
+  MarkCleanExit();
+  ReleaseKeepAlives();
 }
 
 void StartupBoostManager::OnEnabledChanged() {
@@ -219,6 +337,10 @@ void StartupBoostManager::OnClosingAllBrowsers(bool closing) {
 }
 
 void StartupBoostManager::OnAppTerminating() {
+  // As in OnQuitRequested(): nothing may settle or relaunch from here on.
+  settle_timer_.Stop();
+  StopUpdateChecks();
+
   const bool window_close = browser_shutdown::GetShutdownType() ==
                             browser_shutdown::ShutdownType::kWindowClose;
   if (background_launch_ && !settled_) {
@@ -248,20 +370,8 @@ void StartupBoostManager::OnAppTerminating() {
   ReleaseKeepAlivesSoon();
 }
 
-bool StartupBoostManager::ShouldRelaunchInBackground() const {
+bool StartupBoostManager::CanRelaunchInBackground() const {
   if (!local_state_->GetBoolean(kEnabledPref) || explicit_quit_) {
-    return false;
-  }
-  // The last window's close, and not a quit through the menu (which also ends
-  // in kWindowClose, so explicit_quit_ tells them apart), the session's end
-  // (kEndSession), a silent exit (kSilentExit) or a background process that
-  // let go of its keep-alives (kNotValid).
-  if (browser_shutdown::GetShutdownType() !=
-      browser_shutdown::ShutdownType::kWindowClose) {
-    return false;
-  }
-  if (local_state_->GetInteger(kBackgroundCrashCountPref) >=
-      kMaxBackgroundFailures) {
     return false;
   }
   // A restart is on its way already.
@@ -283,6 +393,43 @@ bool StartupBoostManager::ShouldRelaunchInBackground() const {
   return true;
 }
 
+bool StartupBoostManager::ShouldRelaunchInBackground() const {
+  if (!CanRelaunchInBackground()) {
+    return false;
+  }
+  const browser_shutdown::ShutdownType shutdown_type =
+      browser_shutdown::GetShutdownType();
+  if (relaunching_for_update_) {
+    // The background launch let go of its keep-alives for a new binary, and
+    // nothing else began a shutdown. It replaces a background process, so the
+    // crash-loop guard has no say.
+    return shutdown_type == browser_shutdown::ShutdownType::kNotValid;
+  }
+  // The last window's close, and not a quit through the menu (which also ends
+  // in kWindowClose, so explicit_quit_ tells them apart), the session's end
+  // (kEndSession), a silent exit (kSilentExit) or a background process that
+  // let go of its keep-alives (kNotValid).
+  if (shutdown_type != browser_shutdown::ShutdownType::kWindowClose) {
+    return false;
+  }
+  return IsBackgroundLaunchAllowed();
+}
+
+bool StartupBoostManager::IsBackgroundLaunchAllowed() const {
+  if (local_state_->GetInteger(kBackgroundCrashCountPref) <
+      kMaxBackgroundFailures) {
+    return true;
+  }
+  // One more try a day. The try records its own launch time, so if it fails
+  // too, the next is a day later; if it settles, the count goes back to 0. A
+  // launch time ahead of now means the clock went back, and allows a try.
+  const base::Time last_launch =
+      local_state_->GetTime(kBackgroundLaunchTimePref);
+  const base::Time now = base::Time::Now();
+  return last_launch.is_null() || last_launch > now ||
+         now - last_launch >= kBackgroundRetryDelay;
+}
+
 void StartupBoostManager::ReleaseKeepAlivesSoon() {
   if (!keep_alive_ && !profile_keep_alive_) {
     return;
@@ -293,6 +440,8 @@ void StartupBoostManager::ReleaseKeepAlivesSoon() {
 }
 
 void StartupBoostManager::ReleaseKeepAlives() {
+  // Without its keep-alives the process waits for no one.
+  StopUpdateChecks();
   // Moved out first: letting go of the last keep-alive may start the shutdown,
   // which calls back into this object.
   std::unique_ptr<ScopedProfileKeepAlive> profile_keep_alive =
@@ -345,7 +494,23 @@ bool HandleCommandLineFromAnotherProcess(
   }
   // Another background launch (the login's, as Zelium already runs) opens
   // nothing and is no launch of the user's.
-  if (manager && !command_line.HasSwitch(::switches::kNoStartupWindow)) {
+  if (command_line.HasSwitch(::switches::kNoStartupWindow)) {
+    return false;
+  }
+#if BUILDFLAG(IS_LINUX)
+  // A launch into a process without windows may restore the last session
+  // (StartupBrowserCreatorImpl::MaybeAsyncRestore()), whose windows don't pass
+  // through OpenTabsInBrowser(), which takes the launch's activation token. Set
+  // as the global one, the first window that activates takes it, and the
+  // compositor (KWin on Wayland) lets it take the focus.
+  if (HasNoBrowserWindows()) {
+    if (std::optional<std::string> token =
+            base::nix::GetXdgActivationTokenFromCommandLine(command_line)) {
+      base::nix::SetActivationToken(std::move(*token));
+    }
+  }
+#endif
+  if (manager) {
     manager->OnUserLaunch();
   }
   return false;

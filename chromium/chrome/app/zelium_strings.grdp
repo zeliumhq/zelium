@@ -201,7 +201,7 @@
     Startup boost
   </message>
   <message name="IDS_SETTINGS_ZELIUM_STARTUP_BOOST_DESCRIPTION" desc="Second line under the 'Startup boost' toggle on the System page of settings, saying what the toggle does.">
-    Keep a minimal background process running after closing the last window so Zelium opens faster.
+    After you close the last window, Zelium restarts in the background so it opens faster. Quit Zelium to stop it.
   </message>
   <message name="IDS_SETTINGS_ZELIUM_STARTUP_BOOST_AT_LOGIN" desc="Label of the toggle under 'Startup boost' on the System page of settings that also starts the browser in the background, without a window, when the user signs in to the computer. Off and greyed out while Startup boost is off.">
     Start in background at login
