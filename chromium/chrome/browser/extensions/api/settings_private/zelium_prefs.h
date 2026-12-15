@@ -5,6 +5,7 @@
 #ifndef CHROME_BROWSER_EXTENSIONS_API_SETTINGS_PRIVATE_ZELIUM_PREFS_H_
 #define CHROME_BROWSER_EXTENSIONS_API_SETTINGS_PRIVATE_ZELIUM_PREFS_H_
 
+#include "chrome/browser/background/zelium/startup_boost_prefs.h"
 #include "chrome/browser/extensions/api/settings_private/prefs_util.h"
 #include "chrome/browser/ui/omnibox/zelium/powerbar_state.h"
 #include "chrome/browser/ui/tabs/zelium/tab_row_prefs.h"
@@ -34,6 +35,9 @@ inline void AllowlistSettingsPrefs(
   allowlist[kTabRowStylePref] = PrefType::kNumber;
   allowlist[kTabDepthPref] = PrefType::kBoolean;
   allowlist[kTreeTabsPref] = PrefType::kBoolean;
+  // Local State's, which chrome.settingsPrivate finds there.
+  allowlist[startup_boost::kEnabledPref] = PrefType::kBoolean;
+  allowlist[startup_boost::kLaunchAtLoginPref] = PrefType::kBoolean;
 }
 
 }  // namespace zelium

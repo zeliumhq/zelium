@@ -196,6 +196,23 @@
     Advanced
   </message>
 
+  <!-- Startup boost: see docs/startup-boost.md -->
+  <message name="IDS_SETTINGS_ZELIUM_STARTUP_BOOST" desc="Label of the toggle on the System page of settings that keeps the browser running in the background after its last window closes, so that it opens faster next time. Named after the same feature of Microsoft Edge.">
+    Startup boost
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_STARTUP_BOOST_DESCRIPTION" desc="Second line under the 'Startup boost' toggle on the System page of settings, saying what the toggle does.">
+    Keep a minimal background process running after closing the last window so Zelium opens faster.
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_STARTUP_BOOST_AT_LOGIN" desc="Label of the toggle under 'Startup boost' on the System page of settings that also starts the browser in the background, without a window, when the user signs in to the computer. Off and greyed out while Startup boost is off.">
+    Start in background at login
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_STARTUP_BOOST_AT_LOGIN_DESCRIPTION" desc="Second line under the 'Start in background at login' toggle on the System page of settings, saying what the toggle does. 'Desktop session' is the user's session on the computer, from signing in to signing out.">
+    Preload Zelium in the background when you sign in to your desktop session.
+  </message>
+  <message name="IDS_ZELIUM_STARTUP_BOOST_AUTOSTART_COMMENT" desc="Description of the entry that starts the browser in the background at login, which desktops show in their list of programs that start with the session (as KDE's Autostart settings or GNOME Tweaks do), next to the browser's name.">
+    Preloads Zelium in the background so it opens faster
+  </message>
+
   <!-- Workspaces (Spaces): see docs/workspaces.md -->
   <message name="IDS_ZELIUM_WORKSPACE_DEFAULT_NAME" desc="The name of a workspace the user has not named yet, the group of tabs the sidebar shows at a time. Workspaces are called Spaces in the interface.">
     Space

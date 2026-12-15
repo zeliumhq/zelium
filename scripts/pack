@@ -27,7 +27,11 @@ cat > "$extra/zelium-dev" <<'EOF'
 #!/bin/bash
 # Starts the zelium development build from wherever it was unpacked, with a profile of its own
 # (~/.config/zelium-dev), so an installed Helium or Chromium is left alone.
-here=$(dirname "$(readlink -f "$0")")
+launcher=$(readlink -f "$0")
+here=$(dirname "$launcher")
+# What Startup boost's autostart entry runs, so a login starts the browser as this script does.
+# See docs/startup-boost.md.
+export ZELIUM_LAUNCHER=$launcher
 # Makes zelium-dev.desktop the browser's desktop entry: the Wayland app id, the entry whose icon the
 # taskbar shows, and the one xdg-settings is asked about for the default browser. Helium reads
 # HELIUM_DESKTOP where Chromium reads CHROME_DESKTOP. See docs/dev-build.md.
@@ -55,7 +59,7 @@ Icon=$here/product_logo_256.png
 StartupWMClass=zelium-dev
 Categories=Network;WebBrowser;
 MimeType=text/html;x-scheme-handler/http;x-scheme-handler/https;
-Actions=new-window;new-private-window;
+Actions=new-window;new-private-window;quit;
 
 [Desktop Action new-window]
 Name=New Window
@@ -64,6 +68,10 @@ Exec=$here/zelium-dev --new-window
 [Desktop Action new-private-window]
 Name=New Incognito Window
 Exec=$here/zelium-dev --incognito
+
+[Desktop Action quit]
+Name=Quit Zelium
+Exec=$here/zelium-dev --zelium-quit
 DESKTOP
 update-desktop-database "$apps" 2> /dev/null || true
 echo "Zelium (dev) is in the application menu; or run $here/zelium-dev"

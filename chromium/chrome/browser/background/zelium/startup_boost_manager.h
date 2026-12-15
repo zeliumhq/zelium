@@ -1,0 +1,158 @@
+// Copyright 2026 The zelium Authors
+// You can use, redistribute, and/or modify this source code under
+// the terms of the GPL-3.0 license that can be found in the LICENSE file.
+
+#ifndef CHROME_BROWSER_BACKGROUND_ZELIUM_STARTUP_BOOST_MANAGER_H_
+#define CHROME_BROWSER_BACKGROUND_ZELIUM_STARTUP_BOOST_MANAGER_H_
+
+#include <memory>
+
+#include "base/callback_list.h"
+#include "base/memory/raw_ptr.h"
+#include "base/memory/weak_ptr.h"
+#include "base/scoped_observation.h"
+#include "base/time/time.h"
+#include "base/timer/timer.h"
+#include "chrome/browser/ui/browser_window/public/browser_collection_observer.h"
+#include "components/prefs/pref_change_registrar.h"
+
+namespace base {
+class CommandLine;
+}  // namespace base
+
+class BrowserWindowInterface;
+class GlobalBrowserCollection;
+class PrefRegistrySimple;
+class PrefService;
+class Profile;
+class ScopedKeepAlive;
+class ScopedProfileKeepAlive;
+
+namespace zelium::startup_boost {
+
+// The switch that asks a running Zelium to quit, windows and background
+// process alike, as the Quit item of the menu does. The launcher's desktop
+// entry has it as its "Quit Zelium" action.
+inline constexpr char kQuitSwitch[] = "zelium-quit";
+
+// A background launch settles once the user has launched Zelium in it, or
+// once it has run this long. A background launch that crashes or ends with a
+// window close before that counts towards kMaxBackgroundFailures.
+inline constexpr base::TimeDelta kSettleDelay = base::Seconds(30);
+
+// From this many failed background launches in a row on, closing the last
+// window starts no new one, until one settles (Zelium started at login) or
+// Startup boost is turned on again in the settings.
+inline constexpr int kMaxBackgroundFailures = 2;
+
+// Startup boost, Edge's way of making the browser open fast
+// (docs/startup-boost.md). Closing the last window lets Zelium exit as usual,
+// so data cleared on exit, session cookies and incognito go, and a new binary
+// is picked up; then a new Zelium starts at once with --no-startup-window and
+// waits in the background, with the profile loaded, until the user opens a
+// window. One for the browser process, from just before the first windows
+// open to the end of the main loop.
+class StartupBoostManager : public BrowserCollectionObserver {
+ public:
+  // `background_launch`: the process was started with --no-startup-window and
+  // Startup boost is on, so it is to wait in the background for the user.
+  // `profile` is the startup profile, or null without one (profile picker).
+  StartupBoostManager(PrefService* local_state,
+                      Profile* profile,
+                      bool background_launch);
+  StartupBoostManager(const StartupBoostManager&) = delete;
+  StartupBoostManager& operator=(const StartupBoostManager&) = delete;
+  ~StartupBoostManager() override;
+
+  // The manager of the browser process, or null before OnBrowserStarting()
+  // and after OnMainMessageLoopEnded().
+  static StartupBoostManager* Get();
+
+  // --zelium-quit came from another process: quits as the Quit menu item does
+  // and lets go of the background process.
+  void Quit();
+
+  // Another process passed its command line on: the user launched Zelium, so
+  // a background launch has done its job and settles.
+  void OnUserLaunch();
+
+  // A quit was asked for (chrome::CloseAllBrowsersAndQuit()) or the session
+  // ends: no background launch follows the windows' close.
+  void OnQuitRequested();
+
+  // The quit was cancelled at a beforeunload or downloads prompt, so the
+  // windows stay and their close is again an ordinary one.
+  void OnQuitCancelled();
+
+  // BrowserCollectionObserver:
+  void OnBrowserCreated(BrowserWindowInterface* browser) override;
+
+ private:
+  // Counts a background launch that never settled nor exited cleanly, and
+  // records this launch when it is one. Written at once, as a crash would lose
+  // a pending write.
+  void RecordStart();
+
+  // The background launch has settled: it is in use or has run kSettleDelay.
+  void Settle();
+
+  // The background launch is about to exit cleanly, so the next start must not
+  // count it as a crash.
+  void MarkCleanExit();
+
+  void OnEnabledChanged();
+  void UpdateAutostart();
+  void OnClosingAllBrowsers(bool closing);
+  void OnAppTerminating();
+  bool ShouldRelaunchInBackground() const;
+
+  // Lets go of the background process's keep-alives, after a return to the
+  // message loop: letting go may start the shutdown.
+  void ReleaseKeepAlivesSoon();
+  void ReleaseKeepAlives();
+
+  const raw_ptr<PrefService> local_state_;
+  const bool background_launch_;
+  const base::Time launch_time_;
+  bool settled_ = false;
+  bool explicit_quit_ = false;
+
+  std::unique_ptr<ScopedKeepAlive> keep_alive_;
+  std::unique_ptr<ScopedProfileKeepAlive> profile_keep_alive_;
+
+  PrefChangeRegistrar registrar_;
+  base::OneShotTimer settle_timer_;
+  base::CallbackListSubscription closing_all_browsers_subscription_;
+  base::CallbackListSubscription app_terminating_subscription_;
+  base::ScopedObservation<GlobalBrowserCollection, BrowserCollectionObserver>
+      browser_collection_observation_{this};
+  base::WeakPtrFactory<StartupBoostManager> weak_factory_{this};
+};
+
+// The functions Chromium's files call, through startup_boost_hooks.h.
+
+// Registers the prefs of startup_boost_prefs.h in Local State.
+void RegisterLocalStatePrefs(PrefRegistrySimple* registry);
+
+// Whether `command_line` asks Zelium to quit (--zelium-quit). A process that
+// starts with it finds no Zelium to quit and exits before it loads a profile.
+bool IsQuitCommandLine(const base::CommandLine& command_line);
+
+// Creates the manager, just before the browser opens its first windows.
+// `profile` is the startup profile, or null.
+void OnBrowserStarting(Profile* profile);
+
+// Destroys the manager, as the main loop has ended.
+void OnMainMessageLoopEnded();
+
+// A command line that another process passed on. Returns true when it asked
+// Zelium to quit, which it now does, and nothing else is to be done with it.
+bool HandleCommandLineFromAnotherProcess(const base::CommandLine& command_line);
+
+// See StartupBoostManager::OnQuitRequested() and OnQuitCancelled().
+void OnQuitRequested();
+void OnQuitCancelled();
+
+}  // namespace zelium::startup_boost
+
+#endif  // CHROME_BROWSER_BACKGROUND_ZELIUM_STARTUP_BOOST_MANAGER_H_

@@ -78,6 +78,12 @@ inline void AddZeliumStrings(content::WebUIDataSource* html_source) {
       {"zeliumMenuGroupLook", IDS_SETTINGS_ZELIUM_MENU_GROUP_LOOK},
       {"zeliumMenuGroupSafety", IDS_SETTINGS_ZELIUM_MENU_GROUP_SAFETY},
       {"zeliumMenuGroupAdvanced", IDS_SETTINGS_ZELIUM_MENU_GROUP_ADVANCED},
+      {"zeliumStartupBoost", IDS_SETTINGS_ZELIUM_STARTUP_BOOST},
+      {"zeliumStartupBoostDescription",
+       IDS_SETTINGS_ZELIUM_STARTUP_BOOST_DESCRIPTION},
+      {"zeliumStartupBoostAtLogin", IDS_SETTINGS_ZELIUM_STARTUP_BOOST_AT_LOGIN},
+      {"zeliumStartupBoostAtLoginDescription",
+       IDS_SETTINGS_ZELIUM_STARTUP_BOOST_AT_LOGIN_DESCRIPTION},
   };
   html_source->AddLocalizedStrings(kLocalizedStrings);
 }
