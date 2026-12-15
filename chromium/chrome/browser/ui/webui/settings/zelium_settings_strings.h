@@ -84,6 +84,13 @@ inline void AddZeliumStrings(content::WebUIDataSource* html_source) {
       {"zeliumStartupBoostAtLogin", IDS_SETTINGS_ZELIUM_STARTUP_BOOST_AT_LOGIN},
       {"zeliumStartupBoostAtLoginDescription",
        IDS_SETTINGS_ZELIUM_STARTUP_BOOST_AT_LOGIN_DESCRIPTION},
+      {"zeliumBrowserLanguage", IDS_SETTINGS_ZELIUM_BROWSER_LANGUAGE},
+      {"zeliumBrowserLanguageDescription",
+       IDS_SETTINGS_ZELIUM_BROWSER_LANGUAGE_DESCRIPTION},
+      {"zeliumBrowserLanguageManaged",
+       IDS_SETTINGS_ZELIUM_BROWSER_LANGUAGE_MANAGED},
+      {"zeliumBrowserLanguageSystem",
+       IDS_SETTINGS_ZELIUM_BROWSER_LANGUAGE_SYSTEM},
   };
   html_source->AddLocalizedStrings(kLocalizedStrings);
 }

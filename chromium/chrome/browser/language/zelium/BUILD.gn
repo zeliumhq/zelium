@@ -1,0 +1,20 @@
+# Copyright 2026 The zelium Authors
+# You can use, redistribute, and/or modify this source code under
+# the terms of the GPL-3.0 license that can be found in the LICENSE file.
+
+# The browser language on Linux (docs/language-switch.md): the locale the
+# zygote loads, which chrome_content_browser_client.cc passes it.
+source_set("zelium") {
+  sources = [
+    "zygote_locale.cc",
+    "zygote_locale.h",
+  ]
+
+  deps = [
+    "//base",
+    "//base/i18n:language_tag",
+    "//chrome/common:constants",
+    "//components/language/core/browser",
+    "//ui/base",
+  ]
+}

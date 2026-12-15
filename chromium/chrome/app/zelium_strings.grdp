@@ -213,6 +213,20 @@
     Preloads Zelium in the background so it opens faster
   </message>
 
+  <!-- The browser language (Linux): see docs/language-switch.md -->
+  <message name="IDS_SETTINGS_ZELIUM_BROWSER_LANGUAGE" desc="Label of the menu at the top of the Languages page of settings that picks the language of the browser's own interface: its menus, settings and messages. It does not change the languages websites get, which the list of preferred languages under it sets.">
+    Browser language
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_BROWSER_LANGUAGE_DESCRIPTION" desc="Description of the 'Browser language' menu on the Languages page of settings, saying what it changes and when.">
+    The language of Zelium's menus, settings and messages. Websites still get your preferred languages below. Changes apply after a restart.
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_BROWSER_LANGUAGE_MANAGED" desc="Description of the 'Browser language' menu on the Languages page of settings while the menu is greyed out because the language was fixed when the browser started, by the --lang command-line switch or by a policy. '--lang' is the name of the switch and stays as it is.">
+    Set by the --lang command-line switch or by a policy, and cannot be changed here.
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_BROWSER_LANGUAGE_SYSTEM" desc="The first option of the 'Browser language' menu on the Languages page of settings: use the language of the operating system, as its LANGUAGE and LANG settings give it. The placeholder is the name of that language in that language itself.">
+    System: <ph name="LANGUAGE">$1<ex>English (United States)</ex></ph>
+  </message>
+
   <!-- Workspaces (Spaces): see docs/workspaces.md -->
   <message name="IDS_ZELIUM_WORKSPACE_DEFAULT_NAME" desc="The name of a workspace the user has not named yet, the group of tabs the sidebar shows at a time. Workspaces are called Spaces in the interface.">
     Space
