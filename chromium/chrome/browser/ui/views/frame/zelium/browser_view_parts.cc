@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <memory>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "base/check_op.h"
@@ -465,20 +466,26 @@ base::ScopedClosureRunner BrowserViewParts::HoldSideChromeReveal() {
 void BrowserViewParts::UpdateSidebarHidden() {
   BrowserView& view = *browser_view_;
   const PrefService* const prefs = view.GetProfile()->GetPrefs();
-  const bool hidden = view.GetWidget() && !view.IsZenModeEnabled() &&
-                      view.ShouldDrawVerticalTabStrip() &&
+  // A window without its widget, which is being built or is going, draws
+  // none, and has no fullscreen to ask about.
+  const bool draws_strip =
+      view.GetWidget() && view.ShouldDrawVerticalTabStrip();
+  const bool hidden = draws_strip && !view.IsZenModeEnabled() &&
                       prefs->GetBoolean(kSidebarHiddenPref);
   // From the prefs alone, which every window of the profile has: the toolbar
   // may not have moved yet when the layout changes.
   const bool top_hidden = hidden && prefs->GetBoolean(kHideTopBarPref) &&
                           prefs->GetBoolean(kToolbarOnTopPref);
+  // Before anything returns, so that the next call knows.
+  const bool strip_was_drawn = std::exchange(strip_drawn_, draws_strip);
   BrowserAnimationController* const animations = GetAnimations();
-  const bool can_slide = animations && CanSlideSidebar();
+  const bool can_slide = animations && strip_was_drawn && CanSlideSidebar();
   // A docked sidebar slides out of the window before it is hidden, and is
   // hidden once it is out (OnDockSlide()). Not with a top bar that hides
-  // too, which would go at once at the end. Put back meanwhile, it turns
-  // round from where it is, and so does one that slides in and is hidden
-  // again.
+  // too, which would go at once at the end, nor a strip that was not drawn,
+  // as a page that leaves its fullscreen brings it back: no docked sidebar
+  // was in sight to slide out. Put back meanwhile, it turns round from where
+  // it is, and so does one that slides in and is hidden again.
   if (!sidebar_hidden_ && can_slide && top_hidden == top_bar_hidden_) {
     const BrowserAnimationMotion motion =
         animations->GetCurrentMotion(ZeliumSidebarAnimations::kSidebarDock);

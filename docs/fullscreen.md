@@ -15,6 +15,11 @@ A page's own fullscreen (a video's, the Fullscreen API's) and an extension's sti
 everything, from a window that is fullscreen already too: entering it in an F11 window hides the
 chrome, and leaving it brings it back.
 
+In compact mode a page that leaves its fullscreen gives the window back with the sidebar hidden
+at once. Until 2026-12-15 the docked sidebar showed at the window's edge and slid out of the
+window over 260 ms every time, as a YouTube video left fullscreen: reproduced with "Only sidebar"
+and `requestFullscreen()` / `exitFullscreen()` on `igui`.
+
 ## How
 
 Chromium has the switch already, for Mac's "Always Show Toolbar in Full Screen":
@@ -48,6 +53,12 @@ window that keeps its toolbar doesn't need.
   (`FullscreenController::FullscreenTopUIStateChanged()`), as Mac's frame does for its toolbar
   style. `FullscreenController` calls it after it set the tab that has the fullscreen, and after
   it let go of it when the page leaves.
+- A page's fullscreen draws no strip, so `BrowserViewParts::UpdateSidebarHidden()` finds the
+  sidebar not hidden there, and finds it hidden again when the page leaves. That looked like
+  Ctrl+S on a docked sidebar, which slides out of the window first
+  ([`sidebar-hide.md`](sidebar-hide.md)). The slide is only for a strip that was drawn the last
+  time it looked (`strip_drawn_`), so the one coming back from the page's fullscreen is hidden at
+  once.
 
 What stays fullscreen's: no window buttons (`FrameDrawsTitleBar()` in `window_controls.cc`), and
 the toolbar's outermost buttons reach the screen's edges as in a maximized window. The cards keep

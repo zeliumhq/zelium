@@ -131,7 +131,12 @@ sidebar is the same strip without the rest of zen mode. So there is no second me
   padding smoothly from the card (`GetSidebarCardMorph()` / `GetSidebarCardLook()`) into the docked
   column without a frame-0 jump. Reversing mid-slide transitions smoothly from the current values.
   No slide for a hidden window, in zen mode, with animations turned off, or when the top bar hides or
-  comes back with the sidebar. BrowserView's destructor clears the slide (`StopDockSlide()`).
+  comes back with the sidebar. No slide either for a strip the window did not draw the last time
+  `UpdateSidebarHidden()` looked (`BrowserViewParts::strip_drawn_`), as when a page leaves its
+  fullscreen: the page's fullscreen draws no strip, so the sidebar is not hidden there, and when
+  the strip comes back it is hidden at once, without a docked sidebar sliding out of the window
+  first ([`fullscreen.md`](fullscreen.md)). BrowserView's destructor clears the slide
+  (`StopDockSlide()`).
 - `zelium::IsSidebarFloating()` is the one question for what differs between a docked strip and
   a card: the window buttons (`window_controls.cc`), the strip's room at the window's edge
   (`sidebar_surface.cc`), the button's tooltip.

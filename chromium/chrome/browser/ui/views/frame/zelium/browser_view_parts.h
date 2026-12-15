@@ -207,6 +207,10 @@ class BrowserViewParts {
   bool pointer_left_window_ = false;
   bool sidebar_hidden_ = false;
   bool top_bar_hidden_ = false;
+  // Whether the window drew its vertical strip when UpdateSidebarHidden()
+  // last looked. A strip that was not drawn, as in a page's fullscreen, is
+  // hidden at once when it comes back: it has no docked sidebar to slide out.
+  bool strip_drawn_ = false;
   // How far the card of the hidden sidebar was out when it was put back, and
   // where it was; 0 for a sidebar that slid in from out of sight. While it
   // is more, the docking sidebar goes from the card's place, corners and
