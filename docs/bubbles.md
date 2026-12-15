@@ -49,6 +49,12 @@ The controls are those of zelium's settings pages (`docs/webui-design.md`), from
   Chromium tinted buttons, switches, links and rings with the theme's accent, the lavender in the
   user's screenshots
 
+The Install app dialog, in both its simple and its detailed form, draws Install as the primary
+button and Cancel as the outline one. Chromium makes Cancel the dialog's default button there, so
+that Enter does not install an app, and a default button takes the primary style, which left a
+filled Cancel beside a dimmer Install. Cancel is still the button Enter presses
+(`web_app_simple_install_dialog.cc`, `web_app_detailed_install_dialog.cc`).
+
 A button in a bubble or dialog shows its focus ring only once Tab or an arrow key brought the
 focus to it (`FocusRing::ShouldPaint()`), as on the settings pages, where no ring is left behind by
 a click. A dialog focuses one of its buttons as it opens, and page info the Back button of a page
