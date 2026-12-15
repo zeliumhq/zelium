@@ -172,6 +172,81 @@ English; in `generated_resources_ru.pak` 250 of Helium's 284 messages are Russia
 Russian for the rest), no string names Helium, and the patched ones ("Компактный режим", "Вернуться
 на домашнюю страницу") are there. Not looked at in a running browser.
 
+## Whether the labels fit
+
+`scripts/check_l10n_fit.py` lays out zelium's own Settings surfaces in a headless Chromium in
+English and in every language above (es-419, fr-CA and zh-HK included) and measures each label
+against the room it has:
+
+- the Settings sidebar, every item of `getZeliumAreas()` (`zelium_tabs.ts`) with Extensions and
+  About, and the names of its areas: a name has 177 px beside its icon in the 248 px column (151 px
+  for Extensions, which has the external-link icon too), 186 px in the 256 px drawer, and is
+  measured plain and selected (bold);
+- the Browser language row: whether "Browser language" stays on one line beside Relaunch and the
+  280 px menu, and whether "System: <language>" fits the closed menu;
+- the Appearance page: the names of the layout, tab height and colour scheme cards, and the rows
+  of chips (`zelium_layout_page.html.ts`), which should stay on as many lines as in English;
+- as advice, the native sidebar's labels (omnibox placeholder, a space's New Tab row and its
+  creation form) against estimates of their room in a 220 px sidebar, in Noto Sans.
+
+```sh
+python3 scripts/check_l10n_fit.py                  # every language, problems only
+python3 scripts/check_l10n_fit.py --locale de,ru   # some (English is always the baseline)
+python3 scripts/check_l10n_fit.py --all            # every label, also those that fit
+python3 scripts/check_l10n_fit.py --json           # the measurements
+python3 scripts/check_l10n_fit.py --strict         # exit 1 on OVER, SEL or WRAP
+```
+
+A run takes about 5 seconds. Its table lists per surface and language the slot (the loadTimeData
+key), the text, its width, its room and by how much it is over, then a count per language:
+
+| Status | |
+| --- | --- |
+| OVER | cut off: an ellipsis in the sidebar, past its box elsewhere |
+| SEL | cut off only while selected, in bold |
+| WRAP | a card's name or the row's label on two lines, a row of chips on more than in English |
+| ADV | a native label longer than English and past its estimated room (advice, never fails) |
+| TIGHT | fits with less than 4 px (`--tight`) to spare |
+
+It exits 0 unless `--strict` finds OVER, SEL or WRAP, and 2 when it cannot measure.
+
+**The layout.** zelium's own stylesheets go in as they are: `zelium_tokens.css` with Inter from
+`ui/webui/resources/inter`, `zelium_settings_menu.css`, `pref_chip.css`, `miniature_cards.css`,
+`zelium_layout_page.css`, `zelium_browser_language.css`. What comes from Chromium's stylesheets
+as `webui-design.patch` changes them (the nav item, the 248 px column, a card's row, the select,
+the button) is copied in `MIRRORED_CSS`, and each run warns when the patch no longer has the
+lines it was copied from. Each surface is laid out at 1x and at 2x and each label counts at its
+widest: at 1x Chromium on Linux rounds every glyph's advance to a whole pixel, at 2x it does not,
+and the same label can differ by 4 px between the two.
+
+**The strings.** zelium's come from `i18n/zelium` as `apply_i18n.py` writes them (English where
+a translation is missing or out of date). The sidebar's other names (General, Search engine,
+Reset settings, About Zelium) and Relaunch are Chromium's: they are read from the
+`locales/<lang>.pak` of a built tree, by default over ssh from the shared main build on the
+buildbox (`--tree [HOST:]SRC`, `--out-dir`), and kept in `~/.cache/zelium/check_l10n_fit.json`
+(`--refresh` reads them again, `--offline` never connects). Without a pak they are measured in
+English, and the run says so. fr-CA and zh-HK have no pak on Linux (Chromium lists them as
+extended locales), so Chromium shows fr's and zh-TW's names there, as zelium's strings do.
+
+**The browser and fonts.** `--chrome` picks the browser; by default `$CHROME`, then chromium,
+google-chrome, helium or zelium on `PATH`, then `nixpkgs#chromium`. Where nix is, the run adds
+nixpkgs' Noto and Noto CJK to the system's fonts, so Chinese, Japanese and Korean fall back past
+Inter to Noto Sans CJK as on most desktops (`--font-dir`, `--no-nix-fonts`). `--html PATH` keeps
+the page, to look at the copies.
+
+On 2026-12-15 (Chromium 157 from nixpkgs, Chromium's names from the main build) all 20 languages
+fit the sidebar, the Browser language row and the cards. One row of chips wraps: the address
+bar's in Ukrainian, 663 px for 640 ("По центру · Скорочена URL-адреса · Перебіг завантаження ·
+Індикатор масштабу"); Brazilian Portuguese's fits it by under 1 px. The tightest name in the
+sidebar is German "Einstellungen zurücksetzen", 3.5 px from the edge in bold. A window too short
+for the menu puts a scrollbar in the column, and with a 15 px one (`--menu-width 233`) Reset
+settings is cut in de, es, es-419, fr and fr-CA. As advice, "Search with DuckDuckGo" is 11 to
+22 px past its estimated room in cs, fr, pt-BR and vi, and Russian "Название пространства" 2.5 px.
+
+The copies are not the pages themselves: a change to how settings-ui, the cards or the sidebar
+are put together that leaves the copied lines alone goes unnoticed, and the native sidebar's room
+is an estimate. Not compared with a running zelium.
+
 ## Limitations
 
 - `zelium::UsesShortMenuLabels()` keeps its own list of the languages above, by their ICU
