@@ -113,9 +113,10 @@ Some of Chromium's labels name what the menu already says, or carry user text. T
   group", "Add to group", "Add to split view", "Split with current tab", "Move into split view",
   without the "tab" or "tabs" Chromium's carry
 
-The strings have no translations yet, so `zelium::UsesShortMenuLabels()`
-(`chrome/browser/ui/zelium_menu_labels.h`) applies them only while the browser speaks English. In
-another language a menu keeps Chromium's translated labels rather than turn English. The labels
+`zelium::UsesShortMenuLabels()` (`chrome/browser/ui/zelium_menu_labels.h`) applies them only
+while the browser speaks English. In another language a menu keeps Chromium's translated labels.
+The short labels have translations now (`docs/translations.md`), so the condition could become
+"a language zelium translates"; until it does, they show only in English. The labels
 that quote a selection in the page's menu ("Search with …", "Go to …") already cut it at 24
 letters and stay.
 

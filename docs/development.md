@@ -48,7 +48,9 @@ the shared build when that is on the same Helium, else from scratch (download, p
 
 Every start also brings zelium's own changes up to date in the tree: the patches applied last time
 are reversed and the current `patches/series` applied (files that end up unchanged keep their
-timestamps, so only real changes recompile), and `chromium/` is copied in with Helium's mount tool.
+timestamps, so only real changes recompile), `chromium/` is copied in with Helium's mount tool,
+and `scripts/apply_i18n.py` writes Helium's and zelium's translations into the tree's `.xtb` files,
+again only the files whose content changes (`docs/translations.md`).
 
 To work on a patch, `.src/` is a local git mirror of the Chromium files we touch (gitignored, the
 list is `.src.list`). `master` is pristine Helium; every patch is a branch stacked in `series` order

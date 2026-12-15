@@ -142,13 +142,13 @@
     While the sidebar is hidden, moving the pointer to its edge of the window brings it back as a card over the page.
   </message>
   <if expr="is_macosx">
-    <message name="IDS_SETTINGS_ZELIUM_SIDEBAR_SHORTCUT" desc="Label for the toggle that turns on the keyboard shortcut that hides the sidebar and shows it again.">
-      Use ⌘+S to hide and show the sidebar
+    <message name="IDS_SETTINGS_ZELIUM_SIDEBAR_SHORTCUT" desc="Label for the toggle that turns on the keyboard shortcut that hides the sidebar and shows it again. The placeholder is the shortcut.">
+      Use <ph name="SHORTCUT">⌘+S<ex>⌘+S</ex></ph> to hide and show the sidebar
     </message>
   </if>
   <if expr="not is_macosx">
-    <message name="IDS_SETTINGS_ZELIUM_SIDEBAR_SHORTCUT" desc="Label for the toggle that turns on the keyboard shortcut that hides the sidebar and shows it again.">
-      Use Ctrl+S to hide and show the sidebar
+    <message name="IDS_SETTINGS_ZELIUM_SIDEBAR_SHORTCUT" desc="Label for the toggle that turns on the keyboard shortcut that hides the sidebar and shows it again. The placeholder is the shortcut.">
+      Use <ph name="SHORTCUT">Ctrl+S<ex>Ctrl+S</ex></ph> to hide and show the sidebar
     </message>
   </if>
   <message name="IDS_SETTINGS_ZELIUM_GROUP_SIDEBAR" desc="Small heading over the group of Appearance settings about the sidebar, the vertical strip that holds the tabs.">
@@ -325,9 +325,8 @@
     Unload and switch to tab
   </message>
 
-  <!-- Menus: shorter English labels in place of Chromium's long ones, see
-       docs/menus.md. Menus take them only in English, where they need no
-       translation. -->
+  <!-- Menus: shorter labels in place of Chromium's long ones, see
+       docs/menus.md. Menus take them only in English for now. -->
   <message name="IDS_ZELIUM_MENU_OPEN_LINK_INCOGNITO" desc="The short label of the page context menu item that opens the link in an incognito window.">
     Open link in incognito
   </message>
@@ -402,8 +401,8 @@
   </message>
 
   <!-- Address bar placeholder: shorter than Chromium's
-       "Search <engine> or type a URL". Used in English while zelium has no
-       translations of its own. -->
+       "Search <engine> or type a URL". Used in English only for now, as the
+       menus' short labels are. -->
   <message name="IDS_ZELIUM_OMNIBOX_PLACEHOLDER_SHORT" desc="Short placeholder shown in the narrow address field inside the vertical sidebar when empty.">
     Search
   </message>

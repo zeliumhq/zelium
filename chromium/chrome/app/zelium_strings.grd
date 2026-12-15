@@ -2,8 +2,10 @@
 <!-- zelium's own strings, kept out of generated_resources.grd: adding one
      changes chrome/grit/zelium_strings.h, which only zelium's code includes,
      instead of generated_resources.h, which about 850 files of the build
-     include. The messages are in zelium_strings.grdp. They have no
-     translations yet, so every locale gets the English text. -->
+     include. The messages are in zelium_strings.grdp. Their translations
+     are in i18n/zelium of zelium's repository, and scripts/apply_i18n.py
+     writes the .xtb files below from them into the tree on every sync; a
+     locale without a file gets the English text. See docs/translations.md. -->
 <grit base_dir="." latest_public_release="0" current_release="1"
       source_lang_id="en" enc_check="möl">
   <outputs>
@@ -98,6 +100,27 @@
     <output filename="zelium_strings_ar-XB.pak" type="data_package" lang="ar-XB" />
     <output filename="zelium_strings_en-XA.pak" type="data_package" lang="en-XA" />
   </outputs>
+  <translations>
+    <file path="resources/zelium_strings_cs.xtb" lang="cs" />
+    <file path="resources/zelium_strings_de.xtb" lang="de" />
+    <file path="resources/zelium_strings_es.xtb" lang="es" />
+    <file path="resources/zelium_strings_es-419.xtb" lang="es-419" />
+    <file path="resources/zelium_strings_fr.xtb" lang="fr" />
+    <file path="resources/zelium_strings_fr-CA.xtb" lang="fr-CA" />
+    <file path="resources/zelium_strings_it.xtb" lang="it" />
+    <file path="resources/zelium_strings_ja.xtb" lang="ja" />
+    <file path="resources/zelium_strings_ko.xtb" lang="ko" />
+    <file path="resources/zelium_strings_nl.xtb" lang="nl" />
+    <file path="resources/zelium_strings_pl.xtb" lang="pl" />
+    <file path="resources/zelium_strings_pt-BR.xtb" lang="pt-BR" />
+    <file path="resources/zelium_strings_ru.xtb" lang="ru" />
+    <file path="resources/zelium_strings_tr.xtb" lang="tr" />
+    <file path="resources/zelium_strings_uk.xtb" lang="uk" />
+    <file path="resources/zelium_strings_vi.xtb" lang="vi" />
+    <file path="resources/zelium_strings_zh-CN.xtb" lang="zh-CN" />
+    <file path="resources/zelium_strings_zh-HK.xtb" lang="zh-HK" />
+    <file path="resources/zelium_strings_zh-TW.xtb" lang="zh-TW" />
+  </translations>
   <release seq="1">
     <messages fallback_to_english="true">
       <part file="zelium_strings.grdp" />
