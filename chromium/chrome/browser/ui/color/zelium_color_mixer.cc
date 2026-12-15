@@ -130,15 +130,18 @@ void AddZeliumColorMixer(ui::ColorProvider* provider,
   mixer[kColorZeliumSidebar] = {surface};
   mixer[kColorZeliumSidebarCard] = {card};
 
-  // Without a theme the user picked (an extension theme, GTK or Qt, a colour
-  // of their own), zelium takes Zen's default theme: the surface is Zen's
-  // browser background, the text white or black at 80% over it, the address
-  // field Zen's URL bar. See docs/tab-rows.md.
+  // With zelium's own theme, the grey one, which a new profile and an
+  // incognito window have, zelium takes Zen's default theme: the surface is
+  // Zen's browser background, the text white or black at 80% over it, the
+  // address field Zen's URL bar. See docs/tab-rows.md. The baseline is
+  // Helium's grey theme as it was, without any of this, and so is every theme
+  // the user picked (an extension theme, GTK or Qt, a colour of their own).
+  // See docs/themes.md.
   const bool zen_theme =
       !key.custom_theme &&
       key.system_theme == ui::SystemTheme::kDefault &&
-      key.user_color_source !=
-          ui::ColorProviderKey::UserColorSource::kAccent &&
+      key.user_color_source ==
+          ui::ColorProviderKey::UserColorSource::kGrayscale &&
       key.forced_colors == ui::ColorProviderKey::ForcedColors::kNone &&
       key.contrast_mode == ui::ColorProviderKey::ContrastMode::kNormal;
   const bool dark_mode =
