@@ -309,3 +309,47 @@ index 3d036df..8bc3f64 100644
    if (profile_path_info.mode == StartupProfileMode::kError) {
      return;
    }
+diff --git a/extensions/browser/process_manager.cc b/extensions/browser/process_manager.cc
+index 32c123e..eeaf4ca 100644
+--- a/extensions/browser/process_manager.cc
++++ b/extensions/browser/process_manager.cc
+@@ -60,8 +60,10 @@
+ #include "extensions/common/manifest_handlers/back_forward_cache_info.h"
+ #include "extensions/common/manifest_handlers/background_info.h"
+ #include "extensions/common/manifest_handlers/incognito_info.h"
++#include "extensions/common/mojom/api_permission_id.mojom-shared.h"
+ #include "extensions/common/mojom/renderer.mojom.h"
+ #include "extensions/common/mojom/view_type.mojom.h"
++#include "extensions/common/permissions/permissions_data.h"
+ 
+ using content::BrowserContext;
+ 
+@@ -648,6 +650,28 @@ void ProcessManager::SetEventPageSuspendingTimeForTesting(
+ void ProcessManager::OnExtensionLoaded(BrowserContext* browser_context,
+                                        const Extension* extension) {
+   if (ExtensionSystem::Get(browser_context)->ready().is_signaled()) {
++    // zelium: while the embedder holds the startup background pages back, as
++    // Startup boost's background launch does until its first window, the page
++    // of an extension that loads now (--load-extension, an install, an update,
++    // an enable) waits with them: once MaybeCreateStartupBackgroundHosts()
++    // defers no more, CreateStartupBackgroundHosts() creates the pages of all
++    // enabled extensions, this one's too. Those that block requests start at
++    // once, as Startup boost starts those that loaded before. Off the record,
++    // where Startup boost holds nothing back, and once the startup pages
++    // exist, as before.
++    if (!startup_background_hosts_created_ &&
++        !browser_context_->IsOffTheRecord() &&
++        !extension->permissions_data()->HasAPIPermission(
++            mojom::APIPermissionID::kWebRequestBlocking)) {
++      ProcessManagerDelegate* delegate =
++          ExtensionsBrowserClient::Get()->GetProcessManagerDelegate();
++      if (delegate &&
++          delegate->AreBackgroundPagesAllowedForContext(browser_context_) &&
++          delegate->DeferCreatingStartupBackgroundHosts(browser_context_)) {
++        return;
++      }
++    }
++
+     // The extension system is ready, so create the background host.
+     CreateBackgroundHostForExtensionLoad(this, extension);
+   }

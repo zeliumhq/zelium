@@ -103,6 +103,20 @@ process on its way out (a quit, the shutdown, a new binary) starts nothing; shou
 all, its next window starts them. A launch that shows only the profile picker opens no browser
 window, so the extensions wait on until one opens.
 
+An extension that loads after the extension system is ready doesn't pass through
+`MaybeCreateStartupBackgroundHosts()`: `--load-extension`, which `UnpackedInstaller` finishes
+after `ready()`, an external or delayed install, an update, a reload or an enable reach
+`ProcessManager::OnExtensionLoaded()`, which creates a persistent page at once. A hunk there holds
+that page back too, under the same condition `MaybeCreateStartupBackgroundHosts()` would defer
+on now: the profile's startup pages don't exist yet (`startup_background_hosts_created_`), the
+profile isn't off the record, background pages are allowed for it, and the delegate defers. Each
+of those deferrals ends with another `MaybeCreateStartupBackgroundHosts()` (the window,
+`StartDeferredExtensions()`, or `OnProfileAdded()` for a profile still being initialized), and its
+`CreateStartupBackgroundHosts()` goes through all enabled extensions, so the page starts with the
+others and gets their `runtime.onStartup`. Once the startup pages exist, off the record (incognito
+and guest contexts, whose process managers get the original profile's loads), and for profiles
+that may have no background pages, the hunk changes nothing.
+
 Event pages and MV3 service workers still wake on events while the process waits (an alarm, a
 message, a profile's extension installed or updated). Deferred MV2 persistent pages other than
 request blockers have no listeners while they wait, so one-shot events like alarms or idle-state
@@ -115,8 +129,10 @@ unfiltered. Once the startup profile's extension system is ready,
 `StartRequestBlockingExtensions()` creates the background page of every enabled extension that has
 a persistent background page and the `webRequestBlocking` permission
 (`ProcessManager::CreateBackgroundHost()`), uBlock Origin among them: Helium's component, MV2 with
-`background.html`. Event pages can't use webRequest at all (`kWebRequestConflictsWithLazyBackground`),
-and the service workers of MV3 extensions register their listeners for the browser to wake them.
+`background.html`, which `ComponentLoader::LoadAll()` loads before `ready()`. One that loads later
+(an update, a reload, an unpacked one) starts at once: the hunk in `OnExtensionLoaded()` passes
+over extensions with `webRequestBlocking`. Event pages can't use webRequest at all
+(`kWebRequestConflictsWithLazyBackground`), and the service workers of MV3 extensions register their listeners for the browser to wake them.
 When the window opens, `CreateStartupBackgroundHosts()` passes over their pages, which exist
 (`CreateBackgroundHost()` makes one per extension and returns early for another), and sends them
 `runtime.onStartup` with the others: once, when the window opens rather than at the start. Its
@@ -274,7 +290,8 @@ up first on GNOME; KDE and systemd's `xdg-autostart-generator` ignore it.
 - `patches/zelium/startup-boost.patch`: the hooks in `chrome_browser_main.cc` (creation before the
   first windows, destruction after the main loop, `--zelium-quit` without a running Zelium, no
   last opened profiles in a background launch), `chrome_process_manager_delegate.cc` (extensions
-  wait for the first window), `application_lifetime_desktop.cc`, `browser_close_manager.cc`,
+  wait for the first window), `extensions/browser/process_manager.cc` (so do those that load
+  later), `application_lifetime_desktop.cc`, `browser_close_manager.cc`,
   `startup_browser_creator.cc` (`--zelium-quit` from another process), `browser_prefs.cc`; the
   toggles in `system_page`.
 - `zelium_prefs.h` (the settings page may set both prefs), `zelium_settings_strings.h`,
@@ -299,9 +316,15 @@ up first on GNOME; KDE and systemd's `xdg-autostart-generator` ignore it.
   no shutdown type, and no background launch follows. The same keep-alive keeps a background
   process that found a new binary from exiting; it starts the new binary once that keep-alive goes,
   unless a window opens first.
+- "Continue running background apps" (`kBackgroundModeEnabled`) turned on by a policy while a
+  background launch waits ends the deferral, but nothing asks for the held back pages then: they
+  start with the first window or a profile that loads. Extensions that load after that start at
+  once.
 - No unit tests yet. To check by hand, on the instabox: the close, relaunch, open, close cycle;
   Quit from the menu and from the desktop entry; a killed background process twice in a row; the
   autostart entry on KDE; a new build unpacked while a background process waits; the focus of a
   restored session's window on KWin; the extensions' processes in the task manager before and
   after the first window (uBlock Origin alone, then all of them), and uBlock Origin blocking on the
-  first window's pages; a launch with two profiles open at the last exit.
+  first window's pages; a launch with two profiles open at the last exit; an unpacked extension
+  with a persistent page (`--load-extension`) in a background launch, with no process until the
+  first window.
