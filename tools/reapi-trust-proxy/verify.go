@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"math"
 	"sync"
 
 	rpb "github.com/bazelbuild/remote-apis/build/bazel/remote/execution/v2"
@@ -136,6 +137,19 @@ var zstdEncoders = sync.Pool{New: func() any {
 // zstdBatch compresses whole batch-upload payloads; EncodeAll is goroutine-safe.
 var zstdBatch, _ = zstd.NewWriter(nil, zstd.WithEncoderConcurrency(1))
 
+// maxCompressedSize bounds the compressed bytes read for a blob of size
+// bytes. zstd adds a few bytes per 128 KiB block plus a frame header, so twice
+// the size plus 1 MiB fits any honest encoder, while a server that pads the
+// stream (e.g. with endless skippable frames, which produce no output) is cut
+// off instead of being read forever.
+func maxCompressedSize(size int64) int64 {
+	const slack = 1 << 20
+	if size > (math.MaxInt64-slack)/2 {
+		return math.MaxInt64
+	}
+	return 2*max(size, 0) + slack
+}
+
 // copyVerified decodes src (compressed with c) into dst and returns nil only
 // if the result is exactly blob d. Errors from src are returned as they are
 // (gRPC status from upstream), errors from dst too; anything else, including
@@ -153,7 +167,7 @@ func copyVerified(dst io.Writer, src io.Reader, c rpb.Compressor_Value, d *rpb.D
 		_, err = io.Copy(sink, io.LimitReader(in, d.SizeBytes+1))
 	case rpb.Compressor_ZSTD:
 		dec := zstdDecoders.Get().(*zstd.Decoder)
-		if err = dec.Reset(in); err == nil {
+		if err = dec.Reset(io.LimitReader(in, maxCompressedSize(d.SizeBytes))); err == nil {
 			_, err = io.Copy(sink, io.LimitReader(dec, d.SizeBytes+1))
 		}
 		dec.Reset(nil)

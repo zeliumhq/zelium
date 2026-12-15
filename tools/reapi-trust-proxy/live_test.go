@@ -11,8 +11,10 @@ package main
 import (
 	"bytes"
 	"context"
+	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -20,7 +22,9 @@ import (
 	rpb "github.com/bazelbuild/remote-apis/build/bazel/remote/execution/v2"
 	bpb "google.golang.org/genproto/googleapis/bytestream"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/status"
 )
 
 const liveSlot = "__selftest"
@@ -121,6 +125,11 @@ func TestLiveRoundTrip(t *testing.T) {
 		t.Fatal("hit for an action that was never written")
 	}
 	checkLiveReads(ctx, t, cas, bs, small, smallDigests, big, bigDigest)
+	// Read-only: nothing goes into the shared cache.
+	_, err = cas.BatchUpdateBlobs(ctx, &rpb.BatchUpdateBlobsRequest{InstanceName: inst, Requests: reqs})
+	if status.Code(err) != codes.PermissionDenied {
+		t.Errorf("upload to a read-only serve: %v, want PermissionDenied", err)
+	}
 	stop()
 
 	md, _ := os.ReadFile(summary)
@@ -191,6 +200,16 @@ func liveServe(t *testing.T, args []string) (*grpc.ClientConn, func()) {
 		}
 		if err := cmd.Wait(); err != nil {
 			t.Fatalf("serve exit: %v\n%s", err, logs.String())
+		}
+		// The address is a secret in public CI logs.
+		if i := slices.Index(args, "-upstream"); i >= 0 && i+1 < len(args) {
+			hostPort := strings.TrimPrefix(args[i+1], "grpcs://")
+			host, _, _ := net.SplitHostPort(hostPort)
+			for _, secret := range []string{hostPort, host} {
+				if secret != "" && strings.Contains(logs.String(), secret) {
+					t.Errorf("serve log contains the upstream address")
+				}
+			}
 		}
 		t.Logf("serve log:\n%s", logs.String())
 	}

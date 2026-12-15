@@ -47,12 +47,15 @@ func TestCapabilitiesAreProxyPolicy(t *testing.T) {
 		if caps.GetExecutionCapabilities().GetExecEnabled() {
 			t.Error("execution must not be advertised")
 		}
+		if got := cc.GetSymlinkAbsolutePathStrategy(); got != rpb.SymlinkAbsolutePathStrategy_DISALLOWED {
+			t.Errorf("symlink_absolute_path_strategy = %v, want DISALLOWED", got)
+		}
 	}
 }
 
 func TestBatchRoundTrip(t *testing.T) {
 	forEachUpstream(t, func(t *testing.T, f *fakeUpstream, p *testPKI) {
-		r := startProxy(t, serveConfig{upstream: upstreamFor(f, p)})
+		r := startProxy(t, serveConfig{upstream: upstreamFor(f, p), allowWrite: true})
 		ctx := context.Background()
 		var reqs []*rpb.BatchUpdateBlobsRequest_Request
 		var digests []*rpb.Digest
@@ -101,7 +104,7 @@ func TestBatchRoundTrip(t *testing.T) {
 func TestByteStreamRoundTrip(t *testing.T) {
 	forEachUpstream(t, func(t *testing.T, f *fakeUpstream, p *testPKI) {
 		// 1 MiB memory budget: the 5 MiB blob must take the temp-file path.
-		r := startProxy(t, serveConfig{upstream: upstreamFor(f, p), memMiB: 1})
+		r := startProxy(t, serveConfig{upstream: upstreamFor(f, p), memMiB: 1, allowWrite: true})
 		ctx := context.Background()
 		for _, n := range []int{0, 1, 3<<20 + 7, 5<<20 + 3} {
 			data := randomBlob(t, n)
@@ -197,7 +200,7 @@ func TestTamperedBlobsAreRejected(t *testing.T) {
 func TestUploadsAreVerified(t *testing.T) {
 	p := newPKI(t)
 	f := startFakeUpstream(t, p, false)
-	r := startProxy(t, serveConfig{upstream: upstreamFor(f, p)})
+	r := startProxy(t, serveConfig{upstream: upstreamFor(f, p), allowWrite: true})
 	ctx := context.Background()
 	data := randomBlob(t, 5000)
 	d := digestOf(data)

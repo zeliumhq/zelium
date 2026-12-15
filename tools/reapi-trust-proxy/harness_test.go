@@ -132,6 +132,8 @@ type fakeUpstream struct {
 	tamper func(k digestKey, data []byte) []byte // applied to served blobs (before compression)
 
 	acCalls         atomic.Int64
+	casCalls        atomic.Int64 // CAS and ByteStream calls of any kind
+	casWriteCalls   atomic.Int64 // BatchUpdateBlobs and ByteStream Write
 	compressedReads atomic.Int64
 	compressedPuts  atomic.Int64
 }
@@ -202,6 +204,7 @@ func (f *fakeUpstream) GetCapabilities(context.Context, *rpb.GetCapabilitiesRequ
 }
 
 func (f *fakeUpstream) FindMissingBlobs(_ context.Context, req *rpb.FindMissingBlobsRequest) (*rpb.FindMissingBlobsResponse, error) {
+	f.casCalls.Add(1)
 	resp := &rpb.FindMissingBlobsResponse{}
 	for _, d := range req.BlobDigests {
 		if !f.has(d) {
@@ -226,6 +229,8 @@ func (f *fakeUpstream) store(d *rpb.Digest, data []byte) error {
 }
 
 func (f *fakeUpstream) BatchUpdateBlobs(_ context.Context, req *rpb.BatchUpdateBlobsRequest) (*rpb.BatchUpdateBlobsResponse, error) {
+	f.casCalls.Add(1)
+	f.casWriteCalls.Add(1)
 	resp := &rpb.BatchUpdateBlobsResponse{}
 	for _, r := range req.Requests {
 		data := r.Data
@@ -243,6 +248,7 @@ func (f *fakeUpstream) BatchUpdateBlobs(_ context.Context, req *rpb.BatchUpdateB
 }
 
 func (f *fakeUpstream) BatchReadBlobs(_ context.Context, req *rpb.BatchReadBlobsRequest) (*rpb.BatchReadBlobsResponse, error) {
+	f.casCalls.Add(1)
 	resp := &rpb.BatchReadBlobsResponse{}
 	compress := f.zstd && len(req.AcceptableCompressors) > 0 && req.AcceptableCompressors[0] == rpb.Compressor_ZSTD
 	for _, d := range req.Digests {
@@ -279,6 +285,7 @@ func fakeResource(name string) (d *rpb.Digest, compressed bool) {
 }
 
 func (f *fakeUpstream) Read(req *bpb.ReadRequest, stream bpb.ByteStream_ReadServer) error {
+	f.casCalls.Add(1)
 	d, compressed := fakeResource(req.ResourceName)
 	data, ok := f.get(keyOf(d))
 	if !ok {
@@ -303,6 +310,8 @@ func (f *fakeUpstream) Read(req *bpb.ReadRequest, stream bpb.ByteStream_ReadServ
 }
 
 func (f *fakeUpstream) Write(stream bpb.ByteStream_WriteServer) error {
+	f.casCalls.Add(1)
+	f.casWriteCalls.Add(1)
 	var buf bytes.Buffer
 	var d *rpb.Digest
 	var compressed bool
@@ -407,10 +416,12 @@ func (r *proxyRun) stop(t *testing.T) *shutdownReply {
 	return reply
 }
 
-// startProxy runs serve in-process on a random loopback port.
+// startProxy runs serve in-process, by default on a random loopback port.
 func startProxy(t *testing.T, cfg serveConfig) *proxyRun {
 	t.Helper()
-	cfg.listen = "127.0.0.1:0"
+	if cfg.listen == "" {
+		cfg.listen = "127.0.0.1:0"
+	}
 	cfg.controlAddr = "127.0.0.1:0"
 	cfg.controlFile = filepath.Join(t.TempDir(), "control.json")
 	if cfg.memMiB == 0 {

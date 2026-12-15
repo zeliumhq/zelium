@@ -11,8 +11,10 @@ import (
 	"cmp"
 	"context"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -62,12 +64,8 @@ func (c *actionCache) load(m *manifest) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for _, e := range m.Entries {
-		ar := &rpb.ActionResult{}
-		if err := proto.Unmarshal(e.Result, ar); err != nil {
-			return fmt.Errorf("entry %x: %w", e.Hash, err)
-		}
-		if err := validateActionResult(ar); err != nil {
-			return fmt.Errorf("entry %x: %w", e.Hash, err)
+		if err := validateEntry(e); err != nil {
+			return err
 		}
 		k := acKey{e.Instance, hex.EncodeToString(e.Hash[:]), e.Size}
 		if old := c.entries[k]; old != nil && old.lastGen.Load() > e.LastGen {
@@ -82,6 +80,21 @@ func (c *actionCache) load(m *manifest) error {
 	return nil
 }
 
+// validateEntry checks one manifest entry as serve would serve it.
+func validateEntry(e manifestEntry) error {
+	if checkInstance(e.Instance) != nil {
+		return fmt.Errorf("entry %x: reserved instance %q", e.Hash, e.Instance)
+	}
+	ar := &rpb.ActionResult{}
+	if err := proto.Unmarshal(e.Result, ar); err != nil {
+		return fmt.Errorf("entry %x: %w", e.Hash, err)
+	}
+	if err := validateActionResult(ar); err != nil {
+		return fmt.Errorf("entry %x: %w", e.Hash, err)
+	}
+	return nil
+}
+
 func (c *actionCache) len() int {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
@@ -89,6 +102,9 @@ func (c *actionCache) len() int {
 }
 
 func (c *actionCache) GetActionResult(ctx context.Context, req *rpb.GetActionResultRequest) (*rpb.ActionResult, error) {
+	if err := checkInstance(req.InstanceName); err != nil {
+		return nil, err
+	}
 	if err := checkRequest(req.DigestFunction, req.ActionDigest); err != nil {
 		return nil, err
 	}
@@ -118,6 +134,10 @@ func (c *actionCache) UpdateActionResult(ctx context.Context, req *rpb.UpdateAct
 	if !c.allowWrite {
 		c.stats.acRejected.Add(1)
 		return nil, status.Error(codes.PermissionDenied, "action cache writes are disabled (serve -allow-write)")
+	}
+	if err := checkInstance(req.InstanceName); err != nil {
+		c.stats.acRejected.Add(1)
+		return nil, err
 	}
 	if err := checkRequest(req.DigestFunction, req.ActionDigest); err != nil {
 		c.stats.acRejected.Add(1)
@@ -156,9 +176,13 @@ func (c *actionCache) acceptable(ar *rpb.ActionResult) error {
 }
 
 // validateActionResult checks that every digest is a well-formed SHA-256
-// digest and that inline contents (stdout, stderr, files) match their digests.
+// digest, that inline contents (stdout, stderr, files) match their digests,
+// and that every output path stays inside the action's working directory.
 func validateActionResult(ar *rpb.ActionResult) error {
 	for _, f := range ar.OutputFiles {
+		if err := validOutputPath(f.Path); err != nil {
+			return fmt.Errorf("output %q: %w", f.Path, err)
+		}
 		if err := validDigest(f.Digest); err != nil {
 			return fmt.Errorf("output %q: %w", f.Path, err)
 		}
@@ -167,12 +191,25 @@ func validateActionResult(ar *rpb.ActionResult) error {
 		}
 	}
 	for _, d := range ar.OutputDirectories {
+		if err := validOutputPath(d.Path); err != nil {
+			return fmt.Errorf("output dir %q: %w", d.Path, err)
+		}
 		if err := validDigest(d.TreeDigest); err != nil {
 			return fmt.Errorf("output dir %q: %w", d.Path, err)
 		}
 		if d.RootDirectoryDigest != nil {
 			if err := validDigest(d.RootDirectoryDigest); err != nil {
 				return fmt.Errorf("output dir %q: %w", d.Path, err)
+			}
+		}
+	}
+	for _, links := range [][]*rpb.OutputSymlink{ar.OutputFileSymlinks, ar.OutputDirectorySymlinks, ar.OutputSymlinks} {
+		for _, l := range links {
+			if err := validOutputPath(l.Path); err != nil {
+				return fmt.Errorf("output symlink %q: %w", l.Path, err)
+			}
+			if err := validSymlinkTarget(l.Target); err != nil {
+				return fmt.Errorf("output symlink %q: %w", l.Path, err)
 			}
 		}
 	}
@@ -193,6 +230,49 @@ func validateActionResult(ar *rpb.ActionResult) error {
 	}
 	return nil
 }
+
+// validOutputPath accepts a relative path that cannot leave the working
+// directory on any OS siso runs on: not empty, no NUL, not absolute (/x, \x,
+// C:\x, C:x, \\host\share), and no ".." segment with either separator.
+func validOutputPath(p string) error {
+	if err := notAbsolute(p); err != nil {
+		return err
+	}
+	for seg := range strings.FieldsFuncSeq(p, isPathSep) {
+		if seg == ".." {
+			return errors.New(`path has a ".." segment`)
+		}
+	}
+	return nil
+}
+
+// validSymlinkTarget accepts a relative target. ".." is allowed, as in
+// "../lib/libfoo.so"; absolute targets are refused (capabilities advertise
+// SymlinkAbsolutePathStrategy DISALLOWED).
+func validSymlinkTarget(t string) error {
+	if err := notAbsolute(t); err != nil {
+		return fmt.Errorf("target %q: %w", t, err)
+	}
+	return nil
+}
+
+func notAbsolute(p string) error {
+	switch {
+	case p == "":
+		return errors.New("empty path")
+	case strings.IndexByte(p, 0) >= 0:
+		return errors.New("path contains NUL")
+	case isPathSep(rune(p[0])):
+		return errors.New("absolute path")
+	case len(p) >= 2 && p[1] == ':' && isASCIILetter(p[0]):
+		return errors.New("path has a drive letter")
+	}
+	return nil
+}
+
+func isASCIILetter(c byte) bool { return 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' }
+
+func isPathSep(r rune) bool { return r == '/' || r == '\\' }
 
 func inlineMatches(data []byte, d *rpb.Digest) error {
 	if len(data) == 0 {
@@ -215,6 +295,9 @@ func outputDigests(ar *rpb.ActionResult) []*rpb.Digest {
 	}
 	for _, d := range ar.OutputDirectories {
 		ds = append(ds, d.TreeDigest)
+		if d.RootDirectoryDigest != nil {
+			ds = append(ds, d.RootDirectoryDigest)
+		}
 	}
 	if ar.StdoutDigest != nil && len(ar.StdoutRaw) == 0 {
 		ds = append(ds, ar.StdoutDigest)

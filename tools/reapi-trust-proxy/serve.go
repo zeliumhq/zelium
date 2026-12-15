@@ -25,6 +25,7 @@ import (
 
 type serveConfig struct {
 	listen         string
+	allowPrivate   bool // -allow-private-listen
 	upstream       upstreamFlags
 	loadAC         stringList
 	expectedSlot   string
@@ -43,11 +44,12 @@ type serveConfig struct {
 func parseServeFlags(args []string) (serveConfig, error) {
 	var c serveConfig
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
-	fs.StringVar(&c.listen, "listen", "127.0.0.1:9092", "loopback address for siso (plain gRPC, no auth: loopback only)")
+	fs.StringVar(&c.listen, "listen", "127.0.0.1:9092", "address for siso (plain gRPC, no auth: loopback only, see -allow-private-listen)")
+	fs.BoolVar(&c.allowPrivate, "allow-private-listen", false, "also allow -listen on a private (RFC 1918, fc00::/7) or link-local IP, e.g. a Docker bridge; never 0.0.0.0 or a public IP")
 	c.upstream.register(fs)
 	fs.Var(&c.loadAC, "load-ac", "attested manifest to load into the local action cache (repeatable)")
 	fs.StringVar(&c.expectedSlot, "expected-slot", "", "slot every -load-ac manifest must carry; also stamped into -save-ac")
-	fs.BoolVar(&c.allowWrite, "allow-write", false, "accept UpdateActionResult from siso into the local action cache")
+	fs.BoolVar(&c.allowWrite, "allow-write", false, "accept CAS uploads (sent upstream) and UpdateActionResult (local action cache) from siso; without it both are refused")
 	fs.StringVar(&c.saveAC, "save-ac", "", "on shutdown, write the merged action cache manifest here")
 	fs.StringVar(&c.summaryOut, "summary-out", "", "on shutdown, append a Markdown summary here (e.g. $GITHUB_STEP_SUMMARY)")
 	fs.IntVar(&c.maxACEntries, "max-ac-entries", 250000, "cap for -save-ac, least recently used entries go first (0: no cap)")
@@ -70,6 +72,12 @@ func parseServeFlags(args []string) (serveConfig, error) {
 	}
 	if (c.saveAC != "" || len(c.loadAC) > 0) && c.expectedSlot == "" {
 		return c, errors.New("serve: -load-ac and -save-ac need -expected-slot")
+	}
+	if err := checkListen(c.listen, c.allowPrivate); err != nil {
+		return c, fmt.Errorf("serve: -listen: %w", err)
+	}
+	if err := requireLoopback(c.controlAddr); err != nil {
+		return c, fmt.Errorf("serve: -control-addr: %w", err)
 	}
 	return c, nil
 }
@@ -102,7 +110,7 @@ func runServe(ctx context.Context, cfg serveConfig) error {
 		log.Printf("loaded %s: slot %q, %s, sha256 %s", path, m.Slot, entries(len(m.Entries)), sum)
 	}
 
-	if err := requireLoopback(cfg.listen); err != nil {
+	if err := checkListen(cfg.listen, cfg.allowPrivate); err != nil {
 		return fmt.Errorf("-listen: %w", err)
 	}
 	up, err := dialUpstream(ctx, cfg.upstream)
@@ -131,8 +139,16 @@ func runServe(ctx context.Context, cfg serveConfig) error {
 		srv.Stop()
 		return err
 	}
-	log.Printf("serving REAPI on %s for siso; verified action cache: %s; writes allowed: %t; upstream %s",
-		lis.Addr(), entries(ac.len()), cfg.allowWrite, cfg.upstream.addr)
+	// The upstream address stays out of the log: CI logs are public.
+	log.Printf("serving REAPI on %s for siso; verified action cache: %s; writes allowed: %t",
+		lis.Addr(), entries(ac.len()), cfg.allowWrite)
+	if !isLoopbackAddr(lis.Addr()) {
+		what := "read the cache"
+		if cfg.allowWrite {
+			what = "read and write the cache"
+		}
+		log.Printf("WARNING: REAPI listens on non-loopback %s: every host that can reach it can %s", lis.Addr(), what)
+	}
 
 	select {
 	case <-ctx.Done():
@@ -158,9 +174,9 @@ func newGRPCServer(blobs *blobStore, ac *actionCache, allowWrite bool) *grpc.Ser
 		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{MinTime: 10 * time.Second, PermitWithoutStream: true}),
 	)
 	rpb.RegisterCapabilitiesServer(srv, &capabilitiesService{allowWrite: allowWrite})
-	rpb.RegisterContentAddressableStorageServer(srv, &casService{blobs: blobs})
+	rpb.RegisterContentAddressableStorageServer(srv, &casService{blobs: blobs, allowWrite: allowWrite})
 	rpb.RegisterActionCacheServer(srv, ac)
-	bpb.RegisterByteStreamServer(srv, &byteStreamService{blobs: blobs})
+	bpb.RegisterByteStreamServer(srv, &byteStreamService{blobs: blobs, allowWrite: allowWrite})
 	return srv
 }
 
@@ -219,7 +235,8 @@ func appendFile(path, s string) error {
 }
 
 // requireLoopback refuses non-loopback addresses: neither the REAPI endpoint
-// nor the control endpoint authenticates its callers beyond that.
+// nor the control endpoint authenticates its callers beyond that. The control
+// endpoint is always held to it.
 func requireLoopback(addr string) error {
 	host, _, err := net.SplitHostPort(addr)
 	if err != nil {
@@ -232,6 +249,34 @@ func requireLoopback(addr string) error {
 		return fmt.Errorf("%q is not a loopback address", addr)
 	}
 	return nil
+}
+
+// checkListen validates the REAPI -listen address: loopback, or with
+// allowPrivate also an IP literal in a private or link-local range, so siso in
+// a Docker container without --network=host can reach serve on the bridge
+// (e.g. 172.17.0.1). Host names, the unspecified address (0.0.0.0, ::, or an
+// empty host) and public IPs are always refused.
+func checkListen(addr string, allowPrivate bool) error {
+	if !allowPrivate {
+		return requireLoopback(addr)
+	}
+	if requireLoopback(addr) == nil {
+		return nil
+	}
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return err
+	}
+	ip := net.ParseIP(host)
+	if ip == nil || !(ip.IsPrivate() || ip.IsLinkLocalUnicast()) {
+		return fmt.Errorf("%q is neither loopback nor a private or link-local IP", addr)
+	}
+	return nil
+}
+
+func isLoopbackAddr(a net.Addr) bool {
+	ta, ok := a.(*net.TCPAddr)
+	return ok && ta.IP.IsLoopback()
 }
 
 // ---- control endpoint ----
