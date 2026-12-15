@@ -246,7 +246,8 @@ void AddZeliumColorMixer(ui::ColorProvider* provider,
     // the card behind it, a secondary one, a primary one in the text's colour,
     // the switch, the focus ring and links in the text's colour, as settings
     // draws them, where Chromium tints them all with the theme's accent. A
-    // disabled primary or secondary button looks like a disabled outline one.
+    // disabled primary or secondary button keeps the secondary fill under its
+    // dimmed text, since Chromium draws neither with an edge.
     const ControlPalette& control = dark_mode ? kControlsDark : kControlsLight;
     const auto half_over_card = [&menu](SkColor color) {
       return color_utils::AlphaBlend(color, menu.background, SkAlpha{0x80});
@@ -259,11 +260,11 @@ void AddZeliumColorMixer(ui::ColorProvider* provider,
         half_over_card(control.foreground)};
     mixer[ui::kColorButtonBackgroundProminent] = {control.primary};
     mixer[ui::kColorButtonBackgroundProminentFocused] = {control.primary};
-    mixer[ui::kColorButtonBackgroundProminentDisabled] = {menu.background};
+    mixer[ui::kColorButtonBackgroundProminentDisabled] = {control.secondary};
     mixer[ui::kColorButtonForegroundProminent] = {control.primary_foreground};
     mixer[ui::kColorButtonBackgroundTonal] = {control.secondary};
     mixer[ui::kColorButtonBackgroundTonalFocused] = {control.secondary};
-    mixer[ui::kColorButtonBackgroundTonalDisabled] = {menu.background};
+    mixer[ui::kColorButtonBackgroundTonalDisabled] = {control.secondary};
     mixer[ui::kColorButtonForegroundTonal] = {control.foreground};
     mixer[ui::kColorToggleButtonTrackOn] = {control.primary};
     mixer[ui::kColorToggleButtonThumbOn] = {control.primary_foreground};
@@ -278,9 +279,12 @@ void AddZeliumColorMixer(ui::ColorProvider* provider,
         half_over_card(control.switch_track_off)};
     mixer[ui::kColorToggleButtonThumbOffDisabled] = {
         half_over_card(control.switch_thumb_off)};
+    mixer[ui::kColorToggleButtonShadow] = {SK_ColorTRANSPARENT};
     mixer[ui::kColorFocusableBorderFocused] = {control.ring};
     mixer[ui::kColorLinkForeground] = {control.foreground};
     mixer[ui::kColorLinkForegroundPressed] = {control.foreground};
+    mixer[ui::kColorLinkForegroundOnBubbleFooter] = {control.foreground};
+    mixer[ui::kColorLinkForegroundPressedOnBubbleFooter] = {control.foreground};
   }
   // The page: a hairline around it and a soft shadow under it.
   mixer[kColorZeliumPageOutline] = for_surface(

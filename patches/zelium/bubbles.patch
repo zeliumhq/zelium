@@ -40,61 +40,6 @@ index efce464..872ebe4 100644
    RecreateLayout();
  }
  
-diff --git a/chrome/browser/ui/views/web_apps/web_app_detailed_install_dialog.cc b/chrome/browser/ui/views/web_apps/web_app_detailed_install_dialog.cc
-index 09797b5..4b2eb0d 100644
---- a/chrome/browser/ui/views/web_apps/web_app_detailed_install_dialog.cc
-+++ b/chrome/browser/ui/views/web_apps/web_app_detailed_install_dialog.cc
-@@ -130,14 +130,21 @@ void ShowWebAppDetailedInstallDialog(
-               ui::DialogModelLabel(description).set_is_secondary(),
-               l10n_util::GetStringUTF16(
-                   IDS_WEB_APP_DETAILED_INSTALL_DIALOG_DESCRIPTION_TITLE))
-+          // zelium: Install is drawn as the primary button and Cancel as the
-+          // outline one, while Cancel stays the button Enter presses
-+          // (docs/bubbles.md).
-           .AddOkButton(base::BindOnce(&WebAppInstallDialogDelegate::OnAccept,
-                                       delegate_weak_ptr),
-                        ui::DialogModel::Button::Params()
-                            .SetLabel(l10n_util::GetStringUTF16(IDS_INSTALL))
-                            .SetId(WebAppInstallDialogDelegate::
--                                      kPwaInstallDialogInstallButton))
--          .AddCancelButton(base::BindOnce(
--              &WebAppInstallDialogDelegate::OnCancel, delegate_weak_ptr))
-+                                      kPwaInstallDialogInstallButton)
-+                           .SetStyle(ui::ButtonStyle::kProminent))
-+          .AddCancelButton(
-+              base::BindOnce(&WebAppInstallDialogDelegate::OnCancel,
-+                             delegate_weak_ptr),
-+              ui::DialogModel::Button::Params().SetStyle(
-+                  ui::ButtonStyle::kDefault))
-           .SetCloseActionCallback(base::BindOnce(
-               &WebAppInstallDialogDelegate::OnClose, delegate_weak_ptr))
-           .SetDialogDestroyingCallback(base::BindOnce(
-diff --git a/chrome/browser/ui/views/web_apps/web_app_simple_install_dialog.cc b/chrome/browser/ui/views/web_apps/web_app_simple_install_dialog.cc
-index 682d2fc..096523c 100644
---- a/chrome/browser/ui/views/web_apps/web_app_simple_install_dialog.cc
-+++ b/chrome/browser/ui/views/web_apps/web_app_simple_install_dialog.cc
-@@ -124,12 +124,18 @@ void ShowSimpleInstallDialogForWebApps(
-   auto dialog_model_builder = ui::DialogModel::Builder(std::move(delegate));
-   dialog_model_builder.SetInternalName("WebAppSimpleInstallDialog")
-       .SetTitle(l10n_util::GetStringUTF16(IDS_INSTALL_PWA_DIALOG_TITLE))
-+      // zelium: Install is drawn as the primary button and Cancel as the
-+      // outline one, while Cancel stays the button Enter presses
-+      // (docs/bubbles.md).
-       .AddOkButton(base::BindOnce(&WebAppInstallDialogDelegate::OnAccept,
-                                   delegate_weak_ptr),
--                   ui::DialogModel::Button::Params().SetLabel(
--                       l10n_util::GetStringUTF16(IDS_INSTALL)))
-+                   ui::DialogModel::Button::Params()
-+                       .SetLabel(l10n_util::GetStringUTF16(IDS_INSTALL))
-+                       .SetStyle(ui::ButtonStyle::kProminent))
-       .AddCancelButton(base::BindOnce(&WebAppInstallDialogDelegate::OnCancel,
--                                      delegate_weak_ptr))
-+                                      delegate_weak_ptr),
-+                       ui::DialogModel::Button::Params().SetStyle(
-+                           ui::ButtonStyle::kDefault))
-       .SetCloseActionCallback(base::BindOnce(
-           &WebAppInstallDialogDelegate::OnClose, delegate_weak_ptr))
-       .SetDialogDestroyingCallback(base::BindOnce(
 diff --git a/ui/views/controls/button/md_text_button.cc b/ui/views/controls/button/md_text_button.cc
 index 6502632..1f1d68f 100644
 --- a/ui/views/controls/button/md_text_button.cc
@@ -220,3 +165,41 @@ index adac5fb..fa597aa 100644
  }
  
  SkRRect FocusRing::RingRectFromPathRect(const SkRect& rect) const {
+diff --git a/ui/views/window/dialog_client_view.cc b/ui/views/window/dialog_client_view.cc
+index 43ca82e..2c472a2 100644
+--- a/ui/views/window/dialog_client_view.cc
++++ b/ui/views/window/dialog_client_view.cc
+@@ -411,8 +411,11 @@ void DialogClientView::UpdateDialogButton(raw_ptr<MdTextButton>* member,
+                                                base::Unretained(this), type))
+               .SetText(title)
+               .SetProperty(views::kElementIdentifierKey, GetButtonId(type))
+-              .SetStyle(style)
++              // zelium: the default flag goes first, since setting it makes
++              // the button prominent, so that a style the dialog asked for
++              // wins as it does when the button is updated (docs/bubbles.md).
+               .SetIsDefault(is_default)
++              .SetStyle(style)
+               .SetEnabled(delegate->IsDialogButtonEnabled(type))
+               .SetMinSize(gfx::Size(minimum_width, 0))
+               .SetGroup(kButtonGroup))
+diff --git a/ui/views/window/dialog_delegate.cc b/ui/views/window/dialog_delegate.cc
+index 4ec7cd8..ed4abfc 100644
+--- a/ui/views/window/dialog_delegate.cc
++++ b/ui/views/window/dialog_delegate.cc
+@@ -225,6 +225,16 @@ ui::ButtonStyle DialogDelegate::GetDialogButtonStyle(
+     return *style;
+   }
+ 
++  // zelium: where Cancel is the default button, so that Enter does not accept
++  // the dialog, OK is still drawn as the primary button and Cancel as a
++  // secondary one (docs/bubbles.md).
++  if (GetDefaultDialogButton() ==
++          static_cast<int>(ui::mojom::DialogButton::kCancel) &&
++      (buttons() & static_cast<int>(ui::mojom::DialogButton::kOk))) {
++    return button == ui::mojom::DialogButton::kOk ? ui::ButtonStyle::kProminent
++                                                  : ui::ButtonStyle::kTonal;
++  }
++
+   return GetIsDefault(button) ? ui::ButtonStyle::kProminent
+                               : ui::ButtonStyle::kTonal;
+ }

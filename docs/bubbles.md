@@ -39,21 +39,24 @@ The controls are those of zelium's settings pages (`docs/webui-design.md`), from
   Chromium's was 34 tall with 14 at the sides (`MdTextButton::CalculateDefaultPadding()`)
 - the outline button has the card behind it and an `input` edge, the primary one (Chromium's
   prominent style) is `primary` with `primary-foreground` text, the secondary one (tonal)
-  `secondary`. A disabled primary or secondary button looks like a disabled outline one, at half
-  the colour
+  `secondary`. A disabled primary or secondary button keeps the secondary fill under text at half
+  the colour, since Chromium draws neither with an edge
 - the switch is a 32 by 18 track with a 16 DIP thumb that keeps its size on, off and pressed,
-  `primary` and `primary-foreground` while on, settings' off colours while off, and no halo grows
-  round the thumb under the pointer (`toggle_button.cc`). Chromium's was 26 by 16 with a thumb of 8
+  `primary` and `primary-foreground` while on, settings' off colours while off, without Chromium's
+  outline round the track while off, and no halo grows round the thumb under the pointer
+  (`toggle_button.cc`). Chromium's was 26 by 16 with a thumb of 8
   DIP off and 12 on
-- links and the focus ring are in the text's colour, the ring settings' translucent `ring`.
+- links, in a bubble's footer too, and the focus ring are in the text's colour, the ring settings' translucent `ring`.
   Chromium tinted buttons, switches, links and rings with the theme's accent, the lavender in the
   user's screenshots
 
-The Install app dialog, in both its simple and its detailed form, draws Install as the primary
-button and Cancel as the outline one. Chromium makes Cancel the dialog's default button there, so
-that Enter does not install an app, and a default button takes the primary style, which left a
-filled Cancel beside a dimmer Install. Cancel is still the button Enter presses
-(`web_app_simple_install_dialog.cc`, `web_app_detailed_install_dialog.cc`).
+A dialog whose default button is Cancel draws OK as the primary button and Cancel as a secondary
+one (`DialogDelegate::GetDialogButtonStyle()`). Chromium makes Cancel the default, so that Enter
+does not accept, in the Install app dialog and the other dialogs of web apps, and drew the default
+button as the primary one, which left a filled Cancel beside a dimmer Install. Enter still presses
+Cancel there. Chromium sets a dialog button's default flag after its style when it makes the
+button, and the flag makes the button prominent, so `DialogClientView` sets the flag first, as it
+does when it updates the button, and the style holds from the start.
 
 A button in a bubble or dialog shows its focus ring only once Tab or an arrow key brought the
 focus to it (`FocusRing::ShouldPaint()`), as on the settings pages, where no ring is left behind by
