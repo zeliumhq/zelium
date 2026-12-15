@@ -22,21 +22,42 @@ import (
 // maxBatchTotal is advertised to siso; it matches siso's own default.
 const maxBatchTotal = 4 << 20
 
+// maxDirectorySize bounds one Directory blob in GetTree. Real ones are a few
+// KiB; the cap keeps a hostile tree from pulling huge blobs into RAM.
+const maxDirectorySize = 16 << 20
+
+// errWritesDisabled answers every CAS upload when serve runs without
+// -allow-write: a read-only job must not put anything into the shared cache.
+var errWritesDisabled = status.Error(codes.PermissionDenied, "CAS writes are disabled (serve -allow-write)")
+
+// checkInstance keeps siso away from the instance that push-manifest and
+// pull-manifest reserve for the manifest pointers.
+func checkInstance(instance string) error {
+	if instance == manifestInstance || strings.HasPrefix(instance, manifestInstance+"/") {
+		return status.Errorf(codes.InvalidArgument, "instance %q is reserved", manifestInstance)
+	}
+	return nil
+}
+
 // capabilitiesService answers from the proxy's own policy, not upstream's:
 // SHA-256 only (the one function we verify), no compression on the loopback
-// hop, and AC updates exactly when -allow-write is set.
+// hop, AC updates exactly when -allow-write is set, and no absolute symlinks
+// (Chromium's outputs all live under the build directory).
 type capabilitiesService struct {
 	rpb.UnimplementedCapabilitiesServer
 	allowWrite bool
 }
 
-func (s *capabilitiesService) GetCapabilities(context.Context, *rpb.GetCapabilitiesRequest) (*rpb.ServerCapabilities, error) {
+func (s *capabilitiesService) GetCapabilities(_ context.Context, req *rpb.GetCapabilitiesRequest) (*rpb.ServerCapabilities, error) {
+	if err := checkInstance(req.InstanceName); err != nil {
+		return nil, err
+	}
 	return &rpb.ServerCapabilities{
 		CacheCapabilities: &rpb.CacheCapabilities{
 			DigestFunctions:               []rpb.DigestFunction_Value{rpb.DigestFunction_SHA256},
 			ActionCacheUpdateCapabilities: &rpb.ActionCacheUpdateCapabilities{UpdateEnabled: s.allowWrite},
 			MaxBatchTotalSizeBytes:        maxBatchTotal,
-			SymlinkAbsolutePathStrategy:   rpb.SymlinkAbsolutePathStrategy_ALLOWED,
+			SymlinkAbsolutePathStrategy:   rpb.SymlinkAbsolutePathStrategy_DISALLOWED,
 		},
 		LowApiVersion:  &semver.SemVer{Major: 2, Minor: 0},
 		HighApiVersion: &semver.SemVer{Major: 2, Minor: 3},
@@ -45,10 +66,14 @@ func (s *capabilitiesService) GetCapabilities(context.Context, *rpb.GetCapabilit
 
 type casService struct {
 	rpb.UnimplementedContentAddressableStorageServer
-	blobs *blobStore
+	blobs      *blobStore
+	allowWrite bool
 }
 
 func (s *casService) FindMissingBlobs(ctx context.Context, req *rpb.FindMissingBlobsRequest) (*rpb.FindMissingBlobsResponse, error) {
+	if err := checkInstance(req.InstanceName); err != nil {
+		return nil, err
+	}
 	if err := checkRequest(req.DigestFunction, req.BlobDigests...); err != nil {
 		return nil, err
 	}
@@ -60,6 +85,13 @@ func (s *casService) FindMissingBlobs(ctx context.Context, req *rpb.FindMissingB
 }
 
 func (s *casService) BatchUpdateBlobs(ctx context.Context, req *rpb.BatchUpdateBlobsRequest) (*rpb.BatchUpdateBlobsResponse, error) {
+	if !s.allowWrite {
+		s.blobs.stats.casWritesRejected.Add(1)
+		return nil, errWritesDisabled
+	}
+	if err := checkInstance(req.InstanceName); err != nil {
+		return nil, err
+	}
 	if err := checkRequest(req.DigestFunction); err != nil {
 		return nil, err
 	}
@@ -106,8 +138,21 @@ func checkUpload(r *rpb.BatchUpdateBlobsRequest_Request) *spb.Status {
 }
 
 func (s *casService) BatchReadBlobs(ctx context.Context, req *rpb.BatchReadBlobsRequest) (*rpb.BatchReadBlobsResponse, error) {
+	if err := checkInstance(req.InstanceName); err != nil {
+		return nil, err
+	}
 	if err := checkRequest(req.DigestFunction, req.Digests...); err != nil {
 		return nil, err
+	}
+	// The answer is one gRPC message; past maxMessageSize it cannot be sent,
+	// and the spec says such requests are INVALID_ARGUMENT. Sizes are >= 0
+	// here and each is checked before it is added, so total cannot overflow.
+	var total int64
+	for _, d := range req.Digests {
+		if d.SizeBytes > maxMessageSize-total {
+			return nil, status.Errorf(codes.InvalidArgument, "batch read of more than %d bytes, use ByteStream", maxMessageSize)
+		}
+		total += d.SizeBytes
 	}
 	s.blobs.stats.batchReads.Add(1)
 	res, err := s.blobs.batchRead(ctx, req.InstanceName, req.Digests)
@@ -125,11 +170,17 @@ func (s *casService) BatchReadBlobs(ctx context.Context, req *rpb.BatchReadBlobs
 // upstream's GetTree. Missing subtrees are omitted, as the spec allows; a
 // corrupt one fails the call.
 func (s *casService) GetTree(req *rpb.GetTreeRequest, stream rpb.ContentAddressableStorage_GetTreeServer) error {
+	if err := checkInstance(req.InstanceName); err != nil {
+		return err
+	}
 	if err := checkRequest(req.DigestFunction, req.RootDigest); err != nil {
 		return err
 	}
 	if req.PageToken != "" {
 		return status.Error(codes.InvalidArgument, "page tokens are not issued by this server")
+	}
+	if req.RootDigest.SizeBytes > maxDirectorySize {
+		return status.Errorf(codes.InvalidArgument, "root directory %s is %d bytes, over the %d byte limit", req.RootDigest.Hash, req.RootDigest.SizeBytes, maxDirectorySize)
 	}
 	ctx := stream.Context()
 	var page []*rpb.Directory
@@ -167,6 +218,9 @@ func (s *casService) GetTree(req *rpb.GetTreeRequest, stream rpb.ContentAddressa
 				if err := validDigest(child.Digest); err != nil {
 					return status.Errorf(codes.InvalidArgument, "directory %s: %v", d.Hash, err)
 				}
+				if child.Digest.SizeBytes > maxDirectorySize {
+					return status.Errorf(codes.InvalidArgument, "directory %s: child %s is %d bytes, over the %d byte limit", d.Hash, child.Digest.Hash, child.Digest.SizeBytes, maxDirectorySize)
+				}
 				if k := keyOf(child.Digest); !seen[k] {
 					seen[k] = true
 					next = append(next, child.Digest)
@@ -187,7 +241,8 @@ func (s *casService) GetTree(req *rpb.GetTreeRequest, stream rpb.ContentAddressa
 
 type byteStreamService struct {
 	bpb.UnimplementedByteStreamServer
-	blobs *blobStore
+	blobs      *blobStore
+	allowWrite bool
 }
 
 // Read fetches and verifies the whole blob before the first byte goes to
@@ -222,6 +277,10 @@ func (s *byteStreamService) Read(req *bpb.ReadRequest, stream bpb.ByteStream_Rea
 // Write receives a whole upload, checks it against the digest in its
 // resource name, and only then sends it upstream.
 func (s *byteStreamService) Write(stream bpb.ByteStream_WriteServer) error {
+	if !s.allowWrite {
+		s.blobs.stats.casWritesRejected.Add(1)
+		return errWritesDisabled
+	}
 	req, err := stream.Recv()
 	if err != nil {
 		return err
@@ -283,7 +342,8 @@ func (s *byteStreamService) QueryWriteStatus(ctx context.Context, req *bpb.Query
 
 // parseResource parses "{instance}/blobs/{hash}/{size}" for reads and
 // "{instance}/uploads/{uuid}/blobs/{hash}/{size}[/metadata]" for writes.
-// compressed-blobs are refused: capabilities advertise identity only.
+// compressed-blobs are refused (capabilities advertise identity only), and so
+// is the reserved manifest instance.
 func parseResource(name string, upload bool) (instance string, d *rpb.Digest, err error) {
 	bad := func(why string) (string, *rpb.Digest, error) {
 		return "", nil, status.Errorf(codes.InvalidArgument, "resource %q: %s", name, why)
@@ -319,5 +379,9 @@ func parseResource(name string, upload bool) (instance string, d *rpb.Digest, er
 	if err := validDigest(d); err != nil {
 		return bad(err.Error())
 	}
-	return strings.Join(prefix, "/"), d, nil
+	instance = strings.Join(prefix, "/")
+	if err := checkInstance(instance); err != nil {
+		return "", nil, err
+	}
+	return instance, d, nil
 }

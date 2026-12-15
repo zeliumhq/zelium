@@ -120,12 +120,16 @@ func pushManifest(ctx context.Context, f upstreamFlags, slot string, data []byte
 
 var errNoManifest = errors.New("no manifest for this slot upstream")
 
+// defaultMaxManifestSize is pull-manifest's -max-size. serve's default
+// -max-ac-entries cap of 250 000 should keep manifests far below it.
+const defaultMaxManifestSize = 128 << 20
+
 func cmdPullManifest(args []string, stdout io.Writer) int {
 	var allowMissing bool
 	var maxSize int64
 	t, err := parseTransportFlags("pull-manifest", "out", "where to write the manifest", args, func(fs *flag.FlagSet) {
 		fs.BoolVar(&allowMissing, "allow-missing", false, "exit 0 (and write nothing) when the slot has no manifest yet")
-		fs.Int64Var(&maxSize, "max-size", 1<<30, "refuse manifests bigger than this many bytes")
+		fs.Int64Var(&maxSize, "max-size", defaultMaxManifestSize, "refuse manifests bigger than this many bytes")
 	})
 	if err != nil {
 		return usageError(err)
@@ -188,30 +192,51 @@ func pullManifest(ctx context.Context, f upstreamFlags, slot, out string, maxSiz
 		return nil, err
 	}
 	defer sp.Close()
-	data, err := io.ReadAll(sp.reader(0, d.SizeBytes))
-	if err != nil {
-		return nil, err
-	}
-	if err := writeFileAtomic(out, data, 0o644); err != nil {
+	// Stream the verified copy to disk: a big manifest sits in a spool file,
+	// and must not be read into RAM a second time.
+	if err := writeFileAtomicFrom(out, sp.reader(0, d.SizeBytes), 0o644); err != nil {
 		return nil, err
 	}
 	return d, nil
 }
 
+// cmdInspect checks a manifest the way serve -load-ac would (format, slot,
+// every ActionResult) without serving it. CI runs it on -save-ac's output
+// before attesting the file, so a bad manifest is never signed.
 func cmdInspect(args []string, stdout io.Writer) int {
 	fs := flag.NewFlagSet("inspect", flag.ContinueOnError)
+	in := fs.String("in", "", "manifest file to check")
+	slot := fs.String("expected-slot", "", "slot the manifest must carry")
 	if err := fs.Parse(args); err != nil {
 		return usageError(err)
 	}
-	if fs.NArg() != 1 {
-		return usageError(errors.New("inspect: expected one manifest file"))
+	switch {
+	case fs.NArg() > 0:
+		return usageError(fmt.Errorf("inspect: unexpected arguments %q", fs.Args()))
+	case *in == "":
+		return usageError(errors.New("inspect: -in is required"))
+	case *slot == "":
+		return usageError(errors.New("inspect: -expected-slot is required"))
 	}
-	m, sum, err := readManifest(fs.Arg(0))
+	if err := validSlot(*slot); err != nil {
+		return usageError(fmt.Errorf("inspect: -expected-slot: %w", err))
+	}
+	m, sum, err := readManifest(*in)
 	if err != nil {
-		log.Printf("inspect: %v", err)
+		log.Printf("inspect: %s: %v", *in, err)
 		return exitFailure
 	}
-	fmt.Fprintf(stdout, "slot=%s generation=%d created=%s entries=%d sha256=%s\n",
+	if m.Slot != *slot {
+		log.Printf("inspect: %s is for slot %q, not %q", *in, m.Slot, *slot)
+		return exitFailure
+	}
+	for _, e := range m.Entries {
+		if err := validateEntry(e); err != nil {
+			log.Printf("inspect: %s: %v", *in, err)
+			return exitFailure
+		}
+	}
+	fmt.Fprintf(stdout, "ok slot=%s generation=%d created=%s entries=%d sha256=%s\n",
 		m.Slot, m.Generation, time.Unix(m.CreatedUnix, 0).UTC().Format(time.RFC3339), len(m.Entries), sum)
 	return exitOK
 }

@@ -28,7 +28,7 @@ commands:
   stop           ask a running serve (via its control file) to save and exit
   push-manifest  upload a signed action-cache manifest to the upstream cache
   pull-manifest  download the action-cache manifest of a slot from upstream
-  inspect        print the header and entry count of a manifest file
+  inspect        check a manifest (format, slot, every action result) before attesting it
 
 run "reapi-trust-proxy <command> -h" for the flags of a command.
 `

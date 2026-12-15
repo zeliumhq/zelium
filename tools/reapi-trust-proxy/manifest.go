@@ -44,6 +44,9 @@ const (
 	maxManifestRaw = 1 << 30
 	maxInstanceLen = 1 << 10
 	maxResultLen   = 16 << 20
+	// maxManifestWindow caps the zstd window a manifest may declare.
+	// encodeManifest uses at most 8 MiB.
+	maxManifestWindow = 64 << 20
 )
 
 var slotPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,64}$`)
@@ -104,7 +107,8 @@ func appendBytes(b, s []byte) []byte {
 }
 
 func decodeManifest(data []byte) (*manifest, error) {
-	dec, err := zstd.NewReader(bytes.NewReader(data), zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxMemory(maxManifestRaw))
+	dec, err := zstd.NewReader(bytes.NewReader(data), zstd.WithDecoderConcurrency(1),
+		zstd.WithDecoderMaxMemory(maxManifestRaw), zstd.WithDecoderMaxWindow(maxManifestWindow))
 	if err != nil {
 		return nil, err
 	}
@@ -228,12 +232,17 @@ func readManifest(path string) (*manifest, string, error) {
 // writeFileAtomic writes data next to path and renames it into place, so
 // readers never see a half-written file.
 func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
+	return writeFileAtomicFrom(path, bytes.NewReader(data), perm)
+}
+
+// writeFileAtomicFrom is writeFileAtomic for data streamed from r.
+func writeFileAtomicFrom(path string, r io.Reader, perm os.FileMode) error {
 	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp-*")
 	if err != nil {
 		return err
 	}
 	tmp := f.Name()
-	_, err = f.Write(data)
+	_, err = io.Copy(f, r)
 	if err == nil {
 		err = f.Sync()
 	}

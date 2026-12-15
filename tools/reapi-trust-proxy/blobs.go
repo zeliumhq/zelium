@@ -171,7 +171,7 @@ func (b *blobStore) fetch(ctx context.Context, instance string, d *rpb.Digest) (
 		}
 		return sp, nil
 	}
-	ctx, cancel := context.WithCancel(ctx)
+	ctx, cancel := withTransferDeadline(ctx, d.SizeBytes)
 	defer cancel()
 	c := rpb.Compressor_IDENTITY
 	if b.up.zstd {
@@ -208,6 +208,10 @@ func (b *blobStore) batchRead(ctx context.Context, instance string, digests []*r
 			out[k] = &rpb.BatchReadBlobsResponse_Response{Digest: d, Status: &spb.Status{}}
 		case d.SizeBytes == 0:
 			out[k] = &rpb.BatchReadBlobsResponse_Response{Digest: d, Status: statusProto(codes.NotFound, "empty blob with a non-empty hash")}
+		case d.SizeBytes > maxMessageSize:
+			// No batch response can carry it, and buf.Grow below must never
+			// be sized from it.
+			out[k] = &rpb.BatchReadBlobsResponse_Response{Digest: d, Status: statusProto(codes.InvalidArgument, "blob too large for a batch read, use ByteStream")}
 		default:
 			ask = append(ask, d)
 		}
@@ -234,7 +238,7 @@ func (b *blobStore) batchRead(ctx context.Context, instance string, digests []*r
 			continue
 		}
 		var buf bytes.Buffer
-		buf.Grow(int(d.SizeBytes))
+		buf.Grow(int(min(d.SizeBytes, maxMessageSize)))
 		if err := copyVerified(&buf, bytes.NewReader(r.GetData()), r.GetCompressor(), d); err != nil {
 			st := status.Convert(b.reject(instance, d, err))
 			out[k] = &rpb.BatchReadBlobsResponse_Response{Digest: d, Status: st.Proto()}
@@ -253,7 +257,7 @@ func (b *blobStore) batchRead(ctx context.Context, instance string, digests []*r
 }
 
 // readMany reads any number of blobs, batching small ones and streaming big
-// ones. Used by GetTree.
+// ones into RAM. Used by GetTree, which caps each digest at maxDirectorySize.
 func (b *blobStore) readMany(ctx context.Context, instance string, digests []*rpb.Digest) (map[digestKey]*rpb.BatchReadBlobsResponse_Response, error) {
 	out := make(map[digestKey]*rpb.BatchReadBlobsResponse_Response, len(digests))
 	var batch []*rpb.Digest
@@ -276,8 +280,12 @@ func (b *blobStore) readMany(ctx context.Context, instance string, digests []*rp
 				out[keyOf(d)] = &rpb.BatchReadBlobsResponse_Response{Digest: d, Status: status.Convert(err).Proto()}
 				continue
 			}
-			data, _ := io.ReadAll(sp.reader(0, d.SizeBytes))
+			data, err := io.ReadAll(sp.reader(0, d.SizeBytes))
 			sp.Close()
+			if err != nil {
+				out[keyOf(d)] = &rpb.BatchReadBlobsResponse_Response{Digest: d, Status: statusProto(codes.Internal, "spool: "+err.Error())}
+				continue
+			}
 			out[keyOf(d)] = &rpb.BatchReadBlobsResponse_Response{Digest: d, Data: data, Status: &spb.Status{}}
 			continue
 		}
@@ -333,7 +341,7 @@ func (b *blobStore) write(ctx context.Context, instance string, d *rpb.Digest, r
 	if d.SizeBytes == 0 {
 		return nil
 	}
-	ctx, cancel := context.WithCancel(ctx)
+	ctx, cancel := withTransferDeadline(ctx, d.SizeBytes)
 	defer cancel()
 	stream, err := b.up.bytestream().Write(ctx)
 	if err != nil {

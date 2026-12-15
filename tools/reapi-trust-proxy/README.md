@@ -23,11 +23,17 @@ siso ──plain gRPC, loopback──▶ reapi-trust-proxy ──mTLS──▶ b
 | serve a poisoned action result | `serve` never reads the server's ActionCache. Results come only from manifests CI verified with `gh attestation verify`, or from this build's own siso. |
 | replay a signed manifest of another slot | `serve -expected-slot` rejects any manifest whose embedded slot differs, e.g. a `win-x64-fast` manifest in a `win-x64-official` build. |
 | lie in `FindMissingBlobs` or drop blobs | This costs an extra upload or a cache miss, never integrity. siso falls back to local execution (see below). |
+| stall, or pad a zstd stream forever (e.g. with skippable frames) | A blob's compressed input is cut off at twice its size plus 1 MiB, and every upstream call has a deadline (below). The read fails and siso builds the step locally. |
+| claim sizes the proxy cannot hold | `BatchReadBlobs` over 64 MiB in total and `GetTree` directories over 16 MiB are refused before anything is allocated or fetched. |
 | go down | Capabilities are answered by the proxy itself, so siso still starts. Every lookup misses and the build runs locally. |
 
 Out of scope: confidentiality, since the server sees every blob it stores. A
 compromised signing workflow is also out of scope: protect the workflow that
 runs `serve -allow-write` and the attestation step.
+
+The server's address is treated as a secret, since CI logs are public. The
+proxy never logs it, and it redacts host names, IPs and ports from upstream
+errors before they reach the log or siso.
 
 Where to look in the code:
 - `verify.go`: the digest checks.
@@ -48,13 +54,21 @@ reapi-trust-proxy serve -expected-slot win-x64-official -load-ac ac.zst \
   -control-file proxy.json $UPSTREAM &
 # 4. Build (flags below), then stop. This works on Windows too: no signals needed.
 reapi-trust-proxy stop -control-file proxy.json
-# 5. Attest ac.new.zst (actions/attest-build-provenance), then publish it:
+# 5. Check the new manifest, then attest it (actions/attest-build-provenance)
+#    only if inspect exits 0, then publish it:
+reapi-trust-proxy inspect -in ac.new.zst -expected-slot win-x64-official
 reapi-trust-proxy push-manifest -slot win-x64-official -in ac.new.zst $UPSTREAM
 ```
 
 `$UPSTREAM` is `-upstream grpcs://HOST:443 -upstream-ca ca.crt -upstream-cert
 client.crt -upstream-key client.key`. The CA file is the only root trusted,
-TLS is at least 1.2, and there is no plaintext mode.
+TLS 1.3 is required (as on the server's HAProxy), and there is no plaintext
+mode.
+
+Jobs that only read the cache run `serve` without `-allow-write`. That
+refuses all writes, not just action results: `BatchUpdateBlobs` and
+`ByteStream.Write` return `PERMISSION_DENIED` without contacting the server.
+The refusals are counted in `cas_writes_rejected`.
 
 ## siso flags
 
@@ -82,14 +96,33 @@ siso ninja -C out/Default -project= \
 - Only steps that siso's config marks `remote` consult the cache, so Chromium
   needs its remote-exec siso config enabled.
 
+### siso in a Docker container
+
+`-listen` takes loopback addresses only. If siso runs in a container without
+`--network=host`, it cannot reach the host's loopback. In that case, bind
+`serve` to the Docker bridge address and point siso at it:
+
+```sh
+reapi-trust-proxy serve -allow-private-listen -listen 172.17.0.1:9092 ...
+siso ninja ... -reapi_address=172.17.0.1:9092
+```
+
+`-allow-private-listen` also accepts private (RFC 1918, `fc00::/7`) and
+link-local IP addresses. Host names, `0.0.0.0`, `::` and public IPs are
+always refused. The control endpoint (`-control-addr`) stays on loopback in
+all cases. REAPI has no authentication, so every container on that bridge
+can read the cache through `serve`. With `-allow-write`, they can write to it
+too. Use the flag only on runners where every container is part of the
+build.
+
 ## Commands
 
 | Command | Purpose |
 |---|---|
-| `serve` | REAPI on `-listen` (loopback only, default `127.0.0.1:9092`). `-load-ac` (repeatable) and `-save-ac` need `-expected-slot`. `-allow-write` accepts `UpdateActionResult`. `-max-ac-entries` (default 250000) drops the least recently used entries first. |
+| `serve` | REAPI on `-listen` (loopback only, default `127.0.0.1:9092`; see `-allow-private-listen` above). `-load-ac` (repeatable) and `-save-ac` need `-expected-slot`. `-allow-write` accepts CAS uploads and `UpdateActionResult`; without it, both are refused. `-max-ac-entries` (default 250000) drops the least recently used entries first. |
 | `stop` | `POST /shutdown` to the control endpoint with the bearer token from `-control-file`. It returns once the manifest and summary are written. Exit code 0 means saved. |
-| `push-manifest` / `pull-manifest` | Store or fetch a slot's manifest in the cache server. The blob sits in CAS; the pointer is an AC entry under the reserved instance `__zelium_manifest_v1`, action `sha256("manifest-slot:" + slot)`. `pull` checks the bytes against the pointer's digest and never leaves a stale `-out` file. It exits 3 when the slot has none (0 with `-allow-missing`). |
-| `inspect` | Print a manifest's slot, generation and entry count. |
+| `push-manifest` / `pull-manifest` | Store or fetch a slot's manifest in the cache server. The blob sits in CAS; the pointer is an AC entry under the reserved instance `__zelium_manifest_v1`, action `sha256("manifest-slot:" + slot)`. `serve` refuses that instance in every RPC. `pull` checks the bytes against the pointer's digest, streams them to disk and never leaves a stale `-out` file. It refuses manifests over `-max-size` (default 128 MiB). It exits 3 when the slot has none (0 with `-allow-missing`). |
+| `inspect` | `inspect -in FILE -expected-slot SLOT` checks a manifest as `serve -load-ac` would: format, slot, and every entry's action result. On success it prints `ok slot=… generation=… entries=… sha256=…` and exits 0. Any error or a slot mismatch exits 1. CI runs it before attesting a manifest. |
 
 Counters are exposed by `GET /stats` on the control endpoint and printed by
 `stop`. `cas_mismatch_count` > 0 means the cache server is corrupt or
@@ -107,7 +140,14 @@ tampered with; CI should alert on it.
 - Uploads are checked against their digest before they go upstream.
 - The ActionCache refuses failed actions (exit code ≠ 0), malformed digests,
   and inline stdout/stderr/file contents that do not match their digests. It
-  drops execution metadata (timestamps, worker names).
+  also refuses output paths that could leave the working directory: empty
+  paths, NUL bytes, absolute paths (`/x`, `\x`, `C:\x`, `\\host\share`) and
+  `..` segments with either separator. Symlink targets may use `..` but may
+  not be absolute; capabilities advertise `SymlinkAbsolutePathStrategy`
+  `DISALLOWED`. It drops execution metadata (timestamps, worker names).
+- Upstream calls without a deadline from siso get one: 5 minutes for unary
+  calls, and 2 minutes plus 1 second per MiB (at most 2 hours) for a blob
+  transfer.
 - A manifest is deterministic. The same entries always give the same bytes,
   sorted by (instance, action digest). Each entry records the run generation
   that last used it; the cap evicts by that.
@@ -126,8 +166,15 @@ cover:
 - Round trips with and without zstd.
 - Tampering by flipping, truncating or extending a blob in Batch, ByteStream
   and GetTree reads: zero bytes are delivered.
-- CA pinning.
+- CA pinning and the TLS 1.3 minimum.
 - Isolation from the upstream ActionCache (zero upstream AC calls).
 - Cross-slot rejection.
 - Manifest determinism, merge and cap.
 - The control-endpoint shutdown, run as separate processes.
+- Hardening (`security_test.go`):
+  - Read-only CAS and the reserved instance, in every RPC.
+  - Oversized digests, directories, manifests and zstd windows.
+  - Endless skippable zstd frames, and upstream deadlines.
+  - Output path traversal, and `inspect` pass and fail cases.
+  - The listen policy, including a real serve on a private interface.
+  - Redaction of the upstream address from logs and errors.
