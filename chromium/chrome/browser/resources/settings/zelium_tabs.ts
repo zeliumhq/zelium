@@ -4,8 +4,8 @@
 
 /**
  * @fileoverview The tabs of zelium's settings sidebar: which of Chromium's
- * pages each one shows, in which named area of the sidebar it stands, and
- * which tab and heading belong to a route.
+ * pages each one shows, in which named area of the sidebar it stands, which
+ * tab and heading belong to a route, and the tooltip of its items.
  */
 
 import {loadTimeData} from './i18n_setup.js';
@@ -179,4 +179,24 @@ export function getZeliumMenuPath(route: Route): string|null {
     route = getTopLevelRoute();
   }
   return getZeliumTab(route)?.pages[0]?.path ?? null;
+}
+
+/**
+ * The mouseover handler of the settings sidebar. It gives an item whose name
+ * ends in an ellipsis the whole name as its tooltip when the pointer comes
+ * over it, and takes it away again once the name fits. Extensions keeps a
+ * tooltip of its own.
+ */
+export function onZeliumMenuMouseover(e: MouseEvent) {
+  const item = (e.target as Element).closest<HTMLElement>(
+      '.cr-nav-menu-item:not(#extensionsLink)');
+  const label = item?.querySelector<HTMLElement>('.menu-label');
+  if (!item || !label) {
+    return;
+  }
+  if (label.scrollWidth > label.clientWidth) {
+    item.title = label.textContent || '';
+  } else {
+    item.removeAttribute('title');
+  }
 }
