@@ -34,12 +34,14 @@
   flex-direction: column;
 }
 
+/* The menu keeps the sidebar's width. Chromium's min-width: fit-content
+ * widened it to its longest name and put a horizontal scrollbar under the
+ * sidebar; a name too long for it ends in an ellipsis (.menu-label). */
 #menu {
   color: var(--zl-sidebar-foreground);
   display: flex;
   flex: 1;
   flex-direction: column;
-  min-width: fit-content;
 }
 
 /* An area's name is an eyebrow: small, faint, in sentence case. */
@@ -74,6 +76,8 @@
   width: 14px;
 }
 
+/* One line, cut short with an ellipsis; the item then shows the whole name
+ * in its tooltip (zelium_settings_menu.html.ts). */
 .menu-label {
   overflow: hidden;
   pointer-events: none;

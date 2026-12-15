@@ -56,6 +56,11 @@ directly.
   one after another (General is On startup and Default browser). Each item has an outline icon
   from the `zl:` set in `cr_elements/icons.html.ts`. The area names are
   `IDS_SETTINGS_ZELIUM_MENU_GROUP_*`.
+- An item's name stays on one line and ends in an ellipsis where the sidebar is too narrow for it,
+  as for Chromium's Russian "Конфиденциальность и безопасность"; the item then shows the whole
+  name in its tooltip, set as the pointer comes over it (`zelium_settings_menu.html.ts`). The
+  menu keeps the sidebar's width: Chromium's `min-width: fit-content` on `#menu` widened it to
+  its longest name and put a horizontal scrollbar under the sidebar (seen 2026-12-15).
 - settings-main shows the tab's title as an h1. A section whose title repeats it hides its own and
   stands close under it, except while search results from several pages are listed
   (`zelium-searching` on `<html>`). Other sections show their title as an eyebrow (sentence case,
