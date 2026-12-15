@@ -253,7 +253,7 @@ class SidebarContextMenu : public views::ContextMenuController,
     add(kNewTab, IDS_NEW_TAB, MenuIcon::kPlus);
     add(kRestoreTab, IDS_RESTORE_TAB, MenuIcon::kRotateCcw);
     // "New split view with current tab", which says what the menu of a tab
-    // needs to and this one doesn't, while the browser speaks English.
+    // needs to and this one doesn't, where UsesShortMenuLabels().
     add(kNewSplitView, IDS_TAB_CXMENU_NEW_SPLIT_WITH_CURRENT,
         MenuIcon::kColumns2);
     SetShortMenuLabel(*model, kNewSplitView,

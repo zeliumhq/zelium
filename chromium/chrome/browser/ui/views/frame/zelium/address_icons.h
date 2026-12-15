@@ -57,9 +57,9 @@ void OnAddressMoved(views::View& region);
 void WatchStripForAddressIcons(views::View& region, BrowserView& browser_view);
 
 // Shortens Chromium's default search-engine placeholder ("Search <engine> or
-// type a URL") in English: "Search" in the narrow sidebar field (keeping
-// "Search with <engine>" for screen readers), and "Search with <engine>" in
-// wider fields (top toolbar and powerbar).
+// type a URL") where UsesShortMenuLabels(): "Search" in the narrow sidebar
+// field (keeping "Search with <engine>" for screen readers), and "Search with
+// <engine>" in wider fields (top toolbar and powerbar).
 void FormatOmniboxPlaceholder(
     const views::View& location_bar,
     std::u16string_view search_engine,

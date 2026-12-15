@@ -4,6 +4,7 @@
 
 #include "chrome/browser/ui/webui/settings/zelium_browser_language_handler.h"
 
+#include <algorithm>
 #include <array>
 #include <string>
 #include <string_view>
@@ -11,7 +12,6 @@
 #include <vector>
 
 #include "base/check_op.h"
-#include "base/containers/contains.h"
 #include "base/functional/bind.h"
 #include "base/task/thread_pool.h"
 #include "chrome/browser/browser_process.h"
@@ -160,7 +160,7 @@ void ZeliumBrowserLanguageHandler::OnLocalesResolved(base::Value callback_id,
                                                  /*is_for_ui=*/true)));
   };
   for (const std::string& code : resolved.codes) {
-    if (base::Contains(kPseudolocales, std::string_view(code)) &&
+    if (std::ranges::contains(kPseudolocales, std::string_view(code)) &&
         code != running && code != resolved.pref) {
       continue;
     }
@@ -168,7 +168,7 @@ void ZeliumBrowserLanguageHandler::OnLocalesResolved(base::Value callback_id,
   }
   // A pref that names none of them, as --lang=de-AT does, still shows.
   if (!resolved.pref.empty() &&
-      !base::Contains(resolved.codes, resolved.pref)) {
+      !std::ranges::contains(resolved.codes, resolved.pref)) {
     add(resolved.pref);
   }
 

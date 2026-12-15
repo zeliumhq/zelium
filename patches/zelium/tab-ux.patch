@@ -386,9 +386,9 @@ index 0631fad..234d21d 100644
      return l10n_util::GetStringUTF16(IDS_PASTE_AND_GO_EMPTY);
    }
  
-+  // zelium: in English, "Paste and go" and "Paste and search" without the
-+  // text they act on, which made the menu as wide as 50 letters of it
-+  // (docs/menus.md).
++  // zelium: where UsesShortMenuLabels(), "Paste and go" and "Paste and
++  // search" without the text they act on, which made the menu as wide as 50
++  // letters of it (docs/menus.md).
 +  if (zelium::UsesShortMenuLabels()) {
 +    AutocompleteMatch match;
 +    controller_->edit_model()->ClassifyString(clipboard_text_for_menu_, &match,

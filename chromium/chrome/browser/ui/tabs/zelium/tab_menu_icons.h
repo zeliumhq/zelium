@@ -24,8 +24,8 @@ void SetTabMenuIcons(ui::SimpleMenuModel& model,
                      tabs::TabHandle context_tab);
 
 // Gives the items of `model`, the menu of `context_tab` in `tab_strip`, whose
-// labels run long zelium's short ones, while the browser speaks English
-// (docs/menus.md).
+// labels run long zelium's short ones, in English and the languages zelium
+// translates them into (docs/menus.md).
 void SetTabMenuLabels(ui::SimpleMenuModel& model,
                       TabStripModel& tab_strip,
                       tabs::TabHandle context_tab);
