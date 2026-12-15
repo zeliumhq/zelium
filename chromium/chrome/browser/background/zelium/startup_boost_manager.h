@@ -60,9 +60,10 @@ inline constexpr base::TimeDelta kUpdateCheckInterval = base::Seconds(60);
 // so data cleared on exit, session cookies and incognito go, and a new binary
 // is picked up; then a new Zelium starts at once with --no-startup-window and
 // waits in the background, with the profile loaded, until the user opens a
-// window. While it waits, only the extensions that block requests run; the
-// others start with the first window. One for the browser process, from just
-// before the first windows open to the end of the main loop.
+// window. While it waits, extension startup background hosts (other than
+// request blockers) are deferred until the first window opens. One for the
+// browser process, from just before the first windows open to the end of the
+// main loop.
 class StartupBoostManager : public BrowserCollectionObserver {
  public:
   // `background_launch`: the process was started with --no-startup-window and
@@ -194,8 +195,8 @@ bool IsQuitCommandLine(const base::CommandLine& command_line);
 // --no-startup-window while Startup boost is on, and not driven by a script.
 // Decided at the first call that finds Local State (while the startup profile
 // loads, in PreMainMessageLoopRunImpl() at the latest) and the same for the
-// whole process. A background launch loads only the startup profile; the
-// others load when the user launches Zelium.
+// whole process. A background launch skips GetLastOpenedProfiles() so extra
+// profiles wait until the user launches Zelium.
 bool IsBackgroundLaunch();
 
 // Whether the extensions' background pages, and the runtime.onStartup event

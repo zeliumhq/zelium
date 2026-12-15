@@ -79,13 +79,15 @@ background launch opens no window. They load when the user launches Zelium:
 `GetLastOpenedProfiles()` itself and restores their windows as a cold start does. A normal launch,
 and a launch into a process that has a window, are unchanged.
 
-**Extensions with the first window.** `ChromeProcessManagerDelegate::DeferCreatingStartupBackgroundHosts()`
-returns true for a profile that isn't off the record while `ShouldDeferExtensionStartup()`: a
-background launch without a window. `ProcessManager::MaybeCreateStartupBackgroundHosts()` then
-neither creates the persistent background pages nor sends `runtime.onStartup`, which wakes every
-event page and service worker that listens for it. The deferral has to come from a hook, not from
-the manager: the extension system of the startup profile is ready, and `OnProfileAdded()` asks
-for its background pages, inside `CreateInitialProfile()`, before the manager exists.
+**Extensions with the first window.**
+`ChromeProcessManagerDelegate::DeferCreatingStartupBackgroundHosts()` returns true for a profile
+that isn't off the record while `ShouldDeferExtensionStartup()`: a background launch without a
+window, unless Chromium's own "Continue running background apps" (`kBackgroundModeEnabled`) is on.
+`ProcessManager::MaybeCreateStartupBackgroundHosts()` then neither creates the persistent
+background pages nor sends `runtime.onStartup`, which wakes every event page and service worker
+that listens for it. The deferral has to come from a hook, not from the manager: the extension
+system of the startup profile is ready, and `OnProfileAdded()` asks for its background pages,
+inside `CreateInitialProfile()`, before the manager exists.
 
 Chromium asks again when a profile loads (`OnProfileAdded()`) and when a window opens
 (`ChromeProcessManagerDelegate::OnBrowserCreated()`, for the window's profile). Both the delegate
@@ -101,21 +103,24 @@ process on its way out (a quit, the shutdown, a new binary) starts nothing; shou
 all, its next window starts them. A launch that shows only the profile picker opens no browser
 window, so the extensions wait on until one opens.
 
-Events still wake extensions while the process waits, as with Zelium open: an alarm, a message,
-a profile's extension installed or updated (`ProcessManager::OnExtensionLoaded()` creates its
-page once the extension system is ready).
+Event pages and MV3 service workers still wake on events while the process waits (an alarm, a
+message, a profile's extension installed or updated). Deferred MV2 persistent pages other than
+request blockers have no listeners while they wait, so one-shot events like alarms or idle-state
+changes are missed until the first window opens (runtime messages wait in `LazyBackgroundTaskQueue`
+until then); saving their renderer processes is the main memory win.
 
 **Extensions that block requests, at once.** A `webRequestBlocking` listener filters only what it
 sees, and a page that the first window loads before the extension has started goes through
 unfiltered. Once the startup profile's extension system is ready,
 `StartRequestBlockingExtensions()` creates the background page of every enabled extension that has
-a persistent background page and the `webRequestBlocking` permission (`ProcessManager::CreateBackgroundHost()`),
-uBlock Origin among them: Helium's component, MV2 with `background.html`. Event pages can't use
-webRequest at all (`kWebRequestConflictsWithLazyBackground`), and the service workers of MV3
-extensions register their listeners for the browser to wake them. When the window opens, `CreateStartupBackgroundHosts()` passes over their pages, which
-exist (`CreateBackgroundHost()` makes one per extension and returns early for another), and sends
-them `runtime.onStartup` with the others: once, when the window opens rather than at the start.
-Its `DispatchOnStartupEventImpl()` queues the event until a page that is still loading has loaded.
+a persistent background page and the `webRequestBlocking` permission
+(`ProcessManager::CreateBackgroundHost()`), uBlock Origin among them: Helium's component, MV2 with
+`background.html`. Event pages can't use webRequest at all (`kWebRequestConflictsWithLazyBackground`),
+and the service workers of MV3 extensions register their listeners for the browser to wake them.
+When the window opens, `CreateStartupBackgroundHosts()` passes over their pages, which exist
+(`CreateBackgroundHost()` makes one per extension and returns early for another), and sends them
+`runtime.onStartup` with the others: once, when the window opens rather than at the start. Its
+`DispatchOnStartupEventImpl()` queues the event until a page that is still loading has loaded.
 
 That page's navigation tells `SpareRenderProcessHostManager` about the profile when it commits
 (`NotifySpareManagerAboutRecentlyUsedSiteInstance()`), so with site isolation for all sites and
