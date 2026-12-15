@@ -1,0 +1,167 @@
+diff --git a/chrome/browser/ui/views/chrome_layout_provider.cc b/chrome/browser/ui/views/chrome_layout_provider.cc
+index c4b166a..a2c3f64 100644
+--- a/chrome/browser/ui/views/chrome_layout_provider.cc
++++ b/chrome/browser/ui/views/chrome_layout_provider.cc
+@@ -355,6 +355,11 @@ int ChromeLayoutProvider::GetCornerRadiusMetric(views::ShapeContextToken token,
+   CHECK_GE(token, views::kShapeContextTokenStart, base::NotFatalUntil::M162);
+   CHECK_LT(token, kChromeShapeContextTokenEnd, base::NotFatalUntil::M162);
+ 
++  // zelium: a bubble or dialog is rounded at 10 DIP, the corners of a menu's
++  // card (docs/bubbles.md), where Chromium rounds it at 8.
++  if (token == views::ShapeContextTokens::kDialogRadius) {
++    return 10;
++  }
+   if (token < views::ShapeContextTokens::kShapeContextTokenEnd) {
+     return LayoutProvider::GetCornerRadiusMetric(token, size);
+   }
+diff --git a/chrome/browser/ui/views/controls/rich_hover_button.cc b/chrome/browser/ui/views/controls/rich_hover_button.cc
+index efce464..872ebe4 100644
+--- a/chrome/browser/ui/views/controls/rich_hover_button.cc
++++ b/chrome/browser/ui/views/controls/rich_hover_button.cc
+@@ -19,6 +19,7 @@
+ #include "ui/views/accessibility/view_accessibility.h"
+ #include "ui/views/animation/ink_drop.h"
+ #include "ui/views/border.h"
++#include "ui/views/controls/highlight_path_generator.h"
+ #include "ui/views/controls/label.h"
+ #include "ui/views/layout/table_layout.h"
+ #include "ui/views/metadata/view_factory.h"
+@@ -94,6 +95,13 @@ RichHoverButton::RichHoverButton() {
+ 
+   custom_view_row_start_ = children().size();
+ 
++  // zelium: the fill under the pointer is a menu row's (docs/bubbles.md), 4
++  // DIP in from the bubble's sides with 2 DIP between rows and rounded at the
++  // bubble's 10 DIP less those 4, so its corners are concentric with the
++  // bubble's. Chromium filled the row from edge to edge.
++  views::InstallRoundRectHighlightPathGenerator(this, gfx::Insets::VH(1, 4),
++                                                6);
++
+   RecreateLayout();
+ }
+ 
+diff --git a/ui/views/controls/button/md_text_button.cc b/ui/views/controls/button/md_text_button.cc
+index 6502632..1f1d68f 100644
+--- a/ui/views/controls/button/md_text_button.cc
++++ b/ui/views/controls/button/md_text_button.cc
+@@ -224,23 +224,20 @@ void MdTextButton::UpdatePadding() {
+ }
+ 
+ gfx::Insets MdTextButton::CalculateDefaultPadding() const {
+-  int target_height = LayoutProvider::GetControlHeightForFont(
+-      label()->GetTextContext(), style::STYLE_PRIMARY, label()->font_list());
+-
+-  int label_height = label()->GetPreferredSize({}).height();
+-  CHECK_GE(target_height, label_height, base::NotFatalUntil::M163);
+-  int top_padding = ((target_height - label_height) / 2) - 1;
+-  int bottom_padding = ((target_height - label_height + 1) / 2) - 1;
+-
+-  // TODO(estade): can we get rid of the platform style border hoopla if
+-  // we apply the MD treatment to all buttons, even GTK buttons?
+-  int right_padding = LayoutProvider::Get()->GetDistanceMetric(
+-      DISTANCE_BUTTON_HORIZONTAL_PADDING);
+-  int left_padding = right_padding;
+-  if (HasImage(GetVisualState())) {
+-    constexpr int kLeftPadding = 12;
+-    left_padding = kLeftPadding;
+-  }
++  // zelium: a button is 30 DIP tall with 12 DIP at its sides, 10 before an
++  // icon, as the buttons of zelium's settings pages are (docs/bubbles.md).
++  // Chromium's were 34 DIP tall with 14 at the sides.
++  constexpr int kTargetHeight = 30;
++  constexpr int kHorizontalPadding = 12;
++  constexpr int kImagePadding = 10;
++  const int label_height = label()->GetPreferredSize({}).height();
++  const int target_height = std::max(kTargetHeight, label_height);
++  const int top_padding = (target_height - label_height) / 2;
++  const int bottom_padding = target_height - label_height - top_padding;
++
++  const int right_padding = kHorizontalPadding;
++  const int left_padding =
++      HasImage(GetVisualState()) ? kImagePadding : kHorizontalPadding;
+   return gfx::Insets::TLBR(top_padding, left_padding, bottom_padding,
+                            right_padding);
+ }
+diff --git a/ui/views/controls/button/toggle_button.cc b/ui/views/controls/button/toggle_button.cc
+index 585e788..52903dc 100644
+--- a/ui/views/controls/button/toggle_button.cc
++++ b/ui/views/controls/button/toggle_button.cc
+@@ -46,11 +46,14 @@ namespace views {
+ 
+ namespace {
+ 
+-// Constants are measured in dip.
+-constexpr gfx::Size kTrackSize = gfx::Size(26, 16);
+-constexpr int kThumbInset = -4;
+-constexpr int kThumbInsetSelected = -2;
+-constexpr int kThumbPressedOutset = 1;
++// Constants are measured in dip. zelium: the switch of zelium's settings
++// pages (docs/bubbles.md), a 32 by 18 track with a 16 DIP thumb that keeps its
++// size on and off and while pressed. Chromium's was a 26 by 16 track with a
++// thumb of 8 DIP off and 12 on.
++constexpr gfx::Size kTrackSize = gfx::Size(32, 18);
++constexpr int kThumbInset = -1;
++constexpr int kThumbInsetSelected = -1;
++constexpr int kThumbPressedOutset = 0;
+ constexpr int kHoverDiameter = 20;
+ constexpr float kBorderStrokeWidth = 1.0f;
+ 
+@@ -195,7 +198,9 @@ ToggleButton::ToggleButton(PressedCallback callback, bool has_thumb_shadow)
+   hover_animation_.SetSlideDuration(base::Milliseconds(250));
+   hover_animation_.SetTweenType(gfx::Tween::LINEAR);
+   thumb_view_ = AddChildView(std::make_unique<ThumbView>(has_thumb_shadow));
+-  InkDrop::Get(this)->SetMode(InkDropHost::InkDropMode::ON);
++  // zelium: no halo grows around the thumb under the pointer or on a click,
++  // as on the settings pages' switch.
++  InkDrop::Get(this)->SetMode(InkDropHost::InkDropMode::OFF);
+   InkDrop::Get(this)->SetLayerRegion(LayerRegion::kAbove);
+   // Do not set a clip, allow the ink drop to burst out.
+   // TODO(pbos): Consider an explicit InkDrop API to not use a clip rect / mask.
+diff --git a/ui/views/controls/focus_ring.cc b/ui/views/controls/focus_ring.cc
+index adac5fb..fa597aa 100644
+--- a/ui/views/controls/focus_ring.cc
++++ b/ui/views/controls/focus_ring.cc
+@@ -28,11 +28,15 @@
+ #include "ui/gfx/geometry/skia_conversions.h"
+ #include "ui/views/accessibility/view_accessibility.h"
+ #include "ui/views/cascading_property.h"
++#include "ui/views/controls/button/button.h"
+ #include "ui/views/controls/focusable_border.h"
+ #include "ui/views/controls/highlight_path_generator.h"
++#include "ui/views/focus/focus_manager.h"
+ #include "ui/views/property_effects.h"
+ #include "ui/views/view_class_properties.h"
+ #include "ui/views/view_utils.h"
++#include "ui/views/widget/widget.h"
++#include "ui/views/widget/widget_delegate.h"
+ 
+ DEFINE_UI_CLASS_PROPERTY_TYPE(views::FocusRing*)
+ 
+@@ -413,8 +417,25 @@ bool FocusRing::ShouldPaint() {
+     return false;
+   }
+ 
+-  return has_focus_predicate_ ? has_focus_predicate_.Run(parent())
+-                              : parent()->HasFocus();
++  if (!(has_focus_predicate_ ? has_focus_predicate_.Run(parent())
++                             : parent()->HasFocus())) {
++    return false;
++  }
++
++  // zelium: a button in a bubble or dialog shows its ring only once Tab or an
++  // arrow key brought the focus to it, as on zelium's settings pages
++  // (docs/bubbles.md). A dialog focuses a button as it opens, and page info
++  // the Back button of a page it opens, and Chromium ringed them after the
++  // click that did it. Elsewhere, as in the toolbar's keyboard mode, a focus
++  // set directly comes from the keyboard and keeps its ring.
++  WidgetDelegate* delegate = parent()->GetWidget()->widget_delegate();
++  const FocusManager* focus_manager = parent()->GetFocusManager();
++  if (IsViewClass<Button>(parent()) && delegate &&
++      delegate->AsDialogDelegate() && focus_manager) {
++    return focus_manager->focus_change_reason() ==
++           FocusManager::FocusChangeReason::kFocusTraversal;
++  }
++  return true;
+ }
+ 
+ SkRRect FocusRing::RingRectFromPathRect(const SkRect& rect) const {

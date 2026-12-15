@@ -70,6 +70,42 @@ constexpr MenuPalette kSonoraMenuLight = {
     .muted = SkColorSetRGB(0x5E, 0x5E, 0x5E),
 };
 
+// The controls of zelium's settings pages, from zelium_tokens.css: the primary
+// button and the checked switch in `primary` with `primary_foreground` on it,
+// the secondary button in `secondary`, an outline button's edge in `input`,
+// the switch's track and thumb while off, and `ring` for the focus ring.
+// Bubbles put them on a menu's card (docs/bubbles.md).
+struct ControlPalette {
+  SkColor foreground;
+  SkColor primary;
+  SkColor primary_foreground;
+  SkColor secondary;
+  SkColor input;
+  SkColor switch_track_off;
+  SkColor switch_thumb_off;
+  SkColor ring;
+};
+constexpr ControlPalette kControlsDark = {
+    .foreground = SkColorSetRGB(0xE6, 0xE6, 0xE6),
+    .primary = SkColorSetRGB(0xE6, 0xE6, 0xE6),
+    .primary_foreground = SkColorSetRGB(0x16, 0x16, 0x16),
+    .secondary = SkColorSetRGB(0x26, 0x26, 0x26),
+    .input = SkColorSetRGB(0x34, 0x34, 0x34),
+    .switch_track_off = SkColorSetRGB(0x3A, 0x3A, 0x3A),
+    .switch_thumb_off = SkColorSetRGB(0xE6, 0xE6, 0xE6),
+    .ring = SkColorSetA(SK_ColorWHITE, 0x33),
+};
+constexpr ControlPalette kControlsLight = {
+    .foreground = SkColorSetRGB(0x17, 0x17, 0x17),
+    .primary = SkColorSetRGB(0x17, 0x17, 0x17),
+    .primary_foreground = SkColorSetRGB(0xFA, 0xFA, 0xFA),
+    .secondary = SkColorSetRGB(0xF4, 0xF4, 0xF4),
+    .input = SkColorSetRGB(0xE2, 0xE2, 0xE2),
+    .switch_track_off = SkColorSetRGB(0xE3, 0xE3, 0xE3),
+    .switch_thumb_off = SK_ColorWHITE,
+    .ring = SkColorSetA(SK_ColorBLACK, 0x24),
+};
+
 }  // namespace
 
 void AddZeliumColorMixer(ui::ColorProvider* provider,
@@ -190,6 +226,61 @@ void AddZeliumColorMixer(ui::ColorProvider* provider,
     mixer[ui::kColorMenuItemForegroundSecondary] = {menu.muted};
     mixer[ui::kColorMenuIcon] = {menu.foreground};
     mixer[ui::kColorMenuIconDisabled] = {menu.muted};
+
+    // Bubbles and dialogs are a menu's card, its fill with its hairline round
+    // the edge, and their rows wash as a menu's do. The hairline is drawn
+    // outside the card, over whatever is behind the bubble, so it takes the
+    // colour the menu's translucent one has over the card. Separators inside
+    // take it too.
+    const SkColor hairline =
+        color_utils::GetResultingPaintColor(menu.border, menu.background);
+    mixer[ui::kColorBubbleBackground] = {menu.background};
+    mixer[ui::kColorDialogBackground] = {menu.background};
+    mixer[ui::kColorBubbleBorder] = {hairline};
+    mixer[ui::kColorBubbleFooterBackground] = {menu.background};
+    mixer[ui::kColorBubbleFooterBorder] = {hairline};
+    mixer[ui::kColorSeparator] = {hairline};
+    mixer[kColorHoverButtonBackgroundHovered] = {menu.hover};
+
+    // On the card, the controls of the settings pages: an outline button with
+    // the card behind it, a secondary one, a primary one in the text's colour,
+    // the switch, the focus ring and links in the text's colour, as settings
+    // draws them, where Chromium tints them all with the theme's accent. A
+    // disabled primary or secondary button looks like a disabled outline one.
+    const ControlPalette& control = dark_mode ? kControlsDark : kControlsLight;
+    const auto half_over_card = [&menu](SkColor color) {
+      return color_utils::AlphaBlend(color, menu.background, SkAlpha{0x80});
+    };
+    mixer[ui::kColorButtonBackground] = {menu.background};
+    mixer[ui::kColorButtonBorder] = {control.input};
+    mixer[ui::kColorButtonBorderDisabled] = {half_over_card(control.input)};
+    mixer[ui::kColorButtonForeground] = {control.foreground};
+    mixer[ui::kColorButtonForegroundDisabled] = {
+        half_over_card(control.foreground)};
+    mixer[ui::kColorButtonBackgroundProminent] = {control.primary};
+    mixer[ui::kColorButtonBackgroundProminentFocused] = {control.primary};
+    mixer[ui::kColorButtonBackgroundProminentDisabled] = {menu.background};
+    mixer[ui::kColorButtonForegroundProminent] = {control.primary_foreground};
+    mixer[ui::kColorButtonBackgroundTonal] = {control.secondary};
+    mixer[ui::kColorButtonBackgroundTonalFocused] = {control.secondary};
+    mixer[ui::kColorButtonBackgroundTonalDisabled] = {menu.background};
+    mixer[ui::kColorButtonForegroundTonal] = {control.foreground};
+    mixer[ui::kColorToggleButtonTrackOn] = {control.primary};
+    mixer[ui::kColorToggleButtonThumbOn] = {control.primary_foreground};
+    mixer[ui::kColorToggleButtonThumbOnHover] = {control.primary_foreground};
+    mixer[ui::kColorToggleButtonTrackOff] = {control.switch_track_off};
+    mixer[ui::kColorToggleButtonThumbOff] = {control.switch_thumb_off};
+    mixer[ui::kColorToggleButtonTrackOnDisabled] = {
+        half_over_card(control.primary)};
+    mixer[ui::kColorToggleButtonThumbOnDisabled] = {
+        half_over_card(control.primary_foreground)};
+    mixer[ui::kColorToggleButtonTrackOffDisabled] = {
+        half_over_card(control.switch_track_off)};
+    mixer[ui::kColorToggleButtonThumbOffDisabled] = {
+        half_over_card(control.switch_thumb_off)};
+    mixer[ui::kColorFocusableBorderFocused] = {control.ring};
+    mixer[ui::kColorLinkForeground] = {control.foreground};
+    mixer[ui::kColorLinkForegroundPressed] = {control.foreground};
   }
   // The page: a hairline around it and a soft shadow under it.
   mixer[kColorZeliumPageOutline] = for_surface(
