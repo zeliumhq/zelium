@@ -219,9 +219,11 @@ under its hairline, has the surface's colour as its fill.
 
 ## Zen's default theme
 
-Without a theme the user picked (an extension theme, "Use GTK", "Use Qt", a colour of their own),
-with normal contrast and no forced colours, zelium takes Zen's default theme with no space
-gradient (`zen-theme.css`) in `zelium_color_mixer.cc`:
+With zelium's own theme, the "Zelium" colour of "Customize Chrome" that a new profile and an
+incognito window have ([`themes.md`](themes.md)), with normal contrast and no forced colours,
+zelium takes Zen's default theme with no space gradient (`zen-theme.css`) in
+`zelium_color_mixer.cc`. Every other theme (the "Helium" colour, an extension theme, "Use GTK",
+"Use Qt", a colour of the user's) goes without it:
 
 | What | Dark | Light | Zen's variable |
 | --- | --- | --- | --- |
