@@ -111,11 +111,17 @@ cs, de, es, fr, it, ja, ko, nl, pl, pt-BR, ru, tr, uk, vi, zh-CN, zh-TW. Three m
 translations of a close one (`ALIASES` in the script): es-419 Spain's Spanish, fr-CA France's
 French, zh-HK Taiwan's Chinese. Portuguese (Portugal) does not: its words for a tab, a screen or a
 download are not Brazil's, and a menu that mixes them reads worse than one in English. Every other
-language gets zelium's strings in English, and Chromium's and Helium's translated.
+language gets zelium's strings in English, and Chromium's and Helium's translated. Menus and the
+omnibox placeholder take zelium's short labels in these languages and English, and Chromium's
+translated ones in the rest (`zelium::UsesShortMenuLabels()`, `docs/menus.md`).
 
 To add a language: write `i18n/zelium/<lang>.json` with every name of `source.json`, and add
 `<file path="resources/zelium_strings_<lang>.xtb" lang="<lang>" />` to the `<translations>` of
-`chromium/chrome/app/zelium_strings.grd`. The check fails while the two don't agree.
+`chromium/chrome/app/zelium_strings.grd`. The check fails while the two don't agree. Then add its
+language subtag to `kLanguages` in `zelium::UsesShortMenuLabels()`
+(`chromium/chrome/browser/ui/zelium_menu_labels.h`), or its menus keep Chromium's long labels; a
+language with a regional variant that has no translation (as Portuguese) is matched with its
+region instead.
 
 ### Words
 
@@ -168,10 +174,8 @@ Russian for the rest), no string names Helium, and the patched ones ("Компа
 
 ## Limitations
 
-- Menus take zelium's short labels (`IDS_ZELIUM_MENU_*`, the omnibox placeholder) only in English
-  (`zelium::UsesShortMenuLabels()`, `docs/menus.md`), so in another language a menu keeps
-  Chromium's translated labels. The short labels are translated and could be used in the
-  languages above.
+- `zelium::UsesShortMenuLabels()` keeps its own list of the languages above, by their ICU
+  language subtag; the check doesn't compare it with `i18n/zelium`.
 - A Helium translation that is missing stays English, as in Helium.
 - When Helium changes a message's English, its translation stops matching until Helium's
   `source.gen.json` and translations catch up, as in Helium; the check counts such messages

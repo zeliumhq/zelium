@@ -113,12 +113,14 @@ Some of Chromium's labels name what the menu already says, or carry user text. T
   group", "Add to group", "Add to split view", "Split with current tab", "Move into split view",
   without the "tab" or "tabs" Chromium's carry
 
-`zelium::UsesShortMenuLabels()` (`chrome/browser/ui/zelium_menu_labels.h`) applies them only
-while the browser speaks English. In another language a menu keeps Chromium's translated labels.
-The short labels have translations now (`docs/translations.md`), so the condition could become
-"a language zelium translates"; until it does, they show only in English. The labels
-that quote a selection in the page's menu ("Search with …", "Go to …") already cut it at 24
-letters and stay.
+`zelium::UsesShortMenuLabels()` (`chrome/browser/ui/zelium_menu_labels.h`) applies them, and the
+short omnibox placeholder, while the browser speaks English or a language zelium translates them
+into (`docs/translations.md`): cs, de, es and es-419, fr and fr-CA, it, ja, ko, nl, pl, pt-BR, ru,
+tr, uk, vi, zh-CN, zh-HK and zh-TW. It goes by the language of the ICU locale, so a regional
+variant counts with its language, except Portuguese, where only Brazil's does: pt-PT has no
+translation of them and keeps Chromium's labels, as every other language does, rather than turn
+English. The labels that quote a selection in the page's menu ("Search with …", "Go to …")
+already cut it at 24 letters and stay.
 
 ## Colours
 
@@ -177,8 +179,8 @@ beside the workspaces' dots, on the "+" that adds a space) opens a menu of the s
 groups:
 
 - New tab (the powerbar), Reopen closed tab, New split view. The last is off while the active tab
-  is already in a split, and its label is Chromium's "New split view with current tab" outside
-  English ([Shorter labels](#shorter-labels))
+  is already in a split, and its label is Chromium's "New split view with current tab" in a
+  language zelium doesn't translate ([Shorter labels](#shorter-labels))
 - Create space, off in a window without workspaces
 - Hide sidebar (or Show sidebar while the sidebar is hidden), Sidebar on the right, Toolbar on top
   and Tree-style tabs (the last three are checks). Hide/Show sidebar is a plain action item so its
