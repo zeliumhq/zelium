@@ -48,5 +48,9 @@ if (!is_android) {
       "//content/public/common",
       "//ui/base",
     ]
+    if (is_linux) {
+      # upgrade_util.h, for the check for a new binary.
+      deps += [ "//chrome/browser/first_run" ]
+    }
   }
 }

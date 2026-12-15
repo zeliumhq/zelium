@@ -28,13 +28,14 @@ inline constexpr char kLaunchAtLoginPref[] =
 inline constexpr char kBackgroundUncleanStartPref[] =
     "zelium.startup_boost.bg_unclean_start";
 
-// Time: when the last background launch started.
+// Time: when the last background launch started. With kMaxBackgroundFailures
+// reached, a window's close starts one more a day after it.
 inline constexpr char kBackgroundLaunchTimePref[] =
     "zelium.startup_boost.bg_launch_time";
 
 // Integer: background launches in a row that crashed, or whose windows opened
 // and closed again before they settled. From kMaxBackgroundFailures on, the
-// last window's close starts no background launch.
+// last window's close starts no background launch, but for one a day.
 inline constexpr char kBackgroundCrashCountPref[] =
     "zelium.startup_boost.bg_crash_count";
 
