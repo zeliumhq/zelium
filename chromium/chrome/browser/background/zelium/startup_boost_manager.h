@@ -60,8 +60,9 @@ inline constexpr base::TimeDelta kUpdateCheckInterval = base::Seconds(60);
 // so data cleared on exit, session cookies and incognito go, and a new binary
 // is picked up; then a new Zelium starts at once with --no-startup-window and
 // waits in the background, with the profile loaded, until the user opens a
-// window. One for the browser process, from just before the first windows
-// open to the end of the main loop.
+// window. While it waits, only the extensions that block requests run; the
+// others start with the first window. One for the browser process, from just
+// before the first windows open to the end of the main loop.
 class StartupBoostManager : public BrowserCollectionObserver {
  public:
   // `background_launch`: the process was started with --no-startup-window and
@@ -114,6 +115,18 @@ class StartupBoostManager : public BrowserCollectionObserver {
   // Starts the settle timer for what is left of kSettleDelay.
   void StartSettleTimer();
 
+  // Once the extension system of the startup profile is ready: starts the
+  // background pages of the extensions that block requests (webRequestBlocking,
+  // as uBlock Origin), so they filter the first window's pages from their first
+  // request, while the others wait for the window.
+  void StartRequestBlockingExtensions(base::WeakPtr<Profile> profile);
+
+  // The background launch has a window, or waits for one no more: from now on
+  // ShouldDeferExtensionStartup() holds nothing back, and this starts the
+  // extensions it held back in every loaded profile, unless the process is on
+  // its way out.
+  void StartDeferredExtensions();
+
   // While the background launch waits without windows, it looks for a new
   // binary every kUpdateCheckInterval, off the UI thread.
   void StartUpdateChecks();
@@ -149,6 +162,8 @@ class StartupBoostManager : public BrowserCollectionObserver {
   // its place.
   bool relaunching_for_update_ = false;
   bool update_check_pending_ = false;
+  // StartDeferredExtensions() has started the held back extensions.
+  bool deferred_extensions_started_ = false;
 
   std::unique_ptr<ScopedKeepAlive> keep_alive_;
   std::unique_ptr<ScopedProfileKeepAlive> profile_keep_alive_;
@@ -174,6 +189,24 @@ void RegisterLocalStatePrefs(PrefRegistrySimple* registry);
 // Whether `command_line` asks Zelium to quit (--zelium-quit). A process that
 // starts with it finds no Zelium to quit and exits before it loads a profile.
 bool IsQuitCommandLine(const base::CommandLine& command_line);
+
+// Whether this process is a background launch: started with
+// --no-startup-window while Startup boost is on, and not driven by a script.
+// Decided at the first call that finds Local State (while the startup profile
+// loads, in PreMainMessageLoopRunImpl() at the latest) and the same for the
+// whole process. A background launch loads only the startup profile; the
+// others load when the user launches Zelium.
+bool IsBackgroundLaunch();
+
+// Whether the extensions' background pages, and the runtime.onStartup event
+// that wakes the others, are held back
+// (ChromeProcessManagerDelegate::DeferCreatingStartupBackgroundHosts()): in a
+// background launch, until its first window opens or it waits for one no
+// more. False as soon as a window is in GlobalBrowserCollection, which adds it
+// before it tells any observer, so ChromeProcessManagerDelegate starts them
+// whatever the order of the observers. The startup profile loads before the
+// manager exists, so this does without it.
+bool ShouldDeferExtensionStartup();
 
 // Creates the manager, just before the browser opens its first windows.
 // `profile` is the startup profile, or null.

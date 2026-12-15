@@ -19,7 +19,7 @@ index 717a41e..2e5b156 100644
        "//chrome/browser/badging:impl",
        "//chrome/browser/contextual_cueing/internals",
 diff --git a/chrome/browser/chrome_browser_main.cc b/chrome/browser/chrome_browser_main.cc
-index 2460d5d..7cfbd8b 100644
+index 2460d5d..23d6558 100644
 --- a/chrome/browser/chrome_browser_main.cc
 +++ b/chrome/browser/chrome_browser_main.cc
 @@ -32,6 +32,7 @@
@@ -46,7 +46,21 @@ index 2460d5d..7cfbd8b 100644
  #if BUILDFLAG(IS_WIN)
    // If the command line specifies 'uninstall' then we need to work here
    // unless we detect another chrome browser running.
-@@ -2133,6 +2143,9 @@ int ChromeBrowserMainParts::PreMainMessageLoopRunImpl() {
+@@ -2113,7 +2123,12 @@ int ChromeBrowserMainParts::PreMainMessageLoopRunImpl() {
+   // them this early as the cryptohome hasn't yet been mounted (which happens
+   // only once we log in). And if we're launching a web app, we don't want to
+   // restore the last opened profiles.
+-  if (!base::CommandLine::ForCurrentProcess()->HasSwitch(switches::kAppId)) {
++  // zelium: nor does a background launch of Startup boost, which opens no
++  // window and loads only the startup profile. When the user launches Zelium
++  // in it, StartupBrowserCreator::ProcessCommandLineWithProfile() loads the
++  // last opened profiles and restores their windows.
++  if (!base::CommandLine::ForCurrentProcess()->HasSwitch(switches::kAppId) &&
++      !zelium::startup_boost::IsBackgroundLaunch()) {
+     last_opened_profiles =
+         g_browser_process->profile_manager()->GetLastOpenedProfiles();
+   }
+@@ -2133,6 +2148,9 @@ int ChromeBrowserMainParts::PreMainMessageLoopRunImpl() {
    }
  #endif
  
@@ -56,7 +70,7 @@ index 2460d5d..7cfbd8b 100644
    // This step is costly.
    if (browser_creator_->Start(*base::CommandLine::ForCurrentProcess(),
                                base::FilePath(), profile_info,
-@@ -2266,6 +2279,7 @@ void ChromeBrowserMainParts::PostMainMessageLoopRun() {
+@@ -2266,6 +2284,7 @@ void ChromeBrowserMainParts::PostMainMessageLoopRun() {
    }
  
    web_usb_detector_.reset();
@@ -64,6 +78,51 @@ index 2460d5d..7cfbd8b 100644
  
    for (auto& chrome_extra_part : chrome_extra_parts_) {
      chrome_extra_part->PostMainMessageLoopRun();
+diff --git a/chrome/browser/extensions/BUILD.gn b/chrome/browser/extensions/BUILD.gn
+index c3c6bf8..14a3b4a 100644
+--- a/chrome/browser/extensions/BUILD.gn
++++ b/chrome/browser/extensions/BUILD.gn
+@@ -940,6 +940,7 @@ source_set("extensions") {
+       "//chrome/browser/accessibility/tree_fixing:prefs",
+       "//chrome/browser/affiliations",
+       "//chrome/browser/apps:user_type_filter",
++      "//chrome/browser/background/zelium:hooks",
+       "//chrome/browser/chooser_controller",
+       "//chrome/browser/device_identity",
+       "//chrome/browser/feedback",
+diff --git a/chrome/browser/extensions/chrome_process_manager_delegate.cc b/chrome/browser/extensions/chrome_process_manager_delegate.cc
+index 4fc728d..c574800 100644
+--- a/chrome/browser/extensions/chrome_process_manager_delegate.cc
++++ b/chrome/browser/extensions/chrome_process_manager_delegate.cc
+@@ -8,6 +8,7 @@
+ #include "base/command_line.h"
+ #include "build/build_config.h"
+ #include "build/chromeos_buildflags.h"
++#include "chrome/browser/background/zelium/startup_boost_hooks.h"
+ #include "chrome/browser/browser_process.h"
+ #include "chrome/browser/extensions/extension_management.h"
+ #include "chrome/browser/profiles/profile.h"
+@@ -99,6 +100,20 @@ bool ChromeProcessManagerDelegate::IsExtensionBackgroundPageAllowed(
+ 
+ bool ChromeProcessManagerDelegate::DeferCreatingStartupBackgroundHosts(
+     content::BrowserContext* context) const {
++#if !BUILDFLAG(IS_ANDROID)
++  // zelium: a background launch of Startup boost waits for the user with as
++  // little memory as it can, so it creates the background pages of its
++  // extensions, and sends the runtime.onStartup that wakes the others, only
++  // once its first window opens (OnBrowserCreated(); the window is in
++  // GlobalBrowserCollection by then) or it waits for no window any more.
++  // Those that block requests (webRequestBlocking, as uBlock Origin) it starts
++  // before, so they filter the window's pages from the first request.
++  if (!context->IsOffTheRecord() &&
++      zelium::startup_boost::ShouldDeferExtensionStartup()) {
++    return true;
++  }
++#endif
++
+   // The profile may not be valid yet if it is still being initialized.
+   // In that case, defer loading, since it depends on an initialized profile.
+   // Background hosts will be loaded later via OnProfileAdded.
 diff --git a/chrome/browser/lifetime/BUILD.gn b/chrome/browser/lifetime/BUILD.gn
 index 93b4af8..37322bf 100644
 --- a/chrome/browser/lifetime/BUILD.gn

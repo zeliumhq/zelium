@@ -46,6 +46,8 @@ if (!is_android) {
       "//components/keep_alive_registry",
       "//components/prefs",
       "//content/public/common",
+      "//extensions/browser",
+      "//extensions/common",
       "//ui/base",
     ]
     if (is_linux) {

@@ -4,7 +4,8 @@ Edge's way of making the browser open fast, on Linux. Closing the last window le
 usual; then a new Zelium starts at once with `--no-startup-window` and waits in the background,
 with its profile loaded, until the user opens a window. The next launch only passes its command
 line to that process, through the process singleton, and a window opens without the start-up of
-the browser process and the profile.
+the browser process and the profile. While it waits, the process holds one profile and only the
+extensions that block requests ([below](#memory-while-waiting)).
 
 Settings → System:
 
@@ -60,6 +61,67 @@ pass through `OpenTabsInBrowser()`, which hands the launch's XDG activation toke
 `--desktop-startup-id`) as the global one (`base::nix::SetActivationToken()`) whenever no browser
 window is open, so the first window that activates takes it and KWin on Wayland gives it the focus.
 `OpenTabsInBrowser()` takes the global token too, so it never lingers for a later window.
+
+## Memory while waiting
+
+A background launch may wait for hours, so it loads one profile and starts few extensions.
+`IsBackgroundLaunch()` tells it apart: `--no-startup-window` with Startup boost on and no script
+driving the browser, decided from Local State and the command line at the first call (while the
+first profile loads) and the same for the whole process; the manager is made with it.
+
+**One profile.** `ChromeBrowserMainParts::PreMainMessageLoopRunImpl()` loads the startup profile
+(the last used one) and, for a cold start, every profile that had windows at the last exit
+(`ProfileManager::GetLastOpenedProfiles()`). A background launch skips the second: each of those
+profiles would stay loaded until a window of its own opened
+(`ProfileKeepAliveOrigin::kWaitingForFirstBrowserWindow`), with its extensions, for nothing, as a
+background launch opens no window. They load when the user launches Zelium:
+`StartupBrowserCreator::ProcessCommandLineWithProfile()` finds no window, calls
+`GetLastOpenedProfiles()` itself and restores their windows as a cold start does. A normal launch,
+and a launch into a process that has a window, are unchanged.
+
+**Extensions with the first window.** `ChromeProcessManagerDelegate::DeferCreatingStartupBackgroundHosts()`
+returns true for a profile that isn't off the record while `ShouldDeferExtensionStartup()`: a
+background launch without a window. `ProcessManager::MaybeCreateStartupBackgroundHosts()` then
+neither creates the persistent background pages nor sends `runtime.onStartup`, which wakes every
+event page and service worker that listens for it. The deferral has to come from a hook, not from
+the manager: the extension system of the startup profile is ready, and `OnProfileAdded()` asks
+for its background pages, inside `CreateInitialProfile()`, before the manager exists.
+
+Chromium asks again when a profile loads (`OnProfileAdded()`) and when a window opens
+(`ChromeProcessManagerDelegate::OnBrowserCreated()`, for the window's profile). Both the delegate
+and the manager observe `GlobalBrowserCollection`, but the order doesn't matter:
+`GlobalBrowserCollection::OnBrowserCreated()` adds the window to the collection before it tells
+any observer, so `ShouldDeferExtensionStartup()` is already false when the delegate asks. The
+manager's `OnBrowserCreated()` then starts the held back extensions of every other loaded profile
+(`StartDeferredExtensions()`, which calls `MaybeCreateStartupBackgroundHosts()` for each: it starts
+a profile's extensions once, whoever asks), and from then on nothing is held back, also when the
+windows close again and the process stays. The same happens when the process waits for no window
+any more but goes on running: Startup boost turned off while something else keeps it alive. A
+process on its way out (a quit, the shutdown, a new binary) starts nothing; should it stay after
+all, its next window starts them. A launch that shows only the profile picker opens no browser
+window, so the extensions wait on until one opens.
+
+Events still wake extensions while the process waits, as with Zelium open: an alarm, a message,
+a profile's extension installed or updated (`ProcessManager::OnExtensionLoaded()` creates its
+page once the extension system is ready).
+
+**Extensions that block requests, at once.** A `webRequestBlocking` listener filters only what it
+sees, and a page that the first window loads before the extension has started goes through
+unfiltered. Once the startup profile's extension system is ready,
+`StartRequestBlockingExtensions()` creates the background page of every enabled extension that has
+a persistent background page and the `webRequestBlocking` permission (`ProcessManager::CreateBackgroundHost()`),
+uBlock Origin among them: Helium's component, MV2 with `background.html`. Event pages can't use
+webRequest at all (`kWebRequestConflictsWithLazyBackground`), and the service workers of MV3
+extensions register their listeners for the browser to wake them. When the window opens, `CreateStartupBackgroundHosts()` passes over their pages, which
+exist (`CreateBackgroundHost()` makes one per extension and returns early for another), and sends
+them `runtime.onStartup` with the others: once, when the window opens rather than at the start.
+Its `DispatchOnStartupEventImpl()` queues the event until a page that is still loading has loaded.
+
+That page's navigation tells `SpareRenderProcessHostManager` about the profile when it commits
+(`NotifySpareManagerAboutRecentlyUsedSiteInstance()`), so with site isolation for all sites and
+`kSpareRendererForSitePerProcess`, as on the desktop, a spare renderer waits for the profile too,
+and the first tab takes it. Without such an extension there is no spare, and the first tab starts
+its own renderer.
 
 ## A new binary while waiting
 
@@ -205,9 +267,11 @@ up first on GNOME; KDE and systemd's `xdg-autostart-generator` ignore it.
   the hooks' definitions), `startup_boost_autostart_linux.{h,cc}`, `startup_boost_prefs.h`,
   `startup_boost_hooks.h` (what Chromium's files call), `BUILD.gn`.
 - `patches/zelium/startup-boost.patch`: the hooks in `chrome_browser_main.cc` (creation before the
-  first windows, destruction after the main loop, `--zelium-quit` without a running Zelium),
-  `application_lifetime_desktop.cc`, `browser_close_manager.cc`, `startup_browser_creator.cc`
-  (`--zelium-quit` from another process), `browser_prefs.cc`; the toggles in `system_page`.
+  first windows, destruction after the main loop, `--zelium-quit` without a running Zelium, no
+  last opened profiles in a background launch), `chrome_process_manager_delegate.cc` (extensions
+  wait for the first window), `application_lifetime_desktop.cc`, `browser_close_manager.cc`,
+  `startup_browser_creator.cc` (`--zelium-quit` from another process), `browser_prefs.cc`; the
+  toggles in `system_page`.
 - `zelium_prefs.h` (the settings page may set both prefs), `zelium_settings_strings.h`,
   `zelium_strings.grdp`.
 - `scripts/pack`: `ZELIUM_LAUNCHER` in the launcher, the "Quit Zelium" action in the desktop
@@ -221,7 +285,9 @@ up first on GNOME; KDE and systemd's `xdg-autostart-generator` ignore it.
 - Between the old process's exit and the new one taking the process singleton there is a short
   window where a launch starts a third process; that one gets the singleton or forwards to the new
   one.
-- A background process uses memory while it waits: the profile, the extensions' background pages.
+- A background process still uses memory while it waits: the browser process, the startup
+  profile, the pages of the extensions that block requests and the spare renderer they bring. How
+  much, against a background process that started every extension, isn't measured yet.
 - The last window's close is `kWindowClose` only when nothing but windows keeps the browser alive
   (`UnloadController`: `IsKeepingAliveOnlyByBrowserOrigin()`). With a background app of Chromium's
   background mode, or another keep-alive held at that moment, the process stays or ends later with
@@ -231,4 +297,6 @@ up first on GNOME; KDE and systemd's `xdg-autostart-generator` ignore it.
 - No unit tests yet. To check by hand, on the instabox: the close, relaunch, open, close cycle;
   Quit from the menu and from the desktop entry; a killed background process twice in a row; the
   autostart entry on KDE; a new build unpacked while a background process waits; the focus of a
-  restored session's window on KWin.
+  restored session's window on KWin; the extensions' processes in the task manager before and
+  after the first window (uBlock Origin alone, then all of them), and uBlock Origin blocking on the
+  first window's pages; a launch with two profiles open at the last exit.
