@@ -55,6 +55,16 @@ clicks 200 ms apart on a close button closed two tabs and made two active before
 four after. The row that slid up showed its lit close button in the first shot after the click.
 Clicks 150 ms apart still made one of four tabs active there. Not verified on a GPU.
 
+## Rows of other workspaces
+
+The rows of the workspaces out of sight stay in the container, not shown and with no height. Each
+lies where the rows shown before it end, which leaves out the room of the column's header and line,
+so it may lie between two rows of the column in sight, and it moves up with any row that closes
+before it. `MoveClosingRowTarget()` took such a row as the row above a closing one: the closing row
+then slid up with it, over the row above, while it shrank. The user saw it on 2026-12-16 in a
+workspace with a tab of a later workspace after its own, closing a tab between two others with a
+middle click ("вкладка налазит на верхнюю"). Rows that aren't shown now count for nothing there.
+
 ## Verified
 
 In the VM's sway, 1400x900, bursts of screenshots 16 ms apart: closing the first of four tabs,
