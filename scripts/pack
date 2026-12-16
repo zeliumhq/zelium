@@ -1,7 +1,8 @@
 #!/bin/bash
 # Packs the development build on the buildbox into one archive for running it on a desktop:
 # .rbuild/dist/zelium-dev.tar.zst (about 260 MB). It unpacks to zelium-dev/, which holds the
-# files chrome needs at runtime (gn's runtime_deps), a launcher and an installer for the menu entry:
+# files chrome needs at runtime (gn's runtime_deps), a launcher, the app icon in every size and an
+# installer for the menu entry:
 #   tar --zstd -xf zelium-dev.tar.zst -C ~/.local/share && ~/.local/share/zelium-dev/install
 # The build uses Chromium's Debian sysroot, so any current distribution with NSS, GTK and the
 # usual X11/Wayland libraries runs it. --publish also uploads it to the private `dev` release.
@@ -22,6 +23,14 @@ if [[ ! -s $list || out/Dev/build.ninja -nt $list ]]; then
 fi
 extra=$(mktemp -d)
 trap 'rm -rf "$extra"' EXIT
+
+# The icon in each size branding/gen.py draws, so a panel takes the one drawn for its size (16-24 px
+# is a simpler drawing) instead of scaling down the 256 px one. They come from the repo as
+# `scripts/bb` last synced it, the same sync the build was made from.
+mkdir "$extra/icons"
+for size in 16 22 24 32 48 64 128 256; do
+  cp "$tree/repo/branding/png/product_logo_$size.png" "$extra/icons/$size.png"
+done
 
 cat > "$extra/zelium-dev" <<'EOF'
 #!/bin/bash
@@ -44,18 +53,27 @@ EOF
 
 cat > "$extra/install" <<'EOF'
 #!/bin/bash
-# Adds "Zelium (dev)" to the application menu, pointing at this folder.
+# Adds "Zelium (dev)" to the application menu, pointing at this folder, and its icon to the icon
+# theme.
 set -euo pipefail
 here=$(dirname "$(readlink -f "$0")")
-apps=${XDG_DATA_HOME:-$HOME/.local/share}/applications
+data=${XDG_DATA_HOME:-$HOME/.local/share}
+apps=$data/applications
 mkdir -p "$apps"
+for icon in "$here"/icons/*.png; do
+  size=$(basename "$icon" .png)
+  mkdir -p "$data/icons/hicolor/${size}x$size/apps"
+  cp "$icon" "$data/icons/hicolor/${size}x$size/apps/zelium-dev.png"
+done
+# GTK skips an icon-theme.cache older than its folder, so an existing one stops hiding the icon.
+touch "$data/icons/hicolor"
 cat > "$apps/zelium-dev.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
 Name=Zelium (dev)
 GenericName=Web Browser
 Exec=$here/zelium-dev %U
-Icon=$here/product_logo_256.png
+Icon=zelium-dev
 StartupWMClass=zelium-dev
 Categories=Network;WebBrowser;
 MimeType=text/html;x-scheme-handler/http;x-scheme-handler/https;
@@ -82,7 +100,7 @@ chmod +x "$extra/zelium-dev" "$extra/install"
 nice -n 19 taskset -c 8-15 tar -c --transform 's|^|zelium-dev/|' \
   -C out/Dev -T <(while read -r f; do [[ -e out/Dev/$f ]] && echo "$f"; done < $list) \
   product_logo_256.png \
-  -C "$extra" zelium-dev install |
+  -C "$extra" zelium-dev install icons |
   nice -n 19 taskset -c 8-15 zstd -T6 -12 -q
 REMOTE
 

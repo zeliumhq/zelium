@@ -3,7 +3,7 @@
 # (helium-linux/helium-chromium/resources/helium_resources.txt), whose targets these are.
 # branding/gen.py draws the files; docs/branding.md.
 
-# The app icon. 16 and 24 px are the small drawing (no hairlines, no back tier).
+# The app icon. 16, 24 and 32 px are the small drawing (no hairlines, no shading).
 png/product_logo_16.png chrome/app/theme/chromium/product_logo_16.png
 png/product_logo_24.png chrome/app/theme/chromium/product_logo_24.png
 png/product_logo_48.png chrome/app/theme/chromium/product_logo_48.png

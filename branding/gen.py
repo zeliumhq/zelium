@@ -4,8 +4,9 @@
 The mark is a six-petal lotus: six circles of radius R on a ring of radius RING around the centre,
 the first 30 degrees right of up. Where two neighbours overlap they make a petal; a hexagonal
 opening is cut out of the middle. The app icon puts it on a graphite tile over the faint discs of
-the six circles, with a translucent second tier of petals between the front ones and the circles
-drawn as hairlines. Small sizes drop the hairlines and the back tier and draw the flower larger.
+the six circles, drawn as hairlines; the half of each petal turned from the light is a shade darker.
+Small sizes (up to 32 px) drop the hairlines and the shading and draw the flower larger, on a darker
+tile with a fainter rim, so the tile's edge holds on a panel, light or dark.
 
     gen.py              writes svg/ and icon/ (no dependencies)
     gen.py --png        also renders png/ with resvg (`nix shell nixpkgs#resvg`); the wordmark
@@ -24,8 +25,15 @@ HERE = Path(__file__).resolve().parent
 C = 128  # centre of the 256 canvas
 RING, R = 60, 48  # front circles
 APOTHEM = 24  # hexagonal opening
-BACK_RING, BACK_R = 66, 50  # back tier: its circles sit behind the front petals
 SMALL_SCALE = 1.15  # flower size in the small icon
+# At SMALL_SCALE the discs would reach 3.8 of the 256 from the tile's sides and grey its edge, so the
+# small icon cuts them off at this distance from the centre, a pixel inside the edge at 22 px.
+SMALL_DISC_REACH = 116
+DISC_OPACITY, SMALL_DISC_OPACITY = 0.14, 0.11  # the small icon's flower stands out more against less
+TILE_BG = ('#202020', '#161616', '#0C0C0C')  # top, middle, bottom
+SMALL_TILE_BG = ('#161616', '#0E0E0E', '#070707')
+# The lit rim: top and bottom opacity, and stroke width (half of it is inside the tile).
+RIM, SMALL_RIM = (0.22, 0.10, 4), (0.14, 0.07, 10)
 
 TILE = 'M 76 0 L 180 0 C 232 0 256 24 256 76 L 256 180 C 256 232 232 256 180 256 ' \
        'L 76 256 C 24 256 0 232 0 180 L 0 76 C 0 24 24 0 76 0 Z'
@@ -83,24 +91,43 @@ def opening_svg(scale=1.0):
     return 'M ' + ' L '.join(p(q) for q in pts) + ' Z'
 
 
-def discs_svg(scale=1.0):
-    """The outline of the six circles, with the opening cut out (even-odd)."""
+def disc_outline(scale=1.0, reach=None):
+    """The outline of the six circles, clockwise from the top petal's tip: (start, [(radius, end)])
+    for arcs of under 180 degrees. With reach, each circle's bulge is cut off by an arc of that
+    radius around the centre."""
     outer, _ = lens_tips(RING, R)
-    r = f(R * scale)
-    tips = [at(60 * k, outer * scale) for k in range(7)]
-    path = f'M {p(tips[0])} ' + ' '.join(f'A {r} {r} 0 0 1 {p(t)}' for t in tips[1:]) + ' Z'
+    d, r = RING * scale, R * scale
+    start = at(0, outer * scale)
+    arcs = []
+    for k in range(6):
+        axis = 60 * k + 30
+        if reach is not None and reach < d + r:
+            delta = math.degrees(math.acos((d * d + reach * reach - r * r) / (2 * d * reach)))
+            arcs += [(r, at(axis - delta, reach)), (reach, at(axis + delta, reach))]
+        arcs.append((r, at(axis + 30, outer * scale)))
+    return start, arcs
+
+
+def discs_svg(scale=1.0, reach=None):
+    """The outline of the six circles, with the opening cut out (even-odd)."""
+    start, arcs = disc_outline(scale, reach)
+    path = f'M {p(start)} ' + ' '.join(f'A {f(r)} {f(r)} 0 0 1 {p(t)}' for r, t in arcs) + ' Z'
     return f'{path} {opening_svg(scale)}'
 
 
-def back_svg():
-    """The back tier: a lens between each pair of front petals, under them."""
-    outer, inner = lens_tips(BACK_RING, BACK_R)
-    r = f(BACK_R)
+def shade_svg():
+    """The half of every front petal turned from the light, which comes from the upper left: the
+    clockwise half of the petals at 0, 60 and 120 degrees, the other half of the rest."""
+    r = f(R)
     out = []
     for k in range(6):
-        angle = 30 + 60 * k
-        a, b = at(angle, inner), at(angle, outer)
-        out.append(f'M {p(a)} A {r} {r} 0 0 0 {p(b)} A {r} {r} 0 0 0 {p(a)} Z')
+        angle = 60 * k
+        right, tip, left = petal_points(angle)
+        axis = at(angle, APOTHEM)
+        if angle < 180:
+            out.append(f'M {p(axis)} L {p(right)} A {r} {r} 0 0 0 {p(tip)} Z')
+        else:
+            out.append(f'M {p(axis)} L {p(tip)} A {r} {r} 0 0 0 {p(left)} Z')
     return ' '.join(out)
 
 
@@ -109,30 +136,40 @@ def circles_svg():
                    for x, y in (at(30 + 60 * k, RING) for k in range(6)))
 
 
-DEFS = f'''<clipPath id="tile"><path d="{TILE}"/></clipPath>
-<linearGradient id="bg" x1="0" y1="0" x2="0" y2="256" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#262626"/><stop offset="0.5" stop-color="#1B1B1B"/><stop offset="1" stop-color="#121212"/></linearGradient>
-<linearGradient id="edge" x1="0" y1="0" x2="0" y2="256" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.22"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0.08"/></linearGradient>
-<linearGradient id="mark" x1="0" y1="38" x2="0" y2="218" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FAFAFA"/><stop offset="1" stop-color="#E0E0E0"/></linearGradient>'''
+def gradient(name, stops, y1=0, y2=256):
+    out = [f'<linearGradient id="{name}" x1="0" y1="{y1}" x2="0" y2="{y2}" gradientUnits="userSpaceOnUse">']
+    for offset, color in stops:
+        rgb, _, opacity = color.partition('/')
+        out.append(f'<stop offset="{offset}" stop-color="{rgb}"'
+                   + (f' stop-opacity="{opacity}"' if opacity else '') + '/>')
+    return ''.join(out) + '</linearGradient>'
 
 
 def icon(small=False):
-    """The app icon; small: without hairlines and back tier, the flower SMALL_SCALE larger."""
+    """The app icon; small: without hairlines and shading, the flower SMALL_SCALE larger, on a
+    darker tile whose rim is fainter and wider, so it shows on a dark panel without greying the
+    edge on a lighter one."""
     s = SMALL_SCALE if small else 1.0
-    defs = DEFS
-    body = []
-    body.append(f'<path d="{discs_svg(s)}" fill="#FFFFFF" fill-opacity="0.14" fill-rule="evenodd"/>')
+    bg, rim = (SMALL_TILE_BG, SMALL_RIM) if small else (TILE_BG, RIM)
+    defs = [f'<clipPath id="tile"><path d="{TILE}"/></clipPath>',
+            gradient('bg', zip((0, 0.5, 1), bg)),
+            gradient('edge', ((0, f'#FFFFFF/{rim[0]}'), (1, f'#FFFFFF/{rim[1]}'))),
+            gradient('mark', ((0, '#FAFAFA'), (1, '#E0E0E0')), 38, 218)]
+    body = [f'<path d="{discs_svg(s, SMALL_DISC_REACH if small else None)}" fill="#FFFFFF" '
+            f'fill-opacity="{SMALL_DISC_OPACITY if small else DISC_OPACITY}" fill-rule="evenodd"/>']
     if not small:
-        # The hairlines stay out of the opening and out from under the back tier.
-        defs += (f'\n<clipPath id="open"><path clip-rule="evenodd" d="M 0 0 H 256 V 256 H 0 Z '
-                 f'{opening_svg()}"/></clipPath>'
-                 f'\n<clipPath id="back"><path clip-rule="evenodd" d="M 0 0 H 256 V 256 H 0 Z '
-                 f'{back_svg()}"/></clipPath>')
-        body.append('<g clip-path="url(#open)"><g clip-path="url(#back)" stroke="#FFFFFF" '
-                    f'stroke-opacity="0.16" stroke-width="1.25">{circles_svg()}</g></g>')
-        body.append(f'<path d="{back_svg()}" clip-path="url(#open)" fill="#FFFFFF" fill-opacity="0.21"/>')
+        # The hairlines stay out of the opening.
+        defs += [f'<clipPath id="open"><path clip-rule="evenodd" d="M 0 0 H 256 V 256 H 0 Z '
+                 f'{opening_svg()}"/></clipPath>',
+                 gradient('shade', ((0, '#E4E4E4'), (1, '#CACACA')), 38, 218)]
+        body.append('<g clip-path="url(#open)" stroke="#FFFFFF" stroke-opacity="0.16" '
+                    f'stroke-width="1.25">{circles_svg()}</g>')
     body.append(f'<path d="{petals_svg(scale=s)}" fill="url(#mark)"/>')
-    return svg(defs, f'<g clip-path="url(#tile)">\n<rect width="256" height="256" fill="url(#bg)"/>\n'
-               + '\n'.join(body) + f'\n<path d="{TILE}" stroke="url(#edge)" stroke-width="4"/>\n</g>')
+    if not small:
+        body.append(f'<path d="{shade_svg()}" fill="url(#shade)"/>')
+    body.append(f'<path d="{TILE}" stroke="url(#edge)" stroke-width="{rim[2]}"/>')
+    return svg('\n'.join(defs), '<g clip-path="url(#tile)">\n<rect width="256" height="256" '
+               'fill="url(#bg)"/>\n' + '\n'.join(body) + '\n</g>')
 
 
 def svg(defs, body, size=256, view=256):
@@ -197,28 +234,31 @@ def color_icon():
             'LINE_TO, 256, 180,', 'CUBIC_TO, 256, 232, 232, 256, 180, 256,', 'LINE_TO, 76, 256,',
             'CUBIC_TO, 24, 256, 0, 232, 0, 180,', 'LINE_TO, 0, 76,', 'CUBIC_TO, 0, 24, 24, 0, 76, 0,',
             'CLOSE,']
-    outer, _ = lens_tips(RING, R)
     s = SMALL_SCALE
-    r = num(R * s)
-    tips = [at(60 * k, outer * s) for k in range(7)]
-    discs = [f'MOVE_TO, {num(tips[0][0])}, {num(tips[0][1])},']
-    discs += [f'ARC_TO, {r}, {r}, 0, 0, 1, {num(t[0])}, {num(t[1])},' for t in tips[1:]]
+    start, arcs = disc_outline(s, SMALL_DISC_REACH)
+    discs = [f'MOVE_TO, {num(start[0])}, {num(start[1])},']
+    discs += [f'ARC_TO, {num(r)}, {num(r)}, 0, 0, 1, {num(t[0])}, {num(t[1])},' for r, t in arcs]
     discs.append('CLOSE,')
     corner = APOTHEM / math.cos(math.radians(30)) * s
     hole = [at(30 + 60 * k, corner) for k in range(6)]
+    # The tile in the middle stop's grey; the discs as translucent white.
+    gray = ', '.join([f'0x{SMALL_TILE_BG[1][1:3]}'] * 3)
+    alpha = f'0x{round(SMALL_DISC_OPACITY * 255):02X}'
     discs.append(f'MOVE_TO, {num(hole[0][0])}, {num(hole[0][1])},')
     discs += [f'LINE_TO, {num(q[0])}, {num(q[1])},' for q in hole[1:]]
     discs.append('CLOSE,')
     return vector_icon(['CANVAS_DIMENSIONS, 256,',
-                        'NEW_PATH,', 'PATH_COLOR_ARGB, 0xFF, 0x1B, 0x1B, 0x1B,'] + tile +
-                       ['NEW_PATH,', 'PATH_COLOR_ARGB, 0x24, 0xFF, 0xFF, 0xFF,'] + discs +
+                        'NEW_PATH,', f'PATH_COLOR_ARGB, 0xFF, {gray},'] + tile +
+                       ['NEW_PATH,', f'PATH_COLOR_ARGB, {alpha}, 0xFF, 0xFF, 0xFF,'] + discs +
                        ['NEW_PATH,', 'PATH_COLOR_ARGB, 0xFF, 0xEE, 0xEE, 0xEE,'] +
                        petal_commands(C, C, s))
 
 
-# Which drawing each app icon size gets.
-SMALL_SIZES = (16, 24)
-SIZES = (16, 24, 32, 48, 64, 128, 256)
+# Which drawing each app icon size gets. Chromium's resources take all but 22, which is only for
+# the dev package's icon theme (scripts/pack): a 22 px panel would otherwise scale another size.
+# 32 is the small drawing too: it is also the 16 px icon of a 200% screen.
+SMALL_SIZES = (16, 22, 24, 32)
+SIZES = (16, 22, 24, 32, 48, 64, 128, 256)
 
 
 def write_sources():
