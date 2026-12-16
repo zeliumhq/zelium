@@ -64,20 +64,14 @@
   <message name="IDS_SETTINGS_ZELIUM_DIM_UNLOADED_TABS_DESCRIPTION" desc="Description for the toggle that makes the icons of tabs that are not loaded look faded and grey.">
     Show the icon of a tab that isn't loaded faded and grey.
   </message>
-  <message name="IDS_SETTINGS_ZELIUM_TAB_HEIGHT" desc="Label for the choice between two pictures that sets how tall the tabs in the vertical tab strip in the sidebar are.">
+  <message name="IDS_SETTINGS_ZELIUM_TAB_HEIGHT" desc="Label for the dropdown that sets how tall the tabs in the vertical tab strip in the sidebar are.">
     Tab height
   </message>
-  <message name="IDS_SETTINGS_ZELIUM_TAB_HEIGHT_DESCRIPTION" desc="Description for the choice that sets how tall the tabs in the sidebar are and how close together they sit.">
+  <message name="IDS_SETTINGS_ZELIUM_TAB_HEIGHT_DESCRIPTION" desc="Description for the dropdown that sets how tall the tabs in the sidebar are and how close together they sit.">
     How tall the tabs in the sidebar are and how close together they sit.
   </message>
   <message name="IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMFORTABLE" desc="Name of the default choice of tab height: taller tabs in the sidebar with more room between them.">
     Comfortable
-  </message>
-  <message name="IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMFORTABLE_DESCRIPTION" desc="What screen readers hear after the name of the Comfortable choice of tab height.">
-    Taller tabs with more room between them.
-  </message>
-  <message name="IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMPACT_DESCRIPTION" desc="What screen readers hear after the name of the Compact choice of tab height.">
-    Shorter tabs closer together, so more of them fit.
   </message>
   <message name="IDS_SETTINGS_ZELIUM_TREE_TABS" desc="Label for the toggle that shows the tabs in the sidebar as a tree, where a tab opened from a page nests under the tab of that page.">
     Tree-style tabs

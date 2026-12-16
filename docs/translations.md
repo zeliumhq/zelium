@@ -184,7 +184,7 @@ against the room it has:
   measured plain and selected (bold);
 - the Browser language row: whether "Browser language" stays on one line beside Relaunch and the
   280 px menu, and whether "System: <language>" fits the closed menu;
-- the Appearance page: the names of the layout, tab height and colour scheme cards, and the rows
+- the Appearance page: the names of the layout and colour scheme cards, and the rows
   of chips (`zelium_layout_page.html.ts`), which should stay on as many lines as in English;
 - as advice, the native sidebar's labels (omnibox placeholder, a space's New Tab row and its
   creation form) against estimates of their room in a 220 px sidebar, in Noto Sans.
@@ -242,6 +242,10 @@ sidebar is German "Einstellungen zurücksetzen", 3.5 px from the edge in bold. A
 for the menu puts a scrollbar in the column, and with a 15 px one (`--menu-width 233`) Reset
 settings is cut in de, es, es-419, fr and fr-CA. As advice, "Search with DuckDuckGo" is 11 to
 22 px past its estimated room in cs, fr, pt-BR and vi, and Russian "Название пространства" 2.5 px.
+
+On 2026-12-16 the settings column grew to 680 px with 20 px inside the cards, and the tab height
+pictures became a select, so their names are no longer measured. Every row of chips fits on one
+line in every language; the widest, the address bar's in Brazilian Portuguese, is 623 px.
 
 The copies are not the pages themselves: a change to how settings-ui, the cards or the sidebar
 are put together that leaves the copied lines alone goes unnoticed, and the native sidebar's room

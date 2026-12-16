@@ -20,8 +20,6 @@
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT": "Chiều cao thẻ",
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_DESCRIPTION": "Chiều cao của các thẻ trong thanh bên và khoảng cách giữa chúng.",
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMFORTABLE": "Thoải mái",
-  "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMFORTABLE_DESCRIPTION": "Thẻ cao hơn và cách nhau rộng hơn.",
-  "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMPACT_DESCRIPTION": "Thẻ thấp hơn và sát nhau hơn để chứa được nhiều thẻ hơn.",
   "IDS_SETTINGS_ZELIUM_TREE_TABS": "Thẻ dạng cây",
   "IDS_SETTINGS_ZELIUM_TREE_TABS_DESCRIPTION": "Các thẻ mở từ một trang được lồng bên dưới trang đó, nối với nhau bằng đường kẻ, và có thể thu gọn.",
   "IDS_SETTINGS_ZELIUM_TAB_DEPTH": "Thẻ nổi",

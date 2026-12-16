@@ -1772,10 +1772,10 @@ index 441c06a..c9025c3 100644
    color: var(--cr-secondary-text-color);
    font-size: inherit;
 diff --git a/chrome/browser/resources/settings/settings_ui/settings_ui.css b/chrome/browser/resources/settings/settings_ui/settings_ui.css
-index a6b4383..2699764 100644
+index a6b4383..370b7ec 100644
 --- a/chrome/browser/resources/settings/settings_ui/settings_ui.css
 +++ b/chrome/browser/resources/settings/settings_ui/settings_ui.css
-@@ -12,17 +12,37 @@
+@@ -12,17 +12,41 @@
   * #include=cr-page-host-style-lit cr-scrollable-lit settings-shared-lit
   * #css_wrapper_metadata_end */
  
@@ -1801,10 +1801,14 @@ index a6b4383..2699764 100644
 -      var(--cr-centered-card-width-percentage));
 +  --settings-menu-width: 248px;
 +  /* settings-search-dropdown and the sections still read this. */
-+  --settings-main-basis: 640px;
-+  /* Rows sit in cards (zelium_cards.ts): their content keeps off the card's
-+   * edges and a hairline parts them where Chromium draws a separator. */
-+  --cr-section-padding: 16px;
++  --settings-main-basis: 680px;
++  /* The column of the page: its title, the names of its groups and the
++   * cards are 680 px wide. Rows sit in cards (zelium_cards.ts): everything
++   * in a card, a row's name, its control, a radio and a list's note, keeps
++   * 20 px off the card's edges, and a hairline parts the rows where
++   * Chromium draws a separator. */
++  --cr-centered-card-max-width: 680px;
++  --cr-section-padding: 20px;
 +  --cr-separator-line: 1px solid var(--zl-row-border);
 +  /* Settings is an app, not a document: its labels and buttons do not take
 +   * a text selection. Values and lists of data take it back
@@ -1822,7 +1826,7 @@ index a6b4383..2699764 100644
  }
  
  :host-context([settings-refresh-2026]) {
-@@ -51,22 +71,19 @@
+@@ -51,22 +75,19 @@
  }
  
  cr-toolbar {
@@ -1854,7 +1858,7 @@ index a6b4383..2699764 100644
  }
  
  settings-search-dropdown {
-@@ -74,54 +91,46 @@ settings-search-dropdown {
+@@ -74,54 +95,46 @@ settings-search-dropdown {
    position: fixed;
    position-anchor: --search-field;
    top: calc(anchor(bottom) + 4px);
@@ -1908,8 +1912,8 @@ index a6b4383..2699764 100644
 +  box-sizing: border-box;
 +  display: block;
 +  margin: 0 auto;
-+  max-width: calc(640px + 64px);
-+  padding: 40px 32px 64px;
++  max-width: calc(680px + 96px);
++  padding: 40px 48px 64px;
  }
  
 -/* The breakpoint of 980px was decided on by the rounded sum of
@@ -1921,7 +1925,7 @@ index a6b4383..2699764 100644
 -    /* Add some padding to make room for borders and to prevent focus
 -     * indicators from being cropped. */
 -    padding: 0 3px;
-+    padding: 24px 16px 48px;
++    padding: 24px 20px 48px;
    }
  }
 +

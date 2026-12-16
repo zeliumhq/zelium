@@ -20,8 +20,6 @@
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT": "Sekme yüksekliği",
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_DESCRIPTION": "Kenar çubuğundaki sekmelerin ne kadar yüksek olduğu ve birbirine ne kadar yakın durduğu.",
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMFORTABLE": "Rahat",
-  "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMFORTABLE_DESCRIPTION": "Aralarında daha fazla boşluk olan daha yüksek sekmeler.",
-  "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMPACT_DESCRIPTION": "Daha fazlası sığsın diye birbirine daha yakın, daha alçak sekmeler.",
   "IDS_SETTINGS_ZELIUM_TREE_TABS": "Ağaç görünümünde sekmeler",
   "IDS_SETTINGS_ZELIUM_TREE_TABS_DESCRIPTION": "Bir sayfadan açılan sekmeler, aralarında çizgilerle onun altına yerleşir ve daraltılabilir.",
   "IDS_SETTINGS_ZELIUM_TAB_DEPTH": "Kabarık sekmeler",

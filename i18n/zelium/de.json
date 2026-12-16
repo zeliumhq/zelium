@@ -20,8 +20,6 @@
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT": "Tabhöhe",
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_DESCRIPTION": "Wie hoch die Tabs in der Seitenleiste sind und wie dicht sie beieinanderstehen.",
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMFORTABLE": "Großzügig",
-  "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMFORTABLE_DESCRIPTION": "Höhere Tabs mit mehr Abstand dazwischen.",
-  "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMPACT_DESCRIPTION": "Niedrigere Tabs dichter beieinander, damit mehr hineinpassen.",
   "IDS_SETTINGS_ZELIUM_TREE_TABS": "Tabs als Baum",
   "IDS_SETTINGS_ZELIUM_TREE_TABS_DESCRIPTION": "Von einer Seite geöffnete Tabs werden unter ihr eingerückt, mit Linien verbunden und lassen sich einklappen.",
   "IDS_SETTINGS_ZELIUM_TAB_DEPTH": "Erhabene Tabs",

@@ -23,7 +23,7 @@ export function getHtml(this: SettingsMiniatureCardsElement) {
       </button>
       <div class="frame">
         <settings-layout-miniature layout="${card.layout || ''}"
-            scheme="${card.scheme || ''}" rows="${card.rows || nothing}">
+            scheme="${card.scheme || ''}">
         </settings-layout-miniature>
       </div>
       <div class="name" id="name${index}">${card.name}</div>

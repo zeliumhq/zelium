@@ -20,8 +20,6 @@
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT": "Altura de las pestañas",
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_DESCRIPTION": "La altura de las pestañas de la barra lateral y la separación entre ellas.",
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMFORTABLE": "Cómoda",
-  "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMFORTABLE_DESCRIPTION": "Pestañas más altas y con más espacio entre ellas.",
-  "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMPACT_DESCRIPTION": "Pestañas más bajas y más juntas, para que quepan más.",
   "IDS_SETTINGS_ZELIUM_TREE_TABS": "Pestañas en árbol",
   "IDS_SETTINGS_ZELIUM_TREE_TABS_DESCRIPTION": "Las pestañas abiertas desde una página se anidan debajo de ella, unidas por líneas, y se pueden contraer.",
   "IDS_SETTINGS_ZELIUM_TAB_DEPTH": "Pestañas en relieve",

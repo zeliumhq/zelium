@@ -10,9 +10,7 @@
  * address pill, three Essentials and a few tab pills, with nothing finer.
  * It follows the side of the sidebar, compact mode, where the hidden
  * sidebar floats as a card and the bar on top may hide too, the rounded
- * frame and raised tabs. With
- * `rows` set it draws a nearer view of the sidebar's tabs in one of the tab
- * row styles instead. It is a picture only, hidden from screen readers.
+ * frame and raised tabs. It is a picture only, hidden from screen readers.
  */
 
 import {PrefServiceObserverMixinLit} from '/shared/settings/prefs2/pref_service_observer_mixin_lit.js';
@@ -44,7 +42,6 @@ export class SettingsLayoutMiniatureElement extends
     return {
       layout: {type: String},
       scheme: {type: String},
-      rows: {type: String},
 
       toolbarOnTopPref_: {type: Object},
       rightAlignedPref_: {type: Object},
@@ -67,12 +64,6 @@ export class SettingsLayoutMiniatureElement extends
    * Empty draws in the page's own.
    */
   accessor scheme: string = '';
-
-  /**
-   * The tab row style to draw the sidebar's tabs in, 'comfortable' or
-   * 'compact'. Empty draws the window in its layout.
-   */
-  accessor rows: string = '';
 
   private accessor toolbarOnTopPref_: PrefObject<boolean>|undefined = undefined;
   protected accessor rightAlignedPref_: PrefObject<boolean>|undefined =
@@ -103,15 +94,7 @@ export class SettingsLayoutMiniatureElement extends
 
   /** The layout the picture shows: its own, or the one in use. */
   protected shownLayout_(): string {
-    if (this.rows) {
-      return 'sidebar';
-    }
     return this.layout || (this.toolbarOnTopPref_?.value ? 'top' : 'sidebar');
-  }
-
-  /** The tabs in the sidebar: more of them fit in compact rows. */
-  protected tabCount_(): number {
-    return this.rows === 'compact' ? 6 : 5;
   }
 
   /** The palettes of the picture's layers, the lower one first. */
@@ -124,7 +107,7 @@ export class SettingsLayoutMiniatureElement extends
    * as a card.
    */
   protected isSideFloating_(): boolean {
-    return !this.rows && !!this.sidebarHiddenPref_?.value;
+    return !!this.sidebarHiddenPref_?.value;
   }
 
   /**
@@ -133,7 +116,7 @@ export class SettingsLayoutMiniatureElement extends
    * which only Linux has.
    */
   protected hasSystemTitleBar_(): boolean {
-    return !this.rows && this.customFramePref_?.value === false;
+    return this.customFramePref_?.value === false;
   }
 
   /**

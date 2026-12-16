@@ -168,7 +168,32 @@ settings-section[hidden-by-search] {
 
 /* The color mode's cards stand over the theme's row. */
 :host(settings-appearance-page) #colorSchemeMode {
-  margin-block: 4px 12px;
+  margin-block: 4px 16px;
+}
+
+/* The buttons after the Theme and Toolbar links end on the card's rail, as
+ * a switch does, 8 px apart. appearance_page.css put 20 px after each, which
+ * parted "Use GTK" and "Use QT" by 20 px, and its separator kept another
+ * 16 px before them; the link's own padding is room enough. */
+:host(settings-appearance-page) :is(#themeRow, #toolbarRow) cr-button {
+  margin-inline-end: 0;
+}
+:host(settings-appearance-page) :is(#themeRow, #toolbarRow) cr-button +
+    cr-button {
+  margin-inline-start: 8px;
+}
+:host(settings-appearance-page) :is(#themeRow, #toolbarRow)
+    cr-button:last-of-type {
+  margin-inline-end: var(--cr-section-padding);
+}
+:host(settings-appearance-page) :is(#themeRow, #toolbarRow) .separator {
+  margin-inline-end: 0;
+}
+
+/* A collapse radio keeps 12 px between its disc and its name, as
+ * cr-radio-button does, instead of Chromium's 20. */
+:host(settings-collapse-radio-button) {
+  --cr-radio-button-label-spacing: 12px;
 }
 
 /* A row's control stands 16 px from its name. The description waits behind

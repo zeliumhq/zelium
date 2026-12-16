@@ -20,8 +20,6 @@
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT": "Altura das guias",
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_DESCRIPTION": "A altura das guias na barra lateral e o espaço entre elas.",
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMFORTABLE": "Confortável",
-  "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMFORTABLE_DESCRIPTION": "Guias mais altas e com mais espaço entre elas.",
-  "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMPACT_DESCRIPTION": "Guias mais baixas e mais próximas, para caber mais.",
   "IDS_SETTINGS_ZELIUM_TREE_TABS": "Guias em árvore",
   "IDS_SETTINGS_ZELIUM_TREE_TABS_DESCRIPTION": "Guias abertas a partir de uma página ficam aninhadas sob ela, ligadas por linhas, e podem ser recolhidas.",
   "IDS_SETTINGS_ZELIUM_TAB_DEPTH": "Guias em relevo",

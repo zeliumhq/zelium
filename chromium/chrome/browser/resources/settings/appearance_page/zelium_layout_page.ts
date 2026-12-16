@@ -45,11 +45,6 @@ const CUSTOM_FRAME_PREF = 'browser.custom_chrome_frame';
 const WINDOW_CORNER_RADII =
     [0, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 32, 36, 40];
 
-// The pref of the tab row style, with the values of
-// zelium::TabRowStyle: 0 for comfortable rows, the default, and 1 for compact.
-const TAB_ROW_STYLE_PREF = 'zelium.tab_row_style';
-const TAB_ROW_STYLES = ['comfortable', 'compact'];
-
 // The zoom the address bar's picture shows in its zoom indicator.
 const SAMPLE_ZOOM = 1.1;
 
@@ -81,8 +76,7 @@ export class ZeliumLayoutPageElement extends
       showZoomIndicatorPref_: {type: Object},
       layoutCards_: {type: Array},
       windowCornerRadiusOptions_: {type: Array},
-      tabRowStylePref_: {type: Object},
-      tabRowCards_: {type: Array},
+      tabRowStyleOptions_: {type: Array},
     };
   }
 
@@ -123,22 +117,14 @@ export class ZeliumLayoutPageElement extends
       WINDOW_CORNER_RADII.map(
           radius => ({value: radius, name: `${radius} px`}));
 
-  private accessor tabRowStylePref_: PrefObject<number>|undefined = undefined;
-
-  protected accessor tabRowCards_: MiniatureCard[] = [
-    {
-      value: 'comfortable',
-      name: loadTimeData.getString('zeliumTabHeightComfortable'),
-      description:
-          loadTimeData.getString('zeliumTabHeightComfortableDescription'),
-      rows: 'comfortable',
-    },
-    {
-      value: 'compact',
-      name: loadTimeData.getString('zeliumTabHeightCompact'),
-      description: loadTimeData.getString('zeliumTabHeightCompactDescription'),
-      rows: 'compact',
-    },
+  /**
+   * The tab row styles of `zelium.tab_row_style`, with the values of
+   * zelium::TabRowStyle: 0 for comfortable rows, the default, and 1 for
+   * compact.
+   */
+  protected accessor tabRowStyleOptions_: DropdownMenuOptionList = [
+    {value: 0, name: loadTimeData.getString('zeliumTabHeightComfortable')},
+    {value: 1, name: loadTimeData.getString('zeliumTabHeightCompact')},
   ];
 
   /** The sample zoom as the address bar would write it, such as "110%". */
@@ -156,29 +142,7 @@ export class ZeliumLayoutPageElement extends
       'helium.browser.minimal_location_bar': 'minimalLocationBarPref_',
       'helium.browser.show_progress_bar': 'showProgressBarPref_',
       'helium.browser.show_zoom_indicator': 'showZoomIndicatorPref_',
-      [TAB_ROW_STYLE_PREF]: 'tabRowStylePref_',
     });
-  }
-
-  /**
-   * The card of the tab row style in use. A value the page does not know
-   * counts as comfortable, as it does in the browser.
-   */
-  protected selectedTabRowStyle_(): string {
-    if (!this.tabRowStylePref_) {
-      return '';
-    }
-    return TAB_ROW_STYLES[this.tabRowStylePref_.value] || TAB_ROW_STYLES[0];
-  }
-
-  protected isTabRowStyleEnforced_(): boolean {
-    return this.tabRowStylePref_?.enforcement ===
-        chrome.settingsPrivate.Enforcement.ENFORCED;
-  }
-
-  protected onTabRowCardSelect_(e: CustomEvent<string>) {
-    PrefService.getInstance().setPrefValue(
-        TAB_ROW_STYLE_PREF, Math.max(0, TAB_ROW_STYLES.indexOf(e.detail)));
   }
 
   /** The value of the layout card in use, or none until the pref is read. */

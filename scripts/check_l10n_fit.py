@@ -134,7 +134,7 @@ PLACEHOLDER_SAMPLES = {'SEARCH_ENGINE': 'DuckDuckGo'}
 MIRRORED_CSS = {
     'page':
     """
-body { --cr-section-padding: 16px; }
+body { --cr-section-padding: 20px; }
 """,
     'nav':
     """
@@ -180,8 +180,8 @@ cr-button.action-button { background: var(--zl-primary); color: var(--zl-primary
 # (file, text it must contain) for the values MIRRORED_CSS and the layout below copy.
 MIRROR_CHECKS = [
     (WEBUI_PATCH, '+  --settings-menu-width: 248px;'),
-    (WEBUI_PATCH, '+  max-width: calc(640px + 64px);\n+  padding: 40px 32px 64px;'),
-    (WEBUI_PATCH, '+  --cr-section-padding: 16px;'),
+    (WEBUI_PATCH, '+  max-width: calc(680px + 96px);\n+  padding: 40px 48px 64px;'),
+    (WEBUI_PATCH, '+  --cr-centered-card-max-width: 680px;\n+  --cr-section-padding: 20px;'),
     (WEBUI_PATCH, '+  border-inline-end: 1px solid var(--zl-sidebar-border);\n'
      '+  box-sizing: border-box;\n+  grid-area: menu;'),
     (WEBUI_PATCH, '+  border-radius: var(--zl-radius-md);\n+  font-size: 13px;\n'
@@ -210,9 +210,9 @@ OWN_CSS = {
     'language': SETTINGS / 'languages_page' / 'zelium_browser_language.css',
 }
 
-# The page's column (#main: 640 px of 704 less 32 px each side), the sidebar's (248 px, less its
+# The page's column (#main: 680 px of 776 less 48 px each side), the sidebar's (248 px, less its
 # 1 px edge), the drawer's.
-CARD_WIDTH = 640
+CARD_WIDTH = 680
 MENU_WIDTH = 248
 DRAWER_WIDTH = 256
 
@@ -300,7 +300,7 @@ def miniature_cards():
     colour scheme ones"""
     text = (SETTINGS / 'appearance_page' / 'zelium_layout_page.ts').read_text(encoding='utf-8')
     groups = {}
-    for group, accessor in (('layout', 'layoutCards_'), ('tab_height', 'tabRowCards_')):
+    for group, accessor in (('layout', 'layoutCards_'),):
         match = re.search(accessor + r': MiniatureCard\[\] = \[(.*?)\n  \];', text, re.S)
         if not match:
             fail(f'zelium_layout_page.ts: {accessor} not found')

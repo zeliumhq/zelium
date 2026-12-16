@@ -20,8 +20,6 @@
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT": "Wysokość kart",
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_DESCRIPTION": "Jak wysokie są karty na pasku bocznym i jak blisko siebie leżą.",
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMFORTABLE": "Wygodna",
-  "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMFORTABLE_DESCRIPTION": "Wyższe karty z większymi odstępami.",
-  "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMPACT_DESCRIPTION": "Niższe karty, bliżej siebie, żeby zmieściło się ich więcej.",
   "IDS_SETTINGS_ZELIUM_TREE_TABS": "Karty w drzewie",
   "IDS_SETTINGS_ZELIUM_TREE_TABS_DESCRIPTION": "Karty otwarte ze strony są zagnieżdżone pod nią, połączone liniami, i można je zwinąć.",
   "IDS_SETTINGS_ZELIUM_TAB_DEPTH": "Wypukłe karty",

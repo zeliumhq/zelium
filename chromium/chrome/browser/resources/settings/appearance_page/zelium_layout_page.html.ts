@@ -68,7 +68,21 @@ export function getHtml(this: ZeliumLayoutPageElement) {
 </settings-section>
 
 <settings-section page-title="$i18n{zeliumGroupTabs}">
-  <settings-toggle-button id="treeTabs"
+  <div class="cr-row first" id="tabHeightRow">
+    <div class="flex cr-padded-text">
+      <div>$i18n{zeliumTabHeight}</div>
+      <div class="cr-secondary-text">$i18n{zeliumTabHeightDescription}</div>
+    </div>
+    <settings-dropdown-menu id="tabRowStyle" label="$i18n{zeliumTabHeight}"
+        pref-key="zelium.tab_row_style"
+        .menuOptions="${this.tabRowStyleOptions_}">
+    </settings-dropdown-menu>
+  </div>
+  <settings-toggle-button class="hr" id="tabDepth"
+      pref-key="zelium.tab_depth" label="$i18n{zeliumTabDepth}"
+      sub-label="$i18n{zeliumTabDepthDescription}">
+  </settings-toggle-button>
+  <settings-toggle-button class="hr" id="treeTabs"
       pref-key="zelium.tree_tabs" label="$i18n{zeliumTreeTabs}"
       sub-label="$i18n{zeliumTreeTabsDescription}">
   </settings-toggle-button>
@@ -78,36 +92,25 @@ export function getHtml(this: ZeliumLayoutPageElement) {
       sub-label="$i18n{zeliumDimUnloadedTabsDescription}">
   </settings-toggle-button>
   <slot name="tabs"></slot>
-  <div class="eyebrow" id="tabHeightRow">
-    <h3>$i18n{zeliumTabHeight}</h3>
-    <div class="cr-secondary-text">$i18n{zeliumTabHeightDescription}</div>
-  </div>
-  <settings-miniature-cards id="tabRowStyle" label="$i18n{zeliumTabHeight}"
-      .cards="${this.tabRowCards_}" selected="${this.selectedTabRowStyle_()}"
-      ?disabled="${this.isTabRowStyleEnforced_()}"
-      @card-select="${this.onTabRowCardSelect_}">
-  </settings-miniature-cards>
-  <settings-toggle-button id="tabDepth"
-      pref-key="zelium.tab_depth" label="$i18n{zeliumTabDepth}"
-      sub-label="$i18n{zeliumTabDepthDescription}">
-  </settings-toggle-button>
 </settings-section>
 
 <settings-section page-title="$i18n{zeliumGroupAddressBar}">
   <div id="addressBar" class="address-stage" aria-hidden="true" no-search>
-    <div class="address-field"
-        ?centered="${!!this.centeredLocationBarPref_?.value}"
-        ?minimal="${!!this.minimalLocationBarPref_?.value}"
-        ?progress="${!!this.showProgressBarPref_?.value}"
-        ?zoom="${!!this.showZoomIndicatorPref_?.value}">
-      <svg viewBox="0 0 24 24">
-        <path d="M14 17H5"></path><path d="M19 7h-9"></path>
-        <circle cx="17" cy="17" r="3"></circle>
-        <circle cx="7" cy="7" r="3"></circle>
-      </svg>
-      <span class="address">example.com<span class="path">/docs/layout</span></span>
-      <span class="zoom">${this.sampleZoom_}</span>
-      <span class="progress"></span>
+    <div class="address-desk">
+      <div class="address-field"
+          ?centered="${!!this.centeredLocationBarPref_?.value}"
+          ?minimal="${!!this.minimalLocationBarPref_?.value}"
+          ?progress="${!!this.showProgressBarPref_?.value}"
+          ?zoom="${!!this.showZoomIndicatorPref_?.value}">
+        <svg viewBox="0 0 24 24">
+          <path d="M14 17H5"></path><path d="M19 7h-9"></path>
+          <circle cx="17" cy="17" r="3"></circle>
+          <circle cx="7" cy="7" r="3"></circle>
+        </svg>
+        <span class="address">example.com<span class="path">/docs/layout</span></span>
+        <span class="zoom">${this.sampleZoom_}</span>
+        <span class="progress"></span>
+      </div>
     </div>
   </div>
   <div class="chips">

@@ -10,13 +10,19 @@
   display: inline-flex;
 }
 
-/* An outline button of the small size. Off, it is muted. On, it is washed
- * with the primary color and edged with it, as a pressed button is. */
+/* A toggle button of the small size. Off, it is an outline with muted text.
+ * On, it is pressed in: filled with a tint of the text's color, its edge
+ * gone into the fill, its text and icon at full strength. The pointer
+ * lights it, and a press darkens it while it is held, as it does a button.
+ * The icon side has 2 px less room than the text side, so the label sits in
+ * the middle to the eye. */
 button {
+  --chip-fill: transparent;
+  --chip-edge: var(--zl-input);
   align-items: center;
   appearance: none;
-  background: none;
-  border: 1px solid var(--zl-input);
+  background: var(--chip-fill);
+  border: 1px solid var(--chip-edge);
   border-radius: var(--zl-radius-md);
   box-sizing: border-box;
   color: var(--zl-muted-foreground);
@@ -31,7 +37,6 @@ button {
   line-height: 16px;
   margin: 0;
   padding: 0 10px 0 8px;
-  transition: background-color 150ms, border-color 150ms, color 150ms;
   white-space: nowrap;
 }
 
@@ -47,18 +52,26 @@ svg {
 }
 
 button:hover:not([disabled]) {
-  background: var(--zl-hover);
+  --chip-fill: var(--zl-hover);
   color: var(--zl-foreground);
 }
 
+button:active:not([disabled]) {
+  --chip-fill: var(--zl-accent);
+}
+
 button[aria-pressed='true'] {
-  background: color-mix(in oklab, var(--zl-primary) 7%, transparent);
-  border-color: color-mix(in oklab, var(--zl-primary) 80%, transparent);
+  --chip-edge: transparent;
+  --chip-fill: color-mix(in oklab, var(--zl-foreground) 8%, transparent);
   color: var(--zl-foreground);
 }
 
 button[aria-pressed='true']:hover:not([disabled]) {
-  background: color-mix(in oklab, var(--zl-primary) 12%, transparent);
+  --chip-fill: color-mix(in oklab, var(--zl-foreground) 11%, transparent);
+}
+
+button[aria-pressed='true']:active:not([disabled]) {
+  --chip-fill: color-mix(in oklab, var(--zl-foreground) 14%, transparent);
 }
 
 button:focus-visible {

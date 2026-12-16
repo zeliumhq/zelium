@@ -20,8 +20,6 @@
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT": "Altezza delle schede",
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_DESCRIPTION": "L'altezza delle schede nella barra laterale e la distanza tra di esse.",
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMFORTABLE": "Comoda",
-  "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMFORTABLE_DESCRIPTION": "Schede più alte e più distanziate.",
-  "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMPACT_DESCRIPTION": "Schede più basse e più vicine, per farne stare di più.",
   "IDS_SETTINGS_ZELIUM_TREE_TABS": "Schede ad albero",
   "IDS_SETTINGS_ZELIUM_TREE_TABS_DESCRIPTION": "Le schede aperte da una pagina si annidano sotto di essa, collegate da linee, e possono essere compresse.",
   "IDS_SETTINGS_ZELIUM_TAB_DEPTH": "Schede in rilievo",

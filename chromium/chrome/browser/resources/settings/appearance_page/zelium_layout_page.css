@@ -13,21 +13,6 @@
   margin-top: 4px;
 }
 
-/* A name over pictures in the middle of a group, drawn as the
- * group's own name is. The page's cards take it for a heading. */
-.eyebrow {
-  align-items: center;
-  display: flex;
-}
-
-.eyebrow h3 {
-  color: var(--zl-muted-foreground);
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 20px;
-  margin: 0;
-}
-
 /* The chips under a picture, for the switches the picture shows. */
 .chips {
   display: flex;
@@ -41,20 +26,28 @@
   margin-top: 8px;
 }
 
-/* The address bar drawn at its own size on a piece of the desktop, in
- * the tone of the miniatures' desktops. It shows the address bar's four
- * switches: the address without its path, in the middle of the field when
- * centered too, the loading progress along the lower edge and the zoom at
- * the far end. */
+/* The address bar drawn at its own size on a piece of the desktop, framed
+ * as the miniatures are (miniature_cards.css): a mat of the card's color
+ * inside a hairline edge, and the desktop's tone inside the mat with
+ * concentric corners. It shows the address bar's four switches: the address
+ * without its path, in the middle of the field when centered too, the
+ * loading progress along the lower edge and the zoom at the far end. */
 .address-stage {
-  align-items: center;
-  background: color-mix(in oklab, var(--zl-foreground) 6%, var(--zl-card));
-  border: 1px solid var(--zl-card-border);
-  border-radius: calc(var(--zl-radius-lg) + 1px);
-  display: flex;
-  height: 96px;
-  justify-content: center;
+  --frame-inset: 4px;
+  background: var(--zl-card);
+  border-radius: var(--zl-radius-lg);
+  box-shadow: inset 0 0 0 1px var(--zl-card-border);
   margin-top: 4px;
+  padding: var(--frame-inset);
+}
+
+.address-desk {
+  align-items: center;
+  background: color-mix(in oklab, var(--zl-foreground) 4%, var(--zl-card));
+  border-radius: calc(var(--zl-radius-lg) - var(--frame-inset));
+  display: flex;
+  height: 88px;
+  justify-content: center;
   padding: 0 24px;
 }
 

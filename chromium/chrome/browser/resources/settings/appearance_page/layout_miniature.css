@@ -67,6 +67,12 @@
   clip-path: polygon(58% 0, 100% 0, 100% 100%, 42% 100%);
 }
 
+/* The light one stops just past the cut: drawn under the dark one's rounded
+ * right corners, its smoothed edge showed through them as a light arc. */
+.layer:has(+ .layer) {
+  clip-path: polygon(0 0, 60% 0, 44% 100%, 0 100%);
+}
+
 /* --u is one unit of the window, --r its corner radius, --side the
  * sidebar's width, --top the height of the bar above the page, --g the
  * margin around the page and --float the room around a part that floats. */
@@ -286,45 +292,4 @@
 
 .win[float-top][layout][float-side] .side {
   top: var(--float);
-}
-
-/* A nearer view of the sidebar for a tab row style: a short window with a
- * wide sidebar of tab pills. --u is one DIP of a row at this scale, and the
- * pills keep the two styles' measures, with the gaps doubled so they read. */
-:host([rows]) {
-  aspect-ratio: 5 / 2;
-}
-
-.win[rows] {
-  --side: 52%;
-  --u: .47cqh;
-  aspect-ratio: auto;
-  inset: 14% 9%;
-  translate: none;
-}
-
-.win[rows] :is(.side .field, .essentials) {
-  display: none;
-}
-
-.win[rows] .side {
-  padding: calc(8 * var(--u)) 3.5cqw;
-}
-
-.win[rows] .tabs {
-  gap: calc(8 * var(--u));
-}
-
-.win[rows] .tabs i {
-  border-radius: calc(11 * var(--u));
-  height: calc(36 * var(--u));
-}
-
-.win[rows='compact'] .tabs {
-  gap: calc(6 * var(--u));
-}
-
-.win[rows='compact'] .tabs i {
-  border-radius: calc(8 * var(--u));
-  height: calc(29 * var(--u));
 }

@@ -12,12 +12,11 @@
 
 #group {
   display: grid;
-  gap: 16px;
+  gap: 12px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 :host([columns='3']) #group {
-  gap: 12px;
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
@@ -48,27 +47,41 @@
   cursor: default;
 }
 
+/* The picture lies in a frame with a mat of the card's color around it,
+ * and the frame's edge says the card's state: a hairline at rest, darker
+ * under the pointer, and a 2 px ring in the primary color, the color of a
+ * switch that is on, when chosen. The edge is drawn inside the frame, so a
+ * chosen card keeps the column's edges, and the ring stands 2 px off the
+ * picture instead of on it. The frame has the corners of the cards of rows,
+ * and the picture's are concentric with them, less the 4 px of edge and
+ * mat. */
 .frame {
-  border: 1px solid var(--zl-card-border);
-  border-radius: calc(var(--zl-radius-lg) + 1px);
+  --frame-edge: var(--zl-card-border);
+  --frame-inset: 4px;
+  background: var(--zl-card);
+  border-radius: var(--zl-radius-lg);
+  box-shadow: inset 0 0 0 1px var(--frame-edge);
+  padding: var(--frame-inset);
   position: relative;
-  transition: border-color 150ms, box-shadow 150ms;
 }
 
-/* The pointer on a card that is not chosen darkens its edge, short of the
- * ring of the chosen one. */
+settings-layout-miniature {
+  border-radius: calc(var(--zl-radius-lg) - var(--frame-inset));
+}
+
 .card:hover .frame {
-  border-color: color-mix(in oklab, var(--zl-foreground) 32%, transparent);
+  --frame-edge: color-mix(in oklab, var(--zl-foreground) 22%, var(--zl-card));
 }
 
+/* Chosen, the card stands a little off the page. The shadow is lost on the
+ * dark page, where the ring alone says it. */
 .card[selected] .frame {
-  border-color: transparent;
-  box-shadow: 0 0 0 2px var(--zl-foreground);
+  box-shadow: inset 0 0 0 2px var(--zl-primary),
+      0 1px 2px rgb(0 0 0 / 6%), 0 4px 12px -4px rgb(0 0 0 / 12%);
 }
 
-/* The focus ring stands outside the ring of the chosen card. Its token
- * clears while the last input came from the pointer, so only the keyboard
- * rings a card. */
+/* The focus ring stands outside the frame. Its token clears while the last
+ * input came from the pointer, so only the keyboard rings a card. */
 .pick:focus-visible ~ .frame {
   outline: 3px solid var(--zl-focus-outline);
   outline-offset: 2px;
@@ -77,8 +90,8 @@
 .name {
   font-weight: 500;
   line-height: 20px;
-  margin-top: 10px;
-  transition: color 150ms;
+  margin-top: 8px;
+  text-wrap: balance;
 }
 
 .card:hover .name,

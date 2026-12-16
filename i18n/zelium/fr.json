@@ -20,8 +20,6 @@
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT": "Hauteur des onglets",
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_DESCRIPTION": "La hauteur des onglets de la barre latérale et leur espacement.",
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMFORTABLE": "Confortable",
-  "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMFORTABLE_DESCRIPTION": "Des onglets plus hauts et plus espacés.",
-  "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMPACT_DESCRIPTION": "Des onglets moins hauts et plus serrés, pour en afficher davantage.",
   "IDS_SETTINGS_ZELIUM_TREE_TABS": "Onglets en arborescence",
   "IDS_SETTINGS_ZELIUM_TREE_TABS_DESCRIPTION": "Les onglets ouverts depuis une page s'imbriquent sous celle-ci, reliés par des traits, et peuvent être réduits.",
   "IDS_SETTINGS_ZELIUM_TAB_DEPTH": "Onglets en relief",

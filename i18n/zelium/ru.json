@@ -20,8 +20,6 @@
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT": "Высота вкладок",
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_DESCRIPTION": "Высота вкладок в боковой панели и расстояние между ними.",
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMFORTABLE": "Просторно",
-  "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMFORTABLE_DESCRIPTION": "Высокие вкладки с промежутками между ними.",
-  "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMPACT_DESCRIPTION": "Низкие вкладки ближе друг к другу, чтобы их помещалось больше.",
   "IDS_SETTINGS_ZELIUM_TREE_TABS": "Древовидные вкладки",
   "IDS_SETTINGS_ZELIUM_TREE_TABS_DESCRIPTION": "Вкладки, открытые со страницы, вкладываются под её вкладку, соединяются линиями и могут сворачиваться.",
   "IDS_SETTINGS_ZELIUM_TAB_DEPTH": "Объёмные вкладки",

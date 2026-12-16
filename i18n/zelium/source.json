@@ -20,8 +20,6 @@
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT": "Tab height",
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_DESCRIPTION": "How tall the tabs in the sidebar are and how close together they sit.",
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMFORTABLE": "Comfortable",
-  "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMFORTABLE_DESCRIPTION": "Taller tabs with more room between them.",
-  "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMPACT_DESCRIPTION": "Shorter tabs closer together, so more of them fit.",
   "IDS_SETTINGS_ZELIUM_TREE_TABS": "Tree-style tabs",
   "IDS_SETTINGS_ZELIUM_TREE_TABS_DESCRIPTION": "Tabs opened from a page nest under it, with lines between them, and can be folded away.",
   "IDS_SETTINGS_ZELIUM_TAB_DEPTH": "Raised tabs",

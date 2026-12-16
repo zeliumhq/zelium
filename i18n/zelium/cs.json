@@ -20,8 +20,6 @@
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT": "Výška karet",
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_DESCRIPTION": "Jak vysoké jsou karty v postranním panelu a jak blízko u sebe jsou.",
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMFORTABLE": "Pohodlná",
-  "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMFORTABLE_DESCRIPTION": "Vyšší karty s větším odstupem.",
-  "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMPACT_DESCRIPTION": "Nižší karty blíže u sebe, aby se jich vešlo víc.",
   "IDS_SETTINGS_ZELIUM_TREE_TABS": "Stromové karty",
   "IDS_SETTINGS_ZELIUM_TREE_TABS_DESCRIPTION": "Karty otevřené ze stránky se zanoří pod ni, propojené čarami, a lze je sbalit.",
   "IDS_SETTINGS_ZELIUM_TAB_DEPTH": "Vystouplé karty",

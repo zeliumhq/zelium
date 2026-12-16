@@ -36,7 +36,8 @@ directly.
 ## Settings
 
 - The sidebar is one column: cr-toolbar with the `stacked` attribute (the title over a full-width
-  search field) above settings-menu, and the page scrolls beside it in a 640 px column. Below 980 px
+  search field) above settings-menu, and the page scrolls beside it in a 680 px column, 40 px
+  under the top and 48 px in from either side (24 and 20 px below 980 px). Below 980 px
   the toolbar runs across the top and the menu moves to the drawer, as before. The title is 18 px,
   weight 600, 12 px under the top; the field is 10 px under the title and 6 px over the menu, and
   its search icon and text stand where the items' icons and names do (`zelium_toolbar.css`). The
@@ -122,11 +123,24 @@ directly.
   until 2026-12-13 the next pass left it out as unseen, took the mark away, and the divider drew
   again, 1 px, which the resize observer saw. The rows under the Speed card's divider shook by
   1 px every frame, which the user saw on Override CPU performance tier.
-- A row is 42 px for one line of text with a 30 px control (`--zl-row-height`), with 16 px between
+- A row is 42 px for one line of text with a 30 px control (`--zl-row-height`), with 20 px between
   its content and the card's edge (`--cr-section-padding`, set on settings-ui). The hover and
   pressed fills of a row cover it from edge to edge and the card's corners clip them, so the first
   and last rows round with the card. Chromium's vertical separators before a row's button are
   gone.
+- Everything in a card keeps the same 20 px on both sides, which `zelium_cards.ts` and
+  `zelium_page_styles.ts` enforce where Chromium's markup does not: the options of a radio group
+  (settings-radio-group, cr-radio-group) take the padding themselves, since the group is a card
+  row with none, and the hairline between them runs across the whole card and skips a hidden
+  first option; a list's empty note (`.list-frame`) takes it instead of Chromium's 32 px indent;
+  a row's arrow (cr-link-row, `.subpage-arrow`), external-link mark and expand chevron are pulled
+  out by the whitespace inside their 16 px glyph, so the stroke ends on the line the toggles and
+  buttons end on; the Theme and Toolbar rows' buttons stand 8 px apart against that edge, not
+  20 px apart with 20 px more after them; and a radio's disc is 12 px from its name in the
+  expanding radios as in the plain ones. Before 2026-12-16 the rows kept 16 px, the location
+  page's radios sat on the card's edge, an empty list's note 32 px in, and an arrow's stroke 5 px
+  short of the edge; the user found the settings unattractive ("мне честно говоря не особо
+  нравятся как выглядят настройки сейчас").
 - The page behaves as a native app rather than a document. Labels, rows and buttons take no text
   selection (`user-select: none` on settings-ui), while text fields, the download folder, the
   version on About, the search engines and the site exceptions keep it. Buttons and rows keep the
@@ -204,6 +218,14 @@ directly.
   checked with the new tokens and look as before. Not verified: a real double click (the shot tool
   has none, so the absence of a selection rests on `user-select`), the narrow layout below 980 px
   with the cards, and a page with a long site exception list.
+- The 680 px column and the 20 px rail were checked on 2026-12-16 in the dev build at 1440x900,
+  light and dark, by the distance from each card row's edges to its leftmost and rightmost
+  painted content (read through the DevTools protocol, then in the screenshots' pixels): on
+  Appearance, Site settings, /content/location, /cookies, Performance, System, Privacy and
+  General every row's content starts 21 px inside the card's outer edge (its 1 px edge and 20 px)
+  and ends 21 px from it, an arrow's tip 22 px. The location page's radio options draw one
+  hairline between them across the card, none under the card's top edge. The Tab height select
+  writes 1 and 0 to `zelium.tab_row_style`.
 
 ## Appearance
 
@@ -236,12 +258,18 @@ its other layouts are gone. The browser is always the vertical layout (`sidebar-
   busy, plain blocks and bare pills too abstract, and on 2026-12-12 a version with navigation and
   window dots, favicons, a new tab row and a page skeleton too detailed. This is the level
   between the last two.
-- `settings-miniature-cards` is a radio group of such pictures with their names. The chosen one is
-  ringed, the arrow keys move the choice and only the chosen card is a tab stop. A card only
+- `settings-miniature-cards` is a radio group of such pictures with their names, 12 px apart in
+  two or three columns. Each picture lies on a mat, a card with a 1 px edge inside it and 4 px
+  around the picture, whose corners are the mat's less those 4 px. The chosen one's edge becomes
+  a 2 px ring in `--zl-primary`, drawn inside the mat, with a soft shadow under it; the ring
+  around the picture used to stand 3 px outside the card, past the column's edge. The arrow keys
+  move the choice and only the chosen card is a tab stop. A card only
   chooses the layout. An earlier version let a click on the empty side of the window move the
   sidebar there, and the user found it unclear, so the side is a row of the Sidebar group.
-- `settings-pref-chip` is a boolean pref as an outline button with an icon and a short name, washed
-  while the pref is on. The full name goes to screen readers and the description to the tooltip.
+- `settings-pref-chip` is a boolean pref as an outline button with an icon and a short name,
+  pressed while the pref is on: its edge goes and it takes a fill of 8% of the text colour, with
+  the text in full colour (11% under the pointer, 14% held). An off chip has the input edge, muted
+  text and the hover fill under the pointer. The full name goes to screen readers and the description to the tooltip.
   The chips stand under the picture they change, and everything about the window's frame is
   one of them: under the layouts, in two rows, the frame's "Rounded frame", "System title bar"
   and "Window controls", then what hides, "Compact mode" and "Hide the top bar too" (in one
@@ -265,23 +293,24 @@ its other layouts are gone. The browser is always the vertical layout (`sidebar-
   sidebar on the side it says. What a picture cannot show is a row too: the hidden sidebar at the window's edge (the
   `vertical_tabs.expand_on_hover` pref, under a new name), the dimmed tabs and Essentials, the
   corner radius, fonts and zoom. The color mode is three cards, each a window in its palette.
-- "Tab height" follows the Tabs card of rows: its name with the (i) mark, drawn as
-  a group's name is (an h3 that the page's cards take for a heading), then two cards, Comfortable and
-  Compact, that set `zelium.tab_row_style` (0 and 1, `tab-rows.md`). Comfortable is the default
-  and has the taller rows. Compact has the rows zelium had before. The cards are
-  `settings-miniature-cards` whose miniatures have `rows` set, which draws a nearer view of the
-  sidebar: a short window with a wide sidebar of tab pills at the measures of the two styles (36
-  against 29 DIP rows, the gaps doubled so they read), five comfortable pills or six compact ones. The user asked on 2026-12-11 for a tab size setting, then on 2026-12-12 for two
-  named presets instead of pixels, and for no mention of Zen anywhere in the page. A row for the
+- "Tab height" opens the Tabs card: a row with its description behind the (i) mark and a select,
+  Comfortable or Compact, that sets `zelium.tab_row_style` (0 and 1, `tab-rows.md`). Comfortable
+  is the default and has the taller rows. Compact has the rows zelium had before. The user asked
+  on 2026-12-11 for a tab size setting, then on 2026-12-12 for two named presets instead of
+  pixels, and for no mention of Zen anywhere in the page. Until 2026-12-16 the two presets were
+  pictures of the sidebar's tab pills under an eyebrow of their own, which left "Raised tabs"
+  alone in a card under them; two pictures that differ by 7 px of row height said less than the
+  preset's name, so it became an ordinary row. A row for the
   sidebar's width was there for a few builds and is gone at their request: the width is set only by
   dragging the sidebar's edge.
-- "Raised tabs" stands under the tab height pictures and sets `zelium.tab_depth`, on by default:
-  the active tab and the Essentials get an edge and a soft shadow. The pictures follow it.
-- "Tree-style tabs" opens the Tabs card and sets `zelium.tree_tabs`, off by default: tabs opened from
+- "Raised tabs" follows Tab height and sets `zelium.tab_depth`, on by default: the active tab and
+  the Essentials get an edge and a soft shadow. The layout pictures follow it.
+- "Tree-style tabs" follows it and sets `zelium.tree_tabs`, off by default: tabs opened from
   a page nest under it, with lines between them, and can be folded.
 - The pictures stand on the page beside the shell's cards of rows, in the same language: a 1 px
   edge in `--zl-card-border`, the desktop in the card colour with 6% of the text colour, the
-  window in the card colour. The address bar's stage uses the same tone and edge. A card's focus
+  window in the card colour. The address bar's stage is a mat like theirs, its drawn field on an
+  88 px desk 4% darker (lighter in dark) than the card. A card's focus
   ring is an outline in `--zl-focus-outline`, which clears while the last input came from the
   pointer, so a click chooses a card without ringing it and only the keyboard rings it.
 - Settings search still finds everything, since the chips' and rows' names are text in the page.
@@ -303,27 +332,19 @@ under the pointer opens its tooltip on one line, Tab between chips shows their f
 (i) tooltips of the rows open whole, the rows take the shared rounded hover fill, and the corner
 radius select opens its list.
 
-The tab height cards were checked in build 47 in light and dark: a fresh profile rings
-Comfortable, a click on Compact writes 1 to `zelium.tab_row_style` (read back with
-`chrome.settingsPrivate.getPref`) and rings it, a card under the real pointer darkens its edge,
-ArrowRight from the chosen card moves the choice and the focus ring, and a search for "tab height"
-highlights the row's name. In build 50 the "Tree-style tabs" toggle reads off on a fresh profile
+In build 50 the "Tree-style tabs" toggle reads off on a fresh profile
 and a click writes true to `zelium.tree_tabs`.
 
 The pictures as they are now were checked in build 68 in light and dark: both layouts, compact
 mode with only the sidebar on the right and with the top toolbar and the rounded frame, and the
-color mode and tab height cards. A click on "Raised tabs" writes true to `zelium.tab_depth` and the
-tab height pictures raise their active pill. Hover and the keyboard focus ring were checked on the
+color mode cards. A click on "Raised tabs" writes true to `zelium.tab_depth` and the
+layout pictures raise their active pill. Hover and the keyboard focus ring were checked on the
 cards in build 65, and the cards' code has not changed since. The silhouettes before them were
 checked in builds 44 and 45 in light and dark: both layouts, the sidebar on the
 right, compact mode with and without the toolbar on top (the floating sidebar and bar keep their
 pills), the color mode cards in their own palettes, a card under the real pointer and the focus
 ring after ArrowRight. The page without its edge was checked in build 74, in light and dark, at 100% and
 at 125% zoom (CSS zoom on the document, since the shot tool fixes the device scale at 1).
-
-Next to the shell's cards (build 62), light and dark: "Tab height" stands as an eyebrow with its
-mark over the two pictures, a real click on the Compact card sets it without a focus ring, and
-ArrowRight from the keyboard rings the next card.
 
 Not verified: the real browser following each pref, which is the C++ side's work.
 

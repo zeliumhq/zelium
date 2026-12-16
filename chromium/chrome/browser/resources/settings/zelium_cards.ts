@@ -186,6 +186,48 @@ const STYLE = `
   margin: 0 !important;
   padding: 0 !important;
 }
+
+/* Everything in a card starts and ends on one rail, --cr-section-padding
+ * inside its edges. A radio group that is a row of its own came out of a
+ * wrapper whose padding the cards take away, and put its discs on the
+ * card's edge: each option is a row of the card instead, on the rail, with
+ * the card's hairline over it. The divider of a collapse radio stood after
+ * its disc, and the first one shown drew one under the card's edge when an
+ * option above it was hidden. */
+:is(settings-radio-group, cr-radio-group)[${CARD}] {
+  padding-inline: 0 !important;
+}
+:is(settings-radio-group, cr-radio-group)[${CARD}] > * {
+  --settings-collapse-separator-line: none;
+  padding-inline: var(--cr-section-padding);
+}
+:is(settings-radio-group, cr-radio-group)[${CARD}] > :not([hidden]) ~ * {
+  border-top: var(--cr-separator-line);
+}
+
+/* Chromium's lists stand past the rows by --cr-section-indent-padding, which
+ * put an empty list's note ("No sites added") 12 px deeper than every row
+ * around it. In a card a list keeps the rail too. */
+.list-frame[${CARD}],
+:host([${CARD}]) > .list-frame {
+  padding-inline: var(--cr-section-padding) !important;
+}
+
+/* A row's chevron ends on the rail, where a switch or a select does. The
+ * glyph stands inside its 16 px box, 5.4 px from its end for lucide's
+ * chevron-right, 3.4 px for chevron-down and 1.4 px for external-link, and
+ * the button's own -8 px margin puts the box's end on the rail, so the
+ * button reaches that much further. */
+cr-link-row::part(icon),
+cr-icon-button.subpage-arrow {
+  margin-inline-end: -13px;
+}
+cr-link-row[external]::part(icon) {
+  margin-inline-end: -9px;
+}
+cr-expand-button::part(icon) {
+  margin-inline-end: -11px;
+}
 #defaultDownloadPath,
 settings-search-engine-entry,
 site-list-entry,

@@ -29,8 +29,6 @@ export interface MiniatureCard {
   layout?: string;
   /** The miniature's palette. Left out, it is the page's. */
   scheme?: string;
-  /** A tab row style, to draw the sidebar's tabs instead of the window. */
-  rows?: string;
 }
 
 export class SettingsMiniatureCardsElement extends CrLitElement {
