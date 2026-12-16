@@ -842,7 +842,7 @@ index 09c03d1..eb5f21c 100644
  
  }  // namespace views
 diff --git a/ui/views/controls/menu/menu_item_view.cc b/ui/views/controls/menu/menu_item_view.cc
-index 2d366c2..25adf2c 100644
+index 2d366c2..8d51d05 100644
 --- a/ui/views/controls/menu/menu_item_view.cc
 +++ b/ui/views/controls/menu/menu_item_view.cc
 @@ -14,9 +14,12 @@
@@ -902,7 +902,7 @@ index 2d366c2..25adf2c 100644
  #include "ui/views/controls/menu/menu_scroll_view_container.h"
  #include "ui/views/controls/menu/menu_separator.h"
  #include "ui/views/controls/menu/submenu_view.h"
-@@ -122,6 +134,189 @@ void NotifyControllerOfDestructionRecursively(MenuItemView* item,
+@@ -122,6 +134,200 @@ void NotifyControllerOfDestructionRecursively(MenuItemView* item,
    }
  }
  
@@ -944,8 +944,8 @@ index 2d366c2..25adf2c 100644
 +
 +// zelium: the keys of the shortcut `item` shows, in the order Linux names
 +// them, or none when it shows no shortcut. Shift, arrows, Enter, Backspace,
-+// Tab and Space are symbols, Ctrl, Alt and Super stay words as they are
-+// printed on keyboards.
++// Tab and Space are symbols, Ctrl, Alt and the system key stay words as they
++// are printed on keyboards.
 +std::vector<ShortcutKey> GetShortcutKeys(const MenuItemView* item) {
 +  std::u16string text;
 +  ui::Accelerator accelerator;
@@ -968,7 +968,18 @@ index 2d366c2..25adf2c 100644
 +    add_name(IDS_APP_CTRL_KEY);
 +  }
 +  if (accelerator.IsCmdDown()) {
++    // The system key's name on each platform, as
++    // ui::Accelerator::GetShortcutText() gives it. ui_strings.grd has the
++    // names of Windows' and Linux's only on those platforms.
++#if BUILDFLAG(IS_MAC)
++    add_name(IDS_APP_COMMAND_KEY);
++#elif BUILDFLAG(IS_CHROMEOS)
++    add_name(IDS_APP_SEARCH_KEY);
++#elif BUILDFLAG(IS_WIN)
++    add_name(IDS_APP_WINDOWS_KEY);
++#elif BUILDFLAG(IS_LINUX)
 +    add_name(IDS_APP_SUPER_KEY);
++#endif
 +  }
 +  if (accelerator.IsAltDown()) {
 +    add_name(IDS_APP_ALT_KEY);
@@ -1092,7 +1103,7 @@ index 2d366c2..25adf2c 100644
  }  // namespace
  
  // MenuItemView ---------------------------------------------------------------
-@@ -216,7 +411,7 @@ void MenuItemView::RefreshCheckmarkState() {
+@@ -216,7 +422,7 @@ void MenuItemView::RefreshCheckmarkState() {
    UpdateAccessibleCheckedState();
    UpdateAccessibleDefaultActionVerb();
    if (radio_check_image_view_) {
@@ -1101,7 +1112,7 @@ index 2d366c2..25adf2c 100644
        bool is_checked =
            GetDelegate() && GetDelegate()->IsItemChecked(GetCommand());
        radio_check_image_view_->SetVisible(is_checked);
-@@ -1027,12 +1222,20 @@ ProposedLayout MenuItemView::CalculateProposedLayout(
+@@ -1027,12 +1233,20 @@ ProposedLayout MenuItemView::CalculateProposedLayout(
      // Position the icons.
      const MenuConfig& config = MenuConfig::instance();
  
@@ -1125,7 +1136,7 @@ index 2d366c2..25adf2c 100644
      }
      if (icon_view_) {
        const gfx::Size preferred_size = icon_view_->GetPreferredSize({});
-@@ -1049,7 +1252,9 @@ ProposedLayout MenuItemView::CalculateProposedLayout(
+@@ -1049,7 +1263,9 @@ ProposedLayout MenuItemView::CalculateProposedLayout(
            (type_ == Type::kActionableSubMenu
                 ? config.actionable_submenu_arrow_to_edge_padding
                 : config.arrow_to_edge_padding);
@@ -1136,7 +1147,7 @@ index 2d366c2..25adf2c 100644
        const int y = row.y() + (row.height() - config.arrow_size) / 2;
        layout.child_layouts.emplace_back(
            submenu_arrow_image_view_.get(),
-@@ -1139,9 +1344,10 @@ MenuItemView::MenuItemView(MenuItemView* parent,
+@@ -1139,9 +1355,10 @@ MenuItemView::MenuItemView(MenuItemView* parent,
    UpdateAccessibleHasPopup();
    if (type_ == Type::kCheckbox || type_ == Type::kRadio) {
      radio_check_image_view_ = AddChildView(std::make_unique<ImageView>());
@@ -1149,7 +1160,7 @@ index 2d366c2..25adf2c 100644
      radio_check_image_view_->SetVisible(show_check_radio_icon);
      radio_check_image_view_->SetCanProcessEventsWithinSubtree(false);
      UpdateAccessibleCheckedState();
-@@ -1497,6 +1703,21 @@ void MenuItemView::PaintBackground(gfx::Canvas* canvas,
+@@ -1497,6 +1714,21 @@ void MenuItemView::PaintBackground(gfx::Canvas* canvas,
      }
      AdjustBoundsForRTLUI(&item_bounds);
  
@@ -1171,7 +1182,7 @@ index 2d366c2..25adf2c 100644
      ui::NativeTheme::MenuItemExtraParams menu_item_extra_params;
      menu_item_extra_params.corner_radius = config.item_corner_radius;
      GetNativeTheme()->Paint(
-@@ -1519,6 +1740,8 @@ void MenuItemView::PaintMinorIconAndText(gfx::Canvas* canvas, SkColor color) {
+@@ -1519,6 +1751,8 @@ void MenuItemView::PaintMinorIconAndText(gfx::Canvas* canvas, SkColor color) {
    const int submenu_arrow_width =
        submenu_arrow_image_view_
            ? submenu_arrow_image_view_->width() + config.item_horizontal_padding
@@ -1180,7 +1191,7 @@ index 2d366c2..25adf2c 100644
            : 0;
    const int minor_icon_width =
        !minor_icon_.IsEmpty()
-@@ -1557,7 +1780,22 @@ void MenuItemView::PaintMinorIconAndText(gfx::Canvas* canvas, SkColor color) {
+@@ -1557,7 +1791,22 @@ void MenuItemView::PaintMinorIconAndText(gfx::Canvas* canvas, SkColor color) {
      }
    };
  
@@ -1204,7 +1215,7 @@ index 2d366c2..25adf2c 100644
      render_text->SetText(minor_text);
      render_text->SetFontList(GetFontList());
      render_text->SetColor(color);
-@@ -1615,8 +1853,16 @@ MenuItemView::Colors MenuItemView::CalculateColors(
+@@ -1615,8 +1864,16 @@ MenuItemView::Colors MenuItemView::CalculateColors(
    colors.fg_color = label_color_from_delegate
                          ? *label_color_from_delegate
                          : GetTextColor(/*minor=*/false, paint_as_selected);
@@ -1223,7 +1234,7 @@ index 2d366c2..25adf2c 100644
    return colors;
  }
  
-@@ -1742,8 +1988,11 @@ MenuItemView::MenuItemDimensions MenuItemView::CalculateDimensions() const {
+@@ -1742,8 +1999,11 @@ MenuItemView::MenuItemDimensions MenuItemView::CalculateDimensions() const {
  
    // Determine the length of the right-side text.
    std::u16string minor_text = GetMinorText();
@@ -1236,7 +1247,7 @@ index 2d366c2..25adf2c 100644
    if (int minor_icon_width = minor_icon_.Size().width()) {
      if (dimensions.minor_text_width) {
        dimensions.minor_text_width += config.item_horizontal_padding;
-@@ -1759,6 +2008,12 @@ MenuItemView::MenuItemDimensions MenuItemView::CalculateDimensions() const {
+@@ -1759,6 +2019,12 @@ MenuItemView::MenuItemDimensions MenuItemView::CalculateDimensions() const {
          ((type_ == Type::kActionableSubMenu)
               ? config.actionable_submenu_arrow_to_edge_padding
               : config.arrow_to_edge_padding);
@@ -1249,7 +1260,7 @@ index 2d366c2..25adf2c 100644
    }
  
    // Determine the height to use.
-@@ -1803,12 +2058,10 @@ int MenuItemView::GetLabelStartForThisItem() const {
+@@ -1803,12 +2069,10 @@ int MenuItemView::GetLabelStartForThisItem() const {
      return GetContentStart();
    }
  
@@ -1265,7 +1276,7 @@ index 2d366c2..25adf2c 100644
      return submenu->label_start();
    }
  
-@@ -1897,29 +2150,15 @@ void MenuItemView::UpdateSelectionBasedState(bool paint_as_selected) {
+@@ -1897,29 +2161,15 @@ void MenuItemView::UpdateSelectionBasedState(bool paint_as_selected) {
                                     : ui::kColorMenuIconDisabled)
              : ui::ColorVariant(colors.icon_color);
      submenu_arrow_image_view_->SetImage(ui::ImageModel::FromVectorIcon(
@@ -1300,7 +1311,7 @@ index 2d366c2..25adf2c 100644
    }
  
    // Update the main icon view color.
-@@ -1988,16 +2227,8 @@ int MenuItemView::CalculateIconX(const ImageView* icon_view) const {
+@@ -1988,16 +2238,8 @@ int MenuItemView::CalculateIconX(const ImageView* icon_view) const {
    // Case 2: The standard icon (icon_view_).
    CHECK_EQ(icon_view, icon_view_);
  
