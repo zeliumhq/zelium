@@ -295,10 +295,10 @@ void AddZeliumColorMixer(ui::ColorProvider* provider,
     mixer[ui::kColorTooltipBackground] = {control.secondary};
     mixer[ui::kColorTooltipForeground] = {control.foreground};
 
-    // The pin of the extensions menu takes the colour of the menu's other
-    // icons, not Google's blue; its glyph says whether the extension is
-    // pinned (docs/extensions-menu.md).
-    mixer[kColorExtensionMenuPinButtonIcon] = {kColorExtensionMenuIcon};
+    // The pin of a pinned extension in the extensions menu is drawn in the
+    // text's colour, not Google's blue, a step over the menu's other icons;
+    // one that isn't pinned is muted (docs/extensions-menu.md).
+    mixer[kColorExtensionMenuPinButtonIcon] = {ui::kColorLabelForeground};
     mixer[kColorExtensionMenuPinButtonIconDisabled] = {
         kColorExtensionMenuIconDisabled};
   }

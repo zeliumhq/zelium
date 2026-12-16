@@ -11,37 +11,69 @@ above and below it. The same constant is the margin in the menu with site access
 
 ## Geometry
 
-Patch `extensions` (`extensions_menu_view.cc`, `extensions_menu_item_view.cc`,
-`extensions_menu_button.cc`). The menu is `ExtensionsMenuView`; `ExtensionsMenuMainPageView` belongs
-to `kExtensionsMenuAccessControl`, which is off on desktop. It lines up as zelium's settings and
-menus do, on a rail 12 DIP in from the card's sides (the card is 320 DIP wide):
+Patch `extensions` (`extensions_menu_view.{h,cc}`, `extensions_menu_item_view.cc`,
+`extensions_menu_button.cc`). The menu is `ExtensionsMenuView`; `ExtensionsMenuMainPageView`
+belongs to `kExtensionsMenuAccessControl`, which is off on desktop. It is a card 268 DIP wide
+(Chromium's was 320) that starts with the list, and it lines up as zelium's settings and menus
+do, on a rail 12 DIP in from the card's sides:
 
-- the title starts on the rail and its line is centred on the close button, a 28 DIP control 8 DIP
-  from the card's top and right edge, rounded at 6 with the fill of a row under the pointer. The
-  title row is 44 DIP
-- the headings and the descriptions of the sections stand on the rail, the descriptions in the
-  secondary text colour
+- no title and no close button: the menu closes as the other toolbar bubbles do, on a click
+  outside it or Escape, and "Extensions" stays its accessible name
+  (`GetAccessibleWindowTitle()`; Chromium's returned nothing, since its title was spoken)
 - a row washes 4 DIP in from the card's sides, rounded at 6 so the fill is concentric with the
-  card's 10, with 2 DIP between rows (`InstallRoundRectHighlightPathGenerator`). The extension's
-  16 DIP icon has its ink on the rail and the name starts 40 DIP from the card's side
-- the pin and the menu button are 28 DIP controls centred in the row with the same rounded fill;
-  the menu button is in the close button's column, its centre 22 DIP from the card's right edge,
-  and the row's own fill ends 4 DIP before the pin
+  card's 10, with 2 DIP between rows (`InstallRoundRectHighlightPathGenerator`). The first row's
+  fill starts 4 DIP under the card's top as the last one's ends 4 DIP over its bottom. The
+  extension's 16 DIP icon has its ink on the rail and the name starts 40 DIP from the card's side
+- the pin and the menu button are 28 DIP controls centred in the row with the same rounded fill,
+  the menu button's centre 22 DIP from the card's right edge, and the row's own fill ends 4 DIP
+  before the pin. At 268 DIP a name has 170 DIP before it elides, well past "uBlock Origin"
 - the separator runs between the rails, and "Manage extensions" is a 36 DIP row like an
-  extension's, its gear's ink on the rail and its label 40 DIP in, 4 DIP above the card's bottom
+  extension's, its gear's ink on the rail and its label 40 DIP in, 4 DIP above the card's bottom.
+  With no extension in the menu there is no separator over it
 
 Chromium put the text 20 DIP in and the icons about 27, the close button and the menu buttons on
-two axes 10 DIP apart, and filled rows from edge to edge.
+two axes 10 DIP apart, and filled rows from edge to edge. Until 2026-12-16 the menu had the title
+"Extensions" with a close button, 44 DIP, over the list.
 
-The pin takes the colour of the menu's other icons (`kColorExtensionMenuPinButtonIcon` in
-`zelium_color_mixer.cc`) where Chromium's was the accent's blue; the glyph shows whether the
-extension is pinned. A name under the pointer keeps its colour (`docs/bubbles.md`, Rows).
+Seen in the VM on 2026-12-16 with uBlock Origin at 1440x900, dark and light: the card is 268 px
+inside its border and 86 px tall, the row's fill is 34 px tall from 4 px under the card's top and 4
+px in from its sides, the icon's and the gear's ink start 12 px in and the names' ink 41 (the
+labels' 40 plus the glyphs' bearing), the separator ends 12 px from either side, and the menu
+button's dots are centred 22 px from the right edge. The pin's ink is 14 px tall and 10 wide beside
+the dots' 12; unpinned it is the muted outline. Not seen: an extension that requests access, a long
+list, a long name, RTL.
 
-Seen in the VM on 2026-12-16 with one extension, dark and light: the title, the heading, the
-description, the icon's ink and the gear start 12 px in, the separator ends 12 px from the right
-edge, the close button's and the menu button's crosses are centred 22 px from it, the row's fill is
-248 by 34 px, and the name stays 227 under the pointer in the dark theme, 158 before. Not seen: a
-long list, RTL.
+## One list
+
+The extensions are one list in the order of their names. Chromium sorted them into three groups by
+their access to the site in the tab, each under a heading and two lines about it: "Full access",
+"These extensions can see and change information on this site." over uBlock Origin, and "No access
+needed" with its own two lines over the rest. With one extension that was 60 DIP of text over a
+36 DIP row, and it told nothing to act on; each row's tooltip still says what the extension can
+do on the site.
+
+Only the extensions that request access stand apart (`kWithheld` and `kActiveTab`, Chromium's
+"Access requested"): first, under that label alone, muted on the rail on a 28 DIP line, with a
+hairline after them when other extensions follow. Clicking one of them still grants it access.
+Without such an extension the menu has no label at all. The extensions that have access and those
+that need none share `has_access_` (`GetSectionForSiteInteraction()`), so they sort together;
+`cant_access_` stays empty, and `Update()` moves an item when its section, not its kind of access,
+changes.
+
+## The pin
+
+The pin shows the state, not the action (`ExtensionMenuItemView::UpdatePinButton()`): a pinned
+extension has Material's "keep" filled, in the text's colour (`kColorExtensionMenuPinButtonIcon` in
+`zelium_color_mixer.cc`), one that isn't pinned has its outline in the menu's muted colour
+(`kColorMenuItemForegroundSecondary`), which takes the pinned colour under the pointer. The filled
+glyph is `keep.icon` without the hole inside, a path in `extensions_menu_item_view.cc`. It is drawn
+at 18 DIP in its 28 DIP control, where the menu's icons are 20, so its ink is 14 DIP tall, between
+the menu button's 12 DIP of dots and the extension's 16 DIP icon; at 20 it was 15 and the heaviest
+mark in the row. Chromium showed a struck-out pin while pinned, 16 DIP of ink in the accent's blue,
+and the outline in the icons' colour otherwise, so the brightest glyph in the row meant "unpin". A
+pin the ExtensionSettings policy forces is the filled glyph, disabled.
+
+A name under the pointer keeps its colour (`docs/bubbles.md`, Rows).
 
 ## Popups
 
