@@ -288,6 +288,14 @@ still. Any switch away cancels too. Zen's Profile row and Theme button are left 
 - The tab menu has Pin (Unpin) for the workspace beside Add to Essentials, Move to Space with the
   other workspaces, Rename…, and for a pinned tab Reset Pinned Tab and Replace Pinned URL
   with Current (enabled when it left its home, the fragment ignored).
+- Move to Space moves every selected tab when the menu belongs to one of them, as Chromium's own
+  items do, in their order and with their splits and tab groups (`MoveTabsToWorkspace()`).
+  Selected Essentials stay. The user asked for it on 2026-12-16 ("сделай чтоб можно было несколько
+  вкладок перемещать на другой воркспейс"). When the active tab goes, an unpinned tab that stays
+  takes its place, else a loaded pinned tab, else the empty tab.
+- The submenu's items have command ids from 3301 (`kWorkspaceMoveToFirstCommandId`). Views' menu
+  looks a command up by its id in the whole menu, and until 2026-12-16 the items were numbered
+  from 0, so the first workspace's item ran Chromium's New Tab Below (command 0) instead.
 - Pinning moves the tab to the end of the pinned tabs and keeps its URL as its home.
 - Dragging pins too, as dropping a tab among Zen's pinned tabs or onto its empty pinned section
   does. While the pointer is above the middle of the workspace's line the dragged tabs are pinned

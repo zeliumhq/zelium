@@ -4,12 +4,15 @@
 
 #include "chrome/browser/ui/tabs/workspaces/workspace_tab_menu.h"
 
+#include <set>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "base/memory/weak_ptr.h"
 #include "base/strings/utf_string_conversions.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
+#include "chrome/browser/ui/tabs/workspaces/empty_tab.h"
 #include "chrome/browser/ui/tabs/workspaces/workspace_model.h"
 #include "chrome/grit/generated_resources.h"
 #include "chrome/grit/zelium_strings.h"
@@ -20,42 +23,69 @@ namespace zelium {
 
 namespace {
 
-// The submenu of "Move to Space": the workspaces but the tab's own.
+// The submenu of "Move to Space": the workspaces but the one that holds all
+// the tabs it moves. It moves the selected tabs when the menu is the one of a
+// selected tab, as Chromium's own items do, else the menu's tab alone.
 class MoveToWorkspaceMenu : public ui::SimpleMenuModel,
                             public ui::SimpleMenuModel::Delegate {
  public:
-  MoveToWorkspaceMenu(WorkspaceModel& workspaces, tabs::TabInterface* tab)
-      : ui::SimpleMenuModel(this),
-        workspaces_(workspaces.GetWeakPtr()),
-        tab_(tab->GetHandle()) {
-    const std::string own = workspaces.GetWorkspaceOf(tab);
+  MoveToWorkspaceMenu(WorkspaceModel& workspaces,
+                      TabStripModel& tab_strip,
+                      tabs::TabInterface* tab)
+      : ui::SimpleMenuModel(this), workspaces_(workspaces.GetWeakPtr()) {
+    if (tab_strip.IsTabSelected(tab_strip.GetIndexOfTab(tab))) {
+      for (int i = 0; i < tab_strip.count(); ++i) {
+        tabs::TabInterface* const selected = tab_strip.GetTabAtIndex(i);
+        if (tab_strip.IsTabSelected(i) && !selected->IsPinned() &&
+            !IsEmptyTab(selected)) {
+          tabs_.push_back(selected->GetHandle());
+        }
+      }
+    } else {
+      tabs_.push_back(tab->GetHandle());
+    }
+    std::set<std::string> own;
+    for (const tabs::TabHandle& handle : tabs_) {
+      own.insert(workspaces.GetWorkspaceOf(handle.Get()));
+    }
     for (size_t i = 0; i < workspaces.workspaces().size(); ++i) {
       const Workspace& workspace = workspaces.workspaces()[i];
-      if (workspace.id == own) {
+      if (own.size() == 1 && own.contains(workspace.id)) {
         continue;
       }
       std::u16string label = base::UTF8ToUTF16(workspace.name);
       if (!workspace.icon.empty()) {
         label = base::UTF8ToUTF16(workspace.icon) + u"  " + label;
       }
-      AddItem(static_cast<int>(i), label);
+      AddItem(kWorkspaceMoveToFirstCommandId + static_cast<int>(ids_.size()),
+              label);
+      ids_.push_back(workspace.id);
     }
   }
 
   // ui::SimpleMenuModel::Delegate:
   void ExecuteCommand(int command_id, int event_flags) override {
-    tabs::TabInterface* const tab = tab_.Get();
-    if (!workspaces_ || !tab ||
-        command_id >= static_cast<int>(workspaces_->workspaces().size())) {
+    const size_t item =
+        static_cast<size_t>(command_id - kWorkspaceMoveToFirstCommandId);
+    if (!workspaces_ || command_id < kWorkspaceMoveToFirstCommandId ||
+        item >= ids_.size()) {
       return;
     }
-    workspaces_->MoveTabToWorkspace(tab,
-                                    workspaces_->workspaces()[command_id].id);
+    std::vector<tabs::TabInterface*> tabs;
+    for (const tabs::TabHandle& handle : tabs_) {
+      if (tabs::TabInterface* const tab = handle.Get()) {
+        tabs.push_back(tab);
+      }
+    }
+    workspaces_->MoveTabsToWorkspace(tabs, ids_[item]);
   }
 
  private:
   base::WeakPtr<WorkspaceModel> workspaces_;
-  const tabs::TabHandle tab_;
+  // The workspace of each item, by its command id less
+  // kWorkspaceMoveToFirstCommandId.
+  std::vector<std::string> ids_;
+  std::vector<tabs::TabHandle> tabs_;
 };
 
 WorkspaceModel* GetWorkspaces(TabStripModel& tab_strip,
@@ -82,7 +112,8 @@ void AddWorkspaceTabItems(ui::SimpleMenuModel& model,
                             pinned ? IDS_TAB_CXMENU_UNPIN_TAB
                                    : IDS_TAB_CXMENU_PIN_TAB);
   if (workspaces->workspaces().size() > 1) {
-    move_submenu = std::make_unique<MoveToWorkspaceMenu>(*workspaces, tab);
+    move_submenu =
+        std::make_unique<MoveToWorkspaceMenu>(*workspaces, tab_strip, tab);
     model.AddSubMenuWithStringId(kWorkspaceMoveToCommandId,
                                  IDS_ZELIUM_TAB_MOVE_TO_WORKSPACE,
                                  move_submenu.get());
