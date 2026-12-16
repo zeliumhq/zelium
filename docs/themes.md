@@ -75,3 +75,13 @@ theme patch tells it `baseline-grayscale` for the baseline as well, so it is gre
 as it was in Helium, unless a theme supplier (an extension theme, GTK, Qt) paints the browser.
 `chrome://theme/colors.css` still writes `--user-color-source:baseline-default` for the baseline;
 only DevTools reads that name, and it takes it from `GetUserColorSource()`.
+
+## What every theme takes
+
+`zen_theme` in `zelium_color_mixer.cc` holds Zen's and Sonora's colours: the surface, the URL bar,
+the menus, the bubbles' card and hairline, the controls on it and the tooltips. The baseline, the
+desktop themes, an extension theme and a colour of the user's keep Chromium's for all of these, so
+Helium's theme stays Helium's. A colour that only gives one of zelium's own controls a meaning
+stands outside that block and is made from the theme's own colours: the filled pin of a pinned
+extension is the text's colour (`ui::kColorLabelForeground`) on every theme, as Chromium's Google
+blue there marked the action its struck-out pin had (`docs/extensions-menu.md`).

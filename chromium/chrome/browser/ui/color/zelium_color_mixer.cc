@@ -294,14 +294,19 @@ void AddZeliumColorMixer(ui::ColorProvider* provider,
     // Chromium's was the desktop's and often white (docs/bubbles.md).
     mixer[ui::kColorTooltipBackground] = {control.secondary};
     mixer[ui::kColorTooltipForeground] = {control.foreground};
-
-    // The pin of a pinned extension in the extensions menu is drawn in the
-    // text's colour, not Google's blue, a step over the menu's other icons;
-    // one that isn't pinned is muted (docs/extensions-menu.md).
-    mixer[kColorExtensionMenuPinButtonIcon] = {ui::kColorLabelForeground};
-    mixer[kColorExtensionMenuPinButtonIconDisabled] = {
-        kColorExtensionMenuIconDisabled};
   }
+
+  // The pin of a pinned extension in the extensions menu is drawn in the
+  // text's colour, a step over the menu's other icons; one that isn't pinned
+  // is muted (docs/extensions-menu.md). Every theme takes this, as the glyph
+  // is zelium's on every theme: in zen_theme alone, Helium's grey theme and
+  // the themes the user picks kept Chromium's Google blue for it. The colour
+  // is the theme's own text, so nothing of Zen's comes with it
+  // (docs/themes.md).
+  mixer[kColorExtensionMenuPinButtonIcon] = {ui::kColorLabelForeground};
+  mixer[kColorExtensionMenuPinButtonIconDisabled] = {
+      kColorExtensionMenuIconDisabled};
+
   // The page: a hairline around it and a soft shadow under it.
   mixer[kColorZeliumPageOutline] = for_surface(
       SkColorSetA(SK_ColorBLACK, 0x66), SkColorSetA(SK_ColorBLACK, 0x14));

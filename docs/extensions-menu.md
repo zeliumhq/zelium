@@ -25,15 +25,22 @@ do, on a rail 12 DIP in from the card's sides:
   fill starts 4 DIP under the card's top as the last one's ends 4 DIP over its bottom. The
   extension's 16 DIP icon has its ink on the rail and the name starts 40 DIP from the card's side
 - the pin and the menu button are 28 DIP controls centred in the row with the same rounded fill,
-  the menu button's centre 22 DIP from the card's right edge, and the row's own fill ends 4 DIP
-  before the pin. At 268 DIP a name has 170 DIP before it elides, well past "uBlock Origin"
+  side by side, the menu button's fill ending 4 DIP from the card's right edge as the rows' fills
+  and "Manage extensions" do on both sides, so every fill in the menu is concentric with the card.
+  The menu button's dots are centred 18 DIP from the edge, their ink ends 16.5 DIP from it; a
+  28 DIP square can't put that 3 DIP glyph on the 12 DIP rail inside the card. The row's own fill
+  ends 4 DIP before the pin. At 268 DIP a name has 160 DIP before it elides, well past "uBlock
+  Origin"
 - the separator runs between the rails, and "Manage extensions" is a 36 DIP row like an
   extension's, its gear's ink on the rail and its label 40 DIP in, 4 DIP above the card's bottom.
   With no extension in the menu there is no separator over it
 
 Chromium put the text 20 DIP in and the icons about 27, the close button and the menu buttons on
 two axes 10 DIP apart, and filled rows from edge to edge. Until 2026-12-16 the menu had the title
-"Extensions" with a close button, 44 DIP, over the list.
+"Extensions" with a close button, 44 DIP, over the list, and for a while that day the menu button
+ended 8 DIP from the card's right edge, 4 DIP inside the fills of the rows and of "Manage
+extensions": its dots' ink 20.5 DIP from the edge against the icons' 12 on the left, and its fill
+not concentric with the card's corners. The user caught it on a screenshot.
 
 Seen in the VM on 2026-12-16 with uBlock Origin at 1440x900, dark and light: the card is 268 px
 inside its border and 86 px tall, the row's fill is 34 px tall from 4 px under the card's top and 4
@@ -42,6 +49,15 @@ labels' 40 plus the glyphs' bearing), the separator ends 12 px from either side,
 button's dots are centred 22 px from the right edge. The pin's ink is 14 px tall and 10 wide beside
 the dots' 12; unpinned it is the muted outline. Not seen: an extension that requests access, a long
 list, a long name, RTL.
+
+Seen again in the VM on 2026-12-16 at 1440x900 after the menu button moved, on Helium's dark theme
+(the card `#1A1C1C`) and on zelium's: the menu button's fill is 28 px square from 236 to 264 px,
+4 px from the right edge, as "Manage extensions" fills from 4 to 264 px and the row's own fill
+starts 4 px in; the dots are centred 18 px from the right edge and their ink ends 16.7 px from it.
+The pinned pin is `#E3E2E2` on both themes, the names' colour; on Helium's theme it was Google's
+`#7296FC` before. The icon's and the gear's ink still start 12 px in. A badge doesn't move the
+icon (`IconWithBadgeImageSource::Draw()` centres the 16 DIP picture whatever it paints over it);
+none was seen, uBlock Origin shows no count on a blank page.
 
 ## One list
 
@@ -64,8 +80,11 @@ changes.
 
 The pin shows the state, not the action (`ExtensionMenuItemView::UpdatePinButton()`): a pinned
 extension has Material's "keep" filled, in the text's colour (`kColorExtensionMenuPinButtonIcon` in
-`zelium_color_mixer.cc`), one that isn't pinned has its outline in the menu's muted colour
-(`kColorMenuItemForegroundSecondary`), which takes the pinned colour under the pointer. The filled
+`zelium_color_mixer.cc`) on every theme, one that isn't pinned has its outline in the menu's muted
+colour (`kColorMenuItemForegroundSecondary`), which takes the pinned colour under the pointer. The
+text's colour is the theme's own, so Helium's grey theme and the themes the user picks take it as
+zelium's does (`docs/themes.md`); until 2026-12-16 only zelium's theme set it, and the user found
+the pin in Google's blue (`#7296FC` on Helium's dark theme) on a screenshot. The filled
 glyph is `keep.icon` without the hole inside, a path in `extensions_menu_item_view.cc`. It is drawn
 at 18 DIP in its 28 DIP control, where the menu's icons are 20, so its ink is 14 DIP tall, between
 the menu button's 12 DIP of dots and the extension's 16 DIP icon; at 20 it was 15 and the heaviest

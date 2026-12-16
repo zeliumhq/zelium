@@ -155,7 +155,7 @@ index 1fe43ab..b2ca9df 100644
  
  content::WebContents* ExtensionsMenuButton::GetCurrentWebContents() const {
 diff --git a/chrome/browser/ui/views/extensions/extensions_menu_item_view.cc b/chrome/browser/ui/views/extensions/extensions_menu_item_view.cc
-index 1a2736b..1f185be 100644
+index 1a2736b..6c7f29d 100644
 --- a/chrome/browser/ui/views/extensions/extensions_menu_item_view.cc
 +++ b/chrome/browser/ui/views/extensions/extensions_menu_item_view.cc
 @@ -4,6 +4,7 @@
@@ -174,16 +174,17 @@ index 1a2736b..1f185be 100644
  #include "ui/views/layout/flex_layout_types.h"
  #include "ui/views/layout/layout_types.h"
  #include "ui/views/metadata/view_factory.h"
-@@ -53,6 +55,65 @@ namespace {
+@@ -53,6 +55,66 @@ namespace {
  constexpr int EXTENSION_CONTEXT_MENU = 13;
  constexpr int EXTENSION_PINNING = 14;
  
 +// zelium: the pin and the menu button are 28 DIP controls with the rounded
-+// square fill of a row, and the last ends 8 DIP from the card's side, 4 DIP
-+// past the row (extensions_menu_view.cc, docs/extensions-menu.md).
++// square fill of a row. The menu button ends where the row does, 4 DIP from
++// the card's side as every fill in the menu, so its corners are concentric
++// with the card's as the rows' are (extensions_menu_view.cc,
++// docs/extensions-menu.md).
 +constexpr int kZeliumControlSize = 28;
 +constexpr int kZeliumRowRadius = 6;
-+constexpr int kZeliumRowEndMargin = 4;
 +// zelium: the pin is drawn at 18 DIP in its 28 DIP control, so its ink is
 +// 14 DIP tall, between the menu button's 12 DIP of dots and the extension's
 +// 16 DIP icon. At the menus' 20 DIP it was 15 and outweighed both.
@@ -240,7 +241,7 @@ index 1a2736b..1f185be 100644
  std::u16string GetPinButtonTooltip(bool is_force_pinned, bool is_pinned) {
    int tooltip_id = IDS_EXTENSIONS_PIN_TO_TOOLBAR;
    if (is_force_pinned) {
-@@ -116,6 +177,8 @@ ExtensionMenuItemView::ExtensionMenuItemView(
+@@ -116,6 +178,8 @@ ExtensionMenuItemView::ExtensionMenuItemView(
  
    const int icon_size = ChromeLayoutProvider::Get()->GetDistanceMetric(
        DISTANCE_EXTENSIONS_MENU_BUTTON_ICON_SIZE);
@@ -249,13 +250,12 @@ index 1a2736b..1f185be 100644
  
    auto builder =
        views::Builder<ExtensionMenuItemView>(this)
-@@ -124,6 +187,9 @@ ExtensionMenuItemView::ExtensionMenuItemView(
+@@ -124,6 +188,8 @@ ExtensionMenuItemView::ExtensionMenuItemView(
            .SetNotifyEnterExitOnChild(true)
            .SetOrientation(views::LayoutOrientation::kHorizontal)
            .SetIgnoreDefaultMainAxisMargins(true)
 +          // zelium: the 28 DIP controls centred in the 36 DIP row.
 +          .SetCrossAxisAlignment(views::LayoutAlignment::kCenter)
-+          .SetInteriorMargin(gfx::Insets::TLBR(0, 0, 0, kZeliumRowEndMargin))
            .AddChildren(
                views::Builder<ExtensionsMenuButton>(
                    std::make_unique<ExtensionsMenuButton>(browser_,
