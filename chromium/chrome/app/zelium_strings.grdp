@@ -357,9 +357,6 @@
   <message name="IDS_ZELIUM_MENU_MOVE_TO_NEW_WINDOW" desc="The short label of the tab context menu item that moves the selected tabs to a new window.">
     Move to new window
   </message>
-  <message name="IDS_ZELIUM_MENU_ADD_TO_READING_LIST" desc="The short label of the tab context menu item that adds the selected tabs to the reading list.">
-    Add to reading list
-  </message>
   <message name="IDS_ZELIUM_MENU_ADD_TO_NEW_GROUP" desc="The short label of the tab context menu item that puts the selected tabs in a new tab group.">
     Add to new group
   </message>
@@ -374,6 +371,9 @@
   </message>
   <message name="IDS_ZELIUM_MENU_MOVE_INTO_SPLIT_VIEW" desc="The short label of the tab context menu submenu that moves the tab into the split view of the active tab, in place of one of its sides.">
     Move into split view
+  </message>
+  <message name="IDS_ZELIUM_MENU_CLOSE_MULTIPLE" desc="The label of the tab context menu submenu that holds the items closing several tabs at once: the other tabs, the tabs above (or to the left of) the tab and the tabs below (or to the right of) it.">
+    Close multiple
   </message>
 
   <!-- The sidebar's context menu, for a right click on its empty room, see

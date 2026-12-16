@@ -98,10 +98,9 @@ WorkspaceModel* GetWorkspaces(TabStripModel& tab_strip,
 
 }  // namespace
 
-void AddWorkspaceTabItems(ui::SimpleMenuModel& model,
+void AddWorkspacePinItems(ui::SimpleMenuModel& model,
                           TabStripModel& tab_strip,
-                          tabs::TabHandle context_tab,
-                          std::unique_ptr<ui::SimpleMenuModel>& move_submenu) {
+                          tabs::TabHandle context_tab) {
   tabs::TabInterface* const tab = context_tab.Get();
   WorkspaceModel* const workspaces = GetWorkspaces(tab_strip, tab);
   if (!workspaces) {
@@ -111,21 +110,35 @@ void AddWorkspaceTabItems(ui::SimpleMenuModel& model,
   model.AddItemWithStringId(kWorkspacePinTabCommandId,
                             pinned ? IDS_TAB_CXMENU_UNPIN_TAB
                                    : IDS_TAB_CXMENU_PIN_TAB);
-  if (workspaces->workspaces().size() > 1) {
-    move_submenu =
-        std::make_unique<MoveToWorkspaceMenu>(*workspaces, tab_strip, tab);
-    model.AddSubMenuWithStringId(kWorkspaceMoveToCommandId,
-                                 IDS_ZELIUM_TAB_MOVE_TO_WORKSPACE,
-                                 move_submenu.get());
-  }
-  model.AddItemWithStringId(kWorkspaceRenameTabCommandId,
-                            IDS_ZELIUM_TAB_RENAME);
   if (pinned) {
     model.AddItemWithStringId(kWorkspaceResetPinnedTabCommandId,
                               IDS_ZELIUM_TAB_RESET_PINNED);
     model.AddItemWithStringId(kWorkspaceReplacePinnedUrlCommandId,
                               IDS_ZELIUM_TAB_REPLACE_PINNED_URL);
   }
+}
+
+void AddWorkspaceRenameItem(ui::SimpleMenuModel& model,
+                            TabStripModel& tab_strip,
+                            tabs::TabHandle context_tab) {
+  if (GetWorkspaces(tab_strip, context_tab.Get())) {
+    model.AddItemWithStringId(kWorkspaceRenameTabCommandId,
+                              IDS_ZELIUM_TAB_RENAME);
+  }
+}
+
+void AddMoveToWorkspaceItem(ui::SimpleMenuModel& model,
+                            TabStripModel& tab_strip,
+                            tabs::TabHandle context_tab,
+                            std::unique_ptr<ui::SimpleMenuModel>& submenu) {
+  tabs::TabInterface* const tab = context_tab.Get();
+  WorkspaceModel* const workspaces = GetWorkspaces(tab_strip, tab);
+  if (!workspaces || workspaces->workspaces().size() < 2) {
+    return;
+  }
+  submenu = std::make_unique<MoveToWorkspaceMenu>(*workspaces, tab_strip, tab);
+  model.AddSubMenuWithStringId(kWorkspaceMoveToCommandId,
+                               IDS_ZELIUM_TAB_MOVE_TO_WORKSPACE, submenu.get());
 }
 
 std::optional<bool> IsWorkspaceTabCommandEnabled(

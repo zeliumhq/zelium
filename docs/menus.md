@@ -110,9 +110,9 @@ Some of Chromium's labels name what the menu already says, or carry user text. T
   50 letters of the clipboard they quoted
 - page: "Open link in incognito", "Translate selection", "Search image", "Search part of page",
   "Search video frame", "Create QR code", "Copy link to highlight"
-- tab: "Move to another window", "Move to new window", "Add to reading list", "Add to new
-  group", "Add to group", "Add to split view", "Split with current tab", "Move into split view",
-  without the "tab" or "tabs" Chromium's carry
+- tab: "Move to another window", "Move to new window", "Add to new group", "Add to group", "Add
+  to split view", "Split with current tab", "Move into split view", without the "tab" or "tabs"
+  Chromium's carry
 
 `zelium::UsesShortMenuLabels()` (`chrome/browser/ui/zelium_menu_labels.h`) applies them, and the
 short omnibox placeholder, while the browser speaks English or a language zelium translates them
@@ -177,8 +177,14 @@ strings of dialogs and WebUI pages, none a menu's command id (checked 2026-12-16
 A menu with ids of its own sets its icons where it builds its items:
 
 - a tab's menu in `TabMenuModel`'s constructor, through `zelium::SetTabMenuIcons()`, the menu of
-  normal tabs, Essentials and workspace items alike. Pin and mute show what they will do: a pin
-  or a crossed pin, a speaker or a muted one. "Remove from Essentials" keeps the danger colour
+  normal tabs, Essentials and workspace items alike, and the items of Close multiple, the one
+  submenu it walks into: the others number their items on their own. Pin and mute show what they
+  will do: a pin or a crossed pin, a speaker or a muted one. Add to Essentials and Remove from
+  Essentials take lucide's grid-2x2-plus and grid-2x2-x, the grid of tiles they fill, since Pin in
+  the workspace stands right above Add to Essentials with the pin; a window without Essentials
+  keeps the pin for Pin and Unpin. "Remove from Essentials" keeps the danger colour. Close
+  multiple takes lucide's copy-x, which Close other tabs had until 2026-12-16, and Close other
+  tabs list-x, so the two don't share one
 - a text field's own items (undo, cut, copy, paste, delete, select all, emoji) in
   `Textfield::UpdateContextMenuContents()`, and the address field's items (paste and go, send to
   your devices, manage search engines, always show full URLs) in `AddOmniboxSpecificItems()`.
@@ -213,6 +219,46 @@ items without one. Items a policy sets keep Material's building at 16 DIP, as Ch
 
 Not done from Sonora's menus: the hover fill fading out after the pointer leaves and a row shrinking
 while it is pressed.
+
+## A tab's menu
+
+A normal tab's menu (`TabMenuModel::Build()`) has four groups, since the user asked for a compact
+one on 2026-12-16. It had six groups and up to 22 items before, and ran past the bottom of a window
+of normal height with a scroll arrow:
+
+1. Reload (Ctrl R), Duplicate, Copy URL, Mute tab or Unmute tab
+2. Pin or Unpin in the workspace, with Reset Pinned Tab and Replace Pinned URL with Current for a
+   pinned one (`docs/workspaces.md`); Add to Essentials (Pin or Unpin in a window without
+   Essentials, with Helium's Return to pinned URL and Use current URL as pinned URL for a
+   persistent pin); Add to split view (Split with current tab on another tab, Move into split view
+   while the active tab is in one, Arrange split on a tab of a split); Rename…
+3. Add to new group or Add to group, Remove from group, Move to Space (with two workspaces or
+   more), Move to new window or Move to another window
+4. Close (Ctrl W), and Close multiple, a submenu of Close other tabs, Close tabs above and Close
+   tabs below: to the left and to the right in a horizontal strip, the two swapped in RTL
+
+A tab in a window with two workspaces has 13 items. Items an extension adds for the `tab`
+context, and Chromium's Gemini items, which Helium never shows, get a group of their own before
+the last.
+
+Left out, as asked: New tab below (the New Tab row and Ctrl T open one), Mute site (it stood under
+Mute tab with the same icon), Helium's Hibernate and Hibernate other tabs, alone between two
+separators (the Essentials menu has Unload, a workspace's menu Unload Space and Unload All Other
+Spaces), Add to reading list and Send to your devices. Chromium's items that focus a tab group,
+behind flags that are off, stay in the third group.
+
+Close multiple is left out when none of its items would close a tab, as for the only tab of a
+window, and an item that would close none is disabled, as Close tabs above on the first tab. Its
+command, 3001 (`zelium::kCloseMultipleTabsCommandId`, `tab_menu_icons.h`), is one TabStripModel
+doesn't have, so `TabMenuModel` answers for it itself; the items in it are TabStripModel's commands
+and run through the menu's delegate as before (`zelium::AddCloseMultipleTabsItem()`). The
+workspace's items are added in their groups by `AddWorkspacePinItems()`,
+`AddWorkspaceRenameItem()` and `AddMoveToWorkspaceItem()` (`workspace_tab_menu.h`).
+
+The menu of an Essential (`docs/essentials-behaviour.md`, "Context menu") and of a web app are
+built apart and keep their items. `patches/helium-removals` lists the lines of Helium's items
+that moved (Copy URL, Mute tab, the pinned URL items, Close tabs to the left, now in Close
+multiple) or went (Hibernate).
 
 ## The sidebar's menu
 

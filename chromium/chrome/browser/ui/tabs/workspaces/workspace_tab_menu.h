@@ -34,17 +34,29 @@ inline constexpr int kWorkspaceMoveToCommandId = 3205;
 // Tab Below.
 inline constexpr int kWorkspaceMoveToFirstCommandId = 3301;
 
-// Adds Zen's items for the workspaces to the tab context menu `model` of
-// `context_tab` in `tab_strip`: Pin Tab or Unpin Tab (in its workspace), Move
-// to Space with the other workspaces (for the selected tabs when
-// `context_tab` is one of them), Rename…, and for a pinned tab
-// Reset Pinned Tab and Replace Pinned URL with Current. `move_submenu` keeps
-// the submenu for as long as the menu. Nothing for Essentials and windows
-// without workspaces.
-void AddWorkspaceTabItems(ui::SimpleMenuModel& model,
+// Zen's items for the workspaces in the tab context menu `model` of
+// `context_tab` in `tab_strip`, which TabMenuModel puts in its groups
+// (docs/menus.md). None of them is added for Essentials and in windows without
+// workspaces.
+//
+// Adds Pin Tab or Unpin Tab (in its workspace), and for a pinned tab Reset
+// Pinned Tab and Replace Pinned URL with Current.
+void AddWorkspacePinItems(ui::SimpleMenuModel& model,
                           TabStripModel& tab_strip,
-                          tabs::TabHandle context_tab,
-                          std::unique_ptr<ui::SimpleMenuModel>& move_submenu);
+                          tabs::TabHandle context_tab);
+
+// Adds Rename….
+void AddWorkspaceRenameItem(ui::SimpleMenuModel& model,
+                            TabStripModel& tab_strip,
+                            tabs::TabHandle context_tab);
+
+// Adds Move to Space with the other workspaces, for the selected tabs when
+// `context_tab` is one of them, if the window has more than one. `submenu`
+// keeps the submenu for as long as the menu.
+void AddMoveToWorkspaceItem(ui::SimpleMenuModel& model,
+                            TabStripModel& tab_strip,
+                            tabs::TabHandle context_tab,
+                            std::unique_ptr<ui::SimpleMenuModel>& submenu);
 
 // Whether `command_id` of the items above is enabled for `context_tab`, or
 // nullopt for any other command.

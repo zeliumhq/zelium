@@ -285,9 +285,10 @@ still. Any switch away cancels too. Zen's Profile row and Theme button are left 
 
 ## Pinned tabs
 
-- The tab menu has Pin (Unpin) for the workspace beside Add to Essentials, Move to Space with the
-  other workspaces, Rename…, and for a pinned tab Reset Pinned Tab and Replace Pinned URL
-  with Current (enabled when it left its home, the fragment ignored).
+- The tab menu has Pin (Unpin) for the workspace before Add to Essentials, for a pinned tab with
+  Reset Pinned Tab and Replace Pinned URL with Current (enabled when it left its home, the
+  fragment ignored), and Rename… at the end of that group; Move to Space with the other
+  workspaces stands with groups and windows (`docs/menus.md`, "A tab's menu").
 - Move to Space moves every selected tab when the menu belongs to one of them, as Chromium's own
   items do, in their order and with their splits and tab groups (`MoveTabsToWorkspace()`).
   Selected Essentials stay. The user asked for it on 2026-12-16 ("сделай чтоб можно было несколько

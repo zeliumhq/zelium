@@ -816,6 +816,50 @@ constexpr gfx::PathElement kGlobePath[] = {
     gfx::LINE_TO, 22, 12
 };
 
+// lucide "grid-2x2-plus".
+constexpr gfx::PathElement kGrid2x2PlusPath[] = {
+    gfx::CANVAS_DIMENSIONS, 24,
+    gfx::STROKE, 2,
+    gfx::MOVE_TO, 12, 3,
+    gfx::LINE_TO, 12, 20,
+    gfx::ARC_TO, 1, 1, 0, 0, 1, 11, 21,
+    gfx::LINE_TO, 5, 21,
+    gfx::ARC_TO, 2, 2, 0, 0, 1, 3, 19,
+    gfx::LINE_TO, 3, 5,
+    gfx::ARC_TO, 2, 2, 0, 0, 1, 5, 3,
+    gfx::LINE_TO, 19, 3,
+    gfx::ARC_TO, 2, 2, 0, 0, 1, 21, 5,
+    gfx::LINE_TO, 21, 11,
+    gfx::ARC_TO, 1, 1, 0, 0, 1, 20, 12,
+    gfx::LINE_TO, 3, 12,
+    gfx::MOVE_TO, 16, 19,
+    gfx::LINE_TO, 22, 19,
+    gfx::MOVE_TO, 19, 22,
+    gfx::LINE_TO, 19, 16
+};
+
+// lucide "grid-2x2-x".
+constexpr gfx::PathElement kGrid2x2XPath[] = {
+    gfx::CANVAS_DIMENSIONS, 24,
+    gfx::STROKE, 2,
+    gfx::MOVE_TO, 12, 3,
+    gfx::LINE_TO, 12, 20,
+    gfx::ARC_TO, 1, 1, 0, 0, 1, 11, 21,
+    gfx::LINE_TO, 5, 21,
+    gfx::ARC_TO, 2, 2, 0, 0, 1, 3, 19,
+    gfx::LINE_TO, 3, 5,
+    gfx::ARC_TO, 2, 2, 0, 0, 1, 5, 3,
+    gfx::LINE_TO, 19, 3,
+    gfx::ARC_TO, 2, 2, 0, 0, 1, 21, 5,
+    gfx::LINE_TO, 21, 11,
+    gfx::ARC_TO, 1, 1, 0, 0, 1, 20, 12,
+    gfx::LINE_TO, 3, 12,
+    gfx::MOVE_TO, 16.5f, 16.5f,
+    gfx::LINE_TO, 21.5f, 21.5f,
+    gfx::MOVE_TO, 16.5f, 21.5f,
+    gfx::LINE_TO, 21.5f, 16.5f
+};
+
 // lucide "grip".
 constexpr gfx::PathElement kGripPath[] = {
     gfx::CANVAS_DIMENSIONS, 24,
@@ -1184,6 +1228,22 @@ constexpr gfx::PathElement kListTreePath[] = {
     gfx::LINE_TO, 3, 17,
     gfx::ARC_TO, 2, 2, 0, 0, 0, 5, 19,
     gfx::LINE_TO, 8, 19
+};
+
+// lucide "list-x".
+constexpr gfx::PathElement kListXPath[] = {
+    gfx::CANVAS_DIMENSIONS, 24,
+    gfx::STROKE, 2,
+    gfx::MOVE_TO, 16, 5,
+    gfx::LINE_TO, 3, 5,
+    gfx::MOVE_TO, 11, 12,
+    gfx::LINE_TO, 3, 12,
+    gfx::MOVE_TO, 16, 19,
+    gfx::LINE_TO, 3, 19,
+    gfx::MOVE_TO, 15.5f, 9.5f,
+    gfx::LINE_TO, 20.5f, 14.5f,
+    gfx::MOVE_TO, 20.5f, 9.5f,
+    gfx::LINE_TO, 15.5f, 14.5f
 };
 
 // lucide "maximize-2".
@@ -2380,6 +2440,8 @@ MENU_ICON(kFileClock)
 MENU_ICON(kFolderOpen)
 MENU_ICON(kFolderPlus)
 MENU_ICON(kGlobe)
+MENU_ICON(kGrid2x2Plus)
+MENU_ICON(kGrid2x2X)
 MENU_ICON(kGrip)
 MENU_ICON(kGroup)
 MENU_ICON(kHatGlasses)
@@ -2402,6 +2464,7 @@ MENU_ICON(kLayoutGrid)
 MENU_ICON(kLibraryBig)
 MENU_ICON(kLink)
 MENU_ICON(kListTree)
+MENU_ICON(kListX)
 MENU_ICON(kMaximize2)
 MENU_ICON(kMinimize)
 MENU_ICON(kMinimize2)
@@ -2601,6 +2664,10 @@ const gfx::VectorIcon& GetMenuVectorIcon(MenuIcon icon) {
       return kFolderPlusIcon;
     case MenuIcon::kGlobe:
       return kGlobeIcon;
+    case MenuIcon::kGrid2x2Plus:
+      return kGrid2x2PlusIcon;
+    case MenuIcon::kGrid2x2X:
+      return kGrid2x2XIcon;
     case MenuIcon::kGrip:
       return kGripIcon;
     case MenuIcon::kGroup:
@@ -2645,6 +2712,8 @@ const gfx::VectorIcon& GetMenuVectorIcon(MenuIcon icon) {
       return kLinkIcon;
     case MenuIcon::kListTree:
       return kListTreeIcon;
+    case MenuIcon::kListX:
+      return kListXIcon;
     case MenuIcon::kMaximize2:
       return kMaximize2Icon;
     case MenuIcon::kMinimize:

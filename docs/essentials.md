@@ -218,7 +218,7 @@ Headers deliberately untouched: `tab_view.h` (38 includers), `pinned_tab_contain
 | Click a loaded one | activates | exists |
 | Middle-click, Ctrl+W | hibernates; the most recently used loaded tab takes its place, a New Tab if none | exists (`tab_view.cc:732` → delegate `CloseTab` → `CloseWebContents(CLOSE_USER_GESTURE)` → `HandleUserClosingTabs`; Ctrl+W: `browser_commands.cc` hunk in `hibernate-on-close.patch`) |
 | Close button | none on tiles | exists (`tab_view_vertical_layout.cc:173-176`) |
-| Unload without switching | context menu "Hibernate" | exists (`tab_menu_model.cc:688-691`) |
+| Unload without switching | the Essential's context menu "Unload" | exists; Helium's "Hibernate" left the menu of normal tabs on 2026-12-16 (`docs/menus.md`, "A tab's menu") |
 | Reset to home URL | context menu "Return to pinned URL"; M2 adds a hover reset button on "away" tiles, hit-tested in the existing zelium `TabView` mouse hooks | menu exists |
 | Make the current page the home URL | context menu "Use current URL as pinned URL" | exists |
 | Navigate away | cross-origin with a gesture: new foreground tab (a tree root); same-origin: stays, tile shows "away" (M2) | throttle exists |

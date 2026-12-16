@@ -449,7 +449,7 @@ index f6f5bba..0c22aa3 100644
               KeepsWindowsWithoutTabs()) {
      chrome::AddTabAt(browser, GURL(), /*index=*/-1, /*foreground=*/true);
 diff --git a/chrome/browser/ui/tabs/tab_menu_model.cc b/chrome/browser/ui/tabs/tab_menu_model.cc
-index 9683dd0..c4ca71a 100644
+index 9683dd0..9539627 100644
 --- a/chrome/browser/ui/tabs/tab_menu_model.cc
 +++ b/chrome/browser/ui/tabs/tab_menu_model.cc
 @@ -2,6 +2,7 @@
@@ -460,18 +460,36 @@ index 9683dd0..c4ca71a 100644
  #include "chrome/browser/ui/tabs/tab_menu_model.h"
  
  #include <algorithm>
-@@ -538,6 +539,10 @@ void TabMenuModel::Build(tabs::TabHandle context_tab) {
+@@ -486,6 +487,10 @@ void TabMenuModel::Build(tabs::TabHandle context_tab) {
+     }
+   }
+ 
++  // zelium: moving to another workspace, see docs/workspaces.md.
++  zelium::AddMoveToWorkspaceItem(*this, *tab_strip_, context_tab,
++                                 zelium_workspace_submenu_);
++
+   if (ExistingWindowSubMenuModel::ShouldShowSubmenu(tab_strip_->profile())) {
+     // Create submenu with existing windows
+     add_to_existing_window_submenu_ = ExistingWindowSubMenuModel::Create(
+@@ -522,6 +527,8 @@ void TabMenuModel::Build(tabs::TabHandle context_tab) {
+                                     : IDS_TAB_CXMENU_COPY_URLS);
+ 
+   AddSeparator(ui::NORMAL_SEPARATOR);
++  // zelium: pinning in the workspace, see docs/workspaces.md.
++  zelium::AddWorkspacePinItems(*this, *tab_strip_, context_tab);
+   bool will_pin = tab_strip_->WillContextMenuPin(context_tab);
+   AddItemWithStringId(
+       TabStripModel::CommandTogglePinned,
+@@ -538,6 +545,8 @@ void TabMenuModel::Build(tabs::TabHandle context_tab) {
              ui::kColorMenuIcon, ui::SimpleMenuModel::kDefaultIconSize));
    }
    zelium::UpdateEssentialsPinItem(*this, *tab_strip_, context_tab);
-+  // zelium: pinning in the workspace and moving to another, see
-+  // docs/workspaces.md.
-+  zelium::AddWorkspaceTabItems(*this, *tab_strip_, context_tab,
-+                               zelium_workspace_submenu_);
++  // zelium: renaming the tab, see docs/workspaces.md.
++  zelium::AddWorkspaceRenameItem(*this, *tab_strip_, context_tab);
  
    // Pinned URL actions for a single persistent pin. A pin in the active split
    // is selected together with its partner.
-@@ -758,6 +763,10 @@ bool TabMenuModel::IsEnabledAt(size_t index) const {
+@@ -758,6 +767,10 @@ bool TabMenuModel::IsEnabledAt(size_t index) const {
            GetCommandIdAt(index), *tab_strip_, tab_interface_.get())) {
      return *enabled;
    }
@@ -482,7 +500,7 @@ index 9683dd0..c4ca71a 100644
  #if BUILDFLAG(ENABLE_EXTENSIONS)
    if (auto* matcher = GetMatcherIfExtension(index)) {
      return matcher->IsCommandIdEnabled(GetCommandIdAt(index));
-@@ -788,6 +797,10 @@ void TabMenuModel::ActivatedAt(size_t index, int event_flags) {
+@@ -788,6 +801,10 @@ void TabMenuModel::ActivatedAt(size_t index, int event_flags) {
                                         tab_interface_.get())) {
      return;
    }

@@ -158,6 +158,45 @@ zelium/sidebar-toolbar.patch chrome/browser/ui/views/toolbar/toolbar_view.cc
     vertical_tabs_collapse_button_)) {
 zelium/tab-ux.patch chrome/browser/helium_flag_entries.h
     "Enables autoscroll on middle click. Helium flag, Chromium feature.",
+zelium/tab-ux.patch chrome/browser/ui/tabs/tab_menu_model.cc
+    (tab->GetSplit() &&
+    // Pinned URL actions for a single persistent pin. A pin in the active split
+    // is selected together with its partner.
+    : IDS_TAB_CXMENU_CLOSETABSTOLEFT);
+    : IDS_TAB_CXMENU_COPY_URLS);
+    : IDS_TAB_CXMENU_HIBERNATE);
+    : IDS_TAB_CXMENU_SOUND_UNMUTE_TAB,
+    ? IDS_TAB_CXMENU_HIBERNATE_OTHER_TABS
+    AddItem(TabStripModel::CommandToggleTabMuted,
+    AddItemWithStringId(
+    AddItemWithStringId(
+    AddItemWithStringId(TabStripModel::CommandCloseTabsToLeft,
+    AddItemWithStringId(TabStripModel::CommandCloseTabsToLeft,
+    AddItemWithStringId(TabStripModel::CommandCopyURL,
+    AddItemWithStringId(TabStripModel::CommandReturnToPinnedUrl,
+    AddItemWithStringId(TabStripModel::CommandUseCurrentUrlAsPinnedUrl,
+    IDS_TAB_CXMENU_CLOSETABSABOVE);
+    IDS_TAB_CXMENU_RETURN_TO_PINNED_URL);
+    IDS_TAB_CXMENU_USE_CURRENT_URL_AS_PINNED_URL);
+    SetEnabledAt(GetItemCount() - 1,
+    SetEnabledAt(GetItemCount() - 1,
+    SetEnabledAt(GetItemCount() - 1,
+    TabStripModel::CommandDiscard,
+    base::i18n::IsRTL() ? IDS_TAB_CXMENU_CLOSETABSTORIGHT
+    const bool will_mute_tab = tab_strip_->WillContextMenuMuteTabs(context_tab);
+    context_tab, TabStripModel::CommandCloseTabsToLeft));
+    if (helium_pins::IsPersistentPin(context_tab_ptr) &&
+    l10n_util::GetPluralStringFUTF16(
+    num_tabs == 1 ? IDS_TAB_CXMENU_COPY_URL
+    num_tabs));
+    return tab && (tab == context_tab_ptr ||
+    std::ranges::all_of(tabs, [context_tab_ptr](tabs::TabHandle handle) {
+    tab->GetSplit() == context_tab_ptr->GetSplit()));
+    tab_strip_->IsContextMenuCommandEnabled(
+    tab_strip_->IsContextMenuCommandEnabled(
+    tab_strip_->IsTabInForeground(tab_strip_->GetIndexOfTab(context_tab_ptr))
+    tabs::TabInterface* tab = handle.Get();
+    will_mute_tab ? IDS_TAB_CXMENU_SOUND_MUTE_TAB
 zelium/webui-design.patch chrome/browser/resources/settings/appearance_page/appearance_behavior_page.html
     label="$i18n{verticalCollapseShortcut}">
 zelium/webui-design.patch chrome/browser/resources/settings/appearance_page/appearance_page_index.html.ts

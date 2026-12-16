@@ -583,7 +583,7 @@ index 228b78a..7c6aba4 100644
  
  void SplitTabSwapMenuModel::ExecuteCommand(int command_id, int event_flags) {
 diff --git a/chrome/browser/ui/tabs/tab_menu_model.cc b/chrome/browser/ui/tabs/tab_menu_model.cc
-index c4ca71a..c0946bf 100644
+index 9539627..3761fb2 100644
 --- a/chrome/browser/ui/tabs/tab_menu_model.cc
 +++ b/chrome/browser/ui/tabs/tab_menu_model.cc
 @@ -3,6 +3,7 @@
@@ -605,6 +605,337 @@ index c4ca71a..c0946bf 100644
  }
  
  TabMenuModel::TabMenuModel(ui::SimpleMenuModel::Delegate* delegate,
+@@ -332,20 +337,61 @@ void TabMenuModel::Build(tabs::TabHandle context_tab) {
+       tab_strip_->GetTabsForCommand(context_tab);
+   const int num_tabs = tabs.size();
+ 
+-  auto* controller = tabs::VerticalTabStripStateController::From(
+-      tab_strip_->delegate()->GetBrowserWindowInterface());
+-  bool showing_vertical_tabs =
+-      controller && controller->ShouldDisplayVerticalTabs();
++  // zelium: four groups, the tab's page, where the tab stays (pins,
++  // Essentials, split view, its name), what holds it (groups, workspaces,
++  // windows) and closing. New tab below, Mute site, Hibernate, Add to reading
++  // list and Send to your devices are left out, see docs/menus.md.
++  AddItemWithStringId(TabStripModel::CommandReload, IDS_TAB_CXMENU_RELOAD);
+ 
+-  if (showing_vertical_tabs) {
+-    AddItemWithStringId(TabStripModel::CommandNewTabToRight,
+-                        IDS_TAB_CXMENU_NEWTABBELOW);
+-  } else {
+-    AddItemWithStringId(TabStripModel::CommandNewTabToRight,
+-                        base::i18n::IsRTL() ? IDS_TAB_CXMENU_NEWTABTOLEFT
+-                                            : IDS_TAB_CXMENU_NEWTABTORIGHT);
++  AddItemWithStringId(TabStripModel::CommandDuplicate,
++                      IDS_TAB_CXMENU_DUPLICATE);
++  SetElementIdentifierAt(GetItemCount() - 1, kDuplicateMenuItem);
++
++  AddItemWithStringId(TabStripModel::CommandCopyURL,
++                      num_tabs == 1 ? IDS_TAB_CXMENU_COPY_URL
++                                    : IDS_TAB_CXMENU_COPY_URLS);
++
++  const bool will_mute_tab = tab_strip_->WillContextMenuMuteTabs(context_tab);
++  AddItem(TabStripModel::CommandToggleTabMuted,
++          l10n_util::GetPluralStringFUTF16(
++              will_mute_tab ? IDS_TAB_CXMENU_SOUND_MUTE_TAB
++                            : IDS_TAB_CXMENU_SOUND_UNMUTE_TAB,
++              num_tabs));
++
++  AddSeparator(ui::NORMAL_SEPARATOR);
++  // zelium: pinning in the workspace, see docs/workspaces.md.
++  zelium::AddWorkspacePinItems(*this, *tab_strip_, context_tab);
++  bool will_pin = tab_strip_->WillContextMenuPin(context_tab);
++  AddItemWithStringId(
++      TabStripModel::CommandTogglePinned,
++      will_pin ? IDS_TAB_CXMENU_PIN_TAB : IDS_TAB_CXMENU_UNPIN_TAB);
++
++  if (features::IsMenuSimplificationEnabled()) {
++    SetIconForCommandId(
++        TabStripModel::CommandTogglePinned,
++        ui::ImageModel::FromVectorIcon(
++            will_pin ? features::IsRoundedIconsEnabled() ? views::kKeepIcon
++                                                         : views::kPinOldIcon
++            : features::IsRoundedIconsEnabled() ? views::kKeepFilledIcon
++                                                : views::kUnpinOldIcon,
++            ui::kColorMenuIcon, ui::SimpleMenuModel::kDefaultIconSize));
++  }
++  zelium::UpdateEssentialsPinItem(*this, *tab_strip_, context_tab);
++
++  // Pinned URL actions for a single persistent pin. A pin in the active split
++  // is selected together with its partner.
++  if (helium_pins::IsPersistentPin(context_tab_ptr) &&
++      std::ranges::all_of(tabs, [context_tab_ptr](tabs::TabHandle handle) {
++        tabs::TabInterface* tab = handle.Get();
++        return tab && (tab == context_tab_ptr ||
++                       (tab->GetSplit() &&
++                        tab->GetSplit() == context_tab_ptr->GetSplit()));
++      })) {
++    AddItemWithStringId(TabStripModel::CommandReturnToPinnedUrl,
++                        IDS_TAB_CXMENU_RETURN_TO_PINNED_URL);
++    AddItemWithStringId(TabStripModel::CommandUseCurrentUrlAsPinnedUrl,
++                        IDS_TAB_CXMENU_USE_CURRENT_URL_AS_PINNED_URL);
+   }
+-  SetElementIdentifierAt(GetItemCount() - 1, kAddNewTabAdjacentMenuItem);
+ 
+   if (!context_tab_ptr->IsSplit()) {
+     if (tab_strip_->GetActiveTab()->IsSplit()) {
+@@ -389,6 +435,10 @@ void TabMenuModel::Build(tabs::TabHandle context_tab) {
+     SetElementIdentifierAt(GetItemCount() - 1, kArrangeSplitTabsMenuItem);
+   }
+ 
++  // zelium: renaming the tab, see docs/workspaces.md.
++  zelium::AddWorkspaceRenameItem(*this, *tab_strip_, context_tab);
++
++  AddSeparator(ui::NORMAL_SEPARATOR);
+   if (tab_strip_->SupportsTabGroups() &&
+       base::FeatureList::IsEnabled(features::kTabGroupsFocusing) &&
+       std::ranges::none_of(tabs, [](tabs::TabHandle tab) {
+@@ -521,103 +571,6 @@ void TabMenuModel::Build(tabs::TabHandle context_tab) {
+     }
+   }
+ 
+-  AddSeparator(ui::NORMAL_SEPARATOR);
+-  AddItemWithStringId(TabStripModel::CommandCopyURL,
+-                      num_tabs == 1 ? IDS_TAB_CXMENU_COPY_URL
+-                                    : IDS_TAB_CXMENU_COPY_URLS);
+-
+-  AddSeparator(ui::NORMAL_SEPARATOR);
+-  // zelium: pinning in the workspace, see docs/workspaces.md.
+-  zelium::AddWorkspacePinItems(*this, *tab_strip_, context_tab);
+-  bool will_pin = tab_strip_->WillContextMenuPin(context_tab);
+-  AddItemWithStringId(
+-      TabStripModel::CommandTogglePinned,
+-      will_pin ? IDS_TAB_CXMENU_PIN_TAB : IDS_TAB_CXMENU_UNPIN_TAB);
+-
+-  if (features::IsMenuSimplificationEnabled()) {
+-    SetIconForCommandId(
+-        TabStripModel::CommandTogglePinned,
+-        ui::ImageModel::FromVectorIcon(
+-            will_pin ? features::IsRoundedIconsEnabled() ? views::kKeepIcon
+-                                                         : views::kPinOldIcon
+-            : features::IsRoundedIconsEnabled() ? views::kKeepFilledIcon
+-                                                : views::kUnpinOldIcon,
+-            ui::kColorMenuIcon, ui::SimpleMenuModel::kDefaultIconSize));
+-  }
+-  zelium::UpdateEssentialsPinItem(*this, *tab_strip_, context_tab);
+-  // zelium: renaming the tab, see docs/workspaces.md.
+-  zelium::AddWorkspaceRenameItem(*this, *tab_strip_, context_tab);
+-
+-  // Pinned URL actions for a single persistent pin. A pin in the active split
+-  // is selected together with its partner.
+-  if (helium_pins::IsPersistentPin(context_tab_ptr) &&
+-      std::ranges::all_of(tabs, [context_tab_ptr](tabs::TabHandle handle) {
+-        tabs::TabInterface* tab = handle.Get();
+-        return tab && (tab == context_tab_ptr ||
+-                       (tab->GetSplit() &&
+-                        tab->GetSplit() == context_tab_ptr->GetSplit()));
+-      })) {
+-    AddItemWithStringId(TabStripModel::CommandReturnToPinnedUrl,
+-                        IDS_TAB_CXMENU_RETURN_TO_PINNED_URL);
+-    AddItemWithStringId(TabStripModel::CommandUseCurrentUrlAsPinnedUrl,
+-                        IDS_TAB_CXMENU_USE_CURRENT_URL_AS_PINNED_URL);
+-  }
+-
+-  AddSeparator(ui::NORMAL_SEPARATOR);
+-  AddItemWithStringId(TabStripModel::CommandReload, IDS_TAB_CXMENU_RELOAD);
+-
+-  AddItemWithStringId(TabStripModel::CommandDuplicate,
+-                      IDS_TAB_CXMENU_DUPLICATE);
+-  SetElementIdentifierAt(GetItemCount() - 1, kDuplicateMenuItem);
+-
+-  const bool will_mute_tab = tab_strip_->WillContextMenuMuteTabs(context_tab);
+-  AddItem(TabStripModel::CommandToggleTabMuted,
+-          l10n_util::GetPluralStringFUTF16(
+-              will_mute_tab ? IDS_TAB_CXMENU_SOUND_MUTE_TAB
+-                            : IDS_TAB_CXMENU_SOUND_UNMUTE_TAB,
+-              num_tabs));
+-
+-  // When the menu targets a single split, "Mute sites" opens a submenu that can
+-  // also mute the site in just one of the views.
+-  const std::optional<split_tabs::SplitTabId> split =
+-      context_tab_ptr->GetSplit();
+-  const bool is_single_split =
+-      split.has_value() && std::ranges::all_of(tabs, [&](tabs::TabHandle tab) {
+-        tabs::TabInterface* t = tab.Get();
+-        return t && t->GetSplit() == split;
+-      });
+-  // CommandToggleSiteMuted acts on every tab in a split, even when the split
+-  // isn't selected.
+-  const int num_mute_tabs =
+-      is_single_split ? tab_strip_->GetSplitData(*split)->ListTabs().size()
+-                      : num_tabs;
+-  const bool will_mute = tab_strip_->WillContextMenuMuteSites(context_tab);
+-  const std::u16string mute_label = l10n_util::GetPluralStringFUTF16(
+-      will_mute ? IDS_TAB_CXMENU_SOUND_MUTE_SITE
+-                : IDS_TAB_CXMENU_SOUND_UNMUTE_SITE,
+-      num_mute_tabs);
+-  if (is_single_split) {
+-    split_mute_submenu_ = std::make_unique<SplitTabMuteMenuModel>(
+-        tab_strip_, context_tab, *split);
+-    AddSubMenu(TabStripModel::CommandToggleSiteMuted, mute_label,
+-               split_mute_submenu_.get());
+-  } else {
+-    AddItem(TabStripModel::CommandToggleSiteMuted, mute_label);
+-  }
+-
+-  if (features::IsMenuSimplificationEnabled()) {
+-    SetIconForCommandId(
+-        TabStripModel::CommandToggleSiteMuted,
+-        ui::ImageModel::FromVectorIcon(
+-            will_mute ? features::IsRoundedIconsEnabled()
+-                            ? vector_icons::kVolumeOffIcon
+-                            : vector_icons::kVolumeOffChromeRefreshOldIcon
+-            : features::IsRoundedIconsEnabled()
+-                ? vector_icons::kVolumeUpIcon
+-                : vector_icons::kVolumeUpChromeRefreshOldIcon,
+-            ui::kColorMenuIcon, ui::SimpleMenuModel::kDefaultIconSize));
+-  }
+-
+   const bool show_glic_items =
+       glic::GlicEnabling::IsReadyForProfile(tab_strip_->profile());
+   const bool show_ai_mode_share = tab_strip_->IsContextMenuCommandEnabled(
+@@ -625,9 +578,7 @@ void TabMenuModel::Build(tabs::TabHandle context_tab) {
+   const bool show_ai_mode_unshare = tab_strip_->IsContextMenuCommandEnabled(
+       context_tab, TabStripModel::CommandAiModeUnshare);
+   const bool show_ai_mode_items = show_ai_mode_share || show_ai_mode_unshare;
+-  bool glic_displayed = false;
+-  if (features::IsMenuSimplificationEnabled() &&
+-      (show_glic_items || show_ai_mode_items)) {
++  if (show_glic_items || show_ai_mode_items) {
+     AddSeparator(ui::NORMAL_SEPARATOR);
+     if (show_glic_items) {
+       AppendGlicItems(context_tab, tabs);
+@@ -636,47 +587,14 @@ void TabMenuModel::Build(tabs::TabHandle context_tab) {
+       AppendAiModeItems(context_tab, tabs, show_ai_mode_share,
+                         show_ai_mode_unshare);
+     }
+-    AddSeparator(ui::NORMAL_SEPARATOR);
+-    glic_displayed = true;
+-  }
+-
+-  const bool display_read_later = tab_strip_->delegate()->SupportsReadLater();
+-  const bool display_send_to_self =
+-      send_tab_to_self::ShouldDisplayEntryPoint(context_tab_ptr->GetContents());
+-
+-  if ((display_read_later || display_send_to_self) && !glic_displayed) {
+-    AddSeparator(ui::NORMAL_SEPARATOR);
+-  }
+-
+-  if (display_read_later) {
+-    AddItemWithIcon(
+-        TabStripModel::CommandAddToReadLater,
+-        l10n_util::GetPluralStringFUTF16(IDS_TAB_CXMENU_READ_LATER, num_tabs),
+-        features::IsRoundedIconsEnabled()
+-            ? ui::ImageModel::FromVectorIcon(kListAltIcon)
+-            : ui::ImageModel::FromVectorIcon(kMenuBookChromeRefreshOldIcon,
+-                                             ui::kColorMenuIcon,
+-                                             kTabMenuIconSize));
+-    SetEnabledAt(GetItemCount() - 1,
+-                 tab_strip_->IsReadLaterSupportedForAny(tabs));
+-  }
+-
+-  if (show_glic_items && !glic_displayed) {
+-    AppendGlicItems(context_tab, tabs);
+-  }
+-  if (show_ai_mode_items && !glic_displayed) {
+-    AppendAiModeItems(context_tab, tabs, show_ai_mode_share,
+-                      show_ai_mode_unshare);
+-  }
+-
+-  if (display_send_to_self) {
+-    BuildSendTabToSelfItem(context_tab, tabs);
+   }
+ 
+   // Append extension items for the 'tab' context if the feature is enabled.
+ #if BUILDFLAG(ENABLE_EXTENSIONS)
+   if (base::FeatureList::IsEnabled(
+           extensions_features::kExtensionTabContextMenu)) {
++    // zelium: in a group of their own, before closing.
++    AddSeparator(ui::NORMAL_SEPARATOR);
+     extension_items_ = std::make_unique<extensions::ContextMenuMatcher>(
+         tab_strip_->profile(), delegate(), this,
+         base::BindRepeating([](const extensions::MenuItem* item) {
+@@ -695,43 +613,12 @@ void TabMenuModel::Build(tabs::TabHandle context_tab) {
+   }
+ #endif
+ 
+-  AddSeparator(ui::NORMAL_SEPARATOR);
+-  AddItemWithStringId(
+-      TabStripModel::CommandDiscard,
+-      tab_strip_->IsTabInForeground(tab_strip_->GetIndexOfTab(context_tab_ptr))
+-          ? IDS_TAB_CXMENU_HIBERNATE_OTHER_TABS
+-          : IDS_TAB_CXMENU_HIBERNATE);
+-
+   // Separator Close Tab items
+   AddSeparator(ui::NORMAL_SEPARATOR);
+   AddItemWithStringId(TabStripModel::CommandCloseTab, IDS_TAB_CXMENU_CLOSETAB);
+-  AddItemWithStringId(TabStripModel::CommandCloseOtherTabs,
+-                      IDS_TAB_CXMENU_CLOSEOTHERTABS);
+-
+-  if (showing_vertical_tabs) {
+-    AddItemWithStringId(TabStripModel::CommandCloseTabsToLeft,
+-                        IDS_TAB_CXMENU_CLOSETABSABOVE);
+-  } else {
+-    AddItemWithStringId(TabStripModel::CommandCloseTabsToLeft,
+-                        base::i18n::IsRTL() ? IDS_TAB_CXMENU_CLOSETABSTORIGHT
+-                                            : IDS_TAB_CXMENU_CLOSETABSTOLEFT);
+-  }
+-
+-  SetEnabledAt(GetItemCount() - 1,
+-               tab_strip_->IsContextMenuCommandEnabled(
+-                   context_tab, TabStripModel::CommandCloseTabsToLeft));
+-
+-  if (showing_vertical_tabs) {
+-    AddItemWithStringId(TabStripModel::CommandCloseTabsToRight,
+-                        IDS_TAB_CXMENU_CLOSETABSBELOW);
+-  } else {
+-    AddItemWithStringId(TabStripModel::CommandCloseTabsToRight,
+-                        base::i18n::IsRTL() ? IDS_TAB_CXMENU_CLOSETABSTOLEFT
+-                                            : IDS_TAB_CXMENU_CLOSETABSTORIGHT);
+-  }
+-  SetEnabledAt(GetItemCount() - 1,
+-               tab_strip_->IsContextMenuCommandEnabled(
+-                   context_tab, TabStripModel::CommandCloseTabsToRight));
++  // zelium: Close other tabs, Close tabs above and below in a submenu.
++  zelium::AddCloseMultipleTabsItem(*this, delegate(), *tab_strip_, context_tab,
++                                   zelium_close_multiple_submenu_);
+ }
+ 
+ DEFINE_CLASS_ELEMENT_IDENTIFIER_VALUE(TabMenuModel,
+@@ -771,6 +658,10 @@ bool TabMenuModel::IsEnabledAt(size_t index) const {
+           GetCommandIdAt(index), *tab_strip_, tab_interface_.get())) {
+     return *enabled;
+   }
++  // zelium: Close multiple, a submenu that TabStripModel doesn't know.
++  if (GetCommandIdAt(index) == zelium::kCloseMultipleTabsCommandId) {
++    return true;
++  }
+ #if BUILDFLAG(ENABLE_EXTENSIONS)
+   if (auto* matcher = GetMatcherIfExtension(index)) {
+     return matcher->IsCommandIdEnabled(GetCommandIdAt(index));
+@@ -805,6 +696,9 @@ void TabMenuModel::ActivatedAt(size_t index, int event_flags) {
+                                          tab_interface_.get())) {
+     return;
+   }
++  if (GetCommandIdAt(index) == zelium::kCloseMultipleTabsCommandId) {
++    return;
++  }
+ #if BUILDFLAG(ENABLE_EXTENSIONS)
+   if (auto* matcher = GetMatcherIfExtension(index)) {
+     content::WebContents* web_contents =
+diff --git a/chrome/browser/ui/tabs/tab_menu_model.h b/chrome/browser/ui/tabs/tab_menu_model.h
+index d084cf9..fd49d91 100644
+--- a/chrome/browser/ui/tabs/tab_menu_model.h
++++ b/chrome/browser/ui/tabs/tab_menu_model.h
+@@ -109,6 +109,8 @@ class TabMenuModel : public ui::SimpleMenuModel {
+   std::unique_ptr<ui::SimpleMenuModel> split_mute_submenu_;
+   // zelium: "Move to Space".
+   std::unique_ptr<ui::SimpleMenuModel> zelium_workspace_submenu_;
++  // zelium: "Close multiple".
++  std::unique_ptr<ui::SimpleMenuModel> zelium_close_multiple_submenu_;
+   std::unique_ptr<ui::SimpleMenuModel> glic_tab_sub_menu_model_;
+   std::unique_ptr<ui::SimpleMenuModel> contextual_tasks_tab_sub_menu_model_;
+   std::unique_ptr<ui::SimpleMenuModel> send_tab_to_self_submenu_;
 diff --git a/chrome/browser/ui/toolbar/BUILD.gn b/chrome/browser/ui/toolbar/BUILD.gn
 index 99435e4..f647400 100644
 --- a/chrome/browser/ui/toolbar/BUILD.gn
