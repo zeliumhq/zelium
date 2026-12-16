@@ -76,7 +76,8 @@ index d7a17d6..4214e56 100644
 +  // zelium: this and the defaults below, see docs/defaults.md.
 +  registry->RegisterBooleanPref(prefs::kNewTabNextToActive, true);
  
-   registry->RegisterBooleanPref(prefs::kTabCyclingMRU, false);
+-  registry->RegisterBooleanPref(prefs::kTabCyclingMRU, false);
++  registry->RegisterBooleanPref(prefs::kTabCyclingMRU, true);
  
    registry->RegisterBooleanPref(prefs::kShiftRightClickContextMenu, true);
  

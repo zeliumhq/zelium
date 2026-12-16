@@ -15,6 +15,7 @@ patches `settings-shortcut` and `compact-mode`. The design of the WebUI pages is
 | Show a rounded frame around web contents | `helium.browser.rounded_frame` | on | off |
 | Show the zoom indicator in the address bar | `helium.browser.show_zoom_indicator` | on | off |
 | Open new tabs next to the active tab | `helium.browser.new_tab_next_to_active` | off | on |
+| Cycle tabs in recently used order | `helium.browser.mru_tab_cycling` | off | on, see tab-cycling.md |
 | On startup | `session.restore_on_startup` | open the new tab page | continue where you left off |
 | Window corner radius | `zelium.window_corner_radius` | (zelium's own) | 20 px, see window-corners.md |
 | Raised tabs | `zelium.tab_depth` | (zelium's own) | on, see tab-rows.md |
@@ -34,6 +35,9 @@ one, and Helium's default was Classic.
 The system title bar was on in the user's settings and in this list at first; the user took it
 out the same day. With it the frame has no window buttons of its own, so neither the window
 buttons in the strip nor the bar that opens above the page show (`docs/compact-layout.md`).
+
+Tab cycling in recently used order (`helium.browser.mru_tab_cycling`) is on since 2026-12-16, when
+the user asked for it with the preview of [tab-cycling.md](tab-cycling.md).
 
 Raised tabs (`zelium.tab_depth`) were off by default until the user asked for them on 2026-12-12.
 Its default lives in `zelium::RegisterTabStripPrefs()`, with zelium's other prefs.

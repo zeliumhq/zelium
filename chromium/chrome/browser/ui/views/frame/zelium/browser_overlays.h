@@ -31,12 +31,14 @@ namespace zelium {
 //   7. kTopBarCardTops (directly above top_container_ when top_bar_hidden)
 //   8. kPowerbar (directly below find_bar_host_view_, above all other overlays)
 //   9. find_bar_host_view_ (Chromium's anchor)
+//  10. kTabCyclePreview (last, over everything while Ctrl+Tab is held)
 enum class BrowserOverlayRole {
   kNone = 0,
   kWindowControlsOverPage,
   kWindowControlsInStrip,
   kTopBarCardTops,
   kPowerbar,
+  kTabCyclePreview,
 };
 
 // Tags `view` with its BrowserView overlay stacking role.
