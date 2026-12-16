@@ -341,7 +341,7 @@ index 8085b3d..82128c2 100644
  export interface DownloadsToolbarElement {
    $: {
 diff --git a/chrome/browser/resources/extensions/BUILD.gn b/chrome/browser/resources/extensions/BUILD.gn
-index 2a7fa64..a22d39c 100644
+index 2a7fa64..a7a42c3 100644
 --- a/chrome/browser/resources/extensions/BUILD.gn
 +++ b/chrome/browser/resources/extensions/BUILD.gn
 @@ -91,6 +91,7 @@ build_webui("build") {
@@ -352,11 +352,12 @@ index 2a7fa64..a22d39c 100644
    ]
  
    icons_html_files = [ "icons.html" ]
-@@ -129,6 +130,12 @@ build_webui("build") {
+@@ -129,6 +130,13 @@ build_webui("build") {
      "site_permissions/site_permissions_site_group.css",
      "toggle_row.css",
      "toolbar.css",
 +    "zelium_code_section.css",
++    "zelium_detail_view.css",
 +    "zelium_error_page.css",
 +    "zelium_item.css",
 +    "zelium_item_list.css",
@@ -380,7 +381,7 @@ index a90a529..bc2468e 100644
  
  function visibleLineCount(totalCount: number, oppositeCount: number): number {
 diff --git a/chrome/browser/resources/extensions/detail_view.css b/chrome/browser/resources/extensions/detail_view.css
-index 78bfa9d..beb68f5 100644
+index 78bfa9d..fce907d 100644
 --- a/chrome/browser/resources/extensions/detail_view.css
 +++ b/chrome/browser/resources/extensions/detail_view.css
 @@ -127,17 +127,6 @@
@@ -401,48 +402,227 @@ index 78bfa9d..beb68f5 100644
  :host-context([webui-refresh-2026]) .warning .action-button,
  :host-context([webui-refresh-2026]) #reload-button {
    background: none;
-@@ -222,3 +211,41 @@ extensions-toggle-row {
-   display: flex;
-   flex-direction: row;
- }
-+
-+/* stylelint-disable no-duplicate-selectors */
-+/* zelium: "On" in the text's color, messages on the muted surface, and the
-+ * version, the ID and the paths can be copied. */
-+:host-context([zelium-ui]) #enable-section .enabled-text {
-+  color: var(--zl-foreground);
-+}
-+
-+.message-container {
-+  background-color: var(--zl-muted);
-+}
-+
-+.section-content {
-+  user-select: text;
-+}
-+
-+.actionable {
-+  cursor: default;
-+}
-+
-+/* The extension's icon stands 8 px after the back button and 12 px before its
-+ * name, as a settings subpage's title icon does. */
-+#icon {
-+  margin-inline-end: 12px;
-+  margin-inline-start: 8px;
-+}
-+
-+/* A row's external-link mark and arrow end on the rail, where the switches
-+ * end, as in settings (zelium_cards.ts): the button's own -8 px margin puts
-+ * the end of its 16 px glyph's box on the rail, and the glyph stands 1.4 px
-+ * (external-link) and 5.4 px (chevron-right) inside the box. */
-+cr-link-row::part(icon) {
-+  margin-inline-end: -13px;
-+}
-+
-+cr-link-row[external]::part(icon) {
-+  margin-inline-end: -9px;
-+}
+diff --git a/chrome/browser/resources/extensions/detail_view.html.ts b/chrome/browser/resources/extensions/detail_view.html.ts
+index dd73b3b..ca891f7 100644
+--- a/chrome/browser/resources/extensions/detail_view.html.ts
++++ b/chrome/browser/resources/extensions/detail_view.html.ts
+@@ -18,7 +18,7 @@ this text can be found by Ctrl + F because it isn't hidden. -->
+ </div>
+ <div class="page-container" id="container">
+   <div class="page-content">
+-    <div class="page-header">
++    <div class="page-header" id="header">
+       <cr-icon-button class="icon-arrow-back no-overlap" id="closeButton"
+           aria-label="${this.getBackButtonAriaLabel_()}"
+           aria-roledescription="${this.getBackButtonAriaRoleDescription_()}"
+@@ -28,21 +28,57 @@ this text can be found by Ctrl + F because it isn't hidden. -->
+       <span id="name" class="cr-title-text" role="heading" aria-level="1">
+         ${this.data.name}
+       </span>
+-      ${this.showAccountUploadButton_() ? html`
+-        <cr-icon-button id="account-upload-button" class="no-overlap"
+-            title="$i18n{itemUpload}" aria-label="$i18n{itemUpload}"
+-            iron-icon="${this.webuiRoundedIconsEnabled_ ?
+-                'extensions-icons:cloud-upload' :
+-                'extensions-icons:extension_cloud_upload-old'}"
+-            aria-describedby="a11yAssociation" @click="${this.onUploadClick_}">
+-        </cr-icon-button>
+-      ` : ''}
+-      ${this.showDevReloadButton_() ? html`
+-        <cr-icon-button id="dev-reload-button" class="icon-refresh no-overlap"
+-            title="$i18n{itemReload}" aria-label="$i18n{itemReload}"
+-            aria-describedby="a11yAssociation" @click="${this.onReloadClick_}">
+-        </cr-icon-button>
+-      ` : ''}
++      <div id="description" ?hidden="${!this.data.description}">
++        ${this.data.description}
++      </div>
++      <div id="header-controls">
++        ${this.showAccountUploadButton_() ? html`
++          <cr-icon-button id="account-upload-button" class="no-overlap"
++              title="$i18n{itemUpload}" aria-label="$i18n{itemUpload}"
++              iron-icon="${this.webuiRoundedIconsEnabled_ ?
++                  'extensions-icons:cloud-upload' :
++                  'extensions-icons:extension_cloud_upload-old'}"
++              aria-describedby="a11yAssociation"
++              @click="${this.onUploadClick_}">
++          </cr-icon-button>
++        ` : ''}
++        ${this.showDevReloadButton_() ? html`
++          <cr-icon-button id="dev-reload-button" class="icon-refresh no-overlap"
++              title="$i18n{itemReload}" aria-label="$i18n{itemReload}"
++              aria-describedby="a11yAssociation"
++              @click="${this.onReloadClick_}">
++          </cr-icon-button>
++        ` : ''}
++        <cr-tooltip-icon ?hidden="${!this.data.controlledInfo}"
++            tooltip-text="${this.data.controlledInfo?.text || ''}"
++            icon-class="cr20:domain"
++            icon-aria-label="${this.data.controlledInfo?.text || ''}">
++        </cr-tooltip-icon>
++        ${this.showReloadButton_() ? html`
++          <cr-button id="terminated-reload-button" class="action-button"
++              @click="${this.onReloadClick_}">
++            $i18n{itemReload}
++          </cr-button>
++        ` : ''}
++        <cr-tooltip-icon id="parentDisabledPermissionsToolTip"
++            ?hidden="${!this.data.disableReasons.parentDisabledPermissions}"
++            tooltip-text="$i18n{parentDisabledPermissions}"
++            icon-class="cr20:family-link"
++            icon-aria-label="$i18n{parentDisabledPermissions}">
++        </cr-tooltip-icon>
++        ${!this.showEnableToggle_() ? html`
++          <span id="enable-state" class="${this.computeEnabledStyle_()}">
++            ${this.computeEnabledText_()}
++          </span>
++        ` : ''}
++        <cr-toggle id="enableToggle"
++            aria-label="${this.getEnableToggleAriaLabel_()}"
++            aria-describedby="name" ?checked="${this.isEnabled_()}"
++            @change="${this.onEnableToggleChange_}"
++            ?disabled="${!this.isEnableToggleEnabled_()}"
++            ?hidden="${!this.showEnableToggle_()}">
++        </cr-toggle>
++      </div>
+     </div>
+ 
+     ${this.showSafetyCheck_ ? html`
+@@ -103,37 +139,6 @@ this text can be found by Ctrl + F because it isn't hidden. -->
+         </cr-action-menu>
+       </div>
+     ` : ''}
+-    <div class="cr-row first control-line" id="enable-section">
+-      <span class="${this.computeEnabledStyle_()}">
+-        ${this.computeEnabledText_()}
+-      </span>
+-      <div class="layout-horizontal">
+-        <cr-tooltip-icon ?hidden="${!this.data.controlledInfo}"
+-            tooltip-text="${this.data.controlledInfo?.text || ''}"
+-            icon-class="cr20:domain"
+-            icon-aria-label="${this.data.controlledInfo?.text || ''}">
+-        </cr-tooltip-icon>
+-        ${this.showReloadButton_() ? html`
+-          <cr-button id="terminated-reload-button" class="action-button"
+-              @click="${this.onReloadClick_}">
+-            $i18n{itemReload}
+-          </cr-button>
+-        ` : ''}
+-        <cr-tooltip-icon id="parentDisabledPermissionsToolTip"
+-            ?hidden="${!this.data.disableReasons.parentDisabledPermissions}"
+-            tooltip-text="$i18n{parentDisabledPermissions}"
+-            icon-class="cr20:family-link"
+-            icon-aria-label="$i18n{parentDisabledPermissions}">
+-        </cr-tooltip-icon>
+-        <cr-toggle id="enableToggle"
+-            aria-label="${this.getEnableToggleAriaLabel_()}"
+-            aria-describedby="name" ?checked="${this.isEnabled_()}"
+-            @change="${this.onEnableToggleChange_}"
+-            ?disabled="${!this.isEnableToggleEnabled_()}"
+-            ?hidden="${!this.showEnableToggle_()}">
+-        </cr-toggle>
+-      </div>
+-    </div>
+     ${this.hasSevereWarnings_() ? html`
+       <div id="warnings">
+         <div id="runtime-warnings"
+@@ -210,34 +215,34 @@ this text can be found by Ctrl + F because it isn't hidden. -->
+         </span>
+       </div>
+     ` : ''}
+-    <div class="section">
+-      <div class="section-title" role="heading" aria-level="2">
+-        $i18n{itemDescriptionLabel}
+-      </div>
+-      <div class="section-content" id="description">
+-        ${this.getDescription_()}
+-      </div>
+-    </div>
+-    <div class="section hr">
+-      <div class="section-title" role="heading" aria-level="2">
+-        $i18n{itemVersion}
+-      </div>
+-      <div class="section-content">${this.data.version}</div>
+-    </div>
+-    <div class="section hr">
+-      <div class="section-title" role="heading" aria-level="2">
+-        $i18n{itemSize}
+-      </div>
+-      <div class="section-content" id="size">
+-        <span>${this.size_}</span>
+-        <div class="spinner" ?hidden="${!!this.size_}"></div>
+-      </div>
+-    </div>
+-    <div class="section hr" id="id-section" ?hidden="${!this.inDevMode}">
+-      <div class="section-title" role="heading" aria-level="2">
+-        $i18n{itemIdHeading}
++    <div id="details" class="hr">
++      <dl>
++        <div>
++          <dt>$i18n{itemVersion}</dt>
++          <dd id="version">${this.data.version}</dd>
++        </div>
++        <div>
++          <dt>$i18n{itemSize}</dt>
++          <dd id="size">
++            <span>${this.size_}</span>
++            <div class="spinner" ?hidden="${!!this.size_}"></div>
++          </dd>
++        </div>
++        <div>
++          <dt>$i18n{itemSource}</dt>
++          <dd id="source">${this.computeSourceString_()}</dd>
++        </div>
++        <div id="id-section" ?hidden="${!this.inDevMode}">
++          <dt>$i18n{itemIdHeading}</dt>
++          <dd id="extension-id">${this.data.id}</dd>
++        </div>
++      </dl>
++      <div id="load-path" ?hidden="${!this.data.prettifiedPath}">
++        <span>$i18n{itemExtensionPath}</span>
++        <a is="action-link" @click="${this.onLoadPathClick_}">
++          ${this.data.prettifiedPath}
++        </a>
+       </div>
+-      <div class="section-content">${this.data.id}</div>
+     </div>
+     ${this.inDevMode ? html`
+       <div class="section hr" id="inspectable-views">
+@@ -429,21 +434,6 @@ this text can be found by Ctrl + F because it isn't hidden. -->
+         id="rateLink" label="$i18n{itemRateExtension}"
+         @click="${this.onOpenReviewPageClick_}" external>
+     </cr-link-row>
+-    <div class="section hr">
+-      <div class="section-title" role="heading" aria-level="2">
+-        $i18n{itemSource}
+-      </div>
+-      <div id="source" class="section-content">
+-        ${this.computeSourceString_()}
+-      </div>
+-      <div id="load-path" class="section-content"
+-          ?hidden="${!this.data.prettifiedPath}">
+-        <span>$i18n{itemExtensionPath}</span>
+-        <a is="action-link" @click="${this.onLoadPathClick_}">
+-          ${this.data.prettifiedPath}
+-        </a>
+-      </div>
+-    </div>
+     <cr-link-row class="hr" id="remove-extension"
+         ?hidden="${this.data.mustRemainInstalled}"
+         label="$i18n{itemRemoveExtension}" @click="${this.onRemoveClick_}">
+diff --git a/chrome/browser/resources/extensions/detail_view.ts b/chrome/browser/resources/extensions/detail_view.ts
+index 28e0058..5a4ce49 100644
+--- a/chrome/browser/resources/extensions/detail_view.ts
++++ b/chrome/browser/resources/extensions/detail_view.ts
+@@ -30,7 +30,7 @@ import {loadTimeData} from 'chrome://resources/js/load_time_data.js';
+ import {CrLitElement} from 'chrome://resources/lit/v3_0/lit.rollup.js';
+ import type {PropertyValues} from 'chrome://resources/lit/v3_0/lit.rollup.js';
+ 
+-import {getCss} from './detail_view.css.js';
++import {getCss} from './zelium_detail_view.css.js';
+ import {getHtml} from './detail_view.html.js';
+ import type {ItemDelegate} from './item.js';
+ import {DummyItemDelegate} from './item.js';
 diff --git a/chrome/browser/resources/extensions/error_page.ts b/chrome/browser/resources/extensions/error_page.ts
 index 18f3dbd..245fd90 100644
 --- a/chrome/browser/resources/extensions/error_page.ts

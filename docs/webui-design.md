@@ -410,8 +410,28 @@ neither the `--cr-*` nor the `--color-*` variables reached the tokens. The files
   shortcuts' title is a 44 px row, and its commands start where its name does and end on the
   rail; they started 4 px past the name and ended 20 px from the edge. The code of an error
   sits in a well of the page's color with a hairline edge in both modes, and a selected error or
-  frame takes `--zl-accent` instead of Material blue. "On" in the details reads in the text's
-  color.
+  frame takes `--zl-accent` instead of Material blue.
+- The details page (`zelium_detail_view.css`, and `detail_view.html.ts` in the patch) gives no
+  fact a row of its own that a few words could share. Chromium's had a row for "On" and its
+  switch, a "Description" heading over the description, and a 65 px row each for the version, the
+  size and the source, mostly empty. Now:
+  - The header holds them: the back button and the extension's icon are 28 px squares 8 px from
+    the card's corner, the name (15 px, weight 600) beside them and the switch at the end of their
+    line, on the rail where the switches of the rows below end. Developer mode's Reload and the
+    policy marks stand before the switch, 8 px apart. "On" or "Off" is written only where no
+    switch says it (a crashed extension shows Reload in its place); the switch keeps its
+    accessible name, its disabled state and its policy mark.
+  - The description stands under the name without a heading, muted, wrapped with
+    `text-wrap: pretty` and reaching under the switch. Without a description the header is one
+    44 px row; Chromium wrote "No description" in a row of its own.
+  - The version, the size and the source share the next row, a muted 12 px label over its value,
+    32 px apart, the values in tabular figures. With Developer mode on the ID joins them, in the
+    monospace face at 12 px, which reads as tall as the 13 px values. A cell that doesn't fit wraps
+    to a line of its own, and the ID breaks rather than run out of the card. The row keeps its
+    height while the size loads, and "Loaded from" of an unpacked extension stands under the
+    cells.
+  - The rest (Permissions, Site access, Site settings, the switches, Extension options, Remove
+    extension) are the rows they were, on the 12 px rail and parted by hairlines.
 - The error page is not a card: `error_page.css` does not include `shared_style.css`, so its
   `.page-content` draws nothing and its heading (`#heading`, 40 px with 32 px buttons) stands at
   the top of the page (seen 2026-12-16 with `?errors=` of an extension without errors).
@@ -439,6 +459,16 @@ behind features that are off, so their headers were not seen (the activity log k
 16 px after its back button, and its tabs now follow the header without a gap), and neither were
 the review and MV2 panels over the list, whose paddings are worked out from
 `--cr-section-padding` too.
+
+The details page as it is now was seen on 2026-12-16 in the dev build at 1440x900, dark and light,
+with uBlock Origin, in the screenshots' pixels: the back arrow is centred 22 px from the card's
+start and top, the name and the description start 84 px in, the header's text has 16 px over it and
+14 under it to the hairline, and its switch ends 12 px from the card's end, on the line where the
+switches of the rows end. The strip's labels start on the 12 px rail with 15 px over them and 14
+under the values; with Developer mode on, the ID joins them on the same line and ends 141 px before
+the card's end. The card is 522 px tall where a row for each fact made it 750. Not seen: a long
+description, an extension without one, "Loaded from" of an unpacked extension, a crashed, disabled
+or policy-installed extension, and RTL.
 
 ## History and downloads
 
