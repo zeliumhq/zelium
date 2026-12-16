@@ -504,7 +504,7 @@ index 83b0217..f9affe4 100644
    // Ignore hover changes during native macOS fullscreen transitions.
    bool zen_reveal_paused_ = false;
 diff --git a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
-index d226b78..b0ff5c1 100644
+index d226b78..5475631 100644
 --- a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
 +++ b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
 @@ -45,6 +45,7 @@
@@ -559,15 +559,29 @@ index d226b78..b0ff5c1 100644
    const bool vertical_right_aligned =
        delegate().IsVerticalTabStripRightAligned();
  
-@@ -1156,6 +1165,24 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+@@ -1156,6 +1165,38 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
                  0.0f);
    }
  
++  // zelium: what the side panel placed below takes of the width beside the
++  // strip, on its side, as it is placed there while it slides in or out.
++  // What slides over the page stays over the page's column and leaves the
++  // side panel's top alone, its header with the close button.
++  const bool side_panel_room_leading =
++      horizontal_layout.has_side_panel() &&
++      views().side_panel->IsRightAligned() == base::i18n::IsRTL();
++  const int side_panel_room =
++      horizontal_layout.has_side_panel()
++          ? base::ClampFloor(horizontal_layout.side_panel_width *
++                             views().side_panel->GetAnimationValue())
++          : 0;
 +  // zelium: the window buttons are in the strip that is now placed, or in a
-+  // bar above the page that moves it and what is beside it down.
++  // bar that slides over the page's column, between the strip and the side
++  // panel.
++  gfx::Rect page_column = params.visual_client_area;
++  InsetHorizontal(page_column, side_panel_room, side_panel_room_leading);
 +  if (const auto window_controls = zelium::GetWindowControlsBarLayout(
-+          *views().browser_view, params.visual_client_area,
-+          vertical_tab_strip_bounds)) {
++          *views().browser_view, page_column, vertical_tab_strip_bounds)) {
 +    layout.AddChild(window_controls->view, window_controls->bounds,
 +                    window_controls->visible);
 +    auto strip = layout.children.find(views().vertical_tab_strip_region_view);
@@ -584,7 +598,7 @@ index d226b78..b0ff5c1 100644
    // When the tabstrip isn't at the top or in constrained widths, the top
    // container is laid out before all side panels.
    if (horizontal_layout.force_top_container_to_top &&
-@@ -1442,9 +1469,13 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+@@ -1442,9 +1483,13 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
    // especially obvious in split view, where turning the separator off provides
    // the required top padding.
    const auto& separator_info = layout_data_->separator_info;
@@ -599,7 +613,7 @@ index d226b78..b0ff5c1 100644
            (infobar_visible || !zen.enabled || zen.TopChromeVisible()));
  
    // Updating the top, left and right insets for contents container view when
-@@ -1764,6 +1795,10 @@ void BrowserViewTabbedLayoutImpl::AdjustTopContainerForZenMode(
+@@ -1764,6 +1809,10 @@ void BrowserViewTabbedLayoutImpl::AdjustTopContainerForZenMode(
    if (top_chrome_ratio >= 1.0f || views().browser_view->bounds().y() > 0) {
      return;
    }

@@ -31,14 +31,42 @@ TopEdgeRevealPolicy::Verdict TopEdgeRevealPolicy::OnPointerMove(
   // Not a move that goes nowhere: Aura sends one when what is under the
   // pointer changes, and it took a pointer that came down into the band for
   // one going along it.
-  if (!last_move_ || last_move_->point != point) {
+  const bool moved = !last_move_ || last_move_->point != point;
+  if (moved) {
     previous_move_ = last_move_;
     last_move_ = Move{point, now};
   }
-  return Update(point, pressed, window);
+  Verdict verdict = Evaluate(point, pressed, window);
+  // Nor does such a move open the bar or keep it from closing: the pointer
+  // is where it was, and what moved is what is under it. A side panel closed
+  // with its close button slides out from under the pointer, and the page's
+  // column, with the bar's row in it, comes under it: the open bar stayed,
+  // the window's close button right under the pointer that had just clicked
+  // the side panel's. Nor may the bar wait for its timer then, the window's
+  // close button there for a second click: it closes at once.
+  if (!moved && verdict == Verdict::kReveal) {
+    verdict = window.bar_open && last_verdict_ == Verdict::kHide
+                  ? Verdict::kHideNow
+                  : Verdict::kNone;
+  }
+  return Remember(verdict);
 }
 
 TopEdgeRevealPolicy::Verdict TopEdgeRevealPolicy::Update(
+    const gfx::Point& cursor,
+    bool pressed,
+    const Window& window) {
+  return Remember(Evaluate(cursor, pressed, window));
+}
+
+TopEdgeRevealPolicy::Verdict TopEdgeRevealPolicy::Remember(Verdict verdict) {
+  if (verdict != Verdict::kNone) {
+    last_verdict_ = verdict;
+  }
+  return verdict;
+}
+
+TopEdgeRevealPolicy::Verdict TopEdgeRevealPolicy::Evaluate(
     const gfx::Point& cursor,
     bool pressed,
     const Window& window) {
@@ -157,8 +185,12 @@ bool TopEdgeRevealPolicy::LeftOverTopEdge(base::TimeTicks exited_at,
     }
   }
   // The side edge beside the bar's buttons is the top edge's end. Not when
-  // the tab strip is on that side: the edge is the strip's then.
-  if (!window.strip_on_buttons_side &&
+  // the tab strip is on that side, nor a side panel, which the page's column
+  // stops at: the edge is theirs then.
+  const bool area_at_side_edge = window.buttons_on_right
+                                     ? window.area.right() >= bounds.right()
+                                     : window.area.x() <= bounds.x();
+  if (!window.strip_on_buttons_side && area_at_side_edge &&
       exit.y() < window.area.y() + kCornerReach &&
       (window.buttons_on_right ? exit.x() >= bounds.right() - 1
                                : exit.x() <= bounds.x())) {

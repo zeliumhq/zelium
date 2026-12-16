@@ -194,6 +194,50 @@ it moved ("иногда оно непонятно почему просто ос
   (`GetWindowControlsBarLayout()`); the bar takes nothing off the area beside the strip
   (`WindowControlsBarLayout::height` is 0) and says how far its row reaches over the page
   (`overlay_height`).
+- The bar and the band that opens it span the page's column alone: between the strip and a side
+  panel ("Customize Zelium", bookmarks, reading list), whose header with its close button stays as
+  it is at the window's top. Until 2026-12-16 the bar spanned the side panel's column too and
+  opened over that header, covering its close button. The layout places the side panel after the
+  bar, so it works out first what the side panel will take on its side, as it places it: its width
+  times its animation value (`side_panel_room` in `CalculateProposedLayout()`), and gives the bar
+  the area beside the strip less that (`page_column`). The bar's bounds and the area the reveal
+  policy looks at (`TopEdgeRevealPolicy::Window::area`) are that column, so as the side panel
+  slides in, is resized or slides out the bar follows the page's edge, and with the side panel
+  closed it reaches the window's corner again. With the side panel on the buttons' side:
+  - the buttons are at the end of the column, right beside the side panel;
+  - the top edge above the side panel doesn't open the bar, nor does a pointer that comes into
+    the window or leaves it over the top edge or the side edge there: those edges are the side
+    panel's, as the side edge beside a strip on the buttons' side is the strip's;
+  - the open bar closes for a pointer that goes onto the side panel as for one that goes onto the
+    page, 600 ms after it left the row. A side panel closed with its close button slides out from
+    under the pointer, and the column with the bar's row comes under it, the window's close button
+    right where the pointer clicked: the bar closes at once then, without its slide
+    (`TopEdgeRevealPolicy::Verdict::kHideNow`, `WindowControls::Close()`), before its buttons get
+    under the pointer, so a second click doesn't close the window. A move to where the pointer
+    was, which Aura sends when what is under the pointer changes, neither opens the bar nor keeps
+    it (`OnPointerMove()`): until 2026-12-16 the open bar stayed for as long as the pointer rested
+    there, the window's close button under it;
+  - the button at the column's end gets no extra room (`GetWantedEdgeRoom()`): the page card
+    reaches the side panel there, and the button's 40 DIP are above the card's edge, as the
+    other buttons are. The bar's row and the side panel's frame are one surface, and the card's
+    top that the bar rounds below its row ends at the side panel as the card does.
+
+  A side panel on the strip's side, between the strip and the page, takes its room off that end
+  of the column, and the buttons stay in the window's corner. Nothing of the side panel changes:
+  no strip above it, no buttons in its header. With "Hide the top bar too" the toolbar on top
+  stops at the side panel in the same way ([`frameless.md`](frameless.md)).
+
+  Verified on 2026-12-16 in the VM under sway, 1440x900, with "Customize Zelium" open, the
+  rounded frame on and off: the pointer going up over the side panel, along the top edge above it
+  and onto its close button leaves the bar closed; the top edge above the page opens it over the
+  column alone, its close button about 19 DIP from the card's edge beside the side panel, the
+  card's rounded corner meeting the side panel; with the side panel closed it reaches the window's
+  corner again. In 40 frames of the side panel closing under the open bar the buttons follow the
+  column's end, and the bar is gone in the frame where its row reaches the pointer on the side
+  panel's close button. The side panel on the left (`side_panel.is_right_aligned` false) leaves
+  the buttons in the window's corner and its top edge doesn't open the bar; with the sidebar on
+  the right the buttons stay in its first row. Buttons on the left are covered by the unit tests
+  only (`TopEdgeRevealPolicyTest`, both sides).
 - Over a page card (the rounded frame) the row takes in the 8 DIP room the card keeps from the
   window's edge, so what shows of the card starts right under the row, 40 DIP down (44 with
   spacious density). Below the row the bar paints the top of the card as it is with the bar

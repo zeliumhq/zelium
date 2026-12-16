@@ -34,9 +34,12 @@ namespace zelium {
 // Otherwise they are in a bar above the page that is closed most of the time.
 // It opens when the pointer rests on the window's top edge above the page,
 // and slides down over the page, which stays where it is, and closes shortly
-// after the pointer leaves it. The open bar is as tall as the toolbar's first
-// row in the strip and has the buttons in its corner, which is the window's;
-// the rest of it moves the window as a title bar does. Over a page card the
+// after the pointer leaves it. It lies over the page's column alone, between
+// the strip and a side panel: the side panel's header with its close button
+// stays as it is, and its top edge doesn't open the bar. The open bar is as
+// tall as the toolbar's first row in the strip and has the buttons in its
+// corner, which is the window's, or the column's beside a side panel; the
+// rest of it moves the window as a title bar does. Over a page card the
 // row takes in the room the card keeps from the window's edge, and below it
 // the bar rounds the top of what shows of the card, so the page looks as it
 // does under a toolbar.
@@ -71,8 +74,9 @@ bool AreWindowControlsShown(const BrowserView* browser_view);
 void UpdateWindowControls(BrowserView& browser_view, bool enabled);
 
 // How the browser's layout places the view with the buttons; null when they
-// are off. `page_area` is the part of the browser view beside the tab strip
-// and `strip_bounds` the strip's place.
+// are off. `page_area` is the page's column: the part of the browser view
+// beside the tab strip and beside a side panel, as much of it as shows while
+// it slides. `strip_bounds` is the strip's place.
 std::optional<WindowControlsBarLayout> GetWindowControlsBarLayout(
     const views::View& browser_view,
     const gfx::Rect& page_area,

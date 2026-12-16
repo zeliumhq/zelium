@@ -785,6 +785,15 @@ bool BrowserViewParts::RevealFromCursor(const gfx::Point& cursor,
   if (!toolbar_in_strip && view.zen_mode_enabled_) {
     return false;
   }
+  // The top bar that slides over the page stops at a side panel, whose top
+  // edge doesn't bring it: a pointer there is on its way to the side panel's
+  // header, which the bar would cover. A pointer on the window's border is at
+  // the edge beside it. See top_bar_over_page.h.
+  if (at_top && view.top_container_ && IsTopBarOverPage(&view)) {
+    const gfx::Rect top_bar = view.top_container_->GetMirroredBounds();
+    const int x = std::clamp(cursor.x(), 0, std::max(0, view.width() - 1));
+    at_top = x >= top_bar.x() && x < top_bar.right();
+  }
   // The pointer that hid the sidebar brings it back once it has left where
   // the sidebar was, see HideStripAfterDocked().
   if (suppress_side_reveal_ && !view.zen_mode_enabled_) {

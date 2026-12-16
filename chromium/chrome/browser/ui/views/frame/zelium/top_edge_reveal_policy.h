@@ -30,6 +30,10 @@ namespace zelium {
 // the page. The open bar stays while the pointer is on its row, and closes
 // kHideDelay after it left the row, for the page or out of the window.
 //
+// All of that only above the page's column (Window::area), between the tab
+// strip and a side panel: the top edge above either is theirs, as is the
+// side edge beside them, and the bar would cover the side panel's header.
+//
 // See docs/compact-layout.md, "In a bar that slides over the page".
 class TopEdgeRevealPolicy {
  public:
@@ -81,8 +85,10 @@ class TopEdgeRevealPolicy {
   struct Window {
     // The browser view's bounds, in its own coordinates.
     gfx::Rect bounds;
-    // The part of the browser view beside the tab strip, as last laid out.
-    // The bar opens at its top.
+    // The page's column, as last laid out: the part of the browser view
+    // beside the tab strip and beside a side panel, as much of it as shows
+    // while it slides in or out. The bar opens at its top, and lies over it
+    // alone.
     gfx::Rect area;
     // The strip's place as last laid out while it floats over the page (a
     // hidden sidebar, compact mode's unpinned one); empty otherwise.
@@ -116,6 +122,9 @@ class TopEdgeRevealPolicy {
     kReveal,
     // Let the bar close kHideDelay from now, unless it is closing already.
     kHide,
+    // Close the bar at once, without its slide: its row came under a pointer
+    // that had left it and hasn't moved since, see OnPointerMove().
+    kHideNow,
   };
 
   TopEdgeRevealPolicy();
@@ -126,7 +135,10 @@ class TopEdgeRevealPolicy {
   // The pointer moved to `point`, or came into the window there, at `now`,
   // with a mouse button `pressed` or not. A pressed button is a drag (a text
   // selection, a scrollbar) that only passes by: it doesn't open the bar but
-  // may keep it.
+  // may keep it. A move to where the pointer was, which Aura sends when what
+  // is under the pointer changes, may let the bar close but neither opens it
+  // nor keeps it: kNone then, or kHideNow when the open bar's row came under
+  // a pointer that had left it, with the window's close button maybe.
   Verdict OnPointerMove(const gfx::Point& point,
                         base::TimeTicks now,
                         bool pressed,
@@ -180,6 +192,13 @@ class TopEdgeRevealPolicy {
   // towards the middle of the window.
   static bool IsNearControls(int x, int reach, const Window& window);
 
+  // What Update() says, without remembering it.
+  Verdict Evaluate(const gfx::Point& cursor,
+                   bool pressed,
+                   const Window& window);
+  // Keeps `verdict` as the last one said, unless it is kNone, and returns it.
+  Verdict Remember(Verdict verdict);
+
   // The pointer's last two moves over the window.
   std::optional<Move> last_move_;
   std::optional<Move> previous_move_;
@@ -188,6 +207,8 @@ class TopEdgeRevealPolicy {
   // Whether the pointer came into the window from out of it and has stayed
   // in the band along the top edge since.
   bool arriving_ = false;
+  // What OnPointerMove() or Update() last said other than kNone.
+  Verdict last_verdict_ = Verdict::kNone;
 };
 
 }  // namespace zelium

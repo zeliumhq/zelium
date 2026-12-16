@@ -27,6 +27,9 @@ void PrintTo(TopEdgeRevealPolicy::Verdict verdict, std::ostream* os) {
     case TopEdgeRevealPolicy::Verdict::kHide:
       *os << "kHide";
       return;
+    case TopEdgeRevealPolicy::Verdict::kHideNow:
+      *os << "kHideNow";
+      return;
   }
 }
 
@@ -43,6 +46,9 @@ constexpr int kStripWidth = 300;
 constexpr int kButtonsWidth = 3 * 40;
 constexpr int kBarHeight = 40;
 constexpr int kSpaciousBarHeight = 44;
+// A side panel such as "Customize" or "Bookmarks", as wide as Chromium's
+// default.
+constexpr int kSidePanelWidth = 320;
 // A mouse that reports 125 times a second.
 constexpr base::TimeDelta kStep = base::Milliseconds(8);
 
@@ -80,8 +86,9 @@ class TopEdgeRevealPolicyTest : public testing::TestWithParam<bool> {
   }
 
   // Moves the pointer to P(x, y) `after` its last move. The bar opens on
-  // kReveal, as WindowControls opens it; it stays open on kHide, whose timer
-  // the tests leave running, and closes with CloseBar().
+  // kReveal, as WindowControls opens it, and closes on kHideNow; it stays
+  // open on kHide, whose timer the tests leave running, and closes with
+  // CloseBar().
   Verdict MoveTo(int x,
                  int y,
                  base::TimeDelta after = kStep,
@@ -91,6 +98,8 @@ class TopEdgeRevealPolicyTest : public testing::TestWithParam<bool> {
         policy_->OnPointerMove(P(x, y), now_, pressed, window_);
     if (verdict == Verdict::kReveal) {
       window_.bar_open = true;
+    } else if (verdict == Verdict::kHideNow) {
+      window_.bar_open = false;
     }
     return verdict;
   }
@@ -124,6 +133,20 @@ class TopEdgeRevealPolicyTest : public testing::TestWithParam<bool> {
 
   // The hide timer fired.
   void CloseBar() { window_.bar_open = false; }
+
+  // A side panel kSidePanelWidth wide on the buttons' side of the window, or
+  // on the strip's, `shown` of it in sight as it slides in or out: the page's
+  // column stops where it begins, as the browser's layout gives it. Returns
+  // the side panel's first x on the buttons' side, as P() takes it.
+  int ShowSidePanel(double shown, bool on_buttons_side = true) {
+    const int room = static_cast<int>(kSidePanelWidth * shown);
+    window_.area = on_buttons_side
+                       ? R(kStripWidth, 0, kWindowWidth - kStripWidth - room,
+                           kWindowHeight)
+                       : R(kStripWidth + room, 0,
+                           kWindowWidth - kStripWidth - room, kWindowHeight);
+    return kWindowWidth - room;
+  }
 
   std::unique_ptr<TopEdgeRevealPolicy> policy_ =
       std::make_unique<TopEdgeRevealPolicy>();
@@ -351,6 +374,73 @@ TEST_P(TopEdgeRevealPolicyTest, MoveThatGoesNowhereKeepsLastStep) {
   EXPECT_TRUE(policy_->IsHeadingUp(window_));
 }
 
+// Nor does such a move open the bar: what moved is what is under the
+// pointer. A side panel closed with its close button slides out from under
+// the pointer, and the page's column, where the bar opens, comes under it.
+TEST_P(TopEdgeRevealPolicyTest, MoveThatGoesNowhereDoesNotOpen) {
+  // Up to the side panel's close button, in the band above the side panel.
+  ShowSidePanel(1.0);
+  MoveTo(1100, 200);
+  EXPECT_EQ(Verdict::kHide, MoveTo(1100, 4));
+  ASSERT_TRUE(policy_->IsHeadingUp(window_));
+  // A click closes the side panel: the pointer is above the page's column.
+  ShowSidePanel(0.0);
+  EXPECT_EQ(Verdict::kNone, MoveTo(1100, 4));
+  EXPECT_FALSE(window_.bar_open);
+  // Its next move opens the bar as it would have anyway.
+  EXPECT_EQ(Verdict::kReveal, MoveTo(1100, 3));
+}
+
+// The bar opened on the way, and the pointer went on to the side panel's
+// close button, off the bar's row, and clicked it. The side panel slides out,
+// and the bar's row comes under the pointer, the window's close button for a
+// second click: the bar closes at once, not by its timer.
+TEST_P(TopEdgeRevealPolicyTest, RowThatComesUnderPointerClosesBar) {
+  ShowSidePanel(1.0);
+  MoveTo(820, 200);
+  ASSERT_EQ(Verdict::kReveal, MoveTo(820, 4));
+  EXPECT_EQ(Verdict::kHide, MoveTo(1180, 16));
+  // Half way out the side panel is still under the pointer.
+  ShowSidePanel(0.5);
+  EXPECT_EQ(Verdict::kHide, MoveTo(1180, 16));
+  ShowSidePanel(0.0);
+  EXPECT_EQ(Verdict::kHideNow, MoveTo(1180, 16));
+  EXPECT_FALSE(window_.bar_open);
+  // Nor does the pointer at rest open it again.
+  EXPECT_NE(Verdict::kReveal, MoveTo(1180, 16));
+  EXPECT_FALSE(window_.bar_open);
+}
+
+// The open bar stays under a pointer that rests on its row, whatever moves
+// under the pointer, until a side panel comes under it.
+TEST_P(TopEdgeRevealPolicyTest, PointerAtRestOnRowKeepsBar) {
+  MoveTo(1000, 200);
+  ASSERT_EQ(Verdict::kReveal, MoveTo(1000, 4));
+  EXPECT_EQ(Verdict::kReveal, MoveTo(1000, 16));
+  EXPECT_EQ(Verdict::kNone, MoveTo(1000, 16));
+  EXPECT_TRUE(window_.bar_open);
+  // A side panel slides in under it: the bar closes by its timer.
+  ShowSidePanel(1.0);
+  EXPECT_EQ(Verdict::kHide, MoveTo(1000, 16));
+  // The side panel closes before then, and the bar's row is back under the
+  // pointer: the bar closes at once.
+  ShowSidePanel(0.0);
+  EXPECT_EQ(Verdict::kHideNow, MoveTo(1000, 16));
+}
+
+// Update(), a look again at the resting pointer after the window or the bar
+// moved, counts as a move does: the row it found off the pointer, which then
+// comes back under it, closes the bar at once.
+TEST_P(TopEdgeRevealPolicyTest, LookAgainCountsForRowThatComesUnderPointer) {
+  MoveTo(1000, 200);
+  ASSERT_EQ(Verdict::kReveal, MoveTo(1000, 4));
+  EXPECT_EQ(Verdict::kReveal, MoveTo(1000, 16));
+  ShowSidePanel(1.0);
+  EXPECT_EQ(Verdict::kHide, policy_->Update(P(1000, 16), false, window_));
+  ShowSidePanel(0.0);
+  EXPECT_EQ(Verdict::kHideNow, MoveTo(1000, 16));
+}
+
 // A pressed button is a drag that only passes by: no bar for it.
 TEST_P(TopEdgeRevealPolicyTest, PressedButtonDoesNotOpen) {
   MoveTo(600, 200);
@@ -440,6 +530,127 @@ TEST_P(TopEdgeRevealPolicyTest, AboveFloatingStripDoesNotOpen) {
   EXPECT_EQ(Verdict::kReveal, MoveTo(strip_end, 1));
   // Once the bar is open, the strip hangs under its row.
   EXPECT_EQ(Verdict::kReveal, MoveTo(100, 20));
+}
+
+// The bar lies over the page's column alone. Above a side panel on the
+// buttons' side the pointer is on its way to the side panel's header, its
+// close button in the window's corner: the bar would cover it.
+TEST_P(TopEdgeRevealPolicyTest, AboveSidePanelDoesNotOpen) {
+  const int side_panel = ShowSidePanel(1.0);
+  MoveTo(side_panel + 100, 200);
+  EXPECT_EQ(Verdict::kHide, MoveTo(side_panel + 100, 4));
+  // Up to its close button, and against the very top edge.
+  EXPECT_EQ(Verdict::kHide, MoveTo(kWindowWidth - 20, 2));
+  EXPECT_EQ(Verdict::kHide, MoveTo(kWindowWidth - 20, 0));
+  EXPECT_EQ(Verdict::kHide, MoveTo(side_panel, 0));
+  EXPECT_FALSE(window_.bar_open);
+  EXPECT_FALSE(policy_->WantsBar(P(side_panel, 2), false, window_));
+  // Nor on the window's border above it.
+  EXPECT_FALSE(policy_->WantsBar(P(kWindowWidth + 10, 2), false, window_));
+  // Along the top edge onto the page's column, right beside the side panel,
+  // where the buttons are now.
+  EXPECT_EQ(Verdict::kReveal, MoveTo(side_panel - 1, 0));
+  EXPECT_TRUE(window_.bar_open);
+}
+
+// The buttons are at the end of the page's column, beside the side panel: a
+// pointer that comes into the window over the top edge right above them opens
+// the bar, one that comes in above the side panel doesn't.
+TEST_P(TopEdgeRevealPolicyTest, ArrivalAboveSidePanelDoesNotOpen) {
+  const int side_panel = ShowSidePanel(1.0);
+  EXPECT_EQ(Verdict::kHide, MoveTo(side_panel + 10, 3));
+  EXPECT_EQ(Verdict::kHide, MoveTo(kWindowWidth - 20, 1));
+  EXPECT_FALSE(window_.bar_open);
+
+  Reset();
+  EXPECT_EQ(Verdict::kReveal, MoveTo(side_panel - 10, 3));
+
+  // Within kArrivalReach of the buttons that moved with the column's end.
+  const int reach_start =
+      side_panel - kButtonsWidth - TopEdgeRevealPolicy::kArrivalReach;
+  Reset();
+  EXPECT_EQ(Verdict::kReveal, MoveTo(reach_start, 2));
+  Reset();
+  EXPECT_EQ(Verdict::kHide, MoveTo(reach_start - 1, 2));
+}
+
+// The edges of the window above and beside a side panel are the side panel's:
+// a pointer that leaves over them is on its way out over the side panel, not
+// to the buttons. Over the top edge above the page's column it still opens
+// the bar.
+TEST_P(TopEdgeRevealPolicyTest, LeavingOverSidePanelDoesNotOpen) {
+  const int side_panel = ShowSidePanel(1.0);
+  // Over the top edge above the side panel, within kCornerReach of the
+  // buttons.
+  EXPECT_FALSE(FlickOut(
+      {{side_panel + 40, 100}, {side_panel + 40, 60}, {side_panel + 40, 20}}));
+  // At 45° through the window's corner, over the side panel's side edge.
+  Reset();
+  EXPECT_FALSE(FlickOut({{1100, 140}, {1140, 100}, {1180, 60}}));
+  // Out over the side edge 51 DIP below the corner.
+  Reset();
+  EXPECT_FALSE(FlickOut({{1120, 130}, {1160, 90}}));
+  // Over the top edge right above the buttons.
+  Reset();
+  EXPECT_TRUE(FlickOut(
+      {{side_panel - 60, 100}, {side_panel - 60, 60}, {side_panel - 60, 20}}));
+  // At an angle from the page into the top edge above the side panel: its
+  // last steps lead there, not to the buttons.
+  Reset();
+  EXPECT_FALSE(FlickOut(
+      {{side_panel - 60, 100}, {side_panel - 20, 60}, {side_panel + 20, 20}}));
+}
+
+// The open bar closes for a pointer that goes onto the side panel, as for
+// one that goes onto the page: the side panel's header is no part of its
+// row.
+TEST_P(TopEdgeRevealPolicyTest, OpenBarClosesOverSidePanel) {
+  const int side_panel = ShowSidePanel(1.0);
+  MoveTo(side_panel - 60, 200);
+  ASSERT_EQ(Verdict::kReveal, MoveTo(side_panel - 60, 4));
+  EXPECT_EQ(Verdict::kReveal, MoveTo(side_panel - 1, 20));
+  EXPECT_EQ(Verdict::kHide, MoveTo(side_panel, 20));
+  EXPECT_EQ(Verdict::kHide, MoveTo(kWindowWidth - 20, 20));
+  // Back on the row before the timer fired, it stays.
+  EXPECT_EQ(Verdict::kReveal, MoveTo(side_panel - 20, 20));
+}
+
+// As the side panel slides in or out the page's column follows it, and so
+// does where the bar opens: a pointer at rest in the band is above the side
+// panel once it came in under it. Closed, the corner is the bar's again.
+TEST_P(TopEdgeRevealPolicyTest, SlidingSidePanelMovesColumnEnd) {
+  // A quarter of it in sight: 80 DIP.
+  ShowSidePanel(0.25);
+  MoveTo(1100, 200);
+  ASSERT_EQ(Verdict::kReveal, MoveTo(1100, 4));
+  // Half of it: 160 DIP, and the pointer is above it.
+  ShowSidePanel(0.5);
+  EXPECT_EQ(Verdict::kHide, policy_->Update(P(1100, 4), false, window_));
+  CloseBar();
+  EXPECT_EQ(Verdict::kHide, MoveTo(1100, 3));
+
+  // Gone: the window's corner and its side edge open the bar again.
+  ShowSidePanel(0.0);
+  Reset();
+  EXPECT_EQ(Verdict::kReveal, MoveTo(1180, 3));
+  Reset();
+  EXPECT_TRUE(FlickOut({{1100, 140}, {1140, 100}, {1180, 60}}));
+}
+
+// A side panel on the strip's side, between the strip and the page, leaves
+// the buttons in the window's corner: the top edge above it doesn't open the
+// bar, and the corner does as before.
+TEST_P(TopEdgeRevealPolicyTest, SidePanelBesideStripKeepsCorner) {
+  ShowSidePanel(1.0, /*on_buttons_side=*/false);
+  MoveTo(kStripWidth + 100, 200);
+  EXPECT_EQ(Verdict::kHide, MoveTo(kStripWidth + 100, 4));
+  EXPECT_EQ(Verdict::kHide, MoveTo(kStripWidth + kSidePanelWidth - 1, 3));
+  EXPECT_EQ(Verdict::kReveal, MoveTo(kStripWidth + kSidePanelWidth, 2));
+
+  Reset();
+  EXPECT_EQ(Verdict::kReveal, MoveTo(1180, 3));
+  Reset();
+  EXPECT_TRUE(FlickOut({{1100, 140}, {1140, 100}, {1180, 60}}));
 }
 
 // No bar where the frame draws no title bar, nor with the buttons in the

@@ -27,7 +27,13 @@ class View;
 // its room. It takes no events: the page under it does. The window buttons
 // are zelium's, in the room the toolbar leaves them, and slide with it
 // (GetWindowControlsOnTopBarLayout() in window_controls.h); the frame's are
-// not shown. See docs/frameless.md.
+// not shown. Like that bar, the top bar lies over the page's column alone,
+// beside a side panel, whose header with its close button it would cover:
+// the layout leaves the side panel out of the top container's width, the
+// buttons at its end, its corner on that side is square, and the top edge
+// above a side panel that slides out doesn't bring it
+// (BrowserViewParts::RevealFromCursor()); an open one keeps it out. See
+// docs/frameless.md.
 namespace zelium {
 
 // Whether the top bar of `browser_view` slides over the page: it hides with

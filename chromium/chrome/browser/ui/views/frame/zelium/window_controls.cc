@@ -291,7 +291,8 @@ class WindowControlsBar : public views::View,
   // The bar's corner at the window's edge is the window's, as the top
   // container's is where it reaches the window's top
   // (BrowserViewTabbedLayoutImpl::ConfigureTopContainerBackground()), so a
-  // window with rounded corners keeps that one rounded under the bar.
+  // window with rounded corners keeps that one rounded under the bar. Not
+  // where the top bar stops at a side panel, short of the window's edge.
   void UpdateTopBarCorners() {
     if (!top_bar_background_) {
       return;
@@ -300,7 +301,8 @@ class WindowControlsBar : public views::View,
     const views::View* const top_container = parent();
     const views::View* const browser_view =
         top_container ? top_container->parent() : nullptr;
-    if (browser_view && browser_view->y() == 0) {
+    if (browser_view && browser_view->y() == 0 &&
+        ReachesWindowEdge(*top_container)) {
       // The corners are the bar's own, which mirror in a right-to-left
       // window; the buttons' side is the desktop's.
       corners[AreButtonsOnRightInLayout() ? CornerOrientation::kTopTrailing
@@ -528,7 +530,9 @@ class WindowControlsBar : public views::View,
   // Over the page only where there is such a card and such a corner: not in
   // a maximized window, whose corners are square, nor without a card at the
   // window's top, with the rounded frame off or the bookmarks bar above the
-  // page, where the page's own edge is the window's.
+  // page, where the page's own edge is the window's. Nor beside a side panel,
+  // where the bar stops short of the window's edge: the card reaches the side
+  // panel, and the button is in line with the card's side as it is.
   int GetWantedEdgeRoom() const {
     if (in_strip_) {
       return strip_edge_room_;
@@ -537,9 +541,24 @@ class WindowControlsBar : public views::View,
       return 0;
     }
     const views::Widget* const widget = GetWidget();
-    return widget && !widget->IsMaximized() && GetCardsUnder().has_value()
+    return widget && !widget->IsMaximized() && ReachesWindowEdge(*this) &&
+                   GetCardsUnder().has_value()
                ? kSidebarEdgeInset
                : 0;
+  }
+
+  // Whether `view`, the bar over the page or the top container of the top
+  // bar, a child of the browser view, reaches the window's edge on the
+  // buttons' side: not when it stops at a side panel there. In the layout's
+  // coordinates, as AreButtonsOnRightInLayout().
+  static bool ReachesWindowEdge(const views::View& view) {
+    const views::View* const browser_view = view.parent();
+    if (!browser_view) {
+      return false;
+    }
+    return AreButtonsOnRightInLayout()
+               ? view.bounds().right() >= browser_view->width()
+               : view.x() <= 0;
   }
 
   // What `button` is wider by on the side of the window's edge, as the
@@ -718,8 +737,8 @@ class WindowControls : public ui::EventObserver,
     }
   }
 
-  // `page_area` is the part of the browser view beside the tab strip and
-  // `strip_bounds` the strip's place, empty without one.
+  // `page_area` is the page's column, beside the tab strip and a side panel,
+  // and `strip_bounds` the strip's place, empty without one.
   std::optional<WindowControlsBarLayout> GetBarLayout(
       const gfx::Rect& page_area,
       const gfx::Rect& strip_bounds) {
@@ -801,6 +820,16 @@ class WindowControls : public ui::EventObserver,
                         toolbar.height())
             : gfx::Rect(area.x(), toolbar.y(),
                         std::max(0, toolbar.x() - area.x()), toolbar.height());
+    // Whether the top container reaches the window's edge or stops at a side
+    // panel is worked out after this, and the bar's place in it may stay as
+    // it was: a side panel on the buttons' side at the window's left moves
+    // the top container alone. The bar's corner there follows once the
+    // layout is done.
+    if (!corners_check_factory_.HasWeakPtrs()) {
+      base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+          FROM_HERE, base::BindOnce(&WindowControls::UpdateTopBarCorners,
+                                    corners_check_factory_.GetWeakPtr()));
+    }
     return WindowControlsBarLayout{
         .view = bar,
         .bounds = room,
@@ -948,6 +977,14 @@ class WindowControls : public ui::EventObserver,
     }
   }
 
+  // See GetTopBarLayout().
+  void UpdateTopBarCorners() {
+    WindowControlsBar* const bar = this->bar();
+    if (bar && strip_state_.on_top_bar) {
+      bar->UpdateTopBarCorners();
+    }
+  }
+
   // How tall the bar over the page is right now, all of it.
   int GetOpenHeight() const {
     const WindowControlsBar* const bar = this->bar();
@@ -1072,6 +1109,7 @@ class WindowControls : public ui::EventObserver,
     monitor_.reset();
     sync_factory_.InvalidateWeakPtrs();
     layout_check_factory_.InvalidateWeakPtrs();
+    corners_check_factory_.InvalidateWeakPtrs();
     leave_check_factory_.InvalidateWeakPtrs();
     hide_timer_.Stop();
     // Stopping the animation mustn't reach the browser view.
@@ -1157,6 +1195,11 @@ class WindowControls : public ui::EventObserver,
       case TopEdgeRevealPolicy::Verdict::kHide:
         StartHideTimer();
         return;
+      case TopEdgeRevealPolicy::Verdict::kHideNow:
+        // Without the slide as well, whose buttons would pass under the
+        // pointer, the window's close button for a second click.
+        Close();
+        return;
     }
   }
 
@@ -1197,7 +1240,8 @@ class WindowControls : public ui::EventObserver,
   // pointer on the bar.
   void HideNow() { Close(); }
 
-  // Without the slide: the window lost its title bar.
+  // Without the slide: the window lost its title bar, or the bar's row came
+  // under a pointer that rests, see ApplyVerdict().
   void Close() {
     hide_timer_.Stop();
     revealed_ = false;
@@ -1208,8 +1252,8 @@ class WindowControls : public ui::EventObserver,
   const raw_ref<BrowserView> browser_view_;
   std::unique_ptr<views::EventMonitor> monitor_;
   views::ViewTracker bar_tracker_;
-  // The part of the browser view beside the tab strip, as last laid out. The
-  // bar opens at its top.
+  // The page's column, beside the tab strip and a side panel, as last laid
+  // out. The bar opens at its top.
   gfx::Rect area_;
   // The strip's place as last laid out, while compact mode floats it.
   gfx::Rect floating_strip_;
@@ -1230,6 +1274,8 @@ class WindowControls : public ui::EventObserver,
   base::WeakPtrFactory<WindowControls> sync_factory_{this};
   // For a CheckAfterLayout() after a layout.
   base::WeakPtrFactory<WindowControls> layout_check_factory_{this};
+  // For an UpdateTopBarCorners() after a layout of the top bar.
+  base::WeakPtrFactory<WindowControls> corners_check_factory_{this};
   // For a CheckPointerLeft() after a mouse-exited event.
   base::WeakPtrFactory<WindowControls> leave_check_factory_{this};
 };

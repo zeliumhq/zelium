@@ -100,6 +100,24 @@ was left to hide the top.
     usual width. The background's corner at the window's edge is the window's where the browser
     view reaches the window's top, as the top container's is
     (`ConfigureTopContainerBackground()`), so a window with rounded corners keeps that one.
+  - Like the bar with the window buttons ([`compact-layout.md`](compact-layout.md)), the top bar
+    lies over the page's column alone and stops at a side panel, whose header with its close
+    button it covered until 2026-12-16. The layout takes what the side panel takes on its side,
+    as it places it, off the top container's width (`side_panel_room` in
+    `CalculateProposedLayout()`), as Chromium lays its toolbar out beside a side panel that is as
+    tall as the toolbar. The toolbar is narrower while a side panel is open, the window buttons
+    are at its end beside the side panel, and its corner there is square, the top container's
+    (`ConfigureTopContainerBackground()`) and the buttons' (`UpdateTopBarCorners()`). The room
+    the frame asks for at the window's corner (`trailing_exclusion` with the buttons on the right)
+    comes with the top bar's end: `BrowserLayoutParams::InsetHorizontal()` takes it off with the
+    side panel's width, which would let the toolbar fill the column and leave the buttons no
+    room, so the layout puts it back on that side. A side panel keeps the top bar out as zen mode
+    keeps its top chrome for one (`BrowserView::HasOpenBubbleFromTopContainer()`); while it slides
+    out, the top edge above it doesn't bring the bar (`BrowserViewParts::RevealFromCursor()`).
+    Verified on 2026-12-16 in the VM under sway with "Customize Zelium" open: the toolbar ends at
+    the side panel with the window buttons, its corner there square, the side panel's header as
+    it is; a click on the side panel's close button lets the top bar slide away while the side
+    panel slides out, before the bar's close button gets to the resting pointer.
 
   Verified on 2026-12-13 in the VM under sway, toolbar on top and the sidebar hidden: in 15 frames
   of the bar opening the page's heading stays at the same height; the buttons come down with the
