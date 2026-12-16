@@ -247,11 +247,38 @@ still the system's, as an extension's icon within the extensions container).
 - The item stays among its zone's children, which lay it out no more
   (`kViewIgnoredByLayoutKey`); an `ItemSlot` as large as the item stands where it would land and
   shows the item's hover plate there (its highlight path, `kColorToolbarInkDropHover`): in a row
-  with room to spare nothing else would tell where the item goes. The
-  slot goes to the row nearer to the item's middle, to the zone whose items are nearer, by the
-  middle between two neighbouring zones' items (an empty zone counts from its end, and the foot's
-  empty middle from where the item would be in it, see above), before the first item whose
-  middle is past the item's.
+  with room to spare nothing else would tell where the item goes.
+- The slot goes to the row nearer to the item's middle, and there to the place where the item
+  would be nearest to where it is drawn (`ResolveDrop()` in `sidebar_toolbar_drop.cc`, plain
+  geometry with unit tests of its own). Every place the item can land in the row, before, between
+  and after the items of each zone, and the foot's empty middle where it has the room (see above),
+  is a landing: where the item's middle would be once it is there, with the items beside it moved
+  aside as the layout moves them. In the zone the slot is in, the slot changes places with the
+  items between where it is and where it goes; in another zone, it takes its room and the spacing
+  beside the item it lands beside, and the zone's items move away from the end they are packed
+  to, both ways by half in a zone packed to its middle. It keeps out of what a zone beside it
+  shows that keeps its room first (the first row's zone at the window's edge; in the foot the end,
+  then the middle), `kZoneGap` from it, and stays within the row. The item's middle is where it
+  is drawn, and as far past the strip's side as the pointer takes it. The slot's own place counts
+  4 DIP nearer (`kDropStickiness`), so a pointer resting between two places doesn't flick the slot
+  between them, and the slot looks again only when the item moved.
+- Until 2026-12-16 the slot went before the first item whose middle was past the item's, in the
+  zone whose items were nearer by the middle between two zones' items. The dragged item is drawn
+  within the strip, so a wide item's middle never gets near the strip's ends: the extensions with
+  a few of them pinned, 160 DIP of a 260 DIP strip, have their middle between 80 and 180, and could
+  reach neither the foot's start (its boundary at about 29) nor either side of the profile button
+  (from about 224), nor a place beside a small item such as History. Against where the item would
+  land every place is the nearest one somewhere: with the foot's start and middle empty and the
+  profile at its end, the extensions' middle would be at 88 at the start, 130 in the middle, 142
+  before the profile and 172 after it. A button now changes places with its neighbour halfway to
+  where it would be there, and 2 DIP more, rather than once past the neighbour's middle, as a tab
+  does in Chromium's strip.
+- In a row too full for the item, the items that give way to its slot are hidden while it is
+  there, and the places between them are at one spot: of those only the outer ones are in reach.
+  The extensions above, in the first row of a 260 DIP strip, land before, between and after the
+  app menu and the toggle, and before and after back, forward and reload, not between them.
+  Places that would come out of order there are evened out, so that they never go back from right
+  to left.
 - When the slot moves the toolbar is laid out at once and every item that moved slides from where
   it was seen to its new place (`ZoneMotion`, a FLIP of layer transforms), on the strip's spring:
   critically damped, 320 ms, as the rows move (docs/strip-motion.md). A change while they move

@@ -74,6 +74,8 @@ zelium_frame_sources = [
   "zelium/sidebar_toolbar.cc",
   "zelium/sidebar_toolbar_drag.cc",
   "zelium/sidebar_toolbar_drag.h",
+  "zelium/sidebar_toolbar_drop.cc",
+  "zelium/sidebar_toolbar_drop.h",
   "zelium/sidebar_toolbar_items.cc",
   "zelium/sidebar_toolbar_items.h",
   "zelium/sidebar_toolbar_layout.cc",
@@ -96,4 +98,7 @@ zelium_frame_sources = [
 ]
 
 # Sources of :unit_tests.
-zelium_frame_unit_tests = [ "zelium/top_edge_reveal_policy_unittest.cc" ]
+zelium_frame_unit_tests = [
+  "zelium/sidebar_toolbar_drop_unittest.cc",
+  "zelium/top_edge_reveal_policy_unittest.cc",
+]

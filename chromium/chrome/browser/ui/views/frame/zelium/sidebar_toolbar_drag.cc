@@ -24,6 +24,7 @@
 #include "chrome/browser/ui/views/extensions/extensions_toolbar_desktop.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/frame/zelium/sidebar_toolbar.h"
+#include "chrome/browser/ui/views/frame/zelium/sidebar_toolbar_drop.h"
 #include "chrome/browser/ui/views/frame/zelium/sidebar_toolbar_items.h"
 #include "chrome/browser/ui/views/frame/zelium/sidebar_toolbar_motion.h"
 #include "chrome/browser/ui/views/frame/zelium/sidebar_toolbar_zones.h"
@@ -54,6 +55,8 @@
 #include "ui/views/animation/ink_drop_host.h"
 #include "ui/views/controls/button/button.h"
 #include "ui/views/controls/button/button_controller.h"
+#include "ui/views/layout/flex_layout.h"
+#include "ui/views/layout/layout_types.h"
 #include "ui/views/view.h"
 #include "ui/views/view_class_properties.h"
 #include "ui/views/view_tracker.h"
@@ -107,145 +110,149 @@ size_t GetSlotIndex(const views::View& slot, const views::View& item) {
   return index;
 }
 
-// The edge toward the other zone of its row of what `zone` shows, but the
-// dragged item and its slot. An empty zone has its items' end there.
-float GetContentEdge(const ToolbarView& toolbar,
-                     const SidebarZone& zone,
-                     const views::View& item,
-                     const views::View& slot,
-                     bool right) {
-  std::optional<float> edge;
+// Which of a row's zones keeps its room when the row is too full for
+// everything, as LayoutSidebarToolbar() lays them out: in the first row the
+// zone at the window's edge, in the foot its end, then its middle. The others
+// give way to them.
+int GetDropPriority(Zone zone) {
+  switch (zone) {
+    case Zone::kTopNear:
+    case Zone::kFootCenter:
+      return 1;
+    case Zone::kFootEnd:
+      return 2;
+    case Zone::kTopFar:
+    case Zone::kFootStart:
+    case Zone::kAboveFoot:
+      return 0;
+  }
+}
+
+// What `zone` shows, but the dragged `item`, and where its `slot` is, for
+// ResolveDrop().
+DropZone DescribeZone(const ToolbarView& toolbar,
+                      const SidebarZone& zone,
+                      const views::View& item,
+                      const views::View& slot) {
+  const gfx::RectF bounds = GetLayoutRect(toolbar, zone);
+  DropZone drop;
+  drop.left = bounds.x();
+  drop.right = bounds.right();
+  if (zone.layout().main_axis_alignment() == views::LayoutAlignment::kCenter) {
+    drop.packing = DropPacking::kCenter;
+  } else {
+    drop.packing = zone.aligned_to_end() != zone.GetMirrored()
+                       ? DropPacking::kRight
+                       : DropPacking::kLeft;
+  }
+  drop.mirrored = zone.GetMirrored();
+  drop.spacing = zone.spacing();
+  drop.priority = GetDropPriority(zone.zone());
+  drop.needs_room_when_empty = zone.zone() == Zone::kFootCenter;
   for (const views::View* const child : zone.children()) {
-    if (child == &item || child == &slot || !IsLaidOut(*child)) {
+    if (child == &item || child == &slot) {
       continue;
     }
-    const gfx::RectF rect = GetLayoutRect(toolbar, *child);
-    edge = right ? std::max(edge.value_or(rect.right()), rect.right())
-                 : std::min(edge.value_or(rect.x()), rect.x());
+    // An item with no width shows nothing to land beside.
+    if (IsLaidOut(*child) && child->width() > 0) {
+      const gfx::RectF rect = GetLayoutRect(toolbar, *child);
+      drop.items.push_back({drop.count, rect.x(), rect.right()});
+    }
+    ++drop.count;
   }
-  if (edge) {
-    return *edge;
+  if (slot.parent() == &zone) {
+    const gfx::RectF rect = GetLayoutRect(toolbar, slot);
+    drop.slot = DropItem{GetSlotIndex(slot, item), rect.x(), rect.right()};
   }
-  const gfx::RectF rect = GetLayoutRect(toolbar, zone);
-  const bool items_at_right = zone.aligned_to_end() != zone.GetMirrored();
-  return items_at_right ? rect.right() : rect.x();
+  return drop;
 }
 
-// Whether `zone` shows anything but the dragged `item` and its `slot`: an
-// item with a width, as IsAboveFootShown() counts them.
-bool ShowsOtherItems(const SidebarZone& zone,
-                     const views::View& item,
-                     const views::View& slot) {
-  return std::ranges::any_of(zone.children(), [&](const views::View* child) {
-    return child != &item && child != &slot && IsLaidOut(*child) &&
-           child->GetPreferredSize().width() > 0;
-  });
+// Where the items of the zones of `row` reach on screen, the slot's among
+// them: from the first to the last, or the edge of a zone that shows none.
+// Every row's outermost items are at the strip's edge inset.
+void SpanRow(DropRow& row) {
+  bool first = true;
+  const auto take = [&](float left, float right) {
+    row.left = first ? left : std::min(row.left, left);
+    row.right = first ? right : std::max(row.right, right);
+    first = false;
+  };
+  for (const DropZone& zone : row.zones) {
+    if (zone.items.empty() && !zone.slot) {
+      take(zone.left, zone.right);
+      continue;
+    }
+    for (const DropItem& item : zone.items) {
+      take(item.left, item.right);
+    }
+    if (zone.slot) {
+      take(zone.slot->left, zone.slot->right);
+    }
+  }
 }
 
-// Where an item dragged to `at` would land. The row nearer to it; of the
-// row's zones, the one whose items are nearer; in the zone, before the
-// first item whose middle is past it. The row above the foot has one zone,
-// and is where it would be when it has nothing to show: an item dragged
-// there opens it. The foot's middle is a zone to land in while it shows
-// items, and while it shows none, where the room between what the foot's
-// start and end show holds the item with kZoneGap on either side: the item
-// lands where LayoutSidebarToolbar() then puts it, in the middle of the strip
-// or as near to it as that room allows, and nothing else in the foot gives
-// way for it. Without that room an item dragged there goes to the start or
-// the end, as before there was a middle.
+// Where an item dragged with its middle at `at` lands: the row nearer to it,
+// and there the place where it would be nearest to `at`, see
+// sidebar_toolbar_drop.h. The row above the foot is where it would be when
+// it has nothing to show: an item dragged there opens it, but only one taken
+// well into it, not one that strays above the foot's edge. The foot's middle
+// is a zone to land in while it shows items, and while it shows none, where
+// the room between what the foot's start and end show holds the item with
+// kZoneGap on either side: the item lands where LayoutSidebarToolbar() then
+// puts it, in the middle of the strip or as near to it as that room allows,
+// and nothing else in the foot gives way for it.
 std::optional<SlotPlace> ResolveSlot(const ToolbarView& toolbar,
                                      const views::View& item,
                                      const views::View& slot,
                                      const gfx::PointF& at) {
-  const std::array<std::vector<Zone>, 3> rows = {
+  const std::array<std::vector<Zone>, 3> row_zones = {
       {{Zone::kTopNear, Zone::kTopFar},
        {Zone::kAboveFoot},
        {Zone::kFootStart, Zone::kFootCenter, Zone::kFootEnd}}};
-  std::vector<SidebarZone*> best;
-  float best_distance = 0;
-  for (const std::vector<Zone>& row : rows) {
-    std::vector<SidebarZone*> zones;
-    for (const Zone zone : row) {
+  std::vector<DropRow> rows;
+  std::vector<std::vector<SidebarZone*>> views_of_rows;
+  std::optional<size_t> above_foot;
+  std::optional<size_t> foot;
+  for (const std::vector<Zone>& zones : row_zones) {
+    DropRow row;
+    std::vector<SidebarZone*> views_of_row;
+    for (const Zone zone : zones) {
       SidebarZone* const view = FindZone(toolbar, zone);
       if (view && view->GetVisible()) {
-        zones.push_back(view);
+        row.zones.push_back(DescribeZone(toolbar, *view, item, slot));
+        views_of_row.push_back(view);
       }
     }
-    if (zones.empty()) {
+    if (views_of_row.empty()) {
       continue;
     }
-    float distance = std::abs(
-        at.y() - GetLayoutRect(toolbar, *zones.front()).CenterPoint().y());
-    // An empty row above the foot opens only for an item taken well into
-    // it, not for one that strays above the foot's edge.
-    if (zones.front()->zone() == Zone::kAboveFoot &&
-        !IsAboveFootShown(toolbar)) {
-      distance += kAboveFootHeight / 4.0f;
+    row.center_y =
+        GetLayoutRect(toolbar, *views_of_row.front()).CenterPoint().y();
+    SpanRow(row);
+    if (zones.front() == Zone::kAboveFoot) {
+      above_foot = rows.size();
+      if (!IsAboveFootShown(toolbar)) {
+        row.extra_distance = kAboveFootHeight / 4.0f;
+      }
+    } else if (zones.front() == Zone::kFootStart) {
+      foot = rows.size();
     }
-    if (best.empty() || distance < best_distance) {
-      best = std::move(zones);
-      best_distance = distance;
-    }
+    rows.push_back(std::move(row));
+    views_of_rows.push_back(std::move(views_of_row));
   }
-  if (best.empty()) {
+  // The row above the foot has the foot's room: its zone is as wide as its
+  // items, in the middle.
+  if (above_foot && foot) {
+    rows[*above_foot].left = rows[*foot].left;
+    rows[*above_foot].right = rows[*foot].right;
+  }
+
+  const std::optional<DropPlace> place =
+      ResolveDrop(rows, kZoneGap, item.width(), at.x(), at.y());
+  if (!place) {
     return std::nullopt;
   }
-
-  // The row's zones from left to right on screen, each with the span of what
-  // it shows but the item and its slot. An empty zone's span is where its
-  // items start.
-  struct Span {
-    raw_ptr<SidebarZone> zone;
-    float left = 0;
-    float right = 0;
-  };
-  std::vector<Span> spans;
-  SidebarZone* empty_center = nullptr;
-  for (SidebarZone* const zone : best) {
-    if (zone->zone() == Zone::kFootCenter &&
-        !ShowsOtherItems(*zone, item, slot)) {
-      empty_center = zone;
-      continue;
-    }
-    spans.push_back(
-        {zone, GetContentEdge(toolbar, *zone, item, slot, /*right=*/false),
-         GetContentEdge(toolbar, *zone, item, slot, /*right=*/true)});
-  }
-  std::ranges::sort(spans, {}, [&](const Span& span) {
-    return GetLayoutRect(toolbar, *span.zone).CenterPoint().x();
-  });
-  if (empty_center && spans.size() == 2) {
-    const float width = item.width();
-    const float least = spans[0].right + kZoneGap;
-    const float most = spans[1].left - kZoneGap - width;
-    if (least <= most) {
-      const float x =
-          std::clamp((toolbar.width() - width) / 2.0f, least, most);
-      spans.insert(spans.begin() + 1, {empty_center, x, x + width});
-    }
-  }
-  // Of two neighbours, the one whose span is nearer.
-  size_t nearest = 0;
-  while (nearest + 1 < spans.size() &&
-         at.x() >= (spans[nearest].right + spans[nearest + 1].left) / 2) {
-    ++nearest;
-  }
-  SidebarZone* const zone = spans[nearest].zone;
-
-  SlotPlace place{zone, 0};
-  for (const views::View* const child : zone->children()) {
-    if (child == &item || child == &slot) {
-      continue;
-    }
-    if (IsLaidOut(*child)) {
-      const float middle = GetLayoutRect(toolbar, *child).CenterPoint().x();
-      if (zone->GetMirrored() ? at.x() > middle : at.x() < middle) {
-        return place;
-      }
-    }
-    ++place.index;
-  }
-  return place;
+  return SlotPlace{views_of_rows[place->row][place->zone], place->index};
 }
 
 // Puts the slot at `place`.
@@ -470,6 +477,8 @@ class ItemDragger : public ui::EventHandler, public gfx::AnimationDelegate {
     gfx::PointF pointer;
     // From the item's origin to the pointer.
     gfx::Vector2dF grab;
+    // The item's middle as Follow() last looked for its slot.
+    std::optional<gfx::PointF> resolved_at;
     bool dragging = false;
     // Put back while the button is still down: the rest of the press is
     // swallowed.
@@ -688,8 +697,19 @@ class ItemDragger : public ui::EventHandler, public gfx::AnimationDelegate {
       return;
     }
     const gfx::RectF rect = GetDraggedRect(*toolbar, *item);
-    const std::optional<SlotPlace> place =
-        ResolveSlot(*toolbar, *item, *slot, rect.CenterPoint());
+    // Where it lands goes by its middle as drawn, and as far past the
+    // strip's side as the pointer takes it: an item nearly as wide as the
+    // strip has little room to move in it.
+    const gfx::PointF middle(
+        drag_->pointer.x() - drag_->grab.x() + item->width() / 2.0f,
+        rect.CenterPoint().y());
+    // Only once the item moved, not at every step of the lift: the layout a
+    // slot that moved made is no reason for it to move again.
+    std::optional<SlotPlace> place;
+    if (drag_->resolved_at != middle) {
+      drag_->resolved_at = middle;
+      place = ResolveSlot(*toolbar, *item, *slot, middle);
+    }
     ZoneMotion& motion = ZoneMotion::For(*toolbar);
     if (place && (slot->parent() != place->zone ||
                   GetSlotIndex(*slot, *item) != place->index)) {
