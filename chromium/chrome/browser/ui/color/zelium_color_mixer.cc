@@ -288,6 +288,19 @@ void AddZeliumColorMixer(ui::ColorProvider* provider,
     mixer[ui::kColorLinkForegroundPressed] = {control.foreground};
     mixer[ui::kColorLinkForegroundOnBubbleFooter] = {control.foreground};
     mixer[ui::kColorLinkForegroundPressedOnBubbleFooter] = {control.foreground};
+
+    // A tooltip is a small card of the settings' secondary fill with the
+    // text's colour and a bubble's hairline, dark in the dark theme, where
+    // Chromium's was the desktop's and often white (docs/bubbles.md).
+    mixer[ui::kColorTooltipBackground] = {control.secondary};
+    mixer[ui::kColorTooltipForeground] = {control.foreground};
+
+    // The pin of the extensions menu takes the colour of the menu's other
+    // icons, not Google's blue; its glyph says whether the extension is
+    // pinned (docs/extensions-menu.md).
+    mixer[kColorExtensionMenuPinButtonIcon] = {kColorExtensionMenuIcon};
+    mixer[kColorExtensionMenuPinButtonIconDisabled] = {
+        kColorExtensionMenuIconDisabled};
   }
   // The page: a hairline around it and a soft shadow under it.
   mixer[kColorZeliumPageOutline] = for_surface(

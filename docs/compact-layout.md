@@ -389,7 +389,9 @@ left of the window and the profile menu below the screen. The toolbar sets
 `views::kKeepAnchoredBubblesInWindowKey` (`ui/views/bubble/bubble_keep_in_window.h`) while it is in
 the strip; a bubble anchored in it mirrors to stay inside the anchor's window. The profile menu
 also caps its height by the room below its button except on Windows, so it measures the room
-above its button too when it is kept in the window.
+above its button too when it is kept in the window. An extension's popup sizes its page by the
+room of the best corner of its button inside the window (`ExtensionPopup::GetMaxBounds()`, see
+[`extensions-menu.md`](extensions-menu.md)).
 
 ## The address popup is wider than the field
 

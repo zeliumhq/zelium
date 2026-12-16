@@ -14,6 +14,53 @@ index c4b166a..a2c3f64 100644
    if (token < views::ShapeContextTokens::kShapeContextTokenEnd) {
      return LayoutProvider::GetCornerRadiusMetric(token, size);
    }
+diff --git a/chrome/browser/ui/views/controls/hover_button.cc b/chrome/browser/ui/views/controls/hover_button.cc
+index 8cb18ed..93dbd70 100644
+--- a/chrome/browser/ui/views/controls/hover_button.cc
++++ b/chrome/browser/ui/views/controls/hover_button.cc
+@@ -41,6 +41,16 @@ std::unique_ptr<views::Border> CreateBorderWithVerticalSpacing(
+       gfx::Insets::VH(vertical_spacing, horizontal_spacing));
+ }
+ 
++// zelium: paints `view` over the ink drop, which is a layer over everything of
++// the button's that has none. Chromium's faint fill hardly showed over a
++// label; zelium's is a menu row's translucent grey and dimmed one from 227 to
++// 158 in the dark theme (docs/bubbles.md). Text in a layer of its own has no
++// subpixel antialiasing.
++void PaintOverInkDrop(views::View* view) {
++  view->SetPaintToLayer();
++  view->layer()->SetFillsBoundsOpaquely(false);
++}
++
+ // The vertical space that must exist on the top and the bottom of the item
+ // to ensure the proper spacing is maintained between items when stacking
+ // vertically.
+@@ -123,6 +133,10 @@ HoverButton::HoverButton()
+                            ui::EF_RIGHT_MOUSE_BUTTON);
+   button_controller()->set_notify_action(
+       views::ButtonController::NotifyAction::kOnRelease);
++
++  // zelium: the label over the fill under the pointer, as the icon is.
++  label()->SetSubpixelRenderingEnabled(false);
++  PaintOverInkDrop(label());
+ }
+ 
+ HoverButton::HoverButton(PressedCallback callback, const std::u16string& text)
+@@ -220,6 +234,14 @@ HoverButton::HoverButton(PressedCallback callback, Params params)
+       views::kMarginsKey,
+       gfx::Insets::VH(
+           params.add_vertical_label_spacing ? item_vertical_spacing : 0, 0));
++  // zelium: the title and the lines under it over the fill under the pointer.
++  for (views::Label* const text : {title_.get(), subtitle_.get(),
++                                   footer_.get()}) {
++    if (text) {
++      text->SetSubpixelRenderingEnabled(false);
++    }
++  }
++  PaintOverInkDrop(label_wrapper.get());
+   label_wrapper_ = AddChildView(std::move(label_wrapper));
+   // Observe |label_wrapper_| bounds changes to ensure the HoverButton tooltip
+   // is kept in sync with the size.
 diff --git a/chrome/browser/ui/views/controls/rich_hover_button.cc b/chrome/browser/ui/views/controls/rich_hover_button.cc
 index efce464..872ebe4 100644
 --- a/chrome/browser/ui/views/controls/rich_hover_button.cc
@@ -165,6 +212,66 @@ index adac5fb..fa597aa 100644
  }
  
  SkRRect FocusRing::RingRectFromPathRect(const SkRect& rect) const {
+diff --git a/ui/views/corewm/tooltip_aura.cc b/ui/views/corewm/tooltip_aura.cc
+index bd11f5f..531ab2b 100644
+--- a/ui/views/corewm/tooltip_aura.cc
++++ b/ui/views/corewm/tooltip_aura.cc
+@@ -9,6 +9,7 @@
+ 
+ #include "base/i18n/rtl.h"
+ #include "base/memory/raw_ptr.h"
++#include "base/memory/weak_ptr.h"
+ #include "base/strings/string_split.h"
+ #include "build/build_config.h"
+ #include "ui/accessibility/ax_enums.mojom.h"
+@@ -80,8 +81,22 @@ class TooltipAura::TooltipWidget : public Widget {
+     tooltip_view_ = SetContentsView(std::move(tooltip_view));
+   }
+ 
++  // zelium: the tooltip takes the colours of the window it is shown for,
++  // with that window's theme and colour mode. It has no parent to inherit
++  // them from and took the desktop's, so a dark browser on a light desktop
++  // showed white tooltips (docs/bubbles.md).
++  void SetOwner(Widget* owner) {
++    owner_ = owner ? owner->GetWeakPtr() : base::WeakPtr<Widget>();
++  }
++
++  // Widget:
++  const ui::ColorProvider* GetColorProvider() const override {
++    return owner_ ? owner_->GetColorProvider() : Widget::GetColorProvider();
++  }
++
+  private:
+   raw_ptr<TooltipViewAura> tooltip_view_ = nullptr;
++  base::WeakPtr<Widget> owner_;
+ };
+ 
+ // static
+@@ -218,6 +233,7 @@ void TooltipAura::CreateTooltipWidget(const gfx::Rect& bounds,
+   params.init_properties_container.SetProperty(aura::client::kOwnedWindowAnchor,
+                                                anchor);
+ 
++  widget_->SetOwner(Widget::GetTopLevelWidgetForNativeView(tooltip_window_));
+   widget_->Init(std::move(params));
+ }
+ 
+diff --git a/ui/views/corewm/tooltip_view_aura.cc b/ui/views/corewm/tooltip_view_aura.cc
+index 71b6a79..e528ae4 100644
+--- a/ui/views/corewm/tooltip_view_aura.cc
++++ b/ui/views/corewm/tooltip_view_aura.cc
+@@ -33,9 +33,11 @@ TooltipViewAura::TooltipViewAura()
+   render_text_->SetMultiline(true);
+ 
+   SetBackground(views::CreateSolidBackground(ui::kColorTooltipBackground));
++  // zelium: the edge is a bubble's hairline, not a line in the text's colour,
++  // which framed a dark tooltip in white (docs/bubbles.md).
+   SetBorder(views::CreatePaddedBorder(
+       views::CreateSolidBorder(kTooltipBorderThickness,
+-                               ui::kColorTooltipForeground),
++                               ui::kColorBubbleBorder),
+       kBorderInset - gfx::Insets(kTooltipBorderThickness)));
+ 
+   GetViewAccessibility().SetRole(ax::mojom::Role::kTooltip);
 diff --git a/ui/views/window/dialog_client_view.cc b/ui/views/window/dialog_client_view.cc
 index 43ca82e..2c472a2 100644
 --- a/ui/views/window/dialog_client_view.cc

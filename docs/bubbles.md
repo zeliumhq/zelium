@@ -27,8 +27,15 @@ A row of page info and of the other bubbles that use `RichHoverButton` (the cook
 and security pages, the content settings bubble's rows) washes as a menu row does: in Sonora's
 `secondary_hover`, 4 DIP in from the bubble's sides with 2 DIP between rows, and rounded at 6 DIP,
 the card's 10 less those 4, so that the corners are concentric. Chromium filled the row from edge to
-edge. Other `HoverButton`s keep their rectangles, since some, as in the extensions menu, stand in a
-row with other buttons.
+edge. Other `HoverButton`s keep their rectangles unless their bubble rounds them, as the extensions
+menu does (`docs/extensions-menu.md`).
+
+The text of a `HoverButton` stays in its colour under the pointer. The fill is the button's ink
+drop, a layer over everything of the button's that paints without one, and the icon has a layer
+but the label didn't: Chromium's faint fill hardly showed over it, Sonora's translucent grey dimmed
+a name in the extensions menu from 227 to 158 in the dark theme. The label, or the column of the
+title and the lines under it, paints to a layer of its own over the fill (`hover_button.cc`),
+without subpixel antialiasing, which a layer that isn't opaque can't have.
 
 ## Controls
 
@@ -64,6 +71,16 @@ a click. A dialog focuses one of its buttons as it opens, and page info the Back
 it opens, and Chromium ringed them after the click that did it (Cancel in the Install app dialog).
 Outside bubbles a focus set directly, as in the toolbar's keyboard mode, comes from the keyboard,
 so buttons there keep their rings, and so do text fields everywhere.
+
+## Tooltips
+
+A tooltip is a small card in the settings' `secondary` fill with the text's colour and the
+hairline of a bubble (`kColorTooltip*`, and `tooltip_view_aura.cc` for the edge, which Chromium
+drew in the text's colour). The tooltip's widget has no parent and took the desktop's colours, so a
+dark browser on a light desktop showed white tooltips framed in black; it takes the colours of the
+window it is shown for (`tooltip_aura.cc`), and so the browser's theme and colour mode. The tooltips
+of the WebUI pages (`cr-tooltip` with `zelium-ui`, `docs/webui-design.md`) are drawn by the page
+and keep their inverted card.
 
 ## Colours
 
