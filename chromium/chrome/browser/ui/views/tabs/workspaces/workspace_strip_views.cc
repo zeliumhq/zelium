@@ -62,6 +62,7 @@
 #include "ui/views/controls/button/label_button.h"
 #include "ui/views/controls/button/md_text_button.h"
 #include "ui/views/controls/label.h"
+#include "ui/views/controls/menu/menu_icons.h"
 #include "ui/views/controls/menu/menu_runner.h"
 #include "ui/views/controls/menu/menu_types.h"
 #include "ui/views/controls/textfield/textfield.h"
@@ -548,7 +549,14 @@ class NewTabRowMenuModel : public NewTabButtonMenuModel {
     AddRadioItemWithStringId(kAtTop, IDS_ZELIUM_NEW_TAB_AT_TOP, kPlaceGroup);
     AddRadioItemWithStringId(kAtBottom, IDS_ZELIUM_NEW_TAB_AT_BOTTOM,
                              kPlaceGroup);
-    AddItemWithStringId(kHide, IDS_ZELIUM_NEW_TAB_HIDE);
+    AddItemWithStringIdAndIcon(kHide, IDS_ZELIUM_NEW_TAB_HIDE,
+                               views::GetMenuIcon(views::MenuIcon::kEyeOff));
+    // Lucide icons, as every menu's items have; the items above take their
+    // commands' (docs/menus.md).
+    SetIcon(*GetIndexOfCommandId(kAtTop),
+            views::GetMenuIcon(views::MenuIcon::kArrowUpToLine));
+    SetIcon(*GetIndexOfCommandId(kAtBottom),
+            views::GetMenuIcon(views::MenuIcon::kArrowDownToLine));
   }
 
   // ui::SimpleMenuModel::Delegate:

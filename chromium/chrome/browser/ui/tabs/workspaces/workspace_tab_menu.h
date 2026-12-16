@@ -13,10 +13,13 @@
 class TabStripModel;
 
 namespace ui {
+class ImageModel;
 class SimpleMenuModel;
 }  // namespace ui
 
 namespace zelium {
+
+struct Workspace;
 
 // Commands of the tab context menu for workspaces, which TabStripModel doesn't
 // have. Their ids follow the Essentials' (essentials_menu.h).
@@ -55,6 +58,12 @@ std::optional<bool> IsWorkspaceTabCommandEnabled(
 bool ExecuteWorkspaceTabCommand(int command_id,
                                 TabStripModel& tab_strip,
                                 tabs::TabInterface* context_tab);
+
+// The icon of `workspace`'s item in a menu: its emoji, or for one without
+// lucide's small circle, as the dot that stands for it in the switcher, so the
+// names line up after the icons' column as every menu's labels do
+// (docs/menus.md).
+ui::ImageModel GetWorkspaceMenuIcon(const Workspace& workspace);
 
 }  // namespace zelium
 

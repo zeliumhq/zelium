@@ -1,3 +1,232 @@
+diff --git a/chrome/browser/download/BUILD.gn b/chrome/browser/download/BUILD.gn
+index ee93f34..66cc9cb 100644
+--- a/chrome/browser/download/BUILD.gn
++++ b/chrome/browser/download/BUILD.gn
+@@ -323,7 +323,10 @@ source_set("impl") {
+ 
+   if (!is_android && !is_chromeos) {
+     sources += [ "download_ui_context_menu.cc" ]
+-    deps += [ "//chrome/browser/download/bubble" ]
++    deps += [
++      "//chrome/browser/download/bubble",
++      "//ui/views",
++    ]
+   }
+ 
+   if (is_chromeos) {
+diff --git a/chrome/browser/download/download_ui_context_menu.cc b/chrome/browser/download/download_ui_context_menu.cc
+index d493d89..34ac906 100644
+--- a/chrome/browser/download/download_ui_context_menu.cc
++++ b/chrome/browser/download/download_ui_context_menu.cc
+@@ -5,6 +5,7 @@
+ #include "chrome/browser/download/download_ui_context_menu.h"
+ 
+ #include <memory>
++#include <optional>
+ 
+ #include "base/feature_list.h"
+ #include "base/metrics/histogram_functions.h"
+@@ -22,9 +23,83 @@
+ #include "ui/base/ui_base_features.h"
+ #include "ui/gfx/color_palette.h"
+ #include "ui/menus/simple_menu_model.h"
++#include "ui/views/controls/menu/menu_icons.h"
+ 
+ using InsecureDownloadStatus = download::DownloadItem::InsecureDownloadStatus;
+ 
++namespace {
++
++// zelium: the lucide icon of a download's command, as every menu's items have
++// (docs/menus.md). `done` is whether "Open" opens the file now or once it is
++// done.
++std::optional<views::MenuIcon> GetDownloadCommandIcon(int command_id,
++                                                      bool done) {
++  using views::MenuIcon;
++  switch (static_cast<DownloadCommands::Command>(command_id)) {
++    case DownloadCommands::SHOW_IN_FOLDER:
++      return MenuIcon::kFolderOpen;
++    case DownloadCommands::OPEN_WHEN_COMPLETE:
++      return done ? MenuIcon::kFile : MenuIcon::kFileClock;
++    case DownloadCommands::ALWAYS_OPEN_TYPE:
++      return MenuIcon::kRepeat;
++    case DownloadCommands::PLATFORM_OPEN:
++    case DownloadCommands::BYPASS_DEEP_SCANNING:
++    case DownloadCommands::BYPASS_DEEP_SCANNING_AND_OPEN:
++      return MenuIcon::kSquareArrowOutUpRight;
++    case DownloadCommands::OPEN_WITH:
++      return MenuIcon::kAppWindow;
++    case DownloadCommands::CANCEL:
++    case DownloadCommands::CANCEL_DEEP_SCAN:
++      return MenuIcon::kX;
++    case DownloadCommands::PAUSE:
++      return MenuIcon::kPause;
++    case DownloadCommands::RESUME:
++      return MenuIcon::kPlay;
++    case DownloadCommands::RETRY:
++      return MenuIcon::kRotateCw;
++    case DownloadCommands::DISCARD:
++      return MenuIcon::kTrash;
++    case DownloadCommands::KEEP:
++      return MenuIcon::kFileCheck;
++    case DownloadCommands::DEEP_SCAN:
++      return MenuIcon::kScanSearch;
++    case DownloadCommands::REVIEW:
++      return MenuIcon::kEye;
++    case DownloadCommands::LEARN_MORE_SCANNING:
++    case DownloadCommands::LEARN_MORE_INTERRUPTED:
++    case DownloadCommands::LEARN_MORE_INSECURE_DOWNLOAD:
++    case DownloadCommands::LEARN_MORE_DOWNLOAD_BLOCKED:
++      return MenuIcon::kInfo;
++    case DownloadCommands::OPEN_SAFE_BROWSING_SETTING:
++    case DownloadCommands::OPEN_HELIUM_SERVICES:
++      return MenuIcon::kSettings;
++    case DownloadCommands::COPY_TO_CLIPBOARD:
++      return MenuIcon::kCopy;
++    case DownloadCommands::COPY_DOWNLOAD_LINK:
++      return MenuIcon::kLink;
++    case DownloadCommands::OPEN_WITH_MEDIA_APP:
++    case DownloadCommands::EDIT_WITH_MEDIA_APP:
++      return std::nullopt;
++  }
++  return std::nullopt;
++}
++
++// Gives the items of `model` that have no icon their command's. The item of a
++// policy that opens downloads keeps the policy's.
++void SetDownloadMenuIcons(ui::SimpleMenuModel& model, bool done) {
++  for (size_t index = 0; index < model.GetItemCount(); ++index) {
++    if (!model.GetIconAt(index).IsEmpty()) {
++      continue;
++    }
++    if (const std::optional<views::MenuIcon> icon =
++            GetDownloadCommandIcon(model.GetCommandIdAt(index), done)) {
++      model.SetIcon(index, views::GetMenuIcon(*icon));
++    }
++  }
++}
++
++}  // namespace
++
+ DownloadUiContextMenu::~DownloadUiContextMenu() {
+   DetachFromDownloadItem();
+ }
+@@ -88,6 +163,9 @@ ui::SimpleMenuModel* DownloadUiContextMenu::GetMenuModel() {
+   } else {
+     model = GetInProgressMenuModel(is_download);
+   }
++  // zelium: fills only items without an icon, so a model kept from before
++  // keeps the icon of the "Open" label it was built with.
++  SetDownloadMenuIcons(*model, download_->IsDone());
+   RecordCommandsEnabled(model);
+   return model;
+ }
+diff --git a/chrome/browser/extensions/extension_context_menu_model.cc b/chrome/browser/extensions/extension_context_menu_model.cc
+index f8fe669..4d55b9b 100644
+--- a/chrome/browser/extensions/extension_context_menu_model.cc
++++ b/chrome/browser/extensions/extension_context_menu_model.cc
+@@ -5,6 +5,7 @@
+ #include "chrome/browser/extensions/extension_context_menu_model.h"
+ 
+ #include <memory>
++#include <optional>
+ 
+ #include "base/feature_list.h"
+ #include "base/functional/bind.h"
+@@ -87,6 +88,7 @@
+ #include "chrome/browser/ui/interaction/browser_elements.h"
+ #include "ui/base/interaction/element_identifier.h"
+ #include "ui/base/interaction/element_tracker.h"
++#include "ui/views/controls/menu/menu_icons.h"
+ #endif
+ 
+ static_assert(BUILDFLAG(ENABLE_EXTENSIONS_CORE));
+@@ -355,6 +357,71 @@ class UninstallDialogHelper : public ExtensionUninstallDialog::Delegate {
+   std::unique_ptr<ExtensionUninstallDialog> uninstall_dialog_;
+ };
+ 
++#if !BUILDFLAG(IS_ANDROID)
++// zelium: the lucide icon of an item of an extension's menu, as every menu's
++// items have (docs/menus.md). The extension's own items take none.
++std::optional<views::MenuIcon> GetExtensionMenuIcon(int command_id,
++                                                    bool is_pinned) {
++  using views::MenuIcon;
++  switch (command_id) {
++    case ExtensionContextMenuModel::HOME_PAGE:
++      return MenuIcon::kPuzzle;
++    case ExtensionContextMenuModel::OPTIONS:
++      return MenuIcon::kSettings;
++    case ExtensionContextMenuModel::TOGGLE_VISIBILITY:
++      return is_pinned ? MenuIcon::kPinOff : MenuIcon::kPin;
++    case ExtensionContextMenuModel::UNINSTALL:
++      return MenuIcon::kTrash;
++    case ExtensionContextMenuModel::MANAGE_EXTENSIONS:
++      return MenuIcon::kWrench;
++    case ExtensionContextMenuModel::INSPECT_POPUP:
++      return MenuIcon::kSquareMousePointer;
++    case ExtensionContextMenuModel::PAGE_ACCESS_CANT_ACCESS:
++      return MenuIcon::kEyeOff;
++    case ExtensionContextMenuModel::PAGE_ACCESS_SUBMENU:
++      return MenuIcon::kShield;
++    case ExtensionContextMenuModel::PAGE_ACCESS_RUN_ON_CLICK:
++      return MenuIcon::kMousePointerClick;
++    case ExtensionContextMenuModel::PAGE_ACCESS_RUN_ON_SITE:
++      return MenuIcon::kGlobe;
++    case ExtensionContextMenuModel::PAGE_ACCESS_RUN_ON_ALL_SITES:
++      return MenuIcon::kEarth;
++    case ExtensionContextMenuModel::PAGE_ACCESS_LEARN_MORE:
++      return MenuIcon::kInfo;
++    case ExtensionContextMenuModel::PAGE_ACCESS_ALL_EXTENSIONS_GRANTED:
++      return MenuIcon::kCircleCheck;
++    case ExtensionContextMenuModel::PAGE_ACCESS_ALL_EXTENSIONS_BLOCKED:
++      return MenuIcon::kBan;
++    case ExtensionContextMenuModel::PAGE_ACCESS_PERMISSIONS_PAGE:
++      return MenuIcon::kSlidersHorizontal;
++    case ExtensionContextMenuModel::VIEW_WEB_PERMISSIONS:
++      return MenuIcon::kEye;
++    case ExtensionContextMenuModel::POLICY_INSTALLED:
++      return MenuIcon::kBuilding2;
++    case ExtensionContextMenuModel::TOGGLE_SIDE_PANEL_VISIBILITY:
++      return MenuIcon::kPanelRight;
++    case ExtensionContextMenuModel::RATE_EXTENSION:
++      return MenuIcon::kStar;
++    default:
++      return std::nullopt;
++  }
++}
++
++// Gives the items of `model` that have no icon theirs. Those a policy sets
++// keep the policy's.
++void SetExtensionMenuIcons(ui::SimpleMenuModel& model, bool is_pinned) {
++  for (size_t index = 0; index < model.GetItemCount(); ++index) {
++    if (!model.GetIconAt(index).IsEmpty()) {
++      continue;
++    }
++    if (const std::optional<views::MenuIcon> icon =
++            GetExtensionMenuIcon(model.GetCommandIdAt(index), is_pinned)) {
++      model.SetIcon(index, views::GetMenuIcon(*icon));
++    }
++  }
++}
++#endif  // !BUILDFLAG(IS_ANDROID)
++
+ }  // namespace
+ 
+ DEFINE_CLASS_ELEMENT_IDENTIFIER_VALUE(ExtensionContextMenuModel,
+@@ -402,6 +469,14 @@ void ExtensionContextMenuModel::Init(const Extension* extension,
+     InitMenu(extension, can_show_icon_in_toolbar);
+   }
+ 
++#if !BUILDFLAG(IS_ANDROID)
++  // zelium: lucide icons (docs/menus.md).
++  SetExtensionMenuIcons(*this, is_pinned_);
++  if (page_access_submenu_) {
++    SetExtensionMenuIcons(*page_access_submenu_, is_pinned_);
++  }
++#endif
++
+   RecordUkmForExtension(extension->url(),
+                         ExtensionUsageAction::kContextMenuInit);
+ }
 diff --git a/chrome/browser/helium_flag_entries.h b/chrome/browser/helium_flag_entries.h
 index 27797bf..5dc2bac 100644
 --- a/chrome/browser/helium_flag_entries.h
@@ -13,30 +242,31 @@ index 27797bf..5dc2bac 100644
       FEATURE_VALUE_TYPE(blink::features::kHeliumMiddleClickAutoscroll)},
  #if BUILDFLAG(ENTERPRISE_CACHE_ENCRYPTION)
 diff --git a/chrome/browser/renderer_context_menu/BUILD.gn b/chrome/browser/renderer_context_menu/BUILD.gn
-index 691b776..0a62056 100644
+index 691b776..1b514aa 100644
 --- a/chrome/browser/renderer_context_menu/BUILD.gn
 +++ b/chrome/browser/renderer_context_menu/BUILD.gn
-@@ -198,6 +198,7 @@ source_set("impl") {
-       "//third_party/omnibox_proto",
-       "//ui/gfx",
-       "//ui/menus",
-+      "//ui/views",
-       "//url",
-     ]
- 
+@@ -173,6 +173,7 @@ source_set("impl") {
+       "//chrome/browser/ui/views/context_hub:memory_bank",
+       "//chrome/browser/ui/webui:webui_util",
+       "//chrome/browser/ui/webui/history",
++      "//chrome/browser/ui/zelium:command_menu_icons",
+       "//chrome/browser/user_education",
+       "//chrome/common:mojo_bindings",
+       "//components/compose/core/browser",
 diff --git a/chrome/browser/renderer_context_menu/render_view_context_menu.cc b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
-index 2c91dae..4c82b2b 100644
+index 2c91dae..5035a77 100644
 --- a/chrome/browser/renderer_context_menu/render_view_context_menu.cc
 +++ b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
-@@ -114,6 +114,7 @@
+@@ -114,6 +114,8 @@
  #include "chrome/browser/sync/send_tab_to_self_sync_service_factory.h"
  #include "chrome/browser/translate/chrome_translate_client.h"
  #include "chrome/browser/translate/translate_service.h"
++#include "chrome/browser/ui/zelium/command_menu_icons.h"
 +#include "chrome/browser/ui/zelium_menu_labels.h"
  #include "chrome/browser/ui/browser_commands.h"
  #include "chrome/browser/ui/browser_window.h"
  #include "chrome/browser/ui/browser_window/public/browser_window_features.h"
-@@ -173,6 +174,7 @@
+@@ -173,6 +175,7 @@
  #include "chrome/common/webui_url_constants.h"
  #include "chrome/grit/branded_strings.h"
  #include "chrome/grit/generated_resources.h"
@@ -44,156 +274,10 @@ index 2c91dae..4c82b2b 100644
  #include "components/autofill/content/browser/content_autofill_client.h"
  #include "components/autofill/content/browser/content_autofill_driver.h"
  #include "components/autofill/core/browser/suggestions/suggestion_hiding_reason.h"
-@@ -305,6 +307,7 @@
- #include "ui/gfx/text_elider.h"
- #include "ui/gfx/vector_icon_types.h"
- #include "ui/strings/grit/ui_strings.h"
-+#include "ui/views/controls/menu/menu_icons.h"
- #include "url/origin.h"
- #include "url/url_constants.h"
- 
-@@ -1103,6 +1106,180 @@ bool HasSearchProviderItem(const ui::SimpleMenuModel& menu_model) {
+@@ -1103,6 +1106,31 @@ bool HasSearchProviderItem(const ui::SimpleMenuModel& menu_model) {
               .has_value();
  }
  
-+// zelium: the lucide icon of an item of the page's menu, which Sonora's menus
-+// draw before every item (docs/menus.md). Items without one keep their own.
-+std::optional<views::MenuIcon> GetZeliumMenuIcon(int command_id) {
-+  switch (command_id) {
-+    case IDC_BACK:
-+      return views::MenuIcon::kArrowLeft;
-+    case IDC_FORWARD:
-+      return views::MenuIcon::kArrowRight;
-+    case IDC_RELOAD:
-+    case IDC_CONTENT_CONTEXT_RELOADFRAME:
-+    case IDC_CONTENT_CONTEXT_RELOAD_PACKAGED_APP:
-+    case IDC_CONTENT_CONTEXT_RESTART_PACKAGED_APP:
-+      return views::MenuIcon::kRotateCw;
-+    case IDC_SAVE_PAGE:
-+      return views::MenuIcon::kSave;
-+    case IDC_PRINT:
-+      return views::MenuIcon::kPrinter;
-+    case IDC_ROUTE_MEDIA:
-+      return views::MenuIcon::kCast;
-+    case IDC_SEND_TAB_TO_SELF:
-+      return views::MenuIcon::kSend;
-+    case IDC_CONTENT_CONTEXT_GENERATE_QR_CODE:
-+      return views::MenuIcon::kQrCode;
-+    case IDC_CONTENT_CONTEXT_TRANSLATE:
-+    case IDC_CONTENT_CONTEXT_PARTIAL_TRANSLATE:
-+    case IDC_CONTENT_CONTEXT_SYSTEM_TRANSLATE:
-+      return views::MenuIcon::kLanguages;
-+    case IDC_VIEW_SOURCE:
-+    case IDC_CONTENT_CONTEXT_VIEWFRAMESOURCE:
-+      return views::MenuIcon::kCodeXml;
-+    case IDC_CONTENT_CONTEXT_INSPECTELEMENT:
-+    case IDC_CONTENT_CONTEXT_INSPECTBACKGROUNDPAGE:
-+      return views::MenuIcon::kSquareMousePointer;
-+    case IDC_CONTENT_CONTEXT_EXIT_FULLSCREEN:
-+      return views::MenuIcon::kMinimize;
-+    case IDC_CONTENT_CONTEXT_OPEN_IN_READING_MODE:
-+      return views::MenuIcon::kBookOpenText;
-+    case IDC_CONTENT_CONTEXT_OPENLINKNEWTAB:
-+    case IDC_CONTENT_CONTEXT_OPENIMAGENEWTAB:
-+    case IDC_CONTENT_CONTEXT_OPEN_ORIGINAL_IMAGE_NEW_TAB:
-+    case IDC_CONTENT_CONTEXT_OPENAVNEWTAB:
-+      return views::MenuIcon::kSquareArrowOutUpRight;
-+    case IDC_CONTENT_CONTEXT_OPENLINKNEWWINDOW:
-+    case IDC_CONTENT_CONTEXT_OPENLINKWITH:
-+    case IDC_CONTENT_CONTEXT_OPENLINKBOOKMARKAPP:
-+      return views::MenuIcon::kAppWindow;
-+    case IDC_CONTENT_CONTEXT_OPENLINKOFFTHERECORD:
-+      return views::MenuIcon::kHatGlasses;
-+    case IDC_CONTENT_CONTEXT_OPENLINKSPLITVIEW:
-+      return views::MenuIcon::kColumns2;
-+    case IDC_CONTENT_CONTEXT_OPENLINKINPROFILE:
-+      return views::MenuIcon::kUserRound;
-+    case IDC_CONTENT_CONTEXT_SAVELINKAS:
-+    case IDC_CONTENT_CONTEXT_SAVEIMAGEAS:
-+    case IDC_CONTENT_CONTEXT_SAVEAVAS:
-+    case IDC_CONTENT_CONTEXT_SAVEVIDEOFRAMEAS:
-+    case IDC_CONTENT_CONTEXT_SAVEPLUGINAS:
-+      return views::MenuIcon::kDownload;
-+    case IDC_CONTENT_CONTEXT_COPYLINKLOCATION:
-+    case IDC_CONTENT_CONTEXT_COPYLINKTOTEXT:
-+    case IDC_CONTENT_CONTEXT_RESHARELINKTOTEXT:
-+    case IDC_CONTENT_CONTEXT_COPYIMAGELOCATION:
-+    case IDC_CONTENT_CONTEXT_COPYAVLOCATION:
-+      return views::MenuIcon::kLink;
-+    case IDC_CONTENT_CONTEXT_COPYLINKTEXT:
-+    case IDC_CONTENT_CONTEXT_COPYIMAGE:
-+    case IDC_CONTENT_CONTEXT_COPYVIDEOFRAME:
-+    case IDC_CONTENT_CONTEXT_COPY:
-+      return views::MenuIcon::kCopy;
-+    case IDC_CONTENT_CONTEXT_ADD_LINK_TO_READING_LIST:
-+      return views::MenuIcon::kBookOpen;
-+    case IDC_CONTENT_CONTEXT_REMOVELINKTOTEXT:
-+      return views::MenuIcon::kUnlink;
-+    case IDC_CONTENT_CONTEXT_LOAD_IMAGE:
-+      return views::MenuIcon::kImage;
-+    case IDC_CONTENT_CONTEXT_SEARCHWEBFORIMAGE:
-+    case IDC_CONTENT_CONTEXT_SEARCHLENSFORIMAGE:
-+    case IDC_CONTENT_CONTEXT_LENS_REGION_SEARCH:
-+    case IDC_CONTENT_CONTEXT_WEB_REGION_SEARCH:
-+    case IDC_CONTENT_CONTEXT_SEARCHWEBFORVIDEOFRAME:
-+    case IDC_CONTENT_CONTEXT_SEARCHLENSFORVIDEOFRAME:
-+      return views::MenuIcon::kScanSearch;
-+    case IDC_CONTENT_CONTEXT_LOOP:
-+      return views::MenuIcon::kRepeat;
-+    case IDC_CONTENT_CONTEXT_CONTROLS:
-+      return views::MenuIcon::kSlidersHorizontal;
-+    case IDC_CONTENT_CONTEXT_PICTUREINPICTURE:
-+      return views::MenuIcon::kPictureInPicture;
-+    case IDC_CONTENT_CONTEXT_ROTATECW:
-+      return views::MenuIcon::kRotateCwSquare;
-+    case IDC_CONTENT_CONTEXT_ROTATECCW:
-+      return views::MenuIcon::kRotateCcwSquare;
-+    case IDC_LIVE_CAPTION:
-+    case IDC_CONTENT_CONTEXT_ACCESSIBILITY_LABELS:
-+      return views::MenuIcon::kCaptions;
-+    case IDC_CONTENT_CONTEXT_UNDO:
-+      return views::MenuIcon::kUndo;
-+    case IDC_CONTENT_CONTEXT_REDO:
-+      return views::MenuIcon::kRedo;
-+    case IDC_CONTENT_CONTEXT_CUT:
-+      return views::MenuIcon::kScissors;
-+    case IDC_CONTENT_CONTEXT_PASTE:
-+    case IDC_CONTENT_CONTEXT_FORCE_PASTE:
-+      return views::MenuIcon::kClipboardPaste;
-+    case IDC_CONTENT_CONTEXT_PASTE_AND_MATCH_STYLE:
-+      return views::MenuIcon::kClipboardType;
-+    case IDC_CONTENT_CONTEXT_DELETE:
-+      return views::MenuIcon::kTrash;
-+    case IDC_CONTENT_CONTEXT_SELECTALL:
-+      return views::MenuIcon::kTextSelect;
-+    case IDC_CONTENT_CONTEXT_EMOJI:
-+      return views::MenuIcon::kSmile;
-+    case IDC_CONTENT_CONTEXT_SEARCHWEBFOR:
-+    case IDC_CONTENT_CONTEXT_SEARCHWEBFORNEWTAB:
-+    case IDC_CONTENT_CONTEXT_LOOK_UP:
-+      return views::MenuIcon::kSearch;
-+    case IDC_CONTENT_CONTEXT_GOTOURL:
-+      return views::MenuIcon::kGlobe;
-+    case IDC_CONTENT_CONTEXT_GENERATEPASSWORD:
-+    case IDC_CONTENT_CONTEXT_SHOWALLSAVEDPASSWORDS:
-+      return views::MenuIcon::kKeyRound;
-+    case IDC_CONTENT_CONTEXT_LANGUAGE_SETTINGS:
-+    case IDC_CONTENT_CONTEXT_PROTOCOL_HANDLER_SETTINGS:
-+      return views::MenuIcon::kSettings;
-+    case IDC_SPELLCHECK_ADD_TO_DICTIONARY:
-+      return views::MenuIcon::kBookPlus;
-+    case IDC_SPELLCHECK_REMOVE_FROM_DICTIONARY:
-+      return views::MenuIcon::kBookMinus;
-+    case IDC_SPELLCHECK_MENU:
-+    case IDC_CONTENT_CONTEXT_SPELLING_TOGGLE:
-+      return views::MenuIcon::kSpellCheck;
-+    case IDC_WRITING_DIRECTION_MENU:
-+      return views::MenuIcon::kPilcrow;
-+    default:
-+      return std::nullopt;
-+  }
-+}
-+
 +// zelium: gives the items of the page's menu whose labels run long zelium's
 +// short ones (docs/menus.md).
 +void SetZeliumMenuLabels(ui::SimpleMenuModel& model) {
@@ -219,32 +303,23 @@ index 2c91dae..4c82b2b 100644
 +  }
 +}
 +
-+// Puts the icons of GetZeliumMenuIcon() on the items of `model`, over the
-+// icons Chromium gives a few of them. Items of submenus keep theirs.
-+void SetZeliumMenuIcons(ui::SimpleMenuModel& model) {
-+  for (size_t index = 0; index < model.GetItemCount(); ++index) {
-+    if (const std::optional<views::MenuIcon> icon =
-+            GetZeliumMenuIcon(model.GetCommandIdAt(index))) {
-+      model.SetIcon(index, views::GetMenuIcon(*icon));
-+    }
-+  }
-+}
-+
  }  // namespace
  
  // static
-@@ -1645,6 +1822,9 @@ void RenderViewContextMenu::InitMenu() {
+@@ -1645,6 +1673,11 @@ void RenderViewContextMenu::InitMenu() {
        AppendReadAnythingItem();
      }
    }
 +
-+  SetZeliumMenuIcons(menu_model_);
++  // zelium: Sonora's icons, the same as the commands' in every other menu,
++  // and shorter labels (docs/menus.md).
++  zelium::SetCommandMenuIcons(menu_model_);
 +  SetZeliumMenuLabels(menu_model_);
  }
  
  Profile* RenderViewContextMenu::GetProfile() const {
 diff --git a/chrome/browser/ui/tabs/BUILD.gn b/chrome/browser/ui/tabs/BUILD.gn
-index 379ebca..87efdfd 100644
+index 379ebca..e51d361 100644
 --- a/chrome/browser/ui/tabs/BUILD.gn
 +++ b/chrome/browser/ui/tabs/BUILD.gn
 @@ -173,6 +173,8 @@ if (!is_android) {
@@ -256,6 +331,257 @@ index 379ebca..87efdfd 100644
      ]
  
      deps = [
+@@ -339,6 +341,7 @@ if (!is_android) {
+       "//components/saved_tab_groups/public",
+       "//components/tab_groups",
+       "//components/tabs:impl",
++      "//ui/views",
+     ]
+ 
+     if (is_chromeos) {
+diff --git a/chrome/browser/ui/tabs/existing_base_sub_menu_model.cc b/chrome/browser/ui/tabs/existing_base_sub_menu_model.cc
+index fdd4ff5..68250c2 100644
+--- a/chrome/browser/ui/tabs/existing_base_sub_menu_model.cc
++++ b/chrome/browser/ui/tabs/existing_base_sub_menu_model.cc
+@@ -7,6 +7,7 @@
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
+ #include "components/tabs/public/tab_interface.h"
+ #include "ui/base/resource/resource_bundle.h"
++#include "ui/views/controls/menu/menu_icons.h"
+ 
+ ExistingBaseSubMenuModel::ExistingBaseSubMenuModel(
+     ui::SimpleMenuModel::Delegate* parent_delegate,
+@@ -75,7 +76,10 @@ ExistingBaseSubMenuModel::MenuItemInfo::~MenuItemInfo() = default;
+ void ExistingBaseSubMenuModel::Build(
+     int new_text,
+     const std::vector<MenuItemInfo>& menu_item_infos) {
+-  AddItemWithStringId(min_command_id_, new_text);
++  // zelium: a lucide icon, as every menu's items have (docs/menus.md). The
++  // items below keep theirs, a group's colour or a window's icon.
++  AddItemWithStringIdAndIcon(min_command_id_, new_text,
++                             views::GetMenuIcon(views::MenuIcon::kPlus));
+   AddSeparator(ui::NORMAL_SEPARATOR);
+ 
+   // Start command ids after the parent menu's ids to avoid collisions.
+diff --git a/chrome/browser/ui/tabs/existing_window_sub_menu_model.cc b/chrome/browser/ui/tabs/existing_window_sub_menu_model.cc
+index 641bbff..f04ca2a 100644
+--- a/chrome/browser/ui/tabs/existing_window_sub_menu_model.cc
++++ b/chrome/browser/ui/tabs/existing_window_sub_menu_model.cc
+@@ -14,6 +14,7 @@
+ #include "chrome/grit/generated_resources.h"
+ #include "components/tabs/public/tab_interface.h"
+ #include "ui/base/accelerators/accelerator.h"
++#include "ui/views/controls/menu/menu_icons.h"
+ 
+ #if BUILDFLAG(IS_CHROMEOS)
+ #include "chrome/browser/ui/tabs/existing_window_sub_menu_model_chromeos.h"
+@@ -140,6 +141,9 @@ ExistingWindowSubMenuModel::BuildMenuItemInfoVectorForBrowsers(
+     menu_item_infos.emplace_back(window_title);
+     menu_item_infos.back().may_have_mnemonics = false;
+     menu_item_infos.back().target_index = i;
++    // zelium: a lucide icon, as every menu's items have (docs/menus.md).
++    menu_item_infos.back().image =
++        views::GetMenuIcon(views::MenuIcon::kAppWindow);
+   }
+   return menu_item_infos;
+ }
+diff --git a/chrome/browser/ui/tabs/split_tab_menu_model.cc b/chrome/browser/ui/tabs/split_tab_menu_model.cc
+index 337073c..ab1b69b 100644
+--- a/chrome/browser/ui/tabs/split_tab_menu_model.cc
++++ b/chrome/browser/ui/tabs/split_tab_menu_model.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "chrome/browser/ui/tabs/split_tab_menu_model.h"
+ 
++#include <optional>
+ #include <string>
+ #include <string_view>
+ 
+@@ -36,6 +37,7 @@
+ #include "ui/base/models/menu_separator_types.h"
+ #include "ui/base/ui_base_features.h"
+ #include "ui/menus/simple_menu_model.h"
++#include "ui/views/controls/menu/menu_icons.h"
+ 
+ namespace {
+ std::string_view GetMetricsSuffixForSource(
+@@ -100,23 +102,17 @@ SplitTabMenuModel::SplitTabMenuModel(TabStripModel* tab_strip_model,
+       tab_strip_model_(tab_strip_model),
+       menu_source_(menu_source),
+       split_tab_(split_tab) {
+-  AddItemWithStringIdAndIcon(
+-      GetCommandIdInt(CommandId::kExitSplit), IDS_SPLIT_TAB_SEPARATE_VIEWS,
+-      ui::ImageModel::FromVectorIcon(
+-          features::IsRoundedIconsEnabled() ? kOpenInFullIcon
+-                                            : kOpenInFullOldIcon,
+-          ui::kColorMenuIcon, ui::SimpleMenuModel::kDefaultIconSize));
++  // zelium: lucide icons, as every menu's items have (docs/menus.md).
++  AddItemWithStringIdAndIcon(GetCommandIdInt(CommandId::kExitSplit),
++                             IDS_SPLIT_TAB_SEPARATE_VIEWS,
++                             views::GetMenuIcon(views::MenuIcon::kMaximize2));
+   AddSeparator(ui::MenuSeparatorType::NORMAL_SEPARATOR);
+ 
+   if (menu_source == MenuSource::kMiniToolbar) {
+     CHECK(split_tab_.Get());
+-    AddItemWithStringIdAndIcon(
+-        GetCommandIdInt(CommandId::kCloseSpecifiedTab), IDS_SPLIT_TAB_CLOSE,
+-        ui::ImageModel::FromVectorIcon(
+-            features::IsRoundedIconsEnabled()
+-                ? vector_icons::kCloseIcon
+-                : vector_icons::kCloseChromeRefreshOldIcon,
+-            ui::kColorMenuIcon, ui::SimpleMenuModel::kDefaultIconSize));
++    AddItemWithStringIdAndIcon(GetCommandIdInt(CommandId::kCloseSpecifiedTab),
++                               IDS_SPLIT_TAB_CLOSE,
++                               views::GetMenuIcon(views::MenuIcon::kX));
+     SetElementIdentifierAt(
+         GetIndexOfCommandId(GetCommandIdInt(CommandId::kCloseSpecifiedTab))
+             .value(),
+@@ -200,37 +196,33 @@ std::u16string SplitTabMenuModel::GetLabelForCommandId(int command_id) const {
+ }
+ 
+ ui::ImageModel SplitTabMenuModel::GetIconForCommandId(int command_id) const {
+-  const split_tabs::SplitTabActiveLocation active_split_tab_location =
+-      split_tabs::GetLastActiveTabLocation(tab_strip_model_, GetSplitTabId());
+-
+-  const CommandId id = GetCommandIdEnum(command_id);
+-  const gfx::VectorIcon* icon = nullptr;
+-  if (id == CommandId::kReversePosition) {
+-    icon = &GetReversePositionIcon(active_split_tab_location);
+-  } else if (id == CommandId::kCloseStartTab) {
+-    icon =
+-        GetSplitLayout() == split_tabs::SplitTabLayout::kSideBySide
+-            ? &(features::IsRoundedIconsEnabled() ? kLeftPanelCloseFlippableIcon
+-                                                  : kLeftPanelCloseOldIcon)
+-            : &(features::IsRoundedIconsEnabled() ? kTopPanelCloseIcon
+-                                                  : kTopPanelCloseOldIcon);
+-  } else if (id == CommandId::kCloseEndTab) {
+-    icon =
+-        GetSplitLayout() == split_tabs::SplitTabLayout::kSideBySide
+-            ? &(features::IsRoundedIconsEnabled()
+-                    ? kRightPanelCloseFlippableIcon
+-                    : kRightPanelCloseOldIcon)
+-            : &(features::IsRoundedIconsEnabled() ? kBottomPanelCloseIcon
+-                                                  : kBottomPanelCloseOldIcon);
+-  } else if (id == CommandId::kToggleOrientation) {
+-    icon = GetSplitLayout() == split_tabs::SplitTabLayout::kSideBySide
+-               ? &kSplitScene2Icon
+-               : &(features::IsRoundedIconsEnabled() ? kSplitSceneIcon
+-                                                     : kSplitSceneOldIcon);
++  // zelium: lucide's, which show the views' places as the labels name them
++  // (docs/menus.md).
++  const bool side_by_side =
++      GetSplitLayout() == split_tabs::SplitTabLayout::kSideBySide;
++  std::optional<views::MenuIcon> icon;
++  switch (GetCommandIdEnum(command_id)) {
++    case CommandId::kReversePosition:
++      icon = side_by_side ? views::MenuIcon::kArrowRightLeft
++                          : views::MenuIcon::kArrowDownUp;
++      break;
++    case CommandId::kCloseStartTab:
++      icon = side_by_side ? views::MenuIcon::kPanelLeftClose
++                          : views::MenuIcon::kPanelTopClose;
++      break;
++    case CommandId::kCloseEndTab:
++      icon = side_by_side ? views::MenuIcon::kPanelRightClose
++                          : views::MenuIcon::kPanelBottomClose;
++      break;
++    case CommandId::kToggleOrientation:
++      icon = side_by_side ? views::MenuIcon::kRows2
++                          : views::MenuIcon::kColumns2;
++      break;
++    default:
++      break;
+   }
+   CHECK(icon);
+-  return ui::ImageModel::FromVectorIcon(*icon, ui::kColorMenuIcon,
+-                                        ui::SimpleMenuModel::kDefaultIconSize);
++  return views::GetMenuIcon(*icon);
+ }
+ 
+ void SplitTabMenuModel::ExecuteCommand(int command_id, int event_flags) {
+diff --git a/chrome/browser/ui/tabs/split_tab_mute_menu_model.cc b/chrome/browser/ui/tabs/split_tab_mute_menu_model.cc
+index a8c3646..4b59f7b 100644
+--- a/chrome/browser/ui/tabs/split_tab_mute_menu_model.cc
++++ b/chrome/browser/ui/tabs/split_tab_mute_menu_model.cc
+@@ -27,18 +27,14 @@
+ #include "ui/base/ui_base_features.h"
+ #include "ui/color/color_id.h"
+ #include "ui/menus/simple_menu_model.h"
++#include "ui/views/controls/menu/menu_icons.h"
+ 
+ namespace {
+ 
++// zelium: lucide's, the tab menu's own (docs/menus.md).
+ ui::ImageModel GetMuteIcon(bool will_mute) {
+-  const bool rounded = features::IsRoundedIconsEnabled();
+-  const gfx::VectorIcon& icon =
+-      will_mute ? (rounded ? vector_icons::kVolumeOffIcon
+-                           : vector_icons::kVolumeOffChromeRefreshOldIcon)
+-                : (rounded ? vector_icons::kVolumeUpIcon
+-                           : vector_icons::kVolumeUpChromeRefreshOldIcon);
+-  return ui::ImageModel::FromVectorIcon(icon, ui::kColorMenuIcon,
+-                                        ui::SimpleMenuModel::kDefaultIconSize);
++  return views::GetMenuIcon(will_mute ? views::MenuIcon::kVolumeX
++                                      : views::MenuIcon::kVolume);
+ }
+ 
+ }  // namespace
+diff --git a/chrome/browser/ui/tabs/split_tab_swap_menu_model.cc b/chrome/browser/ui/tabs/split_tab_swap_menu_model.cc
+index 228b78a..7c6aba4 100644
+--- a/chrome/browser/ui/tabs/split_tab_swap_menu_model.cc
++++ b/chrome/browser/ui/tabs/split_tab_swap_menu_model.cc
+@@ -4,6 +4,8 @@
+ 
+ #include "chrome/browser/ui/tabs/split_tab_swap_menu_model.h"
+ 
++#include <optional>
++
+ #include "chrome/app/vector_icons/vector_icons.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
+@@ -14,6 +16,7 @@
+ #include "ui/base/interaction/element_identifier.h"
+ #include "ui/base/l10n/l10n_util.h"
+ #include "ui/base/ui_base_features.h"
++#include "ui/views/controls/menu/menu_icons.h"
+ 
+ DEFINE_CLASS_ELEMENT_IDENTIFIER_VALUE(SplitTabSwapMenuModel,
+                                       kSwapStartTabMenuItem);
+@@ -75,27 +78,21 @@ std::u16string SplitTabSwapMenuModel::GetLabelForCommandId(
+ ui::ImageModel SplitTabSwapMenuModel::GetIconForCommandId(
+     int command_id) const {
+   const CommandId id = static_cast<CommandId>(command_id);
+-  const gfx::VectorIcon* icon = nullptr;
+   const auto layout = GetSplitLayout();
+   const bool is_side_by_side =
+       !layout.has_value() || *layout == split_tabs::SplitTabLayout::kSideBySide;
+ 
++  // zelium: lucide's, as every menu's items have (docs/menus.md).
++  std::optional<views::MenuIcon> icon;
+   if (id == CommandId::kSwapStartTab) {
+-    icon = is_side_by_side
+-               ? &(features::IsRoundedIconsEnabled() ? kSplitSceneLeftIcon
+-                                                     : kSplitSceneLeftOldIcon)
+-               : &(features::IsRoundedIconsEnabled() ? kSplitSceneUpIcon
+-                                                     : kSplitSceneUpOldIcon);
++    icon = is_side_by_side ? views::MenuIcon::kPanelLeft
++                           : views::MenuIcon::kPanelTop;
+   } else if (id == CommandId::kSwapEndTab) {
+-    icon = is_side_by_side
+-               ? &(features::IsRoundedIconsEnabled() ? kSplitSceneRightIcon
+-                                                     : kSplitSceneRightOldIcon)
+-               : &(features::IsRoundedIconsEnabled() ? kSplitSceneDownIcon
+-                                                     : kSplitSceneDownOldIcon);
++    icon = is_side_by_side ? views::MenuIcon::kPanelRight
++                           : views::MenuIcon::kPanelBottom;
+   }
+   CHECK(icon);
+-  return ui::ImageModel::FromVectorIcon(*icon, ui::kColorMenuIcon,
+-                                        ui::SimpleMenuModel::kDefaultIconSize);
++  return views::GetMenuIcon(*icon);
+ }
+ 
+ void SplitTabSwapMenuModel::ExecuteCommand(int command_id, int event_flags) {
 diff --git a/chrome/browser/ui/tabs/tab_menu_model.cc b/chrome/browser/ui/tabs/tab_menu_model.cc
 index c4ca71a..c0946bf 100644
 --- a/chrome/browser/ui/tabs/tab_menu_model.cc
@@ -279,6 +605,112 @@ index c4ca71a..c0946bf 100644
  }
  
  TabMenuModel::TabMenuModel(ui::SimpleMenuModel::Delegate* delegate,
+diff --git a/chrome/browser/ui/toolbar/BUILD.gn b/chrome/browser/ui/toolbar/BUILD.gn
+index 99435e4..f647400 100644
+--- a/chrome/browser/ui/toolbar/BUILD.gn
++++ b/chrome/browser/ui/toolbar/BUILD.gn
+@@ -250,6 +250,7 @@ source_set("impl") {
+       "//ui/gfx:color_utils",
+       "//ui/menus",
+       "//ui/strings:ui_strings_grit",
++      "//ui/views",
+     ]
+     if (is_chromeos) {
+       deps += [ "//chrome/browser/policy:system_features_disable_list" ]
+diff --git a/chrome/browser/ui/toolbar/back_forward_menu_model.cc b/chrome/browser/ui/toolbar/back_forward_menu_model.cc
+index da99780..bbafbd1 100644
+--- a/chrome/browser/ui/toolbar/back_forward_menu_model.cc
++++ b/chrome/browser/ui/toolbar/back_forward_menu_model.cc
+@@ -47,6 +47,7 @@
+ #include "ui/gfx/image/image_skia.h"
+ #include "ui/gfx/text_elider.h"
+ #include "ui/menus/simple_menu_model.h"
++#include "ui/views/controls/menu/menu_icons.h"
+ 
+ using base::UserMetricsAction;
+ using content::NavigationController;
+@@ -184,9 +185,8 @@ ui::ImageModel BackForwardMenuModel::GetIconAt(size_t index) const {
+     case MenuSection::kSeparator:
+       return ui::ImageModel();
+     case MenuSection::kShowFullHistory:
+-      return ui::ImageModel::FromVectorIcon(
+-          features::IsRoundedIconsEnabled() ? kHistoryIcon : kHistoryOldIcon,
+-          ui::kColorMenuIcon, ui::SimpleMenuModel::kDefaultIconSize);
++      // zelium: lucide's, as every menu's items have (docs/menus.md).
++      return views::GetMenuIcon(views::MenuIcon::kHistory);
+   }
+ }
+ 
+diff --git a/chrome/browser/ui/views/BUILD.gn b/chrome/browser/ui/views/BUILD.gn
+index eb30222..be23b70 100644
+--- a/chrome/browser/ui/views/BUILD.gn
++++ b/chrome/browser/ui/views/BUILD.gn
+@@ -1312,6 +1312,7 @@ source_set("chrome_browser_main_extra_parts_views") {
+     "//chrome/browser/ui/views/bookmarks",
+     "//chrome/browser/ui/views/media_router",
+     "//chrome/browser/ui/views/relaunch_notification",
++    "//chrome/browser/ui/zelium:command_menu_icons",
+     "//chrome/common:constants",
+     "//components/constrained_window",
+     "//components/infobars/core",
+diff --git a/chrome/browser/ui/views/bookmarks/bookmark_editor_view.cc b/chrome/browser/ui/views/bookmarks/bookmark_editor_view.cc
+index b1c1a2e..218bcd6 100644
+--- a/chrome/browser/ui/views/bookmarks/bookmark_editor_view.cc
++++ b/chrome/browser/ui/views/bookmarks/bookmark_editor_view.cc
+@@ -45,6 +45,7 @@
+ #include "ui/views/background.h"
+ #include "ui/views/controls/button/md_text_button.h"
+ #include "ui/views/controls/label.h"
++#include "ui/views/controls/menu/menu_icons.h"
+ #include "ui/views/controls/menu/menu_runner.h"
+ #include "ui/views/controls/scroll_view.h"
+ #include "ui/views/controls/textfield/textfield.h"
+@@ -784,11 +785,17 @@ void BookmarkEditorView::ApplyNameChangesAndCreateNewFolders(
+ ui::SimpleMenuModel* BookmarkEditorView::GetMenuModel() {
+   if (!context_menu_model_.get()) {
+     context_menu_model_ = std::make_unique<ui::SimpleMenuModel>(this);
+-    context_menu_model_->AddItemWithStringId(kContextMenuItemEdit, IDS_EDIT);
+-    context_menu_model_->AddItemWithStringId(kContextMenuItemDelete,
+-                                             IDS_DELETE);
+-    context_menu_model_->AddItemWithStringId(
+-        kContextMenuItemNewFolder, IDS_BOOKMARK_EDITOR_NEW_FOLDER_MENU_ITEM);
++    // zelium: lucide icons, those of the bookmark menus' items that do the
++    // same (docs/menus.md).
++    context_menu_model_->AddItemWithStringIdAndIcon(
++        kContextMenuItemEdit, IDS_EDIT,
++        views::GetMenuIcon(views::MenuIcon::kPencil));
++    context_menu_model_->AddItemWithStringIdAndIcon(
++        kContextMenuItemDelete, IDS_DELETE,
++        views::GetMenuIcon(views::MenuIcon::kTrash));
++    context_menu_model_->AddItemWithStringIdAndIcon(
++        kContextMenuItemNewFolder, IDS_BOOKMARK_EDITOR_NEW_FOLDER_MENU_ITEM,
++        views::GetMenuIcon(views::MenuIcon::kFolderPlus));
+   }
+   return context_menu_model_.get();
+ }
+diff --git a/chrome/browser/ui/views/chrome_browser_main_extra_parts_views.cc b/chrome/browser/ui/views/chrome_browser_main_extra_parts_views.cc
+index 28391f6..b444b39 100644
+--- a/chrome/browser/ui/views/chrome_browser_main_extra_parts_views.cc
++++ b/chrome/browser/ui/views/chrome_browser_main_extra_parts_views.cc
+@@ -23,6 +23,7 @@
+ #include "chrome/browser/ui/views/chrome_views_delegate.h"
+ #include "chrome/browser/ui/views/media_router/media_router_dialog_controller_views.h"
+ #include "chrome/browser/ui/views/relaunch_notification/relaunch_notification_controller.h"
++#include "chrome/browser/ui/zelium/command_menu_icons.h"
+ #include "chrome/common/chrome_paths.h"
+ #include "chrome/grit/generated_resources.h"
+ #include "components/constrained_window/constrained_window_views.h"
+@@ -104,6 +105,10 @@ void ChromeBrowserMainExtraPartsViews::ToolkitInitialized() {
+   if (!views::LayoutProvider::Get()) {
+     layout_provider_ = ChromeLayoutProvider::CreateLayoutProvider();
+   }
++
++  // zelium: an item of any menu that has no icon of its own shows the lucide
++  // icon of its command (docs/menus.md).
++  zelium::RegisterCommandMenuIcons();
+ }
+ 
+ void ChromeBrowserMainExtraPartsViews::PreCreateThreads() {
 diff --git a/chrome/browser/ui/views/frame/BUILD.gn b/chrome/browser/ui/views/frame/BUILD.gn
 index 07f84ea..04ee072 100644
 --- a/chrome/browser/ui/views/frame/BUILD.gn
@@ -588,6 +1020,87 @@ index 51e12ca..d33b9c1 100644
    void OnMouseReleased(const ui::MouseEvent& event) override;
    void OnMouseMoved(const ui::MouseEvent& event) override;
    void OnMouseEntered(const ui::MouseEvent& event) override;
+diff --git a/chrome/browser/ui/views/toolbar/pinned_action_toolbar_button_menu_model.cc b/chrome/browser/ui/views/toolbar/pinned_action_toolbar_button_menu_model.cc
+index 9bd733c..c6bebb6 100644
+--- a/chrome/browser/ui/views/toolbar/pinned_action_toolbar_button_menu_model.cc
++++ b/chrome/browser/ui/views/toolbar/pinned_action_toolbar_button_menu_model.cc
+@@ -31,6 +31,7 @@
+ #include "ui/base/interaction/element_identifier.h"
+ #include "ui/base/window_open_disposition_utils.h"
+ #include "ui/menus/simple_menu_model.h"
++#include "ui/views/controls/menu/menu_icons.h"
+ #include "ui/views/view_class_properties.h"
+ 
+ DEFINE_ELEMENT_IDENTIFIER_VALUE(kPinnedActionToolbarPinElementId);
+@@ -143,6 +144,19 @@ ui::ImageModel PinnedActionToolbarButtonMenuModel::GetIconAt(
+     return ui::ImageModel();
+   }
+ 
++  // zelium: lucide's on the items every button's menu has, those of the other
++  // menus with these commands (docs/menus.md). The action's own items keep
++  // the action's icons.
++  if (items_[index].action_id == kActionPinActionToToolbar) {
++    return views::GetMenuIcon(views::MenuIcon::kPin);
++  }
++  if (items_[index].action_id == kActionUnpinActionFromToolbar) {
++    return views::GetMenuIcon(views::MenuIcon::kPinOff);
++  }
++  if (items_[index].action_id == kActionSidePanelShowCustomizeChromeToolbar) {
++    return views::GetMenuIcon(views::MenuIcon::kSlidersHorizontal);
++  }
++
+   const ui::ImageModel& image =
+       GetActionItemFor(items_[index].action_id)->GetImage();
+   // Update the icon size for a context menu if possible.
+diff --git a/chrome/browser/ui/webui/side_panel/reading_list/BUILD.gn b/chrome/browser/ui/webui/side_panel/reading_list/BUILD.gn
+index f3b8289..f2b3816 100644
+--- a/chrome/browser/ui/webui/side_panel/reading_list/BUILD.gn
++++ b/chrome/browser/ui/webui/side_panel/reading_list/BUILD.gn
+@@ -68,6 +68,7 @@ source_set("impl") {
+     "//components/strings:components_strings",
+     "//components/url_formatter",
+     "//components/user_education/webui",
++    "//ui/views",
+     "//ui/webui",
+   ]
+ }
+diff --git a/chrome/browser/ui/webui/side_panel/reading_list/reading_list_page_handler.cc b/chrome/browser/ui/webui/side_panel/reading_list/reading_list_page_handler.cc
+index 3e1f255..b1915d4 100644
+--- a/chrome/browser/ui/webui/side_panel/reading_list/reading_list_page_handler.cc
++++ b/chrome/browser/ui/webui/side_panel/reading_list/reading_list_page_handler.cc
+@@ -45,6 +45,7 @@
+ #include "ui/base/page_transition_types.h"
+ #include "ui/base/window_open_disposition_utils.h"
+ #include "ui/menus/simple_menu_model.h"
++#include "ui/views/controls/menu/menu_icons.h"
+ #include "url/gurl.h"
+ 
+ namespace {
+@@ -81,14 +82,19 @@ class ReadLaterItemContextMenu : public ui::SimpleMenuModel,
+                         IDS_BOOKMARK_BAR_OPEN_INCOGNITO);
+     AddSeparator(ui::NORMAL_SEPARATOR);
+ 
++    // zelium: lucide icons, as every menu's items have; the ones above take
++    // their commands' (docs/menus.md).
+     if (reading_list_model->GetEntryByURL(url)->IsRead()) {
+-      AddItemWithStringId(kMarkAsUnread,
+-                          IDS_READ_LATER_CONTEXT_MENU_MARK_AS_UNREAD);
++      AddItemWithStringIdAndIcon(
++          kMarkAsUnread, IDS_READ_LATER_CONTEXT_MENU_MARK_AS_UNREAD,
++          views::GetMenuIcon(views::MenuIcon::kCircleDot));
+     } else {
+-      AddItemWithStringId(kMarkAsRead,
+-                          IDS_READ_LATER_CONTEXT_MENU_MARK_AS_READ);
++      AddItemWithStringIdAndIcon(
++          kMarkAsRead, IDS_READ_LATER_CONTEXT_MENU_MARK_AS_READ,
++          views::GetMenuIcon(views::MenuIcon::kCircleCheck));
+     }
+-    AddItemWithStringId(kDelete, IDS_READ_LATER_CONTEXT_MENU_DELETE);
++    AddItemWithStringIdAndIcon(kDelete, IDS_READ_LATER_CONTEXT_MENU_DELETE,
++                               views::GetMenuIcon(views::MenuIcon::kTrash));
+   }
+   ~ReadLaterItemContextMenu() override = default;
+ 
 diff --git a/third_party/blink/renderer/core/dom/node.cc b/third_party/blink/renderer/core/dom/node.cc
 index 8290949..fc31821 100644
 --- a/third_party/blink/renderer/core/dom/node.cc
@@ -786,6 +1299,34 @@ index 334c5d8..e30971d 100644
      "controls/menu/menu_item_view.cc",
      "controls/menu/menu_model_adapter.cc",
      "controls/menu/menu_runner.cc",
+diff --git a/ui/views/controls/label.cc b/ui/views/controls/label.cc
+index 9b169bd..6c89390 100644
+--- a/ui/views/controls/label.cc
++++ b/ui/views/controls/label.cc
+@@ -39,6 +39,7 @@
+ #include "ui/views/accessibility/view_accessibility.h"
+ #include "ui/views/accessibility/views_utilities_aura.h"
+ #include "ui/views/background.h"
++#include "ui/views/controls/menu/menu_icons.h"
+ #include "ui/views/controls/menu/menu_runner.h"
+ #include "ui/views/focus/focus_manager.h"
+ #include "ui/views/property_effects.h"
+@@ -1639,9 +1640,12 @@ void Label::CopyToClipboard() {
+ }
+ 
+ void Label::BuildContextMenuContents() {
+-  context_menu_contents_.AddItemWithStringId(MenuCommands::kCopy, IDS_APP_COPY);
+-  context_menu_contents_.AddItemWithStringId(MenuCommands::kSelectAll,
+-                                             IDS_APP_SELECT_ALL);
++  // zelium: with lucide icons, as every menu's items (docs/menus.md).
++  context_menu_contents_.AddItemWithStringIdAndIcon(
++      MenuCommands::kCopy, IDS_APP_COPY, GetMenuIcon(MenuIcon::kCopy));
++  context_menu_contents_.AddItemWithStringIdAndIcon(
++      MenuCommands::kSelectAll, IDS_APP_SELECT_ALL,
++      GetMenuIcon(MenuIcon::kTextSelect));
+ }
+ 
+ void Label::UpdateFullTextElideBehavior() {
 diff --git a/ui/views/controls/menu/menu_config_linux.cc b/ui/views/controls/menu/menu_config_linux.cc
 index 09c03d1..eb5f21c 100644
 --- a/ui/views/controls/menu/menu_config_linux.cc
@@ -1330,6 +1871,46 @@ index 2d366c2..8d51d05 100644
    const MenuConfig& config = MenuConfig::instance();
  
    int icon_area_start_x;
+diff --git a/ui/views/controls/menu/menu_model_adapter.cc b/ui/views/controls/menu/menu_model_adapter.cc
+index be18bfc..4d24f84 100644
+--- a/ui/views/controls/menu/menu_model_adapter.cc
++++ b/ui/views/controls/menu/menu_model_adapter.cc
+@@ -18,6 +18,7 @@
+ #include "ui/gfx/image/image.h"
+ #include "ui/gfx/paint_vector_icon.h"
+ #include "ui/views/controls/menu/menu_controller.h"
++#include "ui/views/controls/menu/menu_icons.h"
+ #include "ui/views/controls/menu/menu_item_view.h"
+ #include "ui/views/controls/menu/menu_separator.h"
+ #include "ui/views/controls/menu/submenu_view.h"
+@@ -151,7 +152,13 @@ MenuItemView* MenuModelAdapter::AddMenuItemFromModelAt(ui::MenuModel* model,
+                                model->GetSeparatorTypeAt(model_index));
+   }
+ 
+-  const ui::ImageModel icon = model->GetIconAt(model_index);
++  ui::ImageModel icon = model->GetIconAt(model_index);
++  // zelium: an item its model gives no icon takes its command's, so a command
++  // has the same lucide icon in every menu (docs/menus.md). One that has an
++  // icon, a favicon or a group's colour, keeps it.
++  if (icon.IsEmpty() && *type != MenuItemView::Type::kTitle) {
++    icon = GetFallbackMenuIcon(model->GetCommandIdAt(model_index));
++  }
+   const ui::ImageModel minor_icon = model->GetMinorIconAt(model_index);
+   auto* const menu_item_view = menu->AddMenuItemAt(
+       menu_index, item_id, model->GetLabelAt(model_index),
+@@ -348,7 +355,11 @@ void MenuModelAdapter::OnIconChanged(int command_id) {
+   if (!item) {
+     return;
+   }
+-  item->SetIcon(model->GetIconAt(index));
++  ui::ImageModel icon = model->GetIconAt(index);
++  if (icon.IsEmpty()) {
++    icon = GetFallbackMenuIcon(model->GetCommandIdAt(index));
++  }
++  item->SetIcon(icon);
+ }
+ 
+ void MenuModelAdapter::OnMenuStructureChanged() {
 diff --git a/ui/views/controls/menu/menu_scroll_view_container.cc b/ui/views/controls/menu/menu_scroll_view_container.cc
 index 6fa9287..c52c2b6 100644
 --- a/ui/views/controls/menu/menu_scroll_view_container.cc
@@ -1514,6 +2095,87 @@ index 1538934..ee4f3c0 100644
    }
  
    // Finish calculating our optimum width.
+diff --git a/ui/views/controls/scrollbar/scroll_bar.cc b/ui/views/controls/scrollbar/scroll_bar.cc
+index b1a04b3..44ac707 100644
+--- a/ui/views/controls/scrollbar/scroll_bar.cc
++++ b/ui/views/controls/scrollbar/scroll_bar.cc
+@@ -25,6 +25,7 @@
+ #include "ui/gfx/canvas.h"
+ #include "ui/strings/grit/ui_strings.h"
+ #include "ui/views/accessibility/view_accessibility.h"
++#include "ui/views/controls/menu/menu_icons.h"
+ #include "ui/views/controls/menu/menu_item_view.h"
+ #include "ui/views/controls/menu/menu_runner.h"
+ #include "ui/views/controls/scroll_view.h"
+@@ -246,36 +247,46 @@ void ScrollBar::ShowContextMenuForViewImpl(
+       GetOrientation() == Orientation::kHorizontal ? temp_pt.x() : temp_pt.y();
+ 
+   if (!menu_model_) {
++    // zelium: with lucide icons, as every menu's items (docs/menus.md).
++    const bool horizontal = GetOrientation() == Orientation::kHorizontal;
+     menu_model_ = std::make_unique<ui::SimpleMenuModel>(this);
+-    menu_model_->AddItemWithStringId(ScrollBarContextMenuCommand_ScrollHere,
+-                                     IDS_APP_SCROLLBAR_CXMENU_SCROLLHERE);
++    menu_model_->AddItemWithStringIdAndIcon(
++        ScrollBarContextMenuCommand_ScrollHere,
++        IDS_APP_SCROLLBAR_CXMENU_SCROLLHERE,
++        GetMenuIcon(MenuIcon::kMousePointerClick));
+     menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
+-    menu_model_->AddItemWithStringId(
++    menu_model_->AddItemWithStringIdAndIcon(
+         ScrollBarContextMenuCommand_ScrollStart,
+-        GetOrientation() == Orientation::kHorizontal
+-            ? IDS_APP_SCROLLBAR_CXMENU_SCROLLLEFTEDGE
+-            : IDS_APP_SCROLLBAR_CXMENU_SCROLLHOME);
+-    menu_model_->AddItemWithStringId(
++        horizontal ? IDS_APP_SCROLLBAR_CXMENU_SCROLLLEFTEDGE
++                   : IDS_APP_SCROLLBAR_CXMENU_SCROLLHOME,
++        GetMenuIcon(horizontal ? MenuIcon::kArrowLeftToLine
++                               : MenuIcon::kArrowUpToLine));
++    menu_model_->AddItemWithStringIdAndIcon(
+         ScrollBarContextMenuCommand_ScrollEnd,
+-        GetOrientation() == Orientation::kHorizontal
+-            ? IDS_APP_SCROLLBAR_CXMENU_SCROLLRIGHTEDGE
+-            : IDS_APP_SCROLLBAR_CXMENU_SCROLLEND);
++        horizontal ? IDS_APP_SCROLLBAR_CXMENU_SCROLLRIGHTEDGE
++                   : IDS_APP_SCROLLBAR_CXMENU_SCROLLEND,
++        GetMenuIcon(horizontal ? MenuIcon::kArrowRightToLine
++                               : MenuIcon::kArrowDownToLine));
+     menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
+-    menu_model_->AddItemWithStringId(ScrollBarContextMenuCommand_ScrollPageUp,
+-                                     IDS_APP_SCROLLBAR_CXMENU_SCROLLPAGEUP);
+-    menu_model_->AddItemWithStringId(ScrollBarContextMenuCommand_ScrollPageDown,
+-                                     IDS_APP_SCROLLBAR_CXMENU_SCROLLPAGEDOWN);
++    menu_model_->AddItemWithStringIdAndIcon(
++        ScrollBarContextMenuCommand_ScrollPageUp,
++        IDS_APP_SCROLLBAR_CXMENU_SCROLLPAGEUP,
++        GetMenuIcon(MenuIcon::kChevronsUp));
++    menu_model_->AddItemWithStringIdAndIcon(
++        ScrollBarContextMenuCommand_ScrollPageDown,
++        IDS_APP_SCROLLBAR_CXMENU_SCROLLPAGEDOWN,
++        GetMenuIcon(MenuIcon::kChevronsDown));
+     menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
+-    menu_model_->AddItemWithStringId(
++    menu_model_->AddItemWithStringIdAndIcon(
+         ScrollBarContextMenuCommand_ScrollPrev,
+-        GetOrientation() == Orientation::kHorizontal
+-            ? IDS_APP_SCROLLBAR_CXMENU_SCROLLLEFT
+-            : IDS_APP_SCROLLBAR_CXMENU_SCROLLUP);
+-    menu_model_->AddItemWithStringId(
++        horizontal ? IDS_APP_SCROLLBAR_CXMENU_SCROLLLEFT
++                   : IDS_APP_SCROLLBAR_CXMENU_SCROLLUP,
++        GetMenuIcon(horizontal ? MenuIcon::kKeyLeft : MenuIcon::kKeyUp));
++    menu_model_->AddItemWithStringIdAndIcon(
+         ScrollBarContextMenuCommand_ScrollNext,
+-        GetOrientation() == Orientation::kHorizontal
+-            ? IDS_APP_SCROLLBAR_CXMENU_SCROLLRIGHT
+-            : IDS_APP_SCROLLBAR_CXMENU_SCROLLDOWN);
++        horizontal ? IDS_APP_SCROLLBAR_CXMENU_SCROLLRIGHT
++                   : IDS_APP_SCROLLBAR_CXMENU_SCROLLDOWN,
++        GetMenuIcon(horizontal ? MenuIcon::kKeyRight : MenuIcon::kKeyDown));
+   }
+   menu_runner_ = std::make_unique<MenuRunner>(
+       menu_model_.get(),
 diff --git a/ui/views/controls/textfield/textfield.cc b/ui/views/controls/textfield/textfield.cc
 index a50e576..fc15613 100644
 --- a/ui/views/controls/textfield/textfield.cc

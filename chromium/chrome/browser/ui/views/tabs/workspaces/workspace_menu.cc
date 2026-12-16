@@ -23,6 +23,7 @@
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/tabs/tab_strip_model_delegate.h"
 #include "chrome/browser/ui/tabs/workspaces/workspace_model.h"
+#include "chrome/browser/ui/tabs/workspaces/workspace_tab_menu.h"
 #include "chrome/grit/zelium_strings.h"
 #include "ui/base/l10n/l10n_util.h"
 #include "ui/base/metadata/metadata_header_macros.h"
@@ -42,6 +43,7 @@
 #include "ui/views/controls/label.h"
 #include "ui/views/controls/textfield/textfield.h"
 #include "ui/views/controls/textfield/textfield_controller.h"
+#include "ui/views/controls/menu/menu_icons.h"
 #include "ui/views/controls/menu/menu_runner.h"
 #include "ui/views/layout/box_layout.h"
 #include "ui/views/view.h"
@@ -191,29 +193,40 @@ class WorkspaceMenu : public ui::SimpleMenuModel::Delegate {
         rename_(std::move(rename)),
         create_(std::move(create)),
         menu_model_(this) {
-    menu_model_.AddItemWithStringId(kChangeName,
-                                    IDS_ZELIUM_WORKSPACE_CHANGE_NAME);
-    menu_model_.AddItemWithStringId(kChangeIcon,
-                                    IDS_ZELIUM_WORKSPACE_CHANGE_ICON);
+    // Every item has a lucide icon, as every menu's do (docs/menus.md), and a
+    // workspace its own, in the icons' column.
+    menu_model_.AddItemWithStringIdAndIcon(
+        kChangeName, IDS_ZELIUM_WORKSPACE_CHANGE_NAME,
+        views::GetMenuIcon(views::MenuIcon::kPencil));
+    menu_model_.AddItemWithStringIdAndIcon(
+        kChangeIcon, IDS_ZELIUM_WORKSPACE_CHANGE_ICON,
+        views::GetMenuIcon(views::MenuIcon::kSmilePlus));
     if (from_header && model.workspaces().size() > 1) {
       menu_model_.AddSeparator(ui::NORMAL_SEPARATOR);
       for (size_t i = 0; i < model.workspaces().size(); ++i) {
         const Workspace& workspace = model.workspaces()[i];
-        std::u16string label = base::UTF8ToUTF16(workspace.name);
-        if (!workspace.icon.empty()) {
-          label = base::UTF8ToUTF16(workspace.icon) + u"  " + label;
-        }
-        menu_model_.AddRadioItem(kWorkspaceBase + static_cast<int>(i), label,
+        const int command_id = kWorkspaceBase + static_cast<int>(i);
+        menu_model_.AddRadioItem(command_id,
+                                 base::UTF8ToUTF16(workspace.name),
                                  /*group_id=*/0);
+        menu_model_.SetIcon(*menu_model_.GetIndexOfCommandId(command_id),
+                            GetWorkspaceMenuIcon(workspace));
       }
     }
     menu_model_.AddSeparator(ui::NORMAL_SEPARATOR);
-    menu_model_.AddItemWithStringId(kUnload, IDS_ZELIUM_WORKSPACE_UNLOAD);
-    menu_model_.AddItemWithStringId(kUnloadOthers,
-                                    IDS_ZELIUM_WORKSPACE_UNLOAD_OTHERS);
+    menu_model_.AddItemWithStringIdAndIcon(
+        kUnload, IDS_ZELIUM_WORKSPACE_UNLOAD,
+        views::GetMenuIcon(views::MenuIcon::kMoon));
+    menu_model_.AddItemWithStringIdAndIcon(
+        kUnloadOthers, IDS_ZELIUM_WORKSPACE_UNLOAD_OTHERS,
+        views::GetMenuIcon(views::MenuIcon::kMoonStar));
     menu_model_.AddSeparator(ui::NORMAL_SEPARATOR);
-    menu_model_.AddItemWithStringId(kCreate, IDS_ZELIUM_WORKSPACE_CREATE);
-    menu_model_.AddItemWithStringId(kDelete, IDS_ZELIUM_WORKSPACE_DELETE);
+    menu_model_.AddItemWithStringIdAndIcon(
+        kCreate, IDS_ZELIUM_WORKSPACE_CREATE,
+        views::GetMenuIcon(views::MenuIcon::kLayersPlus));
+    menu_model_.AddItemWithStringIdAndIcon(
+        kDelete, IDS_ZELIUM_WORKSPACE_DELETE,
+        views::GetMenuIcon(views::MenuIcon::kTrash));
   }
 
   void Run(const gfx::Point& point, ui::mojom::MenuSourceType source_type) {

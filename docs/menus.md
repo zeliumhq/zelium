@@ -2,6 +2,7 @@
 
 Patch `tab-ux` (the `menus` patch until 2026-12-14), with new files
 `ui/views/controls/menu/menu_icons.{h,cc}`,
+`chrome/browser/ui/zelium/command_menu_icons.{h,cc}` (with its `BUILD.gn`),
 `chrome/browser/ui/tabs/zelium/tab_menu_icons.{h,cc}` and, for the sidebar's own menu,
 `chrome/browser/ui/views/frame/zelium/sidebar_context_menu.{h,cc}`.
 
@@ -148,12 +149,33 @@ Icons, checks and arrows take the label's colour, in every state, as Sonora's do
 them in a lighter colour derived from the label's (`CalculateColors()`), which greyed the icon
 of the row under the pointer.
 
-Each menu puts the icons on its own items after it is built, by command:
+Every menu's items have icons (asked for all of them on 2026-12-16), in one of two ways.
 
-- the page's menu at the end of `RenderViewContextMenu::InitMenu()`: navigation, save, print,
-  cast, translate, view source and inspect; open link in a new tab, window, incognito or split,
-  save and copy link; the image, video and audio items; the editing items; search and go to; the
-  spelling items and writing direction
+A command of Chromium's, an `IDC_*` id of `chrome_command_ids.h`, has one icon in whichever menu
+shows it. `zelium::GetCommandMenuIcon()` (`chrome/browser/ui/zelium/command_menu_icons.cc`) maps
+the commands, and `ChromeBrowserMainExtraPartsViews::ToolkitInitialized()` hands it to views at
+startup (`views::SetMenuIconResolver()`). `MenuModelAdapter` asks it for every item whose model
+gives no icon, as it builds a menu and when the model says an item's icon changed, so a favicon, a
+group's colour, an extension's or a policy's icon, and one a menu sets itself, stay. This covers,
+with no change to them:
+
+- the window's system menu, an app window's too: minimize, maximize, restore, new tab, reopen
+  closed tab, bookmark all tabs, name window, task manager, the title bar and the sidebar's side
+- the bookmark bar's menu and the bookmarks' menus, the reload button's (normal, hard and empty
+  cache), the New Tab button's (new tab, new tab in group, new group, new split view), the media
+  button's and the vertical tab strip's
+- the spelling options submenu and the spelling suggestions, the reading list's open items
+
+The page's menu runs `zelium::SetCommandMenuIcons()` at the end of
+`RenderViewContextMenu::InitMenu()`, which puts the same icons over those Chromium gives a few of
+its items, so no Material icon stands beside lucide's there. The commands' ids start at 33000; the
+ids menus give their own items (`1` up, a `MenuEntries` enum, `3201` for the workspace items) match
+none. 26 string ids of `components_strings` have the number of a mapped command, all of them
+strings of dialogs and WebUI pages, none a menu's command id (checked 2026-12-16 against every
+`IDS_*` of the build).
+
+A menu with ids of its own sets its icons where it builds its items:
+
 - a tab's menu in `TabMenuModel`'s constructor, through `zelium::SetTabMenuIcons()`, the menu of
   normal tabs, Essentials and workspace items alike. Pin and mute show what they will do: a pin
   or a crossed pin, a speaker or a muted one. "Remove from Essentials" keeps the danger colour
@@ -163,10 +185,31 @@ Each menu puts the icons on its own items after it is built, by command:
   "Paste and go" is a dynamic item whose model asks its delegate for the icon, so
   `OmniboxContextMenuMixin` answers `GetIconForCommandId()`. That is a change to a header some
   45 files include, the one place this patch adds to a header
+- a label's (copy, select all) and a scroll bar's, whose arrows follow the bar's direction
+- a workspace's (change name, change icon, unload, unload others, create, delete), and the
+  workspaces in it and in a tab's Move to Space: a workspace's emoji stands in the icons' column
+  rather than before its name, drawn as text by `views::GetTextMenuIcon()`, and a workspace
+  without one has lucide's small circle, as the switcher's dot (`zelium::GetWorkspaceMenuIcon()`),
+  so the names line up. Lucide's layers would have read as "Create space" beside it
+- the New Tab row's (new tabs at the top or the bottom, hide)
+- an extension's (its name, site access and its choices, pin, options, remove, manage, view web
+  permissions, inspect popup, side panel, rate) in `ExtensionContextMenuModel::Init()`. The items
+  an extension adds have none, and an item a policy sets keeps the policy's icon
+- a download's, in each of its seven states, in `DownloadUiContextMenu::GetMenuModel()`: "Open"
+  shows a file, or a file with a clock while it opens once done. The policy's item keeps its icon
+- the reading list's own items (mark as read, mark as unread, delete)
+- Move to another window and Add to group: a plus for the new window or group, a window for each
+  window; groups keep their colours
+- the bookmark editor's (edit, delete, new folder)
+- split view's, the swap menu's and the mute menu's, whose items follow the layout: close the left
+  or the top view, show stacked or side by side, swap the left or the top view
+- a pinned toolbar button's pin, unpin and customize toolbar, by the item's action; the action's
+  own items keep the action's icons
+- the back and forward menus' "Show full history"; the history keeps its favicons
 
-A mapped command replaces the icon Chromium gives it, so a menu never mixes Material and lucide.
-Items Zelium has no icon for keep theirs or have none, such as extension items with their own
-icons, and the items of submenus.
+Items with no icon still: the items an extension or DevTools add to the page's menu, which name
+no command of Chromium's, and the app menu, which keeps Chromium's Material icons and has a few
+items without one. Items a policy sets keep Material's building at 16 DIP, as Chromium draws it.
 
 Not done from Sonora's menus: the hover fill fading out after the pointer leaves and a row shrinking
 while it is pressed.

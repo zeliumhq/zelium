@@ -17,7 +17,9 @@
 #include "chrome/grit/generated_resources.h"
 #include "chrome/grit/zelium_strings.h"
 #include "ui/base/l10n/l10n_util.h"
+#include "ui/base/models/image_model.h"
 #include "ui/menus/simple_menu_model.h"
+#include "ui/views/controls/menu/menu_icons.h"
 
 namespace zelium {
 
@@ -53,12 +55,10 @@ class MoveToWorkspaceMenu : public ui::SimpleMenuModel,
       if (own.size() == 1 && own.contains(workspace.id)) {
         continue;
       }
-      std::u16string label = base::UTF8ToUTF16(workspace.name);
-      if (!workspace.icon.empty()) {
-        label = base::UTF8ToUTF16(workspace.icon) + u"  " + label;
-      }
-      AddItem(kWorkspaceMoveToFirstCommandId + static_cast<int>(ids_.size()),
-              label);
+      // The workspace's icon in the icons' column, as in its own menu.
+      AddItemWithIcon(
+          kWorkspaceMoveToFirstCommandId + static_cast<int>(ids_.size()),
+          base::UTF8ToUTF16(workspace.name), GetWorkspaceMenuIcon(workspace));
       ids_.push_back(workspace.id);
     }
   }
@@ -177,6 +177,12 @@ bool ExecuteWorkspaceTabCommand(int command_id,
     default:
       return false;
   }
+}
+
+ui::ImageModel GetWorkspaceMenuIcon(const Workspace& workspace) {
+  return workspace.icon.empty()
+             ? views::GetMenuIcon(views::MenuIcon::kCircleSmall)
+             : views::GetTextMenuIcon(base::UTF8ToUTF16(workspace.icon));
 }
 
 }  // namespace zelium
