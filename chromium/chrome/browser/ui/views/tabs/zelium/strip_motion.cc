@@ -82,7 +82,13 @@ void MoveClosingRowTarget(const views::ProposedLayout& start,
   std::optional<int> prev_offset;
   for (const views::ChildLayout& start_layout : start.child_layouts) {
     const views::View* const view = start_layout.child_view;
-    if (view->GetProperty(kIgnoredByAnimatingBoundsCalculationsKey)) {
+    // A row not shown, such as a tab of a workspace out of sight, has no
+    // height and lies where the rows shown before it end, which may be
+    // between two rows of the column in sight. It moves up with a row that
+    // closes before it, and as the row before a closing one it would take
+    // that one up over the row above.
+    if (view->GetProperty(kIgnoredByAnimatingBoundsCalculationsKey) ||
+        !start_layout.visible) {
       continue;
     }
     const views::ChildLayout* const target_layout = target.GetLayoutFor(view);

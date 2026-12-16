@@ -28,7 +28,8 @@ void SortRowsByY(views::ProposedLayout& layout);
 // shrinks to, to where its run of closing rows ends up between the layouts
 // `start` and `target`. Rows closing together, like a tab tree branch,
 // collapse onto the place of the row after them, instead of each shrinking
-// where it was while the rows below slide over them.
+// where it was while the rows below slide over them. Rows that aren't shown
+// at the start count for nothing.
 void MoveClosingRowTarget(const views::ProposedLayout& start,
                           const views::ProposedLayout& target,
                           const views::View* row,
