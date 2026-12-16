@@ -20,12 +20,25 @@
   transition: none;
 }
 
+/* Everything in the card keeps 12 px off its edges, as in a settings card:
+ * the icon and the name stand in the top corner on that rail and Details in
+ * the bottom one. The icon's 6 px wrapper put it 6 px in from the buttons
+ * under it. The source badge hangs off the icon's corner as before, and the
+ * text keeps 20 px after the icon to clear it. */
 #main {
-  padding: 16px;
+  padding: 12px;
+}
+
+#card.review-prompting-enabled #main {
+  padding-inline: 12px;
+}
+
+#icon-wrapper {
+  padding: 0;
 }
 
 #content {
-  margin-inline-start: 14px;
+  margin-inline-start: 20px;
 }
 
 #name-and-version {
@@ -42,7 +55,7 @@
 #button-strip {
   gap: 8px;
   height: auto;
-  padding: 0 16px 14px;
+  padding: 0 12px 12px;
 }
 
 #button-strip cr-button {

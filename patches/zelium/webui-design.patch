@@ -380,7 +380,7 @@ index a90a529..bc2468e 100644
  
  function visibleLineCount(totalCount: number, oppositeCount: number): number {
 diff --git a/chrome/browser/resources/extensions/detail_view.css b/chrome/browser/resources/extensions/detail_view.css
-index 78bfa9d..bfdf49d 100644
+index 78bfa9d..beb68f5 100644
 --- a/chrome/browser/resources/extensions/detail_view.css
 +++ b/chrome/browser/resources/extensions/detail_view.css
 @@ -127,17 +127,6 @@
@@ -401,7 +401,7 @@ index 78bfa9d..bfdf49d 100644
  :host-context([webui-refresh-2026]) .warning .action-button,
  :host-context([webui-refresh-2026]) #reload-button {
    background: none;
-@@ -222,3 +211,22 @@ extensions-toggle-row {
+@@ -222,3 +211,41 @@ extensions-toggle-row {
    display: flex;
    flex-direction: row;
  }
@@ -423,6 +423,25 @@ index 78bfa9d..bfdf49d 100644
 +
 +.actionable {
 +  cursor: default;
++}
++
++/* The extension's icon stands 8 px after the back button and 12 px before its
++ * name, as a settings subpage's title icon does. */
++#icon {
++  margin-inline-end: 12px;
++  margin-inline-start: 8px;
++}
++
++/* A row's external-link mark and arrow end on the rail, where the switches
++ * end, as in settings (zelium_cards.ts): the button's own -8 px margin puts
++ * the end of its 16 px glyph's box on the rail, and the glyph stands 1.4 px
++ * (external-link) and 5.4 px (chevron-right) inside the box. */
++cr-link-row::part(icon) {
++  margin-inline-end: -13px;
++}
++
++cr-link-row[external]::part(icon) {
++  margin-inline-end: -9px;
 +}
 diff --git a/chrome/browser/resources/extensions/error_page.ts b/chrome/browser/resources/extensions/error_page.ts
 index 18f3dbd..245fd90 100644
@@ -476,7 +495,7 @@ index c0a7ca6..a256561 100644
  type Filter = (info: chrome.developerPrivate.ExtensionInfo) => boolean;
  
 diff --git a/chrome/browser/resources/extensions/keyboard_shortcuts.css b/chrome/browser/resources/extensions/keyboard_shortcuts.css
-index 075b92d..0ec5a82 100644
+index 075b92d..858fc16 100644
 --- a/chrome/browser/resources/extensions/keyboard_shortcuts.css
 +++ b/chrome/browser/resources/extensions/keyboard_shortcuts.css
 @@ -16,8 +16,10 @@
@@ -491,6 +510,34 @@ index 075b92d..0ec5a82 100644
    color: var(--cr-primary-text-color);
    margin: 0 auto 16px auto;
    padding-bottom: 8px;
+@@ -103,3 +105,27 @@
+   margin-inline-end: 20px;
+   margin-inline-start: 60px;
+ }
++
++/* stylelint-disable no-duplicate-selectors */
++/* zelium: everything in the card keeps 12 px off its edges, as in settings.
++ * The title is a 44 px row with its name 12 px after the icon, and the
++ * commands start where the name does; they started 4 px past it and ended
++ * 20 px from the edge. The space over the first command and under the last
++ * comes to 12 px with the rows' own 8 px. */
++.shortcut-card {
++  padding-bottom: 4px;
++}
++
++.card-title {
++  margin-bottom: 4px;
++  padding: var(--cr-section-vertical-padding) var(--cr-section-padding);
++}
++
++.icon {
++  margin-inline-end: 12px;
++}
++
++.card-controls {
++  margin-inline-end: var(--cr-section-padding);
++  margin-inline-start: calc(var(--cr-section-padding) + 32px);
++}
 diff --git a/chrome/browser/resources/extensions/manager.ts b/chrome/browser/resources/extensions/manager.ts
 index 522e280..d4dd642 100644
 --- a/chrome/browser/resources/extensions/manager.ts
@@ -505,17 +552,18 @@ index 522e280..d4dd642 100644
  import type {PageState} from './navigation_helper.js';
  import {Dialog, navigation, Page} from './navigation_helper.js';
 diff --git a/chrome/browser/resources/extensions/shared_style.css b/chrome/browser/resources/extensions/shared_style.css
-index d1ec505..7b41191 100644
+index d1ec505..9e6225c 100644
 --- a/chrome/browser/resources/extensions/shared_style.css
 +++ b/chrome/browser/resources/extensions/shared_style.css
-@@ -173,3 +173,25 @@ a[href] {
+@@ -173,3 +173,41 @@ a[href] {
      padding-inline-start: 0;
    }
  }
 +
 +/* stylelint-disable no-duplicate-selectors */
 +/* zelium: subpages and panels are cards with an edge and no shadow, as in
-+ * settings, and no line parts a row's name from its controls. */
++ * settings, and no line parts a row's name from its controls. The last row
++ * keeps its own 12 px under its text, as every row of a settings card. */
 +.page-content {
 +  border: 1px solid var(--zl-card-border);
 +  border-radius: var(--zl-radius-lg);
@@ -523,7 +571,22 @@ index d1ec505..7b41191 100644
 +  margin: 24px auto 64px;
 +  min-height: auto;
 +  overflow: clip;
-+  padding-bottom: 8px;
++  padding-bottom: 0;
++}
++
++/* A subpage's header is a 44 px row. Its 28 px icon buttons have 8 px above
++ * and below them and keep the same 8 px from the card's sides, so the back
++ * button sits evenly in the card's corner, as the buttons of a settings card
++ * that is one row do. */
++.page-header {
++  box-sizing: border-box;
++  height: var(--zl-row-height);
++  margin-bottom: 0;
++  padding: 8px;
++}
++
++.page-header cr-icon-button {
++  --cr-icon-button-size: var(--zl-control-height);
 +}
 +
 +.separator {

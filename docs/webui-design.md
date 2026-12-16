@@ -384,18 +384,37 @@ neither the `--cr-*` nor the `--color-*` variables reached the tokens. The files
 - The sidebar is a 248 px column of `--zl-sidebar` with its edge, as wide as settings', and the
   toolbar's title stands over it on the same surface (`--cr-toolbar-left-*` in `toolbar.css`). A
   hairline closes the toolbar over the page only. With Developer mode on, the drawer of Load
-  unpacked, Pack extension and Update keeps the sidebar's column going and its buttons start where
-  the page does. Narrow, the toolbar and the drawer run across the window as before.
+  unpacked, Pack extension and Update keeps the sidebar's column going. It is a 44 px row, its
+  28 px buttons with 8 px above and below and 8 px between them, and they start where the page
+  does, the list's 32 px gutter past the sidebar, under the search field's start. Narrow, the
+  toolbar and the drawer run across the window as before.
 - An extension's card is a settings card: `--zl-card`, a 1 px `--zl-card-border` edge,
-  `--zl-radius-lg` corners and no shadow, with 16 px inside. Details and Remove are outline
-  buttons, the toggle sits at the end of the same line, and the name over the cards is the page's
-  22 px heading. The source badge of a Helium component keeps its color with a ring of the card's
-  color around it.
-- The details page, the error page and the keyboard shortcuts are one card each on the page, rows
-  parted by hairlines as in settings (`--cr-section-padding` and `--cr-separator-line` are set on
-  the manager). The code of an error sits in a well of the page's color with a hairline edge in
-  both modes, and a selected error or frame takes `--zl-accent` instead of Material blue. "On" in
-  the details reads in the text's color.
+  `--zl-radius-lg` corners and no shadow, and everything in it keeps settings' 12 px rail
+  (`zelium_item.css`): the icon stands in the top corner 12 px from both edges, the name's line
+  12 px under the top, Details and Remove in the bottom corner 12 px from both edges, and the
+  toggle and the description end 12 px from the side. The text keeps 20 px after the 36 px icon,
+  which clears the source badge hanging off the icon's corner; the badge of a Helium component
+  keeps its color with a ring of the card's color around it. Details and Remove are outline
+  buttons, the toggle sits at the end of their line, and the name over the cards is the page's
+  22 px heading.
+- The details page and the keyboard shortcuts are one card each on the page, rows parted by
+  hairlines as in settings, on the same 12 px rail (`--cr-section-padding` and
+  `--cr-separator-line` are set on the manager), and the last row keeps its own 12 px under its
+  text as the card's bottom. A subpage's header (`.page-header` in `shared_style.css`, the details
+  page's, the activity log's and the site permissions pages') is a 44 px row whose 28 px icon buttons keep 8 px from
+  the card's top and sides, so the back button sits evenly in the corner, with the extension's
+  icon 8 px after it and its name 12 px after the icon. The external-link marks of the details'
+  rows (Site settings, Extension options) end on the rail where the toggles end, pulled out by
+  the whitespace inside the glyph as in settings, and an arrow (Remove extension, the activity
+  log) takes settings' rule for its glyph. The keyboard
+  shortcuts' title is a 44 px row, and its commands start where its name does and end on the
+  rail; they started 4 px past the name and ended 20 px from the edge. The code of an error
+  sits in a well of the page's color with a hairline edge in both modes, and a selected error or
+  frame takes `--zl-accent` instead of Material blue. "On" in the details reads in the text's
+  color.
+- The error page is not a card: `error_page.css` does not include `shared_style.css`, so its
+  `.page-content` draws nothing and its heading (`#heading`, 40 px with 32 px buttons) stands at
+  the top of the page (seen 2026-12-16 with `?errors=` of an extension without errors).
 - The page takes the native rules of settings: no text selection outside the version, the ID,
   the values of the details, the errors and the code, the arrow cursor on buttons, no autofocus of
   the search field, and no focus ring after a click (`trackPointerFocus()` in `manager.ts`).
@@ -405,6 +424,21 @@ component Helium ships: the list, the list with Developer mode turned on by a re
 details page opened by a real click on Details, and the keyboard shortcuts. Not verified: the error
 page with a real error, the site permissions pages, the drop overlay, and the narrow layout below
 1000 px.
+
+The 12 px rail was checked on 2026-12-16 in the dev build at 1440x900, light and dark, by the
+boxes the DevTools protocol reports and in the screenshots' pixels. On the list the icon and the
+name's line are 12 px from the card's inner top and start, Details 12 px from its start and
+bottom, and the toggle and the description end 12 px from its end, in and out of Developer mode;
+the drawer is 44 px with its hairline under it, its buttons 28 px, 8 px from its top and bottom
+and from each other, the first at the search field's start. On the details page every row's name
+starts 12 px in, the toggles end 12 px from the edge, the external-link marks' strokes end on the
+same line, and the back button is 28 px, 8 px from the card's top and start. On the keyboard
+shortcuts the title is 44 px inside its hairline, its icon 12 px in, the commands start under its
+name and the selects end 12 px from the edge. The site permissions pages and the activity log are
+behind features that are off, so their headers were not seen (the activity log keeps Chromium's
+16 px after its back button, and its tabs now follow the header without a gap), and neither were
+the review and MV2 panels over the list, whose paddings are worked out from
+`--cr-section-padding` too.
 
 ## History and downloads
 

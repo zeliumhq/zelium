@@ -11,6 +11,12 @@
 /* zelium's look of the toolbar and its developer drawer. These rules follow
  * toolbar.css and replace single declarations of its rules. */
 
+/* The drawer is a 44 px row, its 28 px buttons with 8 px above and below, as
+ * a settings row holds its controls. */
+:host {
+  --padding-top-bottom: 8px;
+}
+
 @media (prefers-color-scheme: light) {
   #devDrawer {
     background: var(--zl-background);
@@ -31,12 +37,20 @@
   border-bottom: none;
 }
 
+/* The buttons start where the page does, past the sidebar and the list's
+ * 32 px gutter (zelium_item_list.css), and stand 8 px apart. As inline blocks
+ * they also kept the space of the line break between them, 11.6 px. */
 :host(:not([narrow])) #buttonStrip {
-  margin-inline-start: calc(var(--sidebar-width) + 24px);
+  margin-inline-start: calc(var(--sidebar-width) + 32px);
+}
+
+#buttonStrip {
+  display: flex;
+  gap: 8px;
 }
 
 #buttonStrip cr-button {
-  margin-inline-end: 8px;
+  margin-inline-end: 0;
 }
 
 .more-actions span {

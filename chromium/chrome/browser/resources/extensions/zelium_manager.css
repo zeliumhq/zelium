@@ -12,12 +12,13 @@
 /* The import of zelium_manager.js starts the pointer focus tracking as soon
  * as the manager loads these styles. */
 
-/* Rows keep off the edges of the cards they sit in and a hairline parts them,
- * as in settings. The page is an app and takes no text selection outside
- * values (zelium_item.css, detail_view.css, zelium_error_page.css). The
- * sidebar is as wide as settings' sidebar. */
+/* Rows keep 12 px off the edges of the cards they sit in, the 12 px a row
+ * keeps above and below its text, and a hairline parts them, as in settings.
+ * The page is an app and takes no text selection outside values
+ * (zelium_item.css, detail_view.css, zelium_error_page.css). The sidebar is
+ * as wide as settings' sidebar. */
 :host {
-  --cr-section-padding: 16px;
+  --cr-section-padding: 12px;
   --cr-separator-line: 1px solid var(--zl-row-border);
   --sidebar-width: 248px;
   user-select: none;
