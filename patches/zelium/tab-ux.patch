@@ -1377,7 +1377,7 @@ index 9bd733c..c6bebb6 100644
 +    return views::GetMenuIcon(views::MenuIcon::kPinOff);
 +  }
 +  if (items_[index].action_id == kActionSidePanelShowCustomizeChromeToolbar) {
-+    return views::GetMenuIcon(views::MenuIcon::kSlidersHorizontal);
++    return views::GetMenuIcon(views::MenuIcon::kPencil);
 +  }
 +
    const ui::ImageModel& image =

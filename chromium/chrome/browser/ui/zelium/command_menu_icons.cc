@@ -233,6 +233,10 @@ std::optional<MenuIcon> GetCommandMenuIcon(int command_id) {
       return MenuIcon::kArrowRightLeft;
     case IDC_SHOW_CUSTOMIZE_CHROME_SIDE_PANEL:
       return MenuIcon::kPalette;
+    case IDC_SHOW_CUSTOMIZE_CHROME_TOOLBAR:
+      return MenuIcon::kPencil;
+    case IDC_OPTIONS:
+      return MenuIcon::kSettings;
     case IDC_TASK_MANAGER:
     case IDC_TASK_MANAGER_CONTEXT_MENU:
       return MenuIcon::kActivity;
