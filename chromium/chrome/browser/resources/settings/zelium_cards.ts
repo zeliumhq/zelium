@@ -115,11 +115,14 @@ type Group = Element|ShadowRoot;
  * selection settings-ui turns off.
  */
 const STYLE = `
+/* A row's hairline and edges come on top of its height, so a row whose own
+ * min-height makes it, as System's proxy row, keeps the 44 px of the rows
+ * around it instead of losing 1 or 2 px to them. */
 [${CARD}] {
   --zelium-card-inner: calc(var(--zl-radius-lg) - 1px);
   background-color: var(--zl-card) !important;
   border-inline: 1px solid var(--zl-card-border) !important;
-  box-sizing: border-box;
+  box-sizing: content-box;
   margin: 0 !important;
 }
 [${CARD}]:not([${CARD}~='first'], [${CARD}~='more']) {
@@ -207,10 +210,16 @@ const STYLE = `
 
 /* Chromium's lists stand past the rows by --cr-section-indent-padding, which
  * put an empty list's note ("No sites added") 12 px deeper than every row
- * around it. In a card a list keeps the rail too. */
+ * around it. In a card a list keeps the rail too. A note that is a row of
+ * its own, as the search engines page's "Other saved search engines will
+ * appear here", takes a row's 12 px above and below, as Chromium gives it
+ * none and its card was a 20 px strip. */
 .list-frame[${CARD}],
 :host([${CARD}]) > .list-frame {
   padding-inline: var(--cr-section-padding) !important;
+}
+.list-frame[${CARD}]:not(:has(*)) {
+  padding-block: var(--cr-section-vertical-padding);
 }
 
 /* A row's chevron ends on the rail, where a switch or a select does. The

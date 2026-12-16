@@ -27,12 +27,15 @@
 
 html {
   --zl-radius-sm: 4px;
-  --zl-radius-md: 7px;
+  --zl-radius-md: 6px;
   --zl-radius-lg: 10px;
   --zl-radius-xl: 12px;
-  --zl-control-height: 30px;
+  /* A row is one line of text (20 px) with 12 px above and below it, the
+   * same 12 px a card keeps at its sides (--cr-section-padding in settings),
+   * and a control in it has 8 px above and below. */
+  --zl-control-height: 28px;
   --zl-control-height-sm: 26px;
-  --zl-row-height: 42px;
+  --zl-row-height: 44px;
   /* How far a row's hover fill reaches past the row on each side. Rows sit
    * in cards, so their fill stays inside. */
   --zl-row-bleed: 0px;
@@ -229,7 +232,7 @@ html[zelium-ui]:not(#z) {
       color-mix(in oklab, var(--zl-foreground) 50%, transparent);
   --cr-fallback-color-disabled-background: var(--zl-muted);
   --cr-section-padding: 0px;
-  --cr-section-vertical-padding: 11px;
+  --cr-section-vertical-padding: 12px;
   --cr-section-min-height: var(--zl-row-height);
   --cr-section-two-line-min-height: var(--zl-row-height);
   --cr-section-indent-width: 32px;

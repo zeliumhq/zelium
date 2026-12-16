@@ -134,7 +134,7 @@ PLACEHOLDER_SAMPLES = {'SEARCH_ENGINE': 'DuckDuckGo'}
 MIRRORED_CSS = {
     'page':
     """
-body { --cr-section-padding: 20px; }
+body { --cr-section-padding: 12px; }
 """,
     'nav':
     """
@@ -181,7 +181,7 @@ cr-button.action-button { background: var(--zl-primary); color: var(--zl-primary
 MIRROR_CHECKS = [
     (WEBUI_PATCH, '+  --settings-menu-width: 248px;'),
     (WEBUI_PATCH, '+  max-width: calc(680px + 96px);\n+  padding: 40px 48px 64px;'),
-    (WEBUI_PATCH, '+  --cr-centered-card-max-width: 680px;\n+  --cr-section-padding: 20px;'),
+    (WEBUI_PATCH, '+  --cr-centered-card-max-width: 680px;\n+  --cr-section-padding: 12px;'),
     (WEBUI_PATCH, '+  border-inline-end: 1px solid var(--zl-sidebar-border);\n'
      '+  box-sizing: border-box;\n+  grid-area: menu;'),
     (WEBUI_PATCH, '+  border-radius: var(--zl-radius-md);\n+  font-size: 13px;\n'
@@ -194,9 +194,9 @@ MIRROR_CHECKS = [
     (WEBUI_PATCH, '+  font-size: 13px;\n+  height: var(--zl-control-height);\n'
      '+  line-height: 20px;\n+  padding-inline-end: calc(var(--md-select-side-padding) +\n'
      '+      var(--md-arrow-width) + 4px);'),
-    (WEBUI_PATCH, '+  font-size: 13px;\n+  gap: 6px;\n+  height: var(--cr-button-height, 30px);\n'
+    (WEBUI_PATCH, '+  font-size: 13px;\n+  gap: 6px;\n+  height: var(--cr-button-height, 28px);\n'
      '+  min-width: auto;\n+  padding: 0 12px;'),
-    (CR_ELEMENTS / 'zelium_tokens.css', '--cr-section-vertical-padding: 11px;'),
+    (CR_ELEMENTS / 'zelium_tokens.css', '--cr-section-vertical-padding: 12px;'),
     (SETTINGS / 'zelium_cards.ts', 'border-inline: 1px solid var(--zl-card-border) !important;'),
 ]
 

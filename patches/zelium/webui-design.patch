@@ -1772,7 +1772,7 @@ index 441c06a..c9025c3 100644
    color: var(--cr-secondary-text-color);
    font-size: inherit;
 diff --git a/chrome/browser/resources/settings/settings_ui/settings_ui.css b/chrome/browser/resources/settings/settings_ui/settings_ui.css
-index a6b4383..370b7ec 100644
+index a6b4383..6826e87 100644
 --- a/chrome/browser/resources/settings/settings_ui/settings_ui.css
 +++ b/chrome/browser/resources/settings/settings_ui/settings_ui.css
 @@ -12,17 +12,41 @@
@@ -1805,10 +1805,10 @@ index a6b4383..370b7ec 100644
 +  /* The column of the page: its title, the names of its groups and the
 +   * cards are 680 px wide. Rows sit in cards (zelium_cards.ts): everything
 +   * in a card, a row's name, its control, a radio and a list's note, keeps
-+   * 20 px off the card's edges, and a hairline parts the rows where
-+   * Chromium draws a separator. */
++   * 12 px off the card's edges, the 12 px a row keeps above and below its
++   * text, and a hairline parts the rows where Chromium draws a separator. */
 +  --cr-centered-card-max-width: 680px;
-+  --cr-section-padding: 20px;
++  --cr-section-padding: 12px;
 +  --cr-separator-line: 1px solid var(--zl-row-border);
 +  /* Settings is an app, not a document: its labels and buttons do not take
 +   * a text selection. Values and lists of data take it back
@@ -2514,7 +2514,7 @@ index ef66eac..fec5fdd 100644
   * embedded within the row to avoid showing multiple layers of
   * backgrounds. */
 diff --git a/ui/webui/resources/cr_elements/cr_button/cr_button.css b/ui/webui/resources/cr_elements/cr_button/cr_button.css
-index b0b188b..3e5e484 100644
+index b0b188b..6bf3bae 100644
 --- a/ui/webui/resources/cr_elements/cr_button/cr_button.css
 +++ b/ui/webui/resources/cr_elements/cr_button/cr_button.css
 @@ -82,13 +82,8 @@
@@ -2597,7 +2597,7 @@ index b0b188b..3e5e484 100644
 +  font-family: var(--zl-font-sans);
 +  font-size: 13px;
 +  gap: 6px;
-+  height: var(--cr-button-height, 30px);
++  height: var(--cr-button-height, 28px);
 +  min-width: auto;
 +  padding: 0 12px;
 +}
@@ -3190,7 +3190,7 @@ index 338b6a2..4a55e27 100644
    z-index: 1;
  }
 diff --git a/ui/webui/resources/cr_elements/cr_input/cr_input_style_lit.css b/ui/webui/resources/cr_elements/cr_input/cr_input_style_lit.css
-index d07ee6a..e6c9aa1 100644
+index d07ee6a..d105ef7 100644
 --- a/ui/webui/resources/cr_elements/cr_input/cr_input_style_lit.css
 +++ b/ui/webui/resources/cr_elements/cr_input/cr_input_style_lit.css
 @@ -38,7 +38,7 @@
@@ -3287,7 +3287,7 @@ index d07ee6a..e6c9aa1 100644
 +}
 +
 +/* stylelint-disable no-duplicate-selectors */
-+/* zelium: overrides of the values above, a 30 px field with a 1 px border in
++/* zelium: overrides of the values above, a 28 px field with a 1 px border in
 + * --zl-input and a 3 px ring on focus. The .stroked class Chromium uses for
 + * the same look is the default. */
 +:host {
@@ -3298,8 +3298,8 @@ index d07ee6a..e6c9aa1 100644
 +  --cr-input-error-color: var(--zl-destructive);
 +  --cr-input-focus-color: var(--zl-ring);
 +  --cr-input-label-color: var(--zl-foreground);
-+  --cr-input-padding-bottom: 4px;
-+  --cr-input-padding-top: 4px;
++  --cr-input-padding-bottom: 3px;
++  --cr-input-padding-top: 3px;
 +  --cr-input-placeholder-color: var(--zl-muted-foreground);
 +}
 +
@@ -3645,7 +3645,7 @@ index 4527df0..b8a10e6 100644
 +  display: none;
 +}
 diff --git a/ui/webui/resources/cr_elements/cr_search_field/cr_search_field.css b/ui/webui/resources/cr_elements/cr_search_field/cr_search_field.css
-index 0badb2f..8496b5f 100644
+index 0badb2f..c0d9b74 100644
 --- a/ui/webui/resources/cr_elements/cr_search_field/cr_search_field.css
 +++ b/ui/webui/resources/cr_elements/cr_search_field/cr_search_field.css
 @@ -36,9 +36,7 @@
@@ -3690,8 +3690,8 @@ index 0badb2f..8496b5f 100644
 +  --cr-input-min-height: auto;
 +  --cr-input-padding-end: 12px;
 +  --cr-input-padding-start: var(--cr-search-field-input-padding-start, 10px);
-+  --cr-input-padding-bottom: 4px;
-+  --cr-input-padding-top: 4px;
++  --cr-input-padding-bottom: 3px;
++  --cr-input-padding-top: 3px;
 +  --cr-input-placeholder-color: var(--cr-search-field-placeholder-color,
 +      var(--zl-muted-foreground));
 +  color: var(--zl-foreground);

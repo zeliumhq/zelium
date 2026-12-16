@@ -123,24 +123,39 @@ directly.
   until 2026-12-13 the next pass left it out as unseen, took the mark away, and the divider drew
   again, 1 px, which the resize observer saw. The rows under the Speed card's divider shook by
   1 px every frame, which the user saw on Override CPU performance tier.
-- A row is 42 px for one line of text with a 30 px control (`--zl-row-height`), with 20 px between
-  its content and the card's edge (`--cr-section-padding`, set on settings-ui). The hover and
-  pressed fills of a row cover it from edge to edge and the card's corners clip them, so the first
-  and last rows round with the card. Chromium's vertical separators before a row's button are
-  gone.
-- Everything in a card keeps the same 20 px on both sides, which `zelium_cards.ts` and
+- A row is 44 px for one line of text: its 20 px line has 12 px above and below it, and its
+  content keeps the same 12 px from the card's edge (`--zl-row-height`,
+  `--cr-section-vertical-padding`, and `--cr-section-padding`, set on settings-ui), so a row's
+  name stands in an even corner. A control is 28 px (`--zl-control-height`: buttons, selects,
+  text fields, the search fields of subpages, tabs), with 8 px above and below it in a row, and its
+  corners are 6 px (`--zl-radius-md`). A row's hairline and edges come on top of its 44 px
+  (`content-box`), so a row whose own min-height makes it, as System's proxy row, is as tall as
+  the rows around it; it was 1 to 2 px shorter. The hover and pressed fills of a row cover it from
+  edge to edge and the card's corners clip them, so the first and last rows round with the card.
+  Chromium's vertical separators before a row's button are gone.
+- Everything in a card keeps the same 12 px on both sides, which `zelium_cards.ts` and
   `zelium_page_styles.ts` enforce where Chromium's markup does not: the options of a radio group
   (settings-radio-group, cr-radio-group) take the padding themselves, since the group is a card
   row with none, and the hairline between them runs across the whole card and skips a hidden
-  first option; a list's empty note (`.list-frame`) takes it instead of Chromium's 32 px indent;
-  a row's arrow (cr-link-row, `.subpage-arrow`), external-link mark and expand chevron are pulled
-  out by the whitespace inside their 16 px glyph, so the stroke ends on the line the toggles and
-  buttons end on; the Theme and Toolbar rows' buttons stand 8 px apart against that edge, not
-  20 px apart with 20 px more after them; and a radio's disc is 12 px from its name in the
-  expanding radios as in the plain ones. Before 2026-12-16 the rows kept 16 px, the location
-  page's radios sat on the card's edge, an empty list's note 32 px in, and an arrow's stroke 5 px
-  short of the edge; the user found the settings unattractive ("мне честно говоря не особо
-  нравятся как выглядят настройки сейчас").
+  first option; a list's empty note (`.list-frame`) takes it instead of Chromium's 32 px indent,
+  and a note that is a card of its own, as the search engines page's "Other saved search engines
+  will appear here", takes a row's 12 px above and below too (it was a 20 px strip); a row's
+  arrow (cr-link-row, `.subpage-arrow`), external-link mark and expand chevron are pulled out by
+  the whitespace inside their 16 px glyph, so the stroke ends on the line the toggles, selects
+  and buttons end on; All sites' sort select has a row's height instead of touching the card's
+  edge; and a radio's disc is 12 px from its name in the expanding radios as in the plain ones.
+- The Theme and Toolbar rows' buttons stand 8 px apart, 12 px after the link's external-link
+  mark. In the Toolbar card the button ends on the rail, where the switches under it end. The
+  Theme row is a card of its own, so nothing under it holds the rail: its buttons keep 8 px from
+  the card's edge, the 8 px they have above and below, and sit evenly in its corner. Selects
+  stay on the rail, in line with the switches of their cards.
+- History of the rail: before 2026-12-16 the rows kept 16 px, the location page's radios sat on
+  the card's edge, an empty list's note 32 px in, and an arrow's stroke 5 px short of the edge;
+  the user found the settings unattractive ("мне честно говоря не особо нравятся как выглядят
+  настройки сейчас"). The rail then went to 20 px, and the same day to 12 px with 44 px rows and
+  28 px controls: the user found the side padding far wider than the 11 px above and below a
+  row's text, already at 16 px, and the Use GTK and Use QT buttons lopsided, 30 px tall with 6 px
+  above and below them but 20 px from the card's edge.
 - The page behaves as a native app rather than a document. Labels, rows and buttons take no text
   selection (`user-select: none` on settings-ui), while text fields, the download folder, the
   version on About, the search engines and the site exceptions keep it. Buttons and rows keep the
@@ -218,14 +233,23 @@ directly.
   checked with the new tokens and look as before. Not verified: a real double click (the shot tool
   has none, so the absence of a selection rests on `user-select`), the narrow layout below 980 px
   with the cards, and a page with a long site exception list.
-- The 680 px column and the 20 px rail were checked on 2026-12-16 in the dev build at 1440x900,
-  light and dark, by the distance from each card row's edges to its leftmost and rightmost
-  painted content (read through the DevTools protocol, then in the screenshots' pixels): on
-  Appearance, Site settings, /content/location, /cookies, Performance, System, Privacy and
-  General every row's content starts 21 px inside the card's outer edge (its 1 px edge and 20 px)
-  and ends 21 px from it, an arrow's tip 22 px. The location page's radio options draw one
-  hairline between them across the card, none under the card's top edge. The Tab height select
-  writes 1 and 0 to `zelium.tab_row_style`.
+- The 680 px column was checked on 2026-12-16 in the dev build at 1440x900, light and dark, by the
+  distance from each card row's edges to its leftmost and rightmost painted content (read through
+  the DevTools protocol, then in the screenshots' pixels). The location page's radio options
+  draw one hairline between them across the card, none under the card's top edge. The Tab height
+  select writes 1 and 0 to `zelium.tab_row_style`.
+- The 12 px rail, the 44 px rows and the 28 px controls were checked the same day in the same
+  way. On System every row is 44 px inside its hairlines and edges, the proxy row too, and every
+  name's line box is 12 px from the card's inner edge at the start, the top and the bottom; the
+  switches end 12 px from the edge with 12.8 px above and below their 18.4 px track, and the
+  arrow's and the external-link mark's strokes end 12 and 13 px from it. In the Theme card Use
+  GTK and Use QT are 28 px with 8 px above, below, between and after them, 12 px after the
+  external-link mark's stroke, with 6 px corners. Tab height, Window corner radius, Side panel
+  position and Toolbar's Reset to default have 8 px above and below and end 12 px from the edge,
+  in line with the switches. On 22 pages (every tab of the menu, /searchEngines, /manageProfile,
+  /fonts, /security, /cookies, /clearBrowserData, /content/location, /content/notifications,
+  /content/all and /syncSetup) every card row is 680 px wide and at least 44 px tall inside. The
+  Add search engine dialog's fields and buttons are 28 px.
 
 ## Appearance
 

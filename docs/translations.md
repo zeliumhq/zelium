@@ -245,7 +245,9 @@ settings is cut in de, es, es-419, fr and fr-CA. As advice, "Search with DuckDuc
 
 On 2026-12-16 the settings column grew to 680 px with 20 px inside the cards, and the tab height
 pictures became a select, so their names are no longer measured. Every row of chips fits on one
-line in every language; the widest, the address bar's in Brazilian Portuguese, is 623 px.
+line in every language; the widest, the address bar's in Brazilian Portuguese, is 623 px. The
+same day the cards went to 12 px inside with 28 px controls, and the check still reports nothing
+on the pages it lays out.
 
 The copies are not the pages themselves: a change to how settings-ui, the cards or the sidebar
 are put together that leaves the copied lines alone goes unnoticed, and the native sidebar's room

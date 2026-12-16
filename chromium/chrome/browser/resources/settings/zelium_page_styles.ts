@@ -162,7 +162,6 @@ settings-section[hidden-by-search] {
 :host(settings-subpage) cr-search-field {
   --cr-search-field-input-width: 200px;
   flex-shrink: 0;
-  margin-block: -1px;
   margin-inline-start: 8px;
 }
 
@@ -171,10 +170,15 @@ settings-section[hidden-by-search] {
   margin-block: 4px 16px;
 }
 
-/* The buttons after the Theme and Toolbar links end on the card's rail, as
- * a switch does, 8 px apart. appearance_page.css put 20 px after each, which
- * parted "Use GTK" and "Use QT" by 20 px, and its separator kept another
- * 16 px before them; the link's own padding is room enough. */
+/* The buttons after the Theme and Toolbar links stand 8 px apart and end on
+ * the card's rail, as a switch or a select does, so the Toolbar card's
+ * switches under its button end where it ends. A 28 px button has 8 px above
+ * and below it in its row, and in a card of that one row, as Theme's is,
+ * nothing under it holds the rail: there the buttons keep the same 8 px from
+ * the card's edge and sit evenly in its corner, where 12 px at the end and 8
+ * above and below looked lopsided. appearance_page.css put 20 px after each,
+ * which parted "Use GTK" and "Use QT" by 20 px, and its separator kept
+ * another 16 px before them; the link's own padding is room enough. */
 :host(settings-appearance-page) :is(#themeRow, #toolbarRow) cr-button {
   margin-inline-end: 0;
 }
@@ -185,6 +189,11 @@ settings-section[hidden-by-search] {
 :host(settings-appearance-page) :is(#themeRow, #toolbarRow)
     cr-button:last-of-type {
   margin-inline-end: var(--cr-section-padding);
+}
+:host(settings-appearance-page)
+    :is(#themeRow, #toolbarRow)[zelium-card~='first'][zelium-card~='last']
+    cr-button:last-of-type {
+  margin-inline-end: calc((var(--zl-row-height) - var(--cr-button-height)) / 2);
 }
 :host(settings-appearance-page) :is(#themeRow, #toolbarRow) .separator {
   margin-inline-end: 0;
@@ -233,6 +242,12 @@ settings-section[hidden-by-search] {
  * next group's eyebrow keeps the usual distance. */
 :host(settings-memory-page) .memory-saver-radio-group {
   padding-block-end: 0;
+}
+
+/* All sites' sort select stands in a row of a row's height, with 8 px above
+ * and below it, instead of touching the card's edge and the hairline. */
+:host(all-sites) #sort {
+  min-height: var(--zl-row-height);
 }
 
 /* The proxy row's name and button share one line. */
