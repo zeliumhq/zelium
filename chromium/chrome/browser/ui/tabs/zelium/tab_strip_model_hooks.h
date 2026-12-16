@@ -7,6 +7,20 @@
 
 // zelium: what tab_strip_model.cc calls of zelium's code.
 #include "chrome/browser/ui/essentials/essentials_util.h"
+#include "chrome/browser/ui/tabs/tab_strip_user_gesture_details.h"
 #include "chrome/browser/ui/tabs/tree/tab_tree_model.h"
+
+class TabStripModel;
+
+namespace zelium {
+
+// A copy of the declaration in
+// chrome/browser/ui/views/frame/zelium/tab_cycler.h, which documents it, so
+// that tab_strip_model.cc doesn't rebuild with that header.
+bool CycleTabs(TabStripModel& model,
+               bool forward,
+               TabStripUserGestureDetails detail);
+
+}  // namespace zelium
 
 #endif  // CHROME_BROWSER_UI_TABS_ZELIUM_TAB_STRIP_MODEL_HOOKS_H_
