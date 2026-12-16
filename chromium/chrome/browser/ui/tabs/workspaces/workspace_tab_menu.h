@@ -25,10 +25,16 @@ inline constexpr int kWorkspaceResetPinnedTabCommandId = 3202;
 inline constexpr int kWorkspaceReplacePinnedUrlCommandId = 3203;
 inline constexpr int kWorkspaceRenameTabCommandId = 3204;
 inline constexpr int kWorkspaceMoveToCommandId = 3205;
+// The items of the Move to Space submenu are this plus the item's index.
+// The menu finds a command by its id in the whole menu, so they need ids of
+// their own. With ids from 0 the first workspace's item runs Chromium's New
+// Tab Below.
+inline constexpr int kWorkspaceMoveToFirstCommandId = 3301;
 
 // Adds Zen's items for the workspaces to the tab context menu `model` of
 // `context_tab` in `tab_strip`: Pin Tab or Unpin Tab (in its workspace), Move
-// to Space with the other workspaces, Rename…, and for a pinned tab
+// to Space with the other workspaces (for the selected tabs when
+// `context_tab` is one of them), Rename…, and for a pinned tab
 // Reset Pinned Tab and Replace Pinned URL with Current. `move_submenu` keeps
 // the submenu for as long as the menu. Nothing for Essentials and windows
 // without workspaces.
