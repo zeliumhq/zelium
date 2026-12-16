@@ -137,12 +137,120 @@
   user-select: text;
 }
 
-/* Messages on the muted surface, values can be copied, and the page is an
- * app that keeps the arrow over its buttons. */
-.message-container {
-  background-color: var(--zl-muted);
+/* The lists (the permissions and their details, the inspectable views, the
+ * dependent extensions) put a muted dot on the rail, centered on the first
+ * line, and the text 12 px after it, the items 2 px apart. Chromium's disc
+ * stood 5 px past the rail and the text 20 px past it. */
+ul {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  list-style: none;
+  padding-inline-start: 0;
 }
 
+li {
+  padding-inline-start: 12px;
+  position: relative;
+}
+
+li::before {
+  background-color: var(--zl-faint);
+  border-radius: 50%;
+  content: '';
+  height: 4px;
+  inset-inline-start: 0;
+  position: absolute;
+  top: 8px;
+  width: 4px;
+}
+
+li > ul {
+  margin-top: 2px;
+}
+
+/* Site access with a select is one row of settings, as Allow in Incognito
+ * is: the section's title and the prompt under it at the start, the select
+ * at the end on the rail, centered on the two lines, and the sites of "On
+ * specific sites" under them as rows of the card. The element's wrappers give
+ * their children to this grid (zelium_runtime_host_permissions.css). Chromium
+ * put the select on a line of its own 12 px under the title, its end on the
+ * card's edge. */
+.section:has(> .section-content >
+    extensions-runtime-host-permissions:not([enable-enhanced-site-controls])) {
+  align-items: center;
+  column-gap: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.section:has(> .section-content >
+    extensions-runtime-host-permissions:not([enable-enhanced-site-controls]))
+    > .section-content,
+extensions-runtime-host-permissions:not([enable-enhanced-site-controls]) {
+  display: contents;
+}
+
+/* Site access with switches: the list reaches over the section's padding, so
+ * its switches are rows of the card from edge to edge, the last closing the
+ * section (zelium_host_permissions_toggle_list.css). */
+extensions-host-permissions-toggle-list:not([enable-enhanced-site-controls]) {
+  display: block;
+  margin: 0 calc(-1 * var(--cr-section-padding))
+      calc(-1 * var(--cr-section-vertical-padding));
+}
+
+/* A warning is a row of the card: its icon on the rail beside the first line,
+ * the text 8 px after it and a button ending on the rail. The text has 12 px
+ * above and below it, and a button 28 px tall 8 px from a one-line row's
+ * edges. Chromium's 44 px rows left a warning of two lines 2 px above and
+ * below. A warning's button is the primary one, as Reload of a crashed
+ * extension in the header is; Chromium's rule that made it blue text is gone
+ * from detail_view.css. */
+.warning,
+#allowlist-warning {
+  align-items: flex-start;
+  min-height: 20px;
+  padding-block: var(--cr-section-vertical-padding);
+}
+
+.warning-icon {
+  height: 16px;
+  margin-block: 2px;
+  width: 16px;
+}
+
+.warning cr-button {
+  margin-block: -4px;
+  margin-inline-start: 12px;
+}
+
+/* The banners of the safety check and of the end of MV2 stand on the muted
+ * surface and keep the rail: the icon on it beside the title, the text 12 px
+ * after the icon, the buttons 8 px apart with the last ending on the rail.
+ * Chromium kept 15 px from the card's edges, the icon's glyph 21 px, and left
+ * a 2 px strip of the card over the banner. */
+.message-container {
+  background-color: var(--zl-muted);
+  margin-top: 0;
+  padding: var(--cr-section-vertical-padding) var(--cr-section-padding);
+}
+
+.message-container cr-icon {
+  margin-top: 2px;
+  padding: 0;
+}
+
+.message-text {
+  margin-inline-start: 12px;
+}
+
+.keep-button {
+  margin-inline: 12px 8px;
+}
+
+/* Values can be copied, and the page is an app that keeps the arrow over its
+ * buttons. */
 .section-content {
   user-select: text;
 }

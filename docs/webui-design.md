@@ -432,6 +432,40 @@ neither the `--cr-*` nor the `--color-*` variables reached the tokens. The files
     cells.
   - The rest (Permissions, Site access, Site settings, the switches, Extension options, Remove
     extension) are the rows they were, on the 12 px rail and parted by hairlines.
+- Site access, the permissions and the warnings of an extension that asks for something
+  (`zelium_detail_view.css`, `zelium_runtime_host_permissions.css`,
+  `zelium_host_permissions_toggle_list.css`). uBlock Origin, the extension the page had been checked
+  with, asks for nothing and shows "This extension has no additional site access", so none of
+  this had been seen; the user's screenshot of an extension with native messaging and every site
+  (2026-12-16) showed the select of Site access on a line of its own 12 px under the title, its
+  end on the card's edge, 12 px past the switches, and the prompt and its help mark in the text's
+  full color.
+  - With the select (an extension that asks for every site), Site access is one row of settings,
+    as Allow in Incognito is: the title, the prompt under it as a muted description with the help
+    mark 6 px after its last word (14 px, `--zl-faint`, as settings' info marks), and the select at
+    the end on the rail, centered on the lines. The section is a grid, and the element's wrappers
+    take `display: contents` so their children land in it. The select is as wide as its longest
+    choice, at least 160 px. Chromium's 12 px before it and its width of 100% had put its end on
+    the card's edge.
+  - "On specific sites" lists the sites under the row as rows of the card, from edge to edge with
+    a hairline over each, the site on the rail (Chromium indented them 32 px) and its 28 px menu
+    button with the end of its glyph's box on the rail; "Add a new page" is the last row and
+    closes the section.
+  - With switches (an extension that asks for named sites), the description stands muted under
+    the title with its help mark after the last word (Chromium set it in full color with the mark
+    at the far end of the line, among the switches), and the switches are rows of the card from
+    edge to edge, the sites on the rail instead of 32 px in. A site's name dims with its switch
+    while the switch above allows every site.
+  - A list (the permissions, their details, the inspectable views, the dependent extensions) puts a
+    4 px `--zl-faint` dot on the rail, centered on the first line, the text 12 px after it and the
+    items 2 px apart. Chromium's disc stood 5 px past the rail, its text 20 px.
+  - A warning is a row: its 16 px icon on the rail beside the first line, the text 8 px after it
+    with 12 px above and below, and its button (Reload, Repair) the primary one, ending on the
+    rail, 8 px from a one-line row's edges. Chromium's 44 px rows left a warning of two lines 2 px
+    above and below, and a rule of Chromium's made the buttons blue text; `detail_view.css` no
+    longer has it. The banners of the safety check and of the end of MV2 keep the rail too: the
+    icon on it, the text 12 px after the icon, the buttons 8 px apart and ending on it; Chromium
+    kept 15 px from the edges and left a 2 px strip of the card over the banner.
 - The error page is not a card: `error_page.css` does not include `shared_style.css`, so its
   `.page-content` draws nothing and its heading (`#heading`, 40 px with 32 px buttons) stands at
   the top of the page (seen 2026-12-16 with `?errors=` of an extension without errors).
@@ -469,6 +503,23 @@ under the values; with Developer mode on, the ID joins them on the same line and
 the card's end. The card is 522 px tall where a row for each fact made it 750. Not seen: a long
 description, an extension without one, "Loaded from" of an unpacked extension, a crashed, disabled
 or policy-installed extension, and RTL.
+
+Site access and the permissions were seen on 2026-12-16 in the dev build at 1440x900 with two
+unpacked test extensions loaded by `--load-extension` into a fresh profile, one asking for
+`<all_urls>` and six permissions, one for three named sites, and measured by the boxes the DevTools
+protocol reports and in the screenshots' pixels. With "On all sites", in dark and light, the
+select's border ends 12 px from the card's inner edge on the same pixel column as the switches, the
+external-link mark of Site settings and the chevron of Remove extension; the first ink of the
+permissions' dots, of the Site access title, of the prompt and of Site settings is on the 12 px rail
+at the start; the row is 64 px with the select 18 px from either hairline, and the help mark stands
+6 px after the colon. With "On specific sites" (two sites granted), each site is a 44 px row with
+the site on the rail and its menu glyph's box ending on it, and "Add a new page" closes the section.
+The named sites' switches are 44 px rows on the rail with the description 12 px over the first
+hairline; the sites' names dim while "Automatically allow access" is on and take the text's color
+when it is off. The warnings and the safety check banner were seen by setting the element's data
+from the DevTools protocol, and a prompt of two lines (a Russian string set the same way) keeps the
+select centered on the row and ending on the rail. Not seen: extensions' newer site controls
+(`enableEnhancedSiteControls`), whose layout stays Chromium's, and RTL.
 
 ## History and downloads
 

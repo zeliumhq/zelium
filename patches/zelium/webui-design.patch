@@ -341,7 +341,7 @@ index 8085b3d..82128c2 100644
  export interface DownloadsToolbarElement {
    $: {
 diff --git a/chrome/browser/resources/extensions/BUILD.gn b/chrome/browser/resources/extensions/BUILD.gn
-index 2a7fa64..a7a42c3 100644
+index 2a7fa64..4597ffb 100644
 --- a/chrome/browser/resources/extensions/BUILD.gn
 +++ b/chrome/browser/resources/extensions/BUILD.gn
 @@ -91,6 +91,7 @@ build_webui("build") {
@@ -352,16 +352,18 @@ index 2a7fa64..a7a42c3 100644
    ]
  
    icons_html_files = [ "icons.html" ]
-@@ -129,6 +130,13 @@ build_webui("build") {
+@@ -129,6 +130,15 @@ build_webui("build") {
      "site_permissions/site_permissions_site_group.css",
      "toggle_row.css",
      "toolbar.css",
 +    "zelium_code_section.css",
 +    "zelium_detail_view.css",
 +    "zelium_error_page.css",
++    "zelium_host_permissions_toggle_list.css",
 +    "zelium_item.css",
 +    "zelium_item_list.css",
 +    "zelium_manager.css",
++    "zelium_runtime_host_permissions.css",
 +    "zelium_toolbar.css",
    ]
  
@@ -381,10 +383,10 @@ index a90a529..bc2468e 100644
  
  function visibleLineCount(totalCount: number, oppositeCount: number): number {
 diff --git a/chrome/browser/resources/extensions/detail_view.css b/chrome/browser/resources/extensions/detail_view.css
-index 78bfa9d..fce907d 100644
+index 78bfa9d..dd2069d 100644
 --- a/chrome/browser/resources/extensions/detail_view.css
 +++ b/chrome/browser/resources/extensions/detail_view.css
-@@ -127,17 +127,6 @@
+@@ -127,23 +127,6 @@
    word-break: normal;
  }
  
@@ -399,9 +401,15 @@ index 78bfa9d..fce907d 100644
 -  }
 -}
 -
- :host-context([webui-refresh-2026]) .warning .action-button,
- :host-context([webui-refresh-2026]) #reload-button {
-   background: none;
+-:host-context([webui-refresh-2026]) .warning .action-button,
+-:host-context([webui-refresh-2026]) #reload-button {
+-  background: none;
+-  color: var(--color-extension-manager-highlight-text);
+-}
+-
+ .warning span {
+   color: var(--error-color);
+   flex: 1;
 diff --git a/chrome/browser/resources/extensions/detail_view.html.ts b/chrome/browser/resources/extensions/detail_view.html.ts
 index dd73b3b..ca891f7 100644
 --- a/chrome/browser/resources/extensions/detail_view.html.ts
@@ -647,6 +655,19 @@ index ac398cf..7dae80d 100644
      class="loading $i18n{loadTimeClasses}" $i18n{webuiRefresh2026} $i18n{roundedIconsAttribute} $i18n{webuiRoundedIconsAttribute}>
  <head>
    <meta charset="utf8">
+diff --git a/chrome/browser/resources/extensions/host_permissions_toggle_list.ts b/chrome/browser/resources/extensions/host_permissions_toggle_list.ts
+index 47332d3..9d210a4 100644
+--- a/chrome/browser/resources/extensions/host_permissions_toggle_list.ts
++++ b/chrome/browser/resources/extensions/host_permissions_toggle_list.ts
+@@ -11,7 +11,7 @@ import '/strings.m.js';
+ import {assert} from 'chrome://resources/js/assert.js';
+ import {CrLitElement} from 'chrome://resources/lit/v3_0/lit.rollup.js';
+ 
+-import {getCss} from './host_permissions_toggle_list.css.js';
++import {getCss} from './zelium_host_permissions_toggle_list.css.js';
+ import {getHtml} from './host_permissions_toggle_list.html.js';
+ import {UserAction} from './metrics_util.js';
+ import type {ExtensionsRestrictedSitesDialogElement} from './restricted_sites_dialog.js';
 diff --git a/chrome/browser/resources/extensions/item.ts b/chrome/browser/resources/extensions/item.ts
 index 6ad6469..9e7d809 100644
 --- a/chrome/browser/resources/extensions/item.ts
@@ -731,6 +752,19 @@ index 522e280..d4dd642 100644
  import {getHtml} from './manager.html.js';
  import type {PageState} from './navigation_helper.js';
  import {Dialog, navigation, Page} from './navigation_helper.js';
+diff --git a/chrome/browser/resources/extensions/runtime_host_permissions.ts b/chrome/browser/resources/extensions/runtime_host_permissions.ts
+index 2e1b179..a800f21 100644
+--- a/chrome/browser/resources/extensions/runtime_host_permissions.ts
++++ b/chrome/browser/resources/extensions/runtime_host_permissions.ts
+@@ -22,7 +22,7 @@ import {CrLitElement} from 'chrome://resources/lit/v3_0/lit.rollup.js';
+ 
+ import type {ItemDelegate} from './item.js';
+ import {DummyItemDelegate} from './item.js';
+-import {getCss} from './runtime_host_permissions.css.js';
++import {getCss} from './zelium_runtime_host_permissions.css.js';
+ import {getHtml} from './runtime_host_permissions.html.js';
+ import {getFaviconUrl} from './url_util.js';
+ 
 diff --git a/chrome/browser/resources/extensions/shared_style.css b/chrome/browser/resources/extensions/shared_style.css
 index d1ec505..9e6225c 100644
 --- a/chrome/browser/resources/extensions/shared_style.css

@@ -1,0 +1,92 @@
+/* Copyright 2026 The zelium Authors
+ * You can use, redistribute, and/or modify this source code under
+ * the terms of the GPL-3.0 license that can be found in the LICENSE file. */
+
+/* #css_wrapper_metadata_start
+ * #type=style-lit
+ * #import=./runtime_host_permissions.css.js
+ * #include=runtime-host-permissions
+ * #css_wrapper_metadata_end */
+
+/* Site access with a select, for an extension that asks for every site
+ * (docs/webui-design.md, Extensions). These rules follow
+ * runtime_host_permissions.css and replace single declarations of its rules.
+ * The details page makes its section one row of settings, a grid of the
+ * section's title, this prompt under it and the select at the end, centered
+ * on the two lines (zelium_detail_view.css). The wrappers here give their
+ * children to that grid. Extensions' newer site controls keep Chromium's
+ * layout. */
+#permissions-mode,
+#section-heading {
+  display: contents;
+}
+
+/* The prompt is the row's description, muted under the title. Its help link
+ * follows the last word, 6 px after it with the space before the link, as
+ * settings puts an info mark after a name. */
+#section-heading-heading {
+  color: var(--cr-secondary-text-color);
+  display: block;
+  grid-column: 1;
+  grid-row: 2;
+}
+
+#section-heading-heading .link-icon-button {
+  color: var(--zl-faint);
+  display: inline-flex;
+  margin-inline-start: 2px;
+  vertical-align: -2px;
+}
+
+#section-heading-heading .link-icon-button:hover {
+  color: var(--zl-foreground);
+}
+
+cr-icon {
+  --iron-icon-height: 14px;
+  --iron-icon-width: 14px;
+}
+
+/* The select's wrapper, at the end of both lines. The select is as wide as
+ * its longest choice and never narrower than Chromium's 160 px, and ends on
+ * the rail: Chromium's 12 px before it and its width of 100% put its end on
+ * the card's edge. */
+#section-heading > div:last-child {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+
+#hostAccess {
+  margin: 0;
+  min-width: var(--md-select-width);
+  width: auto;
+}
+
+/* The sites of "On specific sites" are rows of the card under the row, from
+ * edge to edge with a hairline over each and their text on the rail, where
+ * Chromium indented them 32 px. The last one closes the section, so the
+ * section's own space under it goes. A site's button is a 28 px control whose
+ * glyph ends on the rail. */
+:host(:not([enable-enhanced-site-controls])) #hosts {
+  color: var(--cr-primary-text-color);
+  grid-column: 1 / -1;
+  list-style: none;
+  margin: var(--cr-section-vertical-padding)
+      calc(-1 * var(--cr-section-padding))
+      calc(-1 * var(--cr-section-vertical-padding));
+  padding: 0;
+}
+
+:host(:not([enable-enhanced-site-controls])) #hosts li {
+  border-top: var(--cr-separator-line);
+  gap: 8px;
+  height: auto;
+  min-height: var(--zl-row-height);
+  padding-inline: var(--cr-section-padding) 6px;
+}
+
+:host(:not([enable-enhanced-site-controls])) #hosts cr-icon-button {
+  --cr-icon-button-icon-size: 16px;
+  --cr-icon-button-margin-end: 0;
+  --cr-icon-button-size: var(--zl-control-height);
+}
