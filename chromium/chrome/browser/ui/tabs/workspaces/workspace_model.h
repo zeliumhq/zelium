@@ -222,10 +222,12 @@ class WorkspaceModel : public TabStripModelObserver {
   // Shows the workspace `delta` places away, if there is one.
   void ActivateRelative(int delta);
 
-  // Moves `tab` (and its split or tab group, which share its workspace) to
-  // the end of workspace `id`, unpinned. The window keeps showing the
-  // workspace it shows.
-  void MoveTabToWorkspace(tabs::TabInterface* tab, const std::string& id);
+  // Moves `tabs` (and their splits and tab groups, which share their
+  // workspace) to workspace `id`, unpinned, in the order they have. Essentials
+  // stay where they are. The window keeps showing the workspace it shows:
+  // another of its tabs takes the active one's place, else its empty tab.
+  void MoveTabsToWorkspace(const std::vector<tabs::TabInterface*>& tabs,
+                           const std::string& id);
 
   // Whether the workspace shown has unpinned tabs.
   bool HasUnpinnedTabs() const;

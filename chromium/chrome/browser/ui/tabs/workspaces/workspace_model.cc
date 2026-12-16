@@ -741,43 +741,79 @@ void WorkspaceModel::ActivateRelative(int delta) {
   ActivateAt(active_index() + delta);
 }
 
-void WorkspaceModel::MoveTabToWorkspace(tabs::TabInterface* tab,
-                                        const std::string& id) {
-  Record* const record = FindRecord(tab);
-  if (!record || !Find(id) || record->workspace == id) {
+void WorkspaceModel::MoveTabsToWorkspace(
+    const std::vector<tabs::TabInterface*>& tabs,
+    const std::string& id) {
+  if (!Find(id)) {
     return;
   }
-  // The tabs that move with it.
+  // The tabs that move, with the rest of their tab groups and splits, in the
+  // order of the strip.
+  const auto moves = [&tabs](const tabs::TabInterface* other) {
+    return std::ranges::any_of(tabs, [other](const tabs::TabInterface* tab) {
+      return tab && !tab->IsPinned() &&
+             (other == tab ||
+              (tab->GetGroup() && other->GetGroup() == tab->GetGroup()) ||
+              (tab->GetSplit() && other->GetSplit() == tab->GetSplit()));
+    });
+  };
   std::vector<tabs::TabInterface*> unit;
-  for (tabs::TabInterface* other : *model_) {
-    if (other == tab ||
-        (tab->GetGroup() && other->GetGroup() == tab->GetGroup()) ||
-        (tab->GetSplit() && other->GetSplit() == tab->GetSplit())) {
+  for (tabs::TabInterface* const other : *model_) {
+    const Record* const record = FindRecord(other);
+    if (record && record->workspace != id && !IsEmptyTab(other) &&
+        moves(other)) {
       unit.push_back(other);
     }
   }
-  if (tab == model_->GetActiveTab() && id != active_id_) {
-    // The window keeps the workspace it shows: another of its tabs takes the
-    // active one's place.
+  if (unit.empty()) {
+    return;
+  }
+  tabs::TabInterface* const active = model_->GetActiveTab();
+  if (id != active_id_ && std::ranges::find(unit, active) != unit.end()) {
+    // The window keeps the workspace it shows: an unpinned tab that stays
+    // takes the active one's place, else a loaded pinned tab, else the empty
+    // tab, as when the active tab closes.
     const Range range = GetRange(active_id_);
-    for (int i = range.first; i < range.end; ++i) {
-      tabs::TabInterface* const other = model_->GetTabAtIndex(i);
-      if (std::ranges::find(unit, other) == unit.end()) {
-        base::AutoReset<bool> activating(&activating_, true);
-        model_->ActivateTabAt(i);
-        break;
+    const auto stays = [&unit](tabs::TabInterface* tab) {
+      return std::ranges::find(unit, tab) == unit.end();
+    };
+    tabs::TabInterface* replacement = nullptr;
+    for (int i = range.pinned_end; !replacement && i < range.end; ++i) {
+      if (stays(model_->GetTabAtIndex(i))) {
+        replacement = model_->GetTabAtIndex(i);
       }
     }
+    for (int i = range.first; !replacement && i < range.pinned_end; ++i) {
+      content::WebContents* const contents = model_->GetWebContentsAt(i);
+      if (stays(model_->GetTabAtIndex(i)) && contents &&
+          !IsUnloaded(contents)) {
+        replacement = model_->GetTabAtIndex(i);
+      }
+    }
+    base::AutoReset<bool> activating(&activating_, true);
+    if (replacement) {
+      model_->ActivateTabAt(model_->GetIndexOfTab(replacement));
+    } else if (!ShowEmptyTab(*model_)) {
+      model_->delegate()->AddTabAt(GURL(), -1, /*foreground=*/true);
+    }
+  } else if (id != active_id_ && active &&
+             std::ranges::any_of(unit, [this](tabs::TabInterface* tab) {
+               return model_->IsTabSelected(model_->GetIndexOfTab(tab));
+             })) {
+    // An Essential or the empty tab stays active: the selection shrinks to
+    // it, so that no command acts on the tabs that went out of sight.
+    base::AutoReset<bool> activating(&activating_, true);
+    model_->ActivateTabAt(model_->GetIndexOfTab(active));
   }
-  for (tabs::TabInterface* other : unit) {
-    if (Record* const other_record = FindRecord(other)) {
-      other_record->workspace = id;
-      other_record->pinned = false;
-      other_record->home = GURL();
+  for (tabs::TabInterface* const tab : unit) {
+    if (Record* const record = FindRecord(tab)) {
+      record->workspace = id;
+      record->pinned = false;
+      record->home = GURL();
+      record->reset_on_activation = false;
     }
   }
-  // At the end of the strip the arrange pass puts it at the end of its new
-  // workspace.
+  // The arrange pass gathers them into the range of `id`.
   ScheduleArrange();
   SaveToSession();
   NotifyTabsChanged();
