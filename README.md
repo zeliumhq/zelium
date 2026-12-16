@@ -38,6 +38,8 @@ own **native** UI.
 - **Tree tabs** in the manner of Sidebery, off by default.
 - **Powerbar**: Ctrl+T opens the address field in a panel over the page. A tab opens only when
   you go somewhere.
+- **Ctrl+Tab** goes through the tabs in the order they were last used, with a row of their
+  previews while Ctrl is held. A link opened with a middle click is the next one.
 - **Compact mode**: Ctrl+S hides the sidebar, and it slides over the page when the pointer reaches
   the window's edge.
 - **Redesigned pages**: settings, history, downloads and extensions in Zelium's own design.

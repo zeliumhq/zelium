@@ -27,6 +27,7 @@ zelium/defaults.patch chrome/browser/ui/browser_ui_prefs.cc
     registry->RegisterBooleanPref(prefs::kHeliumRoundedFrame, true);
     registry->RegisterBooleanPref(prefs::kNewTabNextToActive, false);
     registry->RegisterBooleanPref(prefs::kShowZoomIndicator, true);
+    registry->RegisterBooleanPref(prefs::kTabCyclingMRU, false);
 zelium/essentials.patch chrome/app/generated_resources.grd
     Pin or unpin tab
     Return to Pinned URL

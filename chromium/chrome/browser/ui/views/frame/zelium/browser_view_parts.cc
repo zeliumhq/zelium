@@ -322,6 +322,8 @@ void BrowserViewParts::RestackOverlays() {
       GetOverlays(view, BrowserOverlayRole::kTopBarCardTops);
   const std::vector<views::View*> powerbars =
       GetOverlays(view, BrowserOverlayRole::kPowerbar);
+  const std::vector<views::View*> tab_cycle_previews =
+      GetOverlays(view, BrowserOverlayRole::kTabCyclePreview);
 
   // Each view is moved right next to its anchor, which keeps the order of
   // all the others, from the bottom up: what goes right under the find bar
@@ -366,6 +368,10 @@ void BrowserViewParts::RestackOverlays() {
   }
   for (views::View* const child : powerbars) {
     place_below_find_bar(child);
+  }
+  // Over the find bar too: it is up only while Ctrl is held.
+  for (views::View* const child : tab_cycle_previews) {
+    view.ReorderChildView(child, view.children().size());
   }
 
 #if DCHECK_IS_ON()
@@ -427,6 +433,11 @@ void BrowserViewParts::RestackOverlays() {
     if (top_over_page) {
       DCHECK_GT(index(powerbar), index(top));
     }
+  }
+  // The preview of Ctrl+Tab is last.
+  for (size_t i = 0; i < tab_cycle_previews.size(); ++i) {
+    DCHECK_EQ(index(tab_cycle_previews[i]),
+              view.children().size() - tab_cycle_previews.size() + i);
   }
 #endif  // DCHECK_IS_ON()
 }
