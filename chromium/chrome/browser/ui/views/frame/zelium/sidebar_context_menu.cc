@@ -65,6 +65,7 @@ enum Command {
   kTreeTabs,
   kCustomizeToolbar,
   kSidebarSettings,
+  kSettings,
 };
 
 std::optional<int> GetBrowserCommand(int command_id) {
@@ -83,6 +84,10 @@ std::optional<int> GetBrowserCommand(int command_id) {
       return IDC_BROWSER_LAYOUT_VERTICAL_RIGHT;
     case kCustomizeToolbar:
       return IDC_SHOW_CUSTOMIZE_CHROME_TOOLBAR;
+    case kSettings:
+      // The browser's settings, as the app menu's Settings item, with its
+      // Ctrl+, shortcut.
+      return IDC_OPTIONS;
     default:
       return std::nullopt;
   }
@@ -103,14 +108,16 @@ class SidebarContextMenu : public views::ContextMenuController,
   // finds no `this` then.
   ~SidebarContextMenu() override = default;
 
-  // Shows the menu at `point`, in screen coordinates, unless it is on the
-  // rows of the toolbar in the strip, which keep the window's menu where they
-  // move the window, and none where a view of theirs takes no click. Returns
-  // whether it did.
+  // Shows the menu at `point`, in screen coordinates, unless it is on one of
+  // the toolbar's views in the strip: one that takes no right click shows no
+  // menu. The empty room of the toolbar's rows moves the window and has this
+  // menu, as the room below the tabs does. Returns whether it did.
   bool ShowAt(const gfx::Point& point, ui::mojom::MenuSourceType source_type) {
     gfx::Point in_region = point;
     views::View::ConvertPointFromScreen(&*region_, &in_region);
-    if (IsSidebarToolbarCaption(*region_, in_region).has_value()) {
+    if (const std::optional<bool> toolbar_caption =
+            IsSidebarToolbarCaption(*region_, in_region);
+        toolbar_caption.has_value() && !*toolbar_caption) {
       return false;
     }
     // The last menu's runner goes before its model, and tells this nothing
@@ -279,10 +286,14 @@ class SidebarContextMenu : public views::ContextMenuController,
     add_check(kTreeTabs, IDS_SETTINGS_ZELIUM_TREE_TABS, MenuIcon::kListTree);
     model->AddSeparator(ui::NORMAL_SEPARATOR);
 
+    // The icons of the app menu's Customize Chrome and Settings, the pencil
+    // and the gear. The sliders tune the sidebar, so that its settings and the
+    // browser's differ at a glance.
     add(kCustomizeToolbar, IDS_SHOW_CUSTOMIZE_CHROME_TOOLBAR,
-        MenuIcon::kSlidersHorizontal);
+        MenuIcon::kPencil);
     add(kSidebarSettings, IDS_ZELIUM_SIDEBAR_MENU_SETTINGS,
-        MenuIcon::kSettings);
+        MenuIcon::kSlidersHorizontal);
+    add(kSettings, IDS_SETTINGS, MenuIcon::kSettings);
     return model;
   }
 

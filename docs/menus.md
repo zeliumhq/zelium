@@ -174,9 +174,10 @@ while it is pressed.
 ## The sidebar's menu
 
 A right click on the sidebar's empty room (below the last tab, between the tiles and the tabs,
-beside the workspaces' dots, on the "+" that adds a space) opens a menu of the sidebar, added on
-2026-12-14. Before, the room below the tabs gave the window's menu and the rest none. Its four
-groups:
+beside the workspaces' dots, on the "+" that adds a space, and the empty part of the toolbar's rows
+in the strip, such as beside the extensions) opens a menu of the sidebar, added on 2026-12-14.
+Before, the room below the tabs gave the window's menu and the rest none; the toolbar's rows kept
+the window's menu until 2026-12-16. Its four groups:
 
 - New tab (the powerbar), Reopen closed tab, New split view. The last is off while the active tab
   is already in a split, and its label is Chromium's "New split view with current tab" in a
@@ -188,12 +189,18 @@ groups:
   to hide and show the sidebar" is on, asking `IDC_CTRL_S_SHORTCUT` when `IDC_TOGGLE_VERTICAL_TABS_COLLAPSE`
   has none. Its icon is the panel on the sidebar's side; Sidebar on the right takes the two arrows,
   so that no two items share an icon
-- Customize toolbar, Sidebar settings (the Appearance page, where the sidebar's settings are)
+- Customize toolbar, Sidebar settings (the Appearance page, where the sidebar's settings are) and,
+  last, Settings: the browser's settings, Chromium's `IDC_OPTIONS` with the app menu's label
+  (`IDS_SETTINGS`, translated by Chromium) and its Ctrl+, shortcut. The two settings items differ
+  at a glance by their icons: Settings and Customize toolbar take the gear and the pencil of the
+  app menu's Settings and Customize Chrome, and Sidebar settings the sliders
 
 Tabs, Essentials, a group's header, a workspace's header, its dots and its "…", the New Tab row
 and the buttons of the toolbar keep their own menus: they take the right click before the strip
-sees it. The empty part of the toolbar's rows in the strip moves the window and keeps the window's
-menu there.
+sees it. A view of the toolbar that takes no right click (a button without a menu of its own)
+shows no menu. The empty part of the toolbar's rows in the strip still moves the window on a left
+drag and has the sidebar's menu on a right click, as the room below the tabs does. The bar with the
+window buttons, open over a floating strip, and the toolbar on top keep the window's menu.
 
 The menu is the strip region's `ContextMenuController`, which a right click reaches when no view
 under the pointer takes it. That alone misses the room below the tabs: the strip calls it caption
@@ -201,8 +208,10 @@ under the pointer takes it. That alone misses the room below the tabs: the strip
 right click on caption does what the desktop does on a title bar (`WindowEventFilterLinux`), and
 for its menu asks the frame's `BrowserWidget` for the window's menu; no view sees the click.
 `BrowserWidget::ShowContextMenuForViewImpl()` asks `zelium::ShowSidebarContextMenuAt()` first,
-which shows the sidebar's menu when the view under the point is in the strip and not on the
-toolbar's rows. A desktop set to do something else there does that below the tabs too.
+which shows the sidebar's menu when the view under the point is in the strip and not one of the
+toolbar's views (`zelium::IsSidebarToolbarCaption()` is false there, true on the rows' empty part
+and null off the toolbar). A desktop set to do something else there does that below the tabs and
+on the toolbar's empty rows too.
 
 The menu is built afresh each time it opens, so its checks and enabled items are those of that
 moment. It holds the strip as a tab's menu does (`ExpandOnHoverLock`), and a strip that floats,
