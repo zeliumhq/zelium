@@ -28,6 +28,16 @@ profile that was on it before took Zen's theme there and now has Helium's. Whate
 theme leaves it for zelium's, as Helium's resets all set the grey state: the two above, and "Undo"
 after an extension theme is installed (`ThemeService::BuildReinstallerForCurrentTheme()`).
 
+Helium's `UseDefaultTheme()` also runs on every start: `ThemeService::InitFromPrefs()` loads a
+profile on the default theme through `UseTheme(kDefault)`, before the service is ready. Helium's
+grey switch there turned the baseline back into the grey state each time, so the Helium chip did
+not survive a restart (the user, 2026-12-16: "не сохраняется после перезапуска"). The theme patch
+returns from `UseDefaultTheme()` before that switch while the service is not ready; nothing else in
+it acts then (`ClearThemeData()` and `NotifyThemeChanged()` return at once). A new profile still
+gets the grey state from `ThemeService::Init()`, and every profile that Helium or zelium started
+once before this has it saved. A profile brought over from Chromium on the default theme stays on
+the baseline now, Helium's theme.
+
 Chromium paints the baseline with its blue palette and the grey state with that palette under the
 grey overrides of `AddGrayscaleSysColorOverrides()`. The theme patch applies those overrides to the
 baseline as well, in `AddSysColorMixer()`, so the baseline is exactly what Helium paints in its grey

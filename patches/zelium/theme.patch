@@ -20,6 +20,27 @@ index eac49f0..5e43a76 100644
        return "dynamic";
      }
    }
+diff --git a/chrome/browser/themes/theme_service.cc b/chrome/browser/themes/theme_service.cc
+index d234854..5934dd8 100644
+--- a/chrome/browser/themes/theme_service.cc
++++ b/chrome/browser/themes/theme_service.cc
+@@ -536,6 +536,16 @@ void ThemeService::UseDefaultTheme() {
+     base::RecordAction(base::UserMetricsAction("Themes_Reset"));
+   }
+ 
++  // zelium: InitFromPrefs comes here on every start for a profile on the
++  // default theme, before the service is ready, and Helium's line below would
++  // then turn the baseline, the "Helium" colour of the picker
++  // (docs/themes.md), back into zelium's grey one each time. Before ready_
++  // nothing else here does anything: ClearThemeData and NotifyThemeChanged
++  // return at once.
++  if (!ready_) {
++    return;
++  }
++
+   ClearThemeData(/*reset_all_settings=*/true);
+   profile_->GetPrefs()->SetBoolean(prefs::kGrayscaleThemeEnabled, true);
+ 
 diff --git a/chrome/browser/ui/webui/cr_components/theme_color_picker/theme_color_picker_handler.cc b/chrome/browser/ui/webui/cr_components/theme_color_picker/theme_color_picker_handler.cc
 index 200197c..cc03bc4 100644
 --- a/chrome/browser/ui/webui/cr_components/theme_color_picker/theme_color_picker_handler.cc
