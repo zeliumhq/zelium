@@ -3,7 +3,8 @@
 Patch `branding` (the `product-name` patch until 2026-12-14).
 
 Every string of the browser says Zelium where Chromium's strings say Chromium or Chrome and
-Helium's say Helium. The user asked for the name on 2026-12-11 and to keep Helium's icon for now.
+Helium's say Helium. The user asked for the name on 2026-12-11 and to keep Helium's icon for now;
+zelium's own logo followed on 2026-12-16 (`docs/branding.md`).
 
 ## The name is put in by grit, not into the tree
 
@@ -41,7 +42,7 @@ their messages, and zelium's patches keep applying.
 
 - `chrome/app/theme/chromium/BRANDING` still says Helium. It names the binary's version
   resources and the installer, and a change there rebuilds more than strings.
-- The icon, the binary (`helium`) and the profile directory. The development launcher has its
+- The binary (`helium`) and the profile directory. The development launcher has its
   own name, "Zelium (dev)", and its own profile (`scripts/pack`).
 - The engine's version on the About page, "Chromium 159.0.8154.58". It is the engine's.
 - Text that does not come from grit, except the install button of the Chrome Web Store.

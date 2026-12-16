@@ -274,6 +274,8 @@ prepare() {
   if [[ -d $repo/chromium ]]; then
     python3 "$helium/utils/mount.py" mount -d "$repo/chromium" "$src" || return 1
   fi
+  # zelium's logo goes over the one Helium's resources put in (docs/branding.md).
+  python3 "$repo/scripts/apply_branding.py" "$src" || return 1
   # Helium's translations and zelium's own go into the tree's .xtb files. A file is written only
   # when its content changes, so a sync that changes nothing repacks nothing (docs/translations.md).
   say "applying translations"

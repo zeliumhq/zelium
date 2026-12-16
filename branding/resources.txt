@@ -1,0 +1,46 @@
+# zelium's logo over Helium's: `file target`, the file in branding/ and the target in the Chromium
+# tree. scripts/apply_branding.py writes them after Helium's resources
+# (helium-linux/helium-chromium/resources/helium_resources.txt), whose targets these are.
+# branding/gen.py draws the files; docs/branding.md.
+
+# The app icon. 16 and 24 px are the small drawing (no hairlines, no back tier).
+png/product_logo_16.png chrome/app/theme/chromium/product_logo_16.png
+png/product_logo_24.png chrome/app/theme/chromium/product_logo_24.png
+png/product_logo_48.png chrome/app/theme/chromium/product_logo_48.png
+png/product_logo_64.png chrome/app/theme/chromium/product_logo_64.png
+png/product_logo_128.png chrome/app/theme/chromium/product_logo_128.png
+png/product_logo_256.png chrome/app/theme/chromium/product_logo_256.png
+png/product_logo_16.png chrome/app/theme/default_100_percent/chromium/product_logo_16.png
+png/product_logo_32.png chrome/app/theme/default_100_percent/chromium/product_logo_32.png
+png/product_logo_32.png chrome/app/theme/default_200_percent/chromium/product_logo_16.png
+png/product_logo_64.png chrome/app/theme/default_200_percent/chromium/product_logo_32.png
+png/product_logo_24.png chrome/app/theme/chromium/linux/product_logo_24.png
+png/product_logo_48.png chrome/app/theme/chromium/linux/product_logo_48.png
+png/product_logo_64.png chrome/app/theme/chromium/linux/product_logo_64.png
+png/product_logo_128.png chrome/app/theme/chromium/linux/product_logo_128.png
+png/product_logo_256.png chrome/app/theme/chromium/linux/product_logo_256.png
+png/product_logo_16.png chrome/app/theme/default_100_percent/chromium/linux/product_logo_16.png
+png/product_logo_32.png chrome/app/theme/default_100_percent/chromium/linux/product_logo_32.png
+svg/icon.svg chrome/app/theme/chromium/product_logo.svg
+
+# The flat mark: the tray icon, the new tab page's favicon and the vector icons.
+png/product_logo_22_mono.png chrome/app/theme/chromium/product_logo_22_mono.png
+png/favicon_ntp_16.png chrome/app/theme/default_100_percent/common/favicon_ntp.png
+png/favicon_ntp_32.png chrome/app/theme/default_200_percent/common/favicon_ntp.png
+icon/product_logo.icon chrome/app/vector_icons/browser_logo.icon
+icon/product_logo.icon chrome/app/vector_icons/browser_logo_old.icon
+icon/product_logo.icon chrome/app/vector_icons/chrome_product.icon
+icon/product_logo.icon components/omnibox/browser/vector_icons/chrome_product.icon
+icon/product_logo.icon components/omnibox/browser/vector_icons/product_chrome_refresh.icon
+icon/product_logo.icon components/omnibox/browser/vector_icons/product_chrome_refresh_old.icon
+icon/product_logo.icon components/omnibox/browser/vector_icons/product_old.icon
+icon/product_logo.icon components/vector_icons/chromium/product.icon
+icon/product_logo.icon ui/message_center/vector_icons/chrome_product.icon
+icon/product_logo.icon ui/message_center/vector_icons/product_old.icon
+icon/product_logo_color.icon components/vector_icons/chromium/product_refresh.icon
+
+# The wordmark of chrome://version.
+png/product_logo.png components/resources/default_100_percent/chromium/product_logo.png
+png/product_logo_white.png components/resources/default_100_percent/chromium/product_logo_white.png
+png/product_logo_200.png components/resources/default_200_percent/chromium/product_logo.png
+png/product_logo_white_200.png components/resources/default_200_percent/chromium/product_logo_white.png

@@ -13,6 +13,7 @@ want to run it.
 - `docs/`: one file per feature, how it behaves and where its code is.
   [`dev-build.md`](dev-build.md) is about the development build itself.
 - `design/`: HTML mockups the features were designed with.
+- `branding/`: the logo, its generator and where its files go (`docs/branding.md`).
 - `scripts/`: the build, packing and patch tools below.
 
 ## Running the development build
@@ -49,8 +50,9 @@ the shared build when that is on the same Helium, else from scratch (download, p
 Every start also brings zelium's own changes up to date in the tree: the patches applied last time
 are reversed and the current `patches/series` applied (files that end up unchanged keep their
 timestamps, so only real changes recompile), `chromium/` is copied in with Helium's mount tool,
-and `scripts/apply_i18n.py` writes Helium's and zelium's translations into the tree's `.xtb` files,
-again only the files whose content changes (`docs/translations.md`).
+`scripts/apply_branding.py` writes zelium's logo over Helium's (`docs/branding.md`), and
+`scripts/apply_i18n.py` writes Helium's and zelium's translations into the tree's `.xtb` files,
+both only the files whose content changes (`docs/translations.md`).
 
 To work on a patch, `.src/` is a local git mirror of the Chromium files we touch (gitignored, the
 list is `.src.list`). `master` is pristine Helium; every patch is a branch stacked in `series` order

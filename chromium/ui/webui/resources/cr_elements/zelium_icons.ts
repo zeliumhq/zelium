@@ -23,6 +23,9 @@ const TWINS: Array<[string, string, string]> = [
   ['cr', 'arrow-right', 'chevron-right'],
   ['cr', 'check', 'check'],
   ['cr', 'check-circle', 'circle-check'],
+  // Helium's mark where Chromium's logo was (Settings rows of Helium's
+  // services and uBlock Origin); zelium's is drawn by branding/gen.py.
+  ['cr', 'chrome-product', 'lotus'],
   ['cr', 'chrome-extension-filled', 'puzzle'],
   ['cr', 'chevron-left', 'chevron-left'],
   ['cr', 'chevron-right', 'chevron-right'],
@@ -85,6 +88,7 @@ export function addZeliumIcons(div: HTMLElement) {
       <g id="info" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4"></path><path d="M12 8h.01"></path></g>
       <g id="languages" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 6 6"></path><path d="m4 14 6-6 2-3"></path><path d="M2 5h12"></path><path d="M7 2h1"></path><path d="m22 22-5-10-5 10"></path><path d="M14 18h6"></path></g>
       <g id="link" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></g>
+      <g id="lotus" fill="currentColor"><path d="M 13.11 9.05 A 5.9 5.9 0 0 0 12 1 A 5.9 5.9 0 0 0 10.89 9.05 Z M 15.11 11.48 A 5.9 5.9 0 0 0 21.53 6.5 A 5.9 5.9 0 0 0 14 9.56 Z M 14 14.44 A 5.9 5.9 0 0 0 21.53 17.5 A 5.9 5.9 0 0 0 15.11 12.52 Z M 10.89 14.95 A 5.9 5.9 0 0 0 12 23 A 5.9 5.9 0 0 0 13.11 14.95 Z M 8.89 12.52 A 5.9 5.9 0 0 0 2.47 17.5 A 5.9 5.9 0 0 0 10 14.44 Z M 10 9.56 A 5.9 5.9 0 0 0 2.47 6.5 A 5.9 5.9 0 0 0 8.89 11.48 Z"></path></g>
       <g id="menu" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16"></path><path d="M4 6h16"></path><path d="M4 18h16"></path></g>
       <g id="palette" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"></circle><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"></circle><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"></circle><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"></circle><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"></path></g>
       <g id="pause" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="14" y="4" width="4" height="16" rx="1"></rect><rect x="6" y="4" width="4" height="16" rx="1"></rect></g>
