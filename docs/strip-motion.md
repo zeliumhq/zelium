@@ -63,7 +63,7 @@ so it may lie between two rows of the column in sight, and it moves up with any 
 before it. `MoveClosingRowTarget()` took such a row as the row above a closing one: the closing row
 then slid up with it, over the row above, while it shrank. The user saw it on 2026-12-16 in a
 workspace with a tab of a later workspace after its own, closing a tab between two others with a
-middle click ("вкладка налазит на верхнюю"). Rows that aren't shown now count for nothing there.
+middle click ("вкладка налазит на верхнюю"). Rows that aren't shown at the start of the animation now count for nothing there.
 
 ## Verified
 
