@@ -1,0 +1,113 @@
+name: Notify builds
+
+# Every push to main tells the build repositories about it, without starting a build:
+# - zeliumhq/zelium-linux runs bump.yml, which moves its zelium submodule to main, commits that
+#   straight to its main and checks that the result still prepares.
+# - zeliumhq/zelium-windows runs bump.yml when the push moved the helium-linux submodule, which
+#   moves helium-windows to the commit that pins the same Helium (a pull request, if it exists).
+#
+# Needs the secret HELIUM_WATCHER_GH_TOKEN: a fine-grained token with Actions: Read and write on
+# both repositories. Reading this repository uses the workflow's own token.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Bump zelium-linux
+    if: github.repository == 'zeliumhq/zelium'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # bump.yml always takes main's newest commit, so a burst of pushes needs one dispatch, not
+    # one each: a waiting run that a newer push replaces loses nothing.
+    concurrency:
+      group: notify-builds-linux
+      cancel-in-progress: false
+    steps:
+      - name: Dispatch bump.yml
+        env:
+          GH_TOKEN: ${{ secrets.HELIUM_WATCHER_GH_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Set the secret HELIUM_WATCHER_GH_TOKEN to a token with Actions: Read and write on zeliumhq/zelium-linux and zeliumhq/zelium-windows"
+            exit 1
+          fi
+
+          # Tries a GitHub API call again when it fails (5xx, rate limits, network).
+          retry() {
+            local n
+            for n in 1 2 3; do
+              "$@" && return 0
+              if [ "$n" -lt 3 ]; then
+                echo "Attempt $n of '$*' failed, trying again in $((n * 10)) s" >&2
+                sleep $((n * 10))
+              fi
+            done
+            return 1
+          }
+
+          retry gh workflow run bump.yml --repo zeliumhq/zelium-linux --ref main \
+            -f zelium-branch=main -f push=true
+          echo "Asked [zeliumhq/zelium-linux](https://github.com/zeliumhq/zelium-linux/actions/workflows/bump.yml) to follow main." >> "$GITHUB_STEP_SUMMARY"
+
+  windows:
+    name: Bump zelium-windows
+    if: github.repository == 'zeliumhq/zelium'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # No concurrency group: a waiting run that a newer push replaced would take its range of
+    # commits along, and with it a helium-linux move that only that range holds.
+    steps:
+      - name: Dispatch bump.yml if helium-linux moved
+        env:
+          # Reads this repository; the secret is only needed to dispatch.
+          GH_TOKEN: ${{ github.token }}
+          DISPATCH_TOKEN: ${{ secrets.HELIUM_WATCHER_GH_TOKEN }}
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          # Tries a GitHub API call again when it fails (5xx, rate limits, network).
+          retry() {
+            local n
+            for n in 1 2 3; do
+              "$@" && return 0
+              if [ "$n" -lt 3 ]; then
+                echo "Attempt $n of '$*' failed, trying again in $((n * 10)) s" >&2
+                sleep $((n * 10))
+              fi
+            done
+            return 1
+          }
+
+          # The commit the helium-linux gitlink points to at a commit of this repository.
+          gitlink() {
+            retry gh api "repos/${GITHUB_REPOSITORY}/contents/helium-linux?ref=$1" --jq .sha
+          }
+
+          # When in doubt, ask: bump.yml only opens a pull request if helium-windows is behind.
+          if [ "$EVENT" != push ]; then
+            echo "Started by hand: asking zelium-windows to check"
+          elif [ -z "$BEFORE" ] || [ "$BEFORE" = 0000000000000000000000000000000000000000 ]; then
+            echo "The push has no previous commit: asking zelium-windows to check"
+          elif ! old="$(gitlink "$BEFORE")" || ! new="$(gitlink "$AFTER")"; then
+            echo "::warning::Could not read helium-linux at ${BEFORE:0:12} or ${AFTER:0:12}: asking zelium-windows to check"
+          elif [ "$old" = "$new" ]; then
+            echo "helium-linux stays at ${new:0:12}: nothing for zelium-windows"
+            echo "helium-linux did not move: zelium-windows left alone." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          else
+            echo "helium-linux moved from ${old:0:12} to ${new:0:12}"
+          fi
+
+          if [ -z "$DISPATCH_TOKEN" ]; then
+            echo "::error::Set the secret HELIUM_WATCHER_GH_TOKEN to a token with Actions: Read and write on zeliumhq/zelium-linux and zeliumhq/zelium-windows"
+            exit 1
+          fi
+          GH_TOKEN="$DISPATCH_TOKEN" retry gh workflow run bump.yml --repo zeliumhq/zelium-windows --ref main
+          echo "Asked [zeliumhq/zelium-windows](https://github.com/zeliumhq/zelium-windows/actions/workflows/bump.yml) to follow zelium's Helium." >> "$GITHUB_STEP_SUMMARY"
