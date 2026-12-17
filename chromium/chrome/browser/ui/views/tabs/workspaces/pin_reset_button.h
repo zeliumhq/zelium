@@ -39,9 +39,9 @@ void UpdatePinResetButtons(views::View& root);
 // Called by the vertical layout of `tab_view` with its `icon`, `title` and
 // `close_button` laid out in `layouts`: lays the button out over the start of
 // the row and moves the title after the slash. Under the pointer the favicon
-// gives way to the home favicon the button paints, and the title moves up for
-// the caption. A loaded pinned tab shows Zen's "−", which unloads it, where
-// its close button would be.
+// gives way to the home favicon, a view with the favicon's bounds, and the
+// title moves up for the caption. A loaded pinned tab shows Zen's "−", which
+// unloads it, where its close button would be.
 void LayOutPinResetButton(const TabView& tab_view,
                           const views::View* icon,
                           const views::View* title,

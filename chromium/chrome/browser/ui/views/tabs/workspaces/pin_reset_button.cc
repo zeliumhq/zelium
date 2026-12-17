@@ -46,6 +46,7 @@
 #include "ui/gfx/canvas.h"
 #include "ui/gfx/favicon_size.h"
 #include "ui/gfx/font_list.h"
+#include "ui/gfx/geometry/insets.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/rect_conversions.h"
 #include "ui/gfx/geometry/rect_f.h"
@@ -54,6 +55,8 @@
 #include "ui/views/controls/button/button.h"
 #include "ui/views/controls/label.h"
 #include "ui/views/layout/proposed_layout.h"
+#include "ui/views/paint_info.h"
+#include "ui/views/view.h"
 #include "ui/views/view_utils.h"
 #include "url/gurl.h"
 
@@ -115,6 +118,66 @@ views::ChildLayout* FindLayout(views::ProposedLayout& layouts,
 }
 
 }  // namespace
+
+// The home page's favicon, shown in place of the tab's own while the pointer
+// is on the reset button. The row's layout gives it the bounds and insets of
+// the TabIcon, and it draws as TabIcon::OnPaint() does, so at a fractional
+// scale both favicons land on the same pixels. A favicon the button drew
+// itself would land a pixel off, and its filter would wrap the bottom row of
+// the image to the top.
+class PinHomeIcon : public views::View {
+  METADATA_HEADER(PinHomeIcon, views::View)
+
+ public:
+  PinHomeIcon() {
+    SetCanProcessEventsWithinSubtree(false);
+    SetVisible(false);
+  }
+  PinHomeIcon(const PinHomeIcon&) = delete;
+  PinHomeIcon& operator=(const PinHomeIcon&) = delete;
+  ~PinHomeIcon() override = default;
+
+  const gfx::ImageSkia& icon() const { return icon_; }
+  void SetIcon(const gfx::ImageSkia& icon) {
+    icon_ = icon;
+    SchedulePaint();
+  }
+
+  // The TabIcon's insets, which put its favicon inside its bounds.
+  void SetIconInsets(const gfx::Insets& insets) {
+    if (insets != insets_) {
+      insets_ = insets;
+      SchedulePaint();
+    }
+  }
+
+  // views::View:
+  views::PaintInfo::ScaleType GetPaintScaleType() const override {
+    return views::PaintInfo::ScaleType::kUniformScaling;
+  }
+
+  void OnPaint(gfx::Canvas* canvas) override {
+    gfx::Rect contents = GetLocalBounds();
+    contents.Inset(insets_);
+    if (icon_.isNull() || contents.IsEmpty()) {
+      return;
+    }
+    const gfx::Rect bounds(
+        GetMirroredXWithWidthInView(contents.x(), gfx::kFaviconSize),
+        contents.y(), std::min(gfx::kFaviconSize, contents.width()),
+        std::min(gfx::kFaviconSize, contents.height()));
+    canvas->DrawImageInt(icon_, 0, 0, icon_.width(), icon_.height(),
+                         bounds.x(), bounds.y(), bounds.width(),
+                         bounds.height(), /*filter=*/true);
+  }
+
+ private:
+  gfx::ImageSkia icon_;
+  gfx::Insets insets_;
+};
+
+BEGIN_METADATA(PinHomeIcon)
+END_METADATA
 
 // Zen's "−" in place of the close button of a loaded tab pinned in its
 // workspace. A click unloads the tab, which is what closing such a tab does
@@ -184,7 +247,8 @@ BEGIN_METADATA(PinUnloadButton)
 END_METADATA
 
 // The button over the start of a row, see pin_reset_button.h. It paints the
-// plate under the pointer, the home favicon then, and the slash otherwise.
+// plate under the pointer, and the slash otherwise. The home favicon on the
+// plate is a sibling, PinHomeIcon.
 // The slash stands halfway between the favicon and the title, and the button
 // reaches past the plate's end to hold it, so its area hovers the button as
 // Zen's does.
@@ -218,6 +282,9 @@ class PinResetButton : public views::Button {
   // The "−" that stands in for the close button, a sibling in the row.
   PinUnloadButton* unload_button() const { return unload_button_; }
   void set_unload_button(PinUnloadButton* button) { unload_button_ = button; }
+  // The home favicon over the plate, a sibling in the row.
+  PinHomeIcon* home_icon() const { return home_icon_; }
+  void set_home_icon(PinHomeIcon* home_icon) { home_icon_ = home_icon; }
 
   // Whether the tab is pinned in its workspace and loaded: its close button
   // is the "−".
@@ -319,13 +386,6 @@ class PinResetButton : public views::Button {
       canvas->DrawRoundRect(
           gfx::Rect(0, 0, plate_width + radius, height()), radius, flags);
       canvas->Restore();
-      if (!home_icon_.isNull()) {
-        const int x = plate_width - kPlateGap - gfx::kFaviconSize;
-        const int y = (height() - gfx::kFaviconSize) / 2;
-        canvas->DrawImageInt(home_icon_, 0, 0, home_icon_.width(),
-                             home_icon_.height(), x, y, gfx::kFaviconSize,
-                             gfx::kFaviconSize, /*filter=*/true);
-      }
       return;
     }
     // The slash between the favicon and the title, tilted as Zen's.
@@ -376,20 +436,23 @@ class PinResetButton : public views::Button {
   // Keeps the favicon of the home page: the tab's own while it is at home,
   // else the one history has for the home URL.
   void UpdateHomeIcon(tabs::TabInterface& tab, const GURL& home, bool away) {
+    if (!home_icon_) {
+      return;
+    }
     if (home != home_url_) {
       home_url_ = home;
-      home_icon_ = gfx::ImageSkia();
+      home_icon_->SetIcon(gfx::ImageSkia());
       tracker_.TryCancelAll();
     }
     if (!away) {
       // Only a page's own favicon, not the default one.
       const ui::ImageModel& favicon = tab_view_->data().favicon;
       if (favicon.IsImage() && !favicon.GetImage().IsEmpty()) {
-        home_icon_ = favicon.GetImage().AsImageSkia();
+        home_icon_->SetIcon(favicon.GetImage().AsImageSkia());
       }
       return;
     }
-    if (!home_icon_.isNull() || tracker_.HasTrackedTasks()) {
+    if (!home_icon_->icon().isNull() || tracker_.HasTrackedTasks()) {
       return;
     }
     BrowserWindowInterface* const browser = tab.GetBrowserWindowInterface();
@@ -409,11 +472,10 @@ class PinResetButton : public views::Button {
 
   void OnHomeIcon(const GURL& home,
                   const favicon_base::FaviconImageResult& result) {
-    if (home != home_url_ || result.image.IsEmpty()) {
+    if (home != home_url_ || result.image.IsEmpty() || !home_icon_) {
       return;
     }
-    home_icon_ = result.image.AsImageSkia();
-    SchedulePaint();
+    home_icon_->SetIcon(result.image.AsImageSkia());
   }
 
   void OnPressed(const ui::Event& event) {
@@ -440,6 +502,7 @@ class PinResetButton : public views::Button {
   const raw_ref<views::Label> title_;
   raw_ptr<views::Label> caption_ = nullptr;
   raw_ptr<PinUnloadButton> unload_button_ = nullptr;
+  raw_ptr<PinHomeIcon> home_icon_ = nullptr;
   bool unloads_ = false;
   gfx::SlideAnimation reveal_animation_{this};
   bool shown_ = false;
@@ -447,7 +510,6 @@ class PinResetButton : public views::Button {
   int plate_width_ = 0;
   float slash_center_ = 0;
   GURL home_url_;
-  gfx::ImageSkia home_icon_;
   base::CancelableTaskTracker tracker_;
 };
 
@@ -483,6 +545,9 @@ void InstallPinResetButton(TabView& tab_view, views::Label& title) {
   button->set_caption(caption_view);
   button->set_unload_button(tab_view.AddChildView(
       std::make_unique<PinUnloadButton>(tab_view, title)));
+  // Added after the button, so it paints over the plate.
+  button->set_home_icon(
+      tab_view.AddChildView(std::make_unique<PinHomeIcon>()));
   tab_view.SetProperty(kPinResetButtonKey, button);
 }
 
@@ -528,8 +593,12 @@ void LayOutPinResetButton(const TabView& tab_view,
   const bool shown = button->shown() && icon_layout && icon_layout->visible &&
                      title_layout && title_layout->visible &&
                      !icon_layout->bounds.IsEmpty();
+  PinHomeIcon* const home_icon = button->home_icon();
   if (!shown) {
     layouts.child_layouts.emplace_back(button, false, gfx::Rect());
+    if (home_icon) {
+      layouts.child_layouts.emplace_back(home_icon, false, gfx::Rect());
+    }
     if (caption) {
       layouts.child_layouts.emplace_back(caption, false, gfx::Rect());
     }
@@ -558,7 +627,13 @@ void LayOutPinResetButton(const TabView& tab_view,
                                           slash_center + SlashHalfSpan()))),
                 fill.height()));
 
-  if (button->shows_home_icon()) {
+  // The home favicon takes the TabIcon's bounds and insets, see PinHomeIcon.
+  const bool home = button->shows_home_icon();
+  if (home_icon) {
+    home_icon->SetIconInsets(icon->GetInsets());
+    layouts.child_layouts.emplace_back(home_icon, home, icon_layout->bounds);
+  }
+  if (home) {
     icon_layout->visible = false;
   }
 

@@ -346,6 +346,11 @@ plate to hold the slash, and its plate stops where Zen's does:
   in a duplicate, and while Ctrl is held the caption says "Separate from pinned tab".
 - The home favicon is the tab's own, kept while it was at home, or else the one history has for
   the home URL. A home without a favicon shows none, as in Zen.
+- The home favicon is a view of its own over the plate, with the bounds and insets of the row's
+  `TabIcon` and its uniform scaling, so it lands on the same pixels as the favicon it replaces.
+  Painted by the button, it moved a pixel up and to the left under the pointer at a scale of 1.25,
+  and its filter wrapped the bottom row of the image to the top, a line of pixels over the icon
+  (the user, 2026-12-17).
 - A pinned tab unloaded by a close comes back at its home, so it has no button meanwhile.
 
 A loaded pinned tab also has Zen's "−" where its close button would be, and when it would show:
