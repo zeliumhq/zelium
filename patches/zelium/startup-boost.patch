@@ -230,7 +230,7 @@ index d4bd6ff..114ff95 100644
    // Individual preferences. If you have multiple preferences that should
    // clearly be grouped together, please group them together into a helper
 diff --git a/chrome/browser/resources/settings/system_page/system_page.html.ts b/chrome/browser/resources/settings/system_page/system_page.html.ts
-index b4e75da..ef583e5 100644
+index b4e75da..4390950 100644
 --- a/chrome/browser/resources/settings/system_page/system_page.html.ts
 +++ b/chrome/browser/resources/settings/system_page/system_page.html.ts
 @@ -25,6 +25,20 @@ export function getHtml(this: SettingsSystemPageElement) {
@@ -238,7 +238,7 @@ index b4e75da..ef583e5 100644
    </settings-toggle-button>
    <div class="hr"></div>
 +</if>
-+<if expr="is_linux">
++<if expr="is_linux or is_win">
 +  <settings-toggle-button id="startupBoost"
 +      pref-key="zelium.startup_boost.enabled"
 +      label="$i18n{zeliumStartupBoost}"
@@ -255,14 +255,14 @@ index b4e75da..ef583e5 100644
    <settings-toggle-button id="hardwareAcceleration"
        pref-key="hardware_acceleration_mode.enabled"
 diff --git a/chrome/browser/resources/settings/system_page/system_page.ts b/chrome/browser/resources/settings/system_page/system_page.ts
-index 352bfee..4c8e770 100644
+index 352bfee..8bbc02a 100644
 --- a/chrome/browser/resources/settings/system_page/system_page.ts
 +++ b/chrome/browser/resources/settings/system_page/system_page.ts
 @@ -99,6 +99,9 @@ export class SettingsSystemPageElement extends SettingsSystemPageElementBase
        // <if expr="is_win">
        isolationStateEnabledPref_: {type: Object},
        // </if>
-+      // <if expr="is_linux">
++      // <if expr="is_linux or is_win">
 +      startupBoostEnabledPref_: {type: Object},
 +      // </if>
      };
@@ -272,7 +272,7 @@ index 352bfee..4c8e770 100644
    private accessor isolationStateEnabledPref_:
        chrome.settingsPrivate.PrefObject<boolean>|undefined;
    // </if>
-+  // <if expr="is_linux">
++  // <if expr="is_linux or is_win">
 +  protected accessor startupBoostEnabledPref_:
 +      chrome.settingsPrivate.PrefObject<boolean>|undefined;
 +  // </if>
@@ -283,12 +283,32 @@ index 352bfee..4c8e770 100644
        // <if expr="is_win">
        'isolation_state.enabled': 'isolationStateEnabledPref_',
        // </if>
-+      // <if expr="is_linux">
++      // <if expr="is_linux or is_win">
 +      'zelium.startup_boost.enabled': 'startupBoostEnabledPref_',
 +      // </if>
      });
  
      // <if expr="is_win">
+diff --git a/chrome/browser/startup/startup_launch_manager.h b/chrome/browser/startup/startup_launch_manager.h
+index 789ec25..7619182 100644
+--- a/chrome/browser/startup/startup_launch_manager.h
++++ b/chrome/browser/startup/startup_launch_manager.h
+@@ -33,10 +33,14 @@ enum class StartupLaunchReason {
+   kGlic = 1,
+   kForeground = 2,
+   kOmniboxEverywhere = 3,
++  // zelium: Startup boost's "Start in background at login", which checks in at
++  // every start, before the first windows open
++  // (chrome/browser/background/zelium/startup_boost_autostart_win.cc).
++  kZeliumStartupBoost = 4,
+ 
+   // Update these when adding/removing values.
+   kMinValue = kExtensions,
+-  kMaxValue = kOmniboxEverywhere,
++  kMaxValue = kZeliumStartupBoost,
+ };
+ 
+ // StartupLaunchManager registers with the OS so that Chrome launches on device
 diff --git a/chrome/browser/ui/startup/BUILD.gn b/chrome/browser/ui/startup/BUILD.gn
 index 6c8d76f..8abc49e 100644
 --- a/chrome/browser/ui/startup/BUILD.gn

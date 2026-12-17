@@ -58,6 +58,19 @@
 #if BUILDFLAG(IS_LINUX)
 #include "base/nix/xdg_util.h"
 #include "chrome/browser/background/zelium/startup_boost_autostart_linux.h"
+#endif
+
+#if BUILDFLAG(IS_WIN)
+#include "base/base_paths.h"
+#include "base/files/file.h"
+#include "base/files/file_path.h"
+#include "base/files/file_util.h"
+#include "base/path_service.h"
+#include "chrome/browser/background/zelium/startup_boost_autostart_win.h"
+#include "chrome/installer/util/util_constants.h"
+#endif
+
+#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
 #include "chrome/browser/first_run/upgrade_util.h"
 #endif
 
@@ -89,6 +102,34 @@ bool HasNoBrowserWindows() {
   GlobalBrowserCollection* collection = GlobalBrowserCollection::GetInstance();
   return !collection || collection->IsEmpty();
 }
+
+// A quit or the shutdown has begun.
+bool IsOnItsWayOut() {
+  return browser_shutdown::IsTryingToQuit() ||
+         browser_shutdown::HasShutdownStarted() || !g_browser_process ||
+         g_browser_process->IsShuttingDown();
+}
+
+#if BUILDFLAG(IS_WIN)
+// The modification time of new_chrome.exe, or a null time without one. The
+// installer (setup.exe) puts the new version's chrome.exe there when it finds
+// the browser running, and the browser swaps it in at its exit
+// (upgrade_util::SwapNewChromeExeIfPresent() in
+// browser_shutdown::ShutdownPostThreadsStop(), before the relaunch) and at its
+// start (upgrade_util::DoUpgradeTasks()).
+base::Time GetPendingUpdateTime() {
+  if (!upgrade_util::IsUpdatePendingRestart()) {
+    return base::Time();
+  }
+  base::FilePath exe_dir;
+  base::File::Info info;
+  if (!base::PathService::Get(base::DIR_EXE, &exe_dir) ||
+      !base::GetFileInfo(exe_dir.Append(installer::kChromeNewExe), &info)) {
+    return base::Time();
+  }
+  return info.last_modified;
+}
+#endif
 
 // Set once a background launch holds back no extension any more: its first
 // window showed its first frame, it waits for no window, or the manager is
@@ -135,6 +176,10 @@ StartupBoostManager::StartupBoostManager(PrefService* local_state,
   }
 
   if (background_launch_) {
+#if BUILDFLAG(IS_WIN)
+    // Until the user launches Zelium or a window opens.
+    background_priority_.Lower();
+#endif
     // The origins of Chromium's background mode, so keep_alive_types.h, which
     // most of the browser includes, stays as it is.
     keep_alive_ = std::make_unique<ScopedKeepAlive>(
@@ -167,6 +212,11 @@ StartupBoostManager::StartupBoostManager(PrefService* local_state,
 }
 
 StartupBoostManager::~StartupBoostManager() {
+#if BUILDFLAG(IS_WIN)
+  // Before the shutdown: its work (the background relaunch, setup.exe for the
+  // swap to new_chrome.exe) doesn't run on efficient cores.
+  background_priority_.Restore();
+#endif
   // The main loop has ended: nothing is held back, and nothing starts now.
   g_extension_deferral_over = true;
   deferred_extensions_started_ = true;
@@ -188,6 +238,10 @@ void StartupBoostManager::Quit() {
 }
 
 void StartupBoostManager::OnUserLaunch() {
+#if BUILDFLAG(IS_WIN)
+  // First of all: the window opens with the browser process at full speed.
+  background_priority_.Raise();
+#endif
   // The launch may open its window only after a session restore, or none (the
   // profile picker): a new binary is started at the next window's close.
   StopUpdateChecks();
@@ -220,6 +274,11 @@ void StartupBoostManager::OnQuitCancelled() {
 }
 
 void StartupBoostManager::OnBrowserCreated(BrowserWindowInterface* browser) {
+#if BUILDFLAG(IS_WIN)
+  // Also for a window that no launch of the user's opened (an extension's, a
+  // notification's).
+  background_priority_.Raise();
+#endif
   // A background launch's first window: the extensions it held back start once
   // the window is on the screen, those of every loaded profile, the window's
   // included (ShouldDeferExtensionStartup() is still true for
@@ -351,10 +410,7 @@ void StartupBoostManager::StartDeferredExtensions() {
   g_extension_deferral_over = true;
   // A process on its way out starts nothing; if it stays after all (a quit
   // cancelled), the next window starts them.
-  if (!background_launch_ || deferred_extensions_started_ ||
-      browser_shutdown::IsTryingToQuit() ||
-      browser_shutdown::HasShutdownStarted() ||
-      g_browser_process->IsShuttingDown()) {
+  if (!background_launch_ || deferred_extensions_started_ || IsOnItsWayOut()) {
     return;
   }
   deferred_extensions_started_ = true;
@@ -424,7 +480,7 @@ void StartupBoostManager::StartDeferredExtensionsAfterFirstFrame(
 }
 
 void StartupBoostManager::StartUpdateChecks() {
-#if BUILDFLAG(IS_LINUX)
+#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
   // Chromium's own check, BrowserProcessImpl::OnAutoupdateTimer(), runs every
   // six hours and restarts with chrome::AttemptRestartWithMode(), which sets
   // kWasRestarted and keeps session data. This one finds a new binary within
@@ -433,6 +489,10 @@ void StartupBoostManager::StartUpdateChecks() {
       FROM_HERE, kUpdateCheckInterval,
       base::BindRepeating(&StartupBoostManager::CheckForUpdate,
                           base::Unretained(this)));
+#endif
+#if BUILDFLAG(IS_WIN)
+  // At once: notes the new_chrome.exe this process starts with, if any.
+  CheckForUpdate();
 #endif
 }
 
@@ -443,23 +503,50 @@ void StartupBoostManager::StopUpdateChecks() {
 }
 
 void StartupBoostManager::CheckForUpdate() {
-#if BUILDFLAG(IS_LINUX)
+#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
   if (update_check_pending_) {
     return;
   }
   update_check_pending_ = true;
+  // Disk access, as in BrowserProcessImpl::OnAutoupdateTimer().
+  constexpr base::TaskTraits kTraits = {
+      base::MayBlock(), base::TaskPriority::BEST_EFFORT,
+      base::TaskShutdownBehavior::CONTINUE_ON_SHUTDOWN};
+#if BUILDFLAG(IS_LINUX)
   // upgrade_util::IsUpdatePendingRestart() reads the binary's modification
   // time, saved by ChromeBrowserMainParts at the start, and compares it with
-  // the file's now: disk access, as in BrowserProcessImpl::OnAutoupdateTimer().
+  // the file's now.
   base::ThreadPool::PostTaskAndReplyWithResult(
-      FROM_HERE,
-      {base::MayBlock(), base::TaskPriority::BEST_EFFORT,
-       base::TaskShutdownBehavior::CONTINUE_ON_SHUTDOWN},
-      base::BindOnce(&upgrade_util::IsUpdatePendingRestart),
+      FROM_HERE, kTraits, base::BindOnce(&upgrade_util::IsUpdatePendingRestart),
       base::BindOnce(&StartupBoostManager::OnUpdateCheckResult,
                      update_check_weak_factory_.GetWeakPtr()));
+#else
+  // upgrade_util::IsUpdatePendingRestart() looks for new_chrome.exe next to
+  // chrome.exe.
+  base::ThreadPool::PostTaskAndReplyWithResult(
+      FROM_HERE, kTraits, base::BindOnce(&GetPendingUpdateTime),
+      base::BindOnce(&StartupBoostManager::OnPendingUpdateTime,
+                     update_check_weak_factory_.GetWeakPtr()));
+#endif
 #endif
 }
+
+#if BUILDFLAG(IS_WIN)
+void StartupBoostManager::OnPendingUpdateTime(base::Time pending_update_time) {
+  if (!pending_update_at_start_) {
+    // The first check. A new_chrome.exe that is there already survived the
+    // swaps at the last exit and at this start: Chromium's swap of a
+    // system-wide install needs Google Update. Relaunching for it again would
+    // not put it in place either, only start a background process every
+    // minute. It goes in at the next window's close, if it can.
+    update_check_pending_ = false;
+    pending_update_at_start_ = pending_update_time;
+    return;
+  }
+  OnUpdateCheckResult(!pending_update_time.is_null() &&
+                      pending_update_time != *pending_update_at_start_);
+}
+#endif
 
 void StartupBoostManager::OnUpdateCheckResult(bool update_pending) {
   update_check_pending_ = false;
@@ -494,7 +581,7 @@ void StartupBoostManager::OnEnabledChanged() {
 }
 
 void StartupBoostManager::UpdateAutostart() {
-#if BUILDFLAG(IS_LINUX)
+#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
   SetLaunchAtLogin(local_state_->GetBoolean(kEnabledPref) &&
                    local_state_->GetBoolean(kLaunchAtLoginPref));
 #endif
@@ -626,6 +713,14 @@ void StartupBoostManager::ReleaseKeepAlives() {
   std::unique_ptr<ScopedKeepAlive> keep_alive = std::move(keep_alive_);
   profile_keep_alive.reset();
   keep_alive.reset();
+#if BUILDFLAG(IS_WIN)
+  // The process waits no more: from now on it has the priority of a Zelium
+  // without Startup boost. One on its way out keeps it; the manager's
+  // destruction restores it before the shutdown.
+  if (!IsOnItsWayOut()) {
+    background_priority_.Restore();
+  }
+#endif
   // A process that waits for no window, as Startup boost was turned off and
   // something else keeps it alive, runs its extensions as any process does. One
   // that has begun to shut down starts nothing. Its first window, which lets

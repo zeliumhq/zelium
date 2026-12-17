@@ -6,6 +6,7 @@
 #define CHROME_BROWSER_BACKGROUND_ZELIUM_STARTUP_BOOST_MANAGER_H_
 
 #include <memory>
+#include <optional>
 
 #include "base/callback_list.h"
 #include "base/memory/raw_ptr.h"
@@ -13,8 +14,13 @@
 #include "base/scoped_observation.h"
 #include "base/time/time.h"
 #include "base/timer/timer.h"
+#include "build/build_config.h"
 #include "chrome/browser/ui/browser_window/public/browser_collection_observer.h"
 #include "components/prefs/pref_change_registrar.h"
+
+#if BUILDFLAG(IS_WIN)
+#include "chrome/browser/background/zelium/startup_boost_priority_win.h"
+#endif
 
 namespace base {
 class CommandLine;
@@ -149,6 +155,14 @@ class StartupBoostManager : public BrowserCollectionObserver {
   void StopUpdateChecks();
   void CheckForUpdate();
   void OnUpdateCheckResult(bool update_pending);
+#if BUILDFLAG(IS_WIN)
+  // The modification time of new_chrome.exe, the update the installer left next
+  // to chrome.exe, or a null time without one. Only a new_chrome.exe that the
+  // first check didn't find already counts: one this process started with is
+  // one the swap at the last exit and at this start failed to put in place, and
+  // relaunching for it would relaunch every kUpdateCheckInterval.
+  void OnPendingUpdateTime(base::Time pending_update_time);
+#endif
 
   void OnEnabledChanged();
   void UpdateAutostart();
@@ -178,11 +192,21 @@ class StartupBoostManager : public BrowserCollectionObserver {
   // its place.
   bool relaunching_for_update_ = false;
   bool update_check_pending_ = false;
+#if BUILDFLAG(IS_WIN)
+  // What the first check found (OnPendingUpdateTime()).
+  std::optional<base::Time> pending_update_at_start_;
+#endif
   // StartDeferredExtensions() has started the held back extensions.
   bool deferred_extensions_started_ = false;
 
   std::unique_ptr<ScopedKeepAlive> keep_alive_;
   std::unique_ptr<ScopedProfileKeepAlive> profile_keep_alive_;
+
+#if BUILDFLAG(IS_WIN)
+  // EcoQoS while the background launch waits without windows, the normal
+  // priority from the user's launch or the first window on.
+  BackgroundPriority background_priority_;
+#endif
 
   PrefChangeRegistrar registrar_;
   base::OneShotTimer settle_timer_;

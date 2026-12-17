@@ -44,6 +44,14 @@ if (!is_android) {
         "startup_boost_autostart_linux.h",
       ]
     }
+    if (is_win) {
+      sources += [
+        "startup_boost_autostart_win.cc",
+        "startup_boost_autostart_win.h",
+        "startup_boost_priority_win.cc",
+        "startup_boost_priority_win.h",
+      ]
+    }
 
     deps = [
       ":hooks",
@@ -74,9 +82,18 @@ if (!is_android) {
       "//ui/compositor",
       "//ui/views",
     ]
-    if (is_linux) {
+    if (is_linux || is_win) {
       # upgrade_util.h, for the check for a new binary.
       deps += [ "//chrome/browser/first_run" ]
+    }
+    if (is_win) {
+      deps += [
+        # StartupLaunchManager, which writes the autostart entry.
+        "//chrome/browser/startup",
+
+        # installer::kChromeNewExe.
+        "//chrome/installer/util:with_no_strings",
+      ]
     }
   }
 }

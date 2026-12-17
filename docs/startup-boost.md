@@ -1,16 +1,16 @@
 # Startup boost
 
-Edge's way of making the browser open fast, on Linux. Closing the last window lets Zelium exit as
-usual; then a new Zelium starts at once with `--no-startup-window` and waits in the background,
-with its profile loaded, until the user opens a window. The next launch only passes its command
-line to that process, through the process singleton, and a window opens without the start-up of
-the browser process and the profile. The launcher does even that without the browser binary:
-`zelium-launch` talks to the process singleton itself, in about 3 ms
-([below](#zelium-launch)). While it waits, the process holds one profile and only the extensions
-that block requests ([below](#memory-while-waiting)), and those it holds back start once the first
-window is on the screen.
+Edge's way of making the browser open fast, on Linux and Windows ([below](#windows)). Closing the
+last window lets Zelium exit as usual; then a new Zelium starts at once with `--no-startup-window`
+and waits in the background, with its profile loaded, until the user opens a window. The next
+launch only passes its command line to that process, through the process singleton, and a window
+opens without the start-up of the browser process and the profile. On Linux the launcher does even
+that without the browser binary: `zelium-launch` talks to the process singleton itself, in about
+3 ms ([below](#zelium-launch)). While it waits, the process holds one profile and only the
+extensions that block requests ([below](#memory-while-waiting)), and those it holds back start once
+the first window is on the screen.
 
-Settings → System:
+Settings → System, on Linux and Windows:
 
 | Setting | Pref (Local State) | Default |
 | --- | --- | --- |
@@ -276,8 +276,9 @@ its own renderer.
 A background process that waits a long time without windows would go on running the old binary
 after an update or a new build unpacked over it. While it holds its keep-alives, it checks every
 60 seconds (`kUpdateCheckInterval`) whether the binary changed, with
-`upgrade_util::IsUpdatePendingRestart()` (the binary's modification time against the one
-`ChromeBrowserMainParts` saved at the start) on a `MayBlock`, `BEST_EFFORT` task. When it changed
+`upgrade_util::IsUpdatePendingRestart()` (on Linux the binary's modification time against the one
+`ChromeBrowserMainParts` saved at the start; on Windows `new_chrome.exe`,
+[below](#a-new-binary-while-waiting-on-windows)) on a `MayBlock`, `BEST_EFFORT` task. When it changed
 and the process still has no windows when the reply comes, the process starts the new binary in its
 place, the way a window's close does: it stops its timers, clears `bg_unclean_start` without
 counting a failure, and lets go of its keep-alives. `BrowserProcessImpl::Unpin()` then calls
@@ -409,20 +410,132 @@ Arguments are quoted as the Desktop Entry Specification's Exec key asks. `TryExe
 desktop skip the entry once the program is gone. `X-GNOME-Autostart-Delay` lets the desktop come
 up first on GNOME; KDE and systemd's `xdg-autostart-generator` ignore it.
 
+## Windows
+
+The same manager runs on Windows, with the same prefs, keep-alives, relaunch, extensions held back
+and crash-loop guard. What differs is below. macOS shows neither toggle.
+
+**The launch.** There is no zelium-launch: `chrome.exe` does that part itself. Before it loads
+`chrome.dll`, `AttemptFastNotify()` (`chrome_exe_main_win.cc`) looks for the process singleton's
+message window of the default user data directory and sends it the command line (`WM_COPYDATA`),
+when the command line has no switch but `--profile-directory`, as a shortcut's or the taskbar's.
+`AllowSetForegroundWindow()` lets the receiving browser's window take the focus. Any other switch
+(`--user-data-dir` among them) makes `chrome.exe` load `chrome.dll` first and reach the process
+singleton there, as Linux did before zelium-launch.
+
+**The relaunch.** `browser_shutdown::ShutdownPostThreadsStop()` first swaps in an update the
+installer left (`upgrade_util::SwapNewChromeExeIfPresent()`, when no other browser runs and the
+shutdown isn't `kEndSession`), then starts `chrome.exe` with `--no-startup-window` and the
+background prefetch profile (`/prefetch:N`, `SubprocessType::kBrowserBackground`). The close of
+the last window is where a pending update goes in, as on Linux.
+
+### A new binary while waiting, on Windows
+
+The installer can't replace a running `chrome.exe`. setup.exe installs the new version's directory
+next to the old one, leaves the new executable beside `chrome.exe` as `new_chrome.exe`, and lets
+the browser swap it in. zelium-windows' installer then exits with `IN_USE_UPDATED` and asks for a
+restart. With Startup boost on, some Zelium almost always runs, so almost every update takes this
+path. On Windows `upgrade_util::IsUpdatePendingRestart()` only asks whether `new_chrome.exe`
+exists.
+
+The manager checks every 60 seconds while it waits, as on Linux, and once more as soon as the
+checks start. That first check notes the `new_chrome.exe` the process started with, if any, and
+its modification time. After that only a `new_chrome.exe` that is new or newer makes the process
+relaunch. A file that was there at the start has survived two swaps already: the one at the last
+exit, and the one at this start (`upgrade_util::DoUpgradeTasks()`).
+
+That happens to every update of a system-wide install. Its swap asks Google Update for an
+elevated rename (`InvokeGoogleUpdateForRename()`), which a build without `GOOGLE_CHROME_BRANDING`
+doesn't have, so the swap always fails. Relaunching for that file would start a new background
+process every minute and swap nothing. A user-level install renames without elevation, through
+the `rename-chrome-exe` command that setup.exe registers under HKCU.
+
+### Priority while waiting
+
+`startup_boost_priority_win.cc` sets one thing for the browser process while a background launch
+waits: **EcoQoS** (`base::win::SetProcessEcoQoSState()`, the flag
+`PROCESS_POWER_THROTTLING_EXECUTION_SPEED`). Windows runs the process on efficient cores at
+efficient frequencies. The helper keeps the process's other throttling flags. It does nothing
+before Windows 11 22H2, where Windows can't report the state back.
+
+The rest stays as it is, on purpose:
+
+- **No `MEMORY_PRIORITY_VERY_LOW`** (`SetProcessInformation(ProcessMemoryPriority)`). It saves no
+  memory; it only makes the process's pages the first to be reused when memory runs short, so
+  under pressure Windows would drop exactly what the background process warmed up. A page keeps
+  the priority it was faulted in with: the profile's pages and uBlock Origin's V8 heap, faulted
+  while the process waited, would stay at priority 1 after the user's launch, and every child
+  started meanwhile would inherit the very low priority.
+- **No `IDLE_PRIORITY_CLASS`.** The priority class stays `NORMAL_PRIORITY_CLASS`. Under
+  `IDLE_PRIORITY_CLASS`, any busy program would delay the UI thread that takes the launch's
+  `WM_COPYDATA`, and every child would inherit it.
+- **No `EmptyWorkingSet()`.** The first window would fault the pages it needs back in from the
+  page file, which is the slow start the background process exists to avoid.
+
+The browser process gets its priority back at these points:
+
+| When | Call | Browser process |
+| --- | --- | --- |
+| first thing in `OnUserLaunch()` | `Raise()` | EcoQoS explicitly off (high QoS, so Windows' heuristics don't hold back a process without a window) |
+| first thing in `OnBrowserCreated()`, also for a window no launch opened (an extension's) | `Raise()` | the same |
+| `ReleaseKeepAlives()`, unless a quit or the shutdown has begun: the process waits no more (its first window, Startup boost turned off) | `Restore()` | EcoQoS unset (Windows decides, as for any process) |
+| the manager's destruction at the end of the main loop | `Restore()` | the same, before `ShutdownPostThreadsStop()` starts the relaunch and setup.exe's rename |
+
+Each call does nothing unless the process was lowered. The children's EcoQoS is left to Chromium
+(`base::Process::SetPriority()` for renderers): Windows documents no inheritance of the explicit
+EcoQoS state.
+
+### Autostart, on Windows
+
+`startup_boost_autostart_win.cc` doesn't write to the Run key itself. Chromium's
+`StartupLaunchManager` owns the Run value of the user data directory, and at every start it
+removes the value unless one of its reasons asks for it, so a value written beside it would not
+last. Startup boost is one more of those reasons: `StartupLaunchReason::kZeliumStartupBoost`,
+added to `startup_launch_manager.h` in `startup-boost.patch`. The process has one
+`StartupLaunchManager::Client`, made at the first call.
+
+- The value: under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, named
+  `GoogleChromeAutoLaunch_<hex of the first 16 bytes of the SHA-256 of <user data dir>\Default>`
+  (`auto_launch_util::GetAutoLaunchKeyName()`). There is one per user data directory.
+- The command: `"<directory of chrome.exe>\chrome.exe" --no-startup-window /prefetch:N`, so the
+  login starts a background launch. If Chromium's own foreground reason (`kForegroundLaunchOnLogin`)
+  is set as well, foreground wins: the command gets `--startup-foreground-launch` instead.
+- On and off: the reason is registered while `enabled && launch_at_login`, as on Linux. When no
+  reason is left, the value is removed. The writes run off the UI thread (`MayBlock`,
+  `BEST_EFFORT`, `BLOCK_SHUTDOWN`).
+- At every start, `StartupLaunchManager` writes once all its clients have checked in, that is
+  once every `Client` has let go of the lock it takes when it is made.
+  `CommitLaunchOnStartupState()` in `PreBrowserStart()`, which runs before the manager is created,
+  only lets go of the manager's own lock. `BackgroundModeManager`, made when the startup profile
+  registers with it (`ProfileImpl`), still holds its client's lock then, until
+  `OnExtensionsReady()`. Startup boost's client, made and checked in by the manager's first
+  `SetLaunchAtLogin()` in the meantime, adds its reason under that lock, so the start writes the
+  value once, with Startup boost's reason: it isn't removed and written back. Only a start where
+  no client holds a lock at the commit (no profile loaded by then) removes the value, and the
+  manager's first `SetLaunchAtLogin()` writes it back a moment later, on the same sequence.
+- Under `--user-data-dir`, `UpdateLaunchOnStartup()` writes nothing, as for Chromium's own reasons.
+  Such a directory doesn't start at login, and a value it had before isn't removed.
+- Chromium's uninstaller removes the value (`auto_launch_util::DisableStartAtLogin()` in
+  `chrome/installer/setup/uninstall.cc`) for the user who runs it. The portable zip has no
+  uninstaller: once its folder is deleted, its value stays, and every login fails to start it,
+  without a message.
+
 ## Files
 
 - `chromium/chrome/browser/background/zelium/`: `startup_boost_manager.{h,cc}` (the manager and
-  the hooks' definitions), `startup_boost_autostart_linux.{h,cc}`, `startup_boost_prefs.h`,
-  `startup_boost_hooks.h` (what Chromium's files call), `zelium_launch_linux.c` (zelium-launch),
-  `BUILD.gn`.
+  the hooks' definitions), `startup_boost_autostart_linux.{h,cc}`,
+  `startup_boost_autostart_win.{h,cc}`, `startup_boost_priority_win.{h,cc}` (the priority while
+  waiting), `startup_boost_prefs.h`, `startup_boost_hooks.h` (what Chromium's files call),
+  `zelium_launch_linux.c` (zelium-launch), `BUILD.gn`.
 - `patches/zelium/startup-boost.patch`: zelium-launch among the `data_deps` of `//chrome:chrome`
   (`chrome/BUILD.gn`), the hooks in `chrome_browser_main.cc` (creation before the first windows,
   destruction after the main loop, `--zelium-quit` without a running Zelium, no last opened
   profiles in a background launch), `chrome_process_manager_delegate.cc` (extensions wait for the
   first window's first frame), `extensions/browser/process_manager.cc` (so do those that load
   later), `application_lifetime_desktop.cc`, `browser_close_manager.cc`,
-  `startup_browser_creator.cc` (`--zelium-quit` from another process), `browser_prefs.cc`; the
-  toggles in `system_page`.
+  `startup_browser_creator.cc` (`--zelium-quit` from another process), `browser_prefs.cc`,
+  `startup_launch_manager.h` (`StartupLaunchReason::kZeliumStartupBoost`, Windows only); the
+  toggles in `system_page`, for Linux and Windows.
 - `zelium_prefs.h` (the settings page may set both prefs), `zelium_settings_strings.h`,
   `zelium_strings.grdp`.
 - `scripts/pack`: `ZELIUM_LAUNCHER` and zelium-launch in the launcher, the "Quit Zelium" action in
@@ -457,6 +570,19 @@ up first on GNOME; KDE and systemd's `xdg-autostart-generator` ignore it.
 - The first frame's callback is checked on X11 (Xvfb) and headless ozone only, not yet on Wayland
   (KWin); the timer covers a compositor that never shows one. A window that opens minimized waits
   for the timer.
+- The Windows port hasn't run on Windows yet. It is compiled with clang-cl against the Windows SDK,
+  and `gn check` passes with `target_os="win"`. To check on Windows by hand:
+  - in Process Explorer or Task Manager, the efficiency mode of the browser process before the
+    first window and after it;
+  - the Run value, before and after each toggle (Autoruns, regedit);
+  - an in-use update of a user-level install while a background process waits;
+  - Task Manager's "Startup apps" switch, which writes `StartupApproved\Run`. Zelium doesn't read
+    it, so the toggle in Settings stays on while Windows no longer starts the value.
+- A system-wide install can't swap `new_chrome.exe` without Google Update (above). Its update
+  stays there until setup.exe replaces `chrome.exe` with no Zelium running, and Chromium's own
+  six-hour check (`OnAutoupdateTimer()`) still restarts a background process for it every six
+  hours. zelium-windows' installer would have to quit Zelium before setup.exe (`--zelium-quit`)
+  or do the rename itself.
 - zelium-launch isn't in a release (above), and `scripts/zelium-gui` still starts the browser
   binary itself on the instabox; a launch through zelium-launch there takes `scripts/pack`'s
   launcher or `out/Dev/zelium-launch out/Dev/helium ...` by hand.
