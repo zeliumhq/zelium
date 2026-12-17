@@ -71,7 +71,11 @@ func renderSummary(slot string, loaded []loadedManifest, saved *savedManifest, s
 		row("Verified manifests loaded", "none (cold start)")
 	}
 	for _, m := range loaded {
-		row("Verified manifest loaded", fmt.Sprintf("`%s`: %s, sha256 `%.16s…`", filepath.Base(m.path), entries(m.entries), m.sha256))
+		of := ""
+		if m.slot != slot {
+			of = fmt.Sprintf(" of slot `%s`", m.slot)
+		}
+		row("Verified manifest loaded", fmt.Sprintf("`%s`%s: %s, sha256 `%.16s…`", filepath.Base(m.path), of, entries(m.entries), m.sha256))
 	}
 	hits, misses := st.acHits.Load(), st.acMisses.Load()
 	rate := "–"

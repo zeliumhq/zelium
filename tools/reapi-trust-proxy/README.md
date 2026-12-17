@@ -21,7 +21,7 @@ siso ──plain gRPC, loopback──▶ reapi-trust-proxy ──mTLS──▶ b
 |---|---|
 | send wrong bytes for a blob | Every CAS read is hashed (SHA-256 and size) **before** siso gets a byte. A mismatch returns `DATA_LOSS`, increments `cas_mismatch_count` and is logged as `SECURITY:`. siso then builds the step locally. |
 | serve a poisoned action result | `serve` never reads the server's ActionCache. Results come only from manifests CI verified with `gh attestation verify`, or from this build's own siso. |
-| replay a signed manifest of another slot | `serve -expected-slot` rejects any manifest whose embedded slot differs, e.g. a `win-x64-fast` manifest in a `win-x64-official` build. |
+| replay a signed manifest of another slot | `serve -expected-slot` rejects any manifest whose embedded slot differs, e.g. a `win-x64-fast` manifest in a `win-x64-official` build. A manifest loaded with `-load-ac-slot SLOT=PATH` must carry exactly `SLOT`, and `SLOT` must be the expected slot or lie under it (`win-x64-official.…`). |
 | lie in `FindMissingBlobs` or drop blobs | This costs an extra upload or a cache miss, never integrity. siso falls back to local execution (see below). |
 | stall, or pad a zstd stream forever (e.g. with skippable frames) | A blob's compressed input is cut off at twice its size plus 1 MiB, and every upstream call has a deadline (below). The read fails and siso builds the step locally. |
 | claim sizes the proxy cannot hold | `BatchReadBlobs` over 64 MiB in total and `GetTree` directories over 16 MiB are refused before anything is allocated or fetched. |
@@ -119,7 +119,7 @@ build.
 
 | Command | Purpose |
 |---|---|
-| `serve` | REAPI on `-listen` (loopback only, default `127.0.0.1:9092`; see `-allow-private-listen` above). `-load-ac` (repeatable) and `-save-ac` need `-expected-slot`. `-allow-write` accepts CAS uploads and `UpdateActionResult`; without it, both are refused. `-max-ac-entries` (default 250000) drops the least recently used entries first. |
+| `serve` | REAPI on `-listen` (loopback only, default `127.0.0.1:9092`; see `-allow-private-listen` above). `-load-ac` (repeatable) and `-save-ac` need `-expected-slot`. `-load-ac-slot SLOT=PATH` (repeatable) loads a manifest of another slot of the same family as well, see [Warm-up manifests](#warm-up-manifests). `-allow-write` accepts CAS uploads and `UpdateActionResult`; without it, both are refused. `-max-ac-entries` (default 250000) drops the least recently used entries first. |
 | `stop` | `POST /shutdown` to the control endpoint with the bearer token from `-control-file`. It returns once the manifest and summary are written. Exit code 0 means saved. |
 | `push-manifest` / `pull-manifest` | Store or fetch a slot's manifest in the cache server. The blob sits in CAS; the pointer is an AC entry under the reserved instance `__zelium_manifest_v1`, action `sha256("manifest-slot:" + slot)`. `serve` refuses that instance in every RPC. `pull` checks the bytes against the pointer's digest, streams them to disk and never leaves a stale `-out` file. It refuses manifests over `-max-size` (default 128 MiB). It exits 3 when the slot has none (0 with `-allow-missing`). |
 | `inspect` | `inspect -in FILE -expected-slot SLOT` checks a manifest as `serve -load-ac` would: format, slot, and every entry's action result. On success it prints `ok slot=… generation=… entries=… sha256=…` and exits 0. Any error or a slot mismatch exits 1. CI runs it before attesting a manifest. |
@@ -127,6 +127,32 @@ build.
 Counters are exposed by `GET /stats` on the control endpoint and printed by
 `stop`. `cas_mismatch_count` > 0 means the cache server is corrupt or
 tampered with; CI should alert on it.
+
+## Warm-up manifests
+
+A cache warm-up (zelium-linux's `warm-helium-cache.yml`) compiles a new Helium
+in parallel jobs before zelium's own build of it. Each job keeps its manifest
+in a slot of its own under the build's slot, e.g.
+`linux-x86_64-official.helium-0.23.3.1-83f1451d2e01.shard-3`, so that the jobs don't
+replace each other's manifests or the build's. The build then loads them next
+to its own slot's manifest:
+
+```sh
+reapi-trust-proxy serve -expected-slot linux-x86_64-official -load-ac ac.zst \
+  -load-ac-slot linux-x86_64-official.helium-0.23.3.1-83f1451d2e01.shard-3=warm-3.zst ...
+```
+
+- `SLOT` must be `-expected-slot` itself or begin with `-expected-slot` and a
+  dot: a `linux-x86_64-official` build never loads a `-nopgo` or Windows
+  manifest this way. The manifest must carry exactly `SLOT`, so the server
+  can't hand one shard's or one Helium's manifest out as another's.
+- CI checks each file's origin with `gh attestation verify` before it names it
+  here, against the workflow that signs that kind of manifest.
+- Entries merge as with several `-load-ac` files: on a key in both, the more
+  recently used entry wins, and the run's generation is one past the highest
+  loaded. The saved manifest carries `-expected-slot`. A warm-up's entries keep
+  the low generation of its own run until a build hits them, so the
+  `-max-ac-entries` cap drops the ones the build didn't use first.
 
 ## Behaviour notes
 

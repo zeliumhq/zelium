@@ -18,6 +18,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 )
 
@@ -96,3 +97,22 @@ type stringList []string
 
 func (s *stringList) String() string     { return fmt.Sprint(*s) }
 func (s *stringList) Set(v string) error { *s = append(*s, v); return nil }
+
+// slotFiles is a repeatable SLOT=PATH flag.
+type slotFiles []slotFile
+
+type slotFile struct{ slot, path string }
+
+func (s *slotFiles) String() string { return fmt.Sprint(*s) }
+
+func (s *slotFiles) Set(v string) error {
+	slot, path, ok := strings.Cut(v, "=")
+	if !ok || path == "" {
+		return fmt.Errorf("%q is not SLOT=PATH", v)
+	}
+	if err := validSlot(slot); err != nil {
+		return err
+	}
+	*s = append(*s, slotFile{slot, path})
+	return nil
+}

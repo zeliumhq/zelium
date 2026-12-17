@@ -28,6 +28,7 @@ type serveConfig struct {
 	allowPrivate   bool // -allow-private-listen
 	upstream       upstreamFlags
 	loadAC         stringList
+	loadACSlot     slotFiles // -load-ac-slot SLOT=PATH
 	expectedSlot   string
 	allowWrite     bool
 	saveAC         string
@@ -48,6 +49,7 @@ func parseServeFlags(args []string) (serveConfig, error) {
 	fs.BoolVar(&c.allowPrivate, "allow-private-listen", false, "also allow -listen on a private (RFC 1918, fc00::/7) or link-local IP, e.g. a Docker bridge; never 0.0.0.0 or a public IP")
 	c.upstream.register(fs)
 	fs.Var(&c.loadAC, "load-ac", "attested manifest to load into the local action cache (repeatable)")
+	fs.Var(&c.loadACSlot, "load-ac-slot", "SLOT=PATH: an attested manifest of SLOT, which is -expected-slot or -expected-slot followed by '.' and more, to load as well; it must carry SLOT (repeatable)")
 	fs.StringVar(&c.expectedSlot, "expected-slot", "", "slot every -load-ac manifest must carry; also stamped into -save-ac")
 	fs.BoolVar(&c.allowWrite, "allow-write", false, "accept CAS uploads (sent upstream) and UpdateActionResult (local action cache) from siso; without it both are refused")
 	fs.StringVar(&c.saveAC, "save-ac", "", "on shutdown, write the merged action cache manifest here")
@@ -70,8 +72,13 @@ func parseServeFlags(args []string) (serveConfig, error) {
 			return c, err
 		}
 	}
-	if (c.saveAC != "" || len(c.loadAC) > 0) && c.expectedSlot == "" {
-		return c, errors.New("serve: -load-ac and -save-ac need -expected-slot")
+	if (c.saveAC != "" || len(c.loadAC) > 0 || len(c.loadACSlot) > 0) && c.expectedSlot == "" {
+		return c, errors.New("serve: -load-ac, -load-ac-slot and -save-ac need -expected-slot")
+	}
+	for _, sf := range c.loadACSlot {
+		if !inSlotFamily(sf.slot, c.expectedSlot) {
+			return c, fmt.Errorf("serve: -load-ac-slot %s: not %q or a slot under it (%q)", sf.slot, c.expectedSlot, c.expectedSlot+".…")
+		}
 	}
 	if err := checkListen(c.listen, c.allowPrivate); err != nil {
 		return c, fmt.Errorf("serve: -listen: %w", err)
@@ -108,6 +115,25 @@ func runServe(ctx context.Context, cfg serveConfig) error {
 		}
 		loaded = append(loaded, loadedManifest{path, sum, m.Slot, len(m.Entries)})
 		log.Printf("loaded %s: slot %q, %s, sha256 %s", path, m.Slot, entries(len(m.Entries)), sum)
+	}
+	// Manifests of other slots of the same family (a cache warm-up's, say): each must carry the
+	// slot CI pulled and verified it as, which must lie under -expected-slot.
+	for _, sf := range cfg.loadACSlot {
+		if !inSlotFamily(sf.slot, cfg.expectedSlot) {
+			return fmt.Errorf("-load-ac-slot %s: not %q or a slot under it", sf.slot, cfg.expectedSlot)
+		}
+		m, sum, err := readManifest(sf.path)
+		if err != nil {
+			return fmt.Errorf("-load-ac-slot %s=%s: %w", sf.slot, sf.path, err)
+		}
+		if m.Slot != sf.slot {
+			return fmt.Errorf("-load-ac-slot %s=%s: manifest is for slot %q, not %q: refusing cross-slot replay", sf.slot, sf.path, m.Slot, sf.slot)
+		}
+		if err := ac.load(m); err != nil {
+			return fmt.Errorf("-load-ac-slot %s=%s: %w", sf.slot, sf.path, err)
+		}
+		loaded = append(loaded, loadedManifest{sf.path, sum, m.Slot, len(m.Entries)})
+		log.Printf("loaded %s: slot %q, %s, sha256 %s", sf.path, m.Slot, entries(len(m.Entries)), sum)
 	}
 
 	if err := checkListen(cfg.listen, cfg.allowPrivate); err != nil {

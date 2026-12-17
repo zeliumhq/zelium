@@ -33,6 +33,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 
 	"github.com/klauspost/compress/zstd"
 )
@@ -56,6 +57,14 @@ func validSlot(s string) error {
 		return fmt.Errorf("invalid slot %q (want 1-64 of [A-Za-z0-9_.-])", s)
 	}
 	return nil
+}
+
+// inSlotFamily reports whether slot is family itself or a slot under it,
+// family + "." + more: "linux-x64-official.helium-0.23.3.1.shard-1" is under
+// "linux-x64-official", "linux-x64-official-nopgo" is not.
+func inSlotFamily(slot, family string) bool {
+	return validSlot(slot) == nil && validSlot(family) == nil &&
+		(slot == family || strings.HasPrefix(slot, family+"."))
 }
 
 type manifest struct {

@@ -198,3 +198,122 @@ func TestCrossSlotReplayIsRejected(t *testing.T) {
 		t.Fatalf("serve -expected-slot win-x64-official with a win-x64-fast manifest: %v", err)
 	}
 }
+
+// -load-ac-slot loads the manifests of other slots of the same family (a cache
+// warm-up's shards) next to the slot's own: each must carry the slot it is
+// named with, and that slot must be -expected-slot or lie under it.
+func TestLoadACSlotFamily(t *testing.T) {
+	for _, args := range [][]string{
+		{"-load-ac-slot", "linux-x64-official.w1=m.zst"},                                    // no -expected-slot
+		{"-expected-slot", "linux-x64-official", "-load-ac-slot", "m.zst"},                  // not SLOT=PATH
+		{"-expected-slot", "linux-x64-official", "-load-ac-slot", "linux-x64-official.w1="}, // no path
+		{"-expected-slot", "linux-x64-official", "-load-ac-slot", "linux x64=m.zst"},        // invalid slot
+		{"-expected-slot", "linux-x64-official", "-load-ac-slot", "linux-x64-official-nopgo.w1=m.zst"},
+		{"-expected-slot", "linux-x64-official", "-load-ac-slot", "win-x64-official.w1=m.zst"},
+		{"-expected-slot", "linux-x64-official", "-load-ac-slot", "linux-x64-officia.w1=m.zst"},
+	} {
+		if _, err := parseServeFlags(args); err == nil {
+			t.Errorf("serve %q was accepted", args)
+		}
+	}
+	for _, slot := range []string{"linux-x64-official", "linux-x64-official.helium-0.23.3.1.shard-8"} {
+		c, err := parseServeFlags([]string{"-expected-slot", "linux-x64-official", "-load-ac-slot", slot + "=a=b.zst"})
+		if err != nil || len(c.loadACSlot) != 1 || c.loadACSlot[0] != (slotFile{slot, "a=b.zst"}) {
+			t.Errorf("-load-ac-slot %s: %+v, %v", slot, c.loadACSlot, err)
+		}
+	}
+
+	dir := t.TempDir()
+	warm := "linux-x64-official.helium-0.23.3.1.shard-1"
+	other := filepath.Join(dir, "other.zst")
+	os.WriteFile(other, encodeSnapshot(t, cacheWith(t, 3, "o"), "linux-x64-official.helium-0.23.1.1.shard-1", 0), 0o644)
+	// A manifest of another slot of the family, named as this one: the server
+	// swapped it in, or CI pulled the wrong slot.
+	err := runServe(context.Background(), serveConfig{
+		loadACSlot: slotFiles{{warm, other}}, expectedSlot: "linux-x64-official", listen: "127.0.0.1:0"})
+	if err == nil || !strings.Contains(err.Error(), "cross-slot") {
+		t.Errorf("-load-ac-slot %s with a manifest of another slot: %v", warm, err)
+	}
+	// The family is checked again where it is used, not only by the flag parser.
+	err = runServe(context.Background(), serveConfig{
+		loadACSlot: slotFiles{{"win-x64-official.x", other}}, expectedSlot: "linux-x64-official", listen: "127.0.0.1:0"})
+	if err == nil || !strings.Contains(err.Error(), "not \"linux-x64-official\"") {
+		t.Errorf("-load-ac-slot outside the family: %v", err)
+	}
+}
+
+// The slot's own manifest and a warm-up's, loaded together: hits from both,
+// the merged manifest is saved under -expected-slot, and the cap drops the
+// warm-up's entries this build didn't use before the slot's own.
+func TestServeLoadsWarmUpManifests(t *testing.T) {
+	p := newPKI(t)
+	f := startFakeUpstream(t, p, true)
+	dir := t.TempDir()
+	const slot = "linux-x64-official"
+	warmSlot := slot + ".helium-0.23.3.1.shard-2"
+
+	// The slot's own manifest, three builds old: generation 3, all entries used in its last run.
+	own := cacheWith(t, 20, "own")
+	own.gen = 3
+	for _, e := range own.entries {
+		e.lastGen.Store(3)
+	}
+	ownPath := filepath.Join(dir, "ac.zst")
+	os.WriteFile(ownPath, encodeSnapshot(t, own, slot, 0), 0o644)
+	// The warm-up's first run: generation 1.
+	warmPath := filepath.Join(dir, "warm-2.zst")
+	os.WriteFile(warmPath, encodeSnapshot(t, cacheWith(t, 10, "warm"), warmSlot, 0), 0o644)
+
+	out := filepath.Join(dir, "out.zst")
+	summary := filepath.Join(dir, "summary.md")
+	r := startProxy(t, serveConfig{
+		upstream: upstreamFor(f, p), loadAC: stringList{ownPath}, loadACSlot: slotFiles{{warmSlot, warmPath}},
+		expectedSlot: slot, allowWrite: true, saveAC: out, summaryOut: summary, maxACEntries: 22,
+	})
+	ctx := context.Background()
+	// cacheWith puts even entries in "default_instance", odd ones in "".
+	for _, hit := range []struct {
+		prefix string
+		i      int
+	}{{"own", 1}, {"warm", 2}, {"warm", 4}} {
+		req := &rpb.GetActionResultRequest{
+			InstanceName: []string{"default_instance", ""}[hit.i%2],
+			ActionDigest: digestOf([]byte(fmt.Sprintf("%s-action-%d", hit.prefix, hit.i))),
+		}
+		if _, err := r.ac().GetActionResult(ctx, req); err != nil {
+			t.Fatalf("hit on %s-action-%d: %v", hit.prefix, hit.i, err)
+		}
+	}
+	reply := r.stop(t)
+	if !reply.OK || reply.Stats["ac_hits"] != 3 {
+		t.Fatalf("shutdown reply: %+v", reply)
+	}
+	m, _, err := readManifest(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 30 entries, capped at 22: the 8 warm-up entries this build didn't hit go, the slot's own
+	// 20 (generation 3) and the 2 warm-up hits (now generation 4) stay.
+	if m.Slot != slot || m.Generation != 4 || len(m.Entries) != 22 {
+		t.Fatalf("saved: slot %q, generation %d, %d entries; want %s, 4, 22", m.Slot, m.Generation, len(m.Entries), slot)
+	}
+	kept := map[string]uint64{}
+	for _, e := range m.Entries {
+		kept[fmt.Sprintf("%x", e.Hash)] = e.LastGen
+	}
+	for i := range 20 {
+		if _, ok := kept[digestOf([]byte(fmt.Sprintf("own-action-%d", i))).Hash]; !ok {
+			t.Errorf("own-action-%d was dropped", i)
+		}
+	}
+	for i := range 10 {
+		g, ok := kept[digestOf([]byte(fmt.Sprintf("warm-action-%d", i))).Hash]
+		if hit := i == 2 || i == 4; hit != ok || (hit && g != 4) {
+			t.Errorf("warm-action-%d: kept %t with generation %d", i, ok, g)
+		}
+	}
+	md, _ := os.ReadFile(summary)
+	if !bytes.Contains(md, []byte("of slot `"+warmSlot+"`: 10 entries")) || bytes.Contains(md, []byte("of slot `"+slot+"`")) {
+		t.Errorf("summary doesn't name the warm-up's slot (only):\n%s", md)
+	}
+}
