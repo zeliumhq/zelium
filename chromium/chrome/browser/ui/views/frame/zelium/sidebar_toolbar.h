@@ -149,6 +149,10 @@ int GetSidebarFootReservedHeight(const views::View& region);
 // (PrepareSidebarToolbarLayout()) and gets Helium's margin here too.
 gfx::Insets GetToolbarInteriorMargin(const views::View& view);
 
+// kCenteredAddressBarPref, for ToolbarView, which keeps the field in the
+// middle of the window while it is set (toolbar_place.h).
+const char* GetCenteredAddressBarPref();
+
 // ToolbarView's layout hooks. Before the flex layout runs: moves the buttons
 // the toolbar has got into their zones, leaves the flex layout nothing to
 // place and returns the interior margin to use. After it: places the address

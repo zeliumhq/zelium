@@ -28,6 +28,7 @@ namespace zelium {
 
 // sidebar_hide.h
 bool IsSidebarHidden(const BrowserView* browser_view);
+bool IsSidebarFloating(const BrowserView* browser_view);
 bool GetSidebarDockMotion(const BrowserView* browser_view,
                           float& strip,
                           float& page);

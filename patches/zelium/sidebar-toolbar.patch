@@ -138,7 +138,7 @@ index 3c2f622..9a8f519 100644
    }
    ToolbarButton::SetTrailingMargin(margin);
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 6731b9e..81e9e94 100644
+index 6731b9e..90f6fe2 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
 @@ -194,6 +194,7 @@
@@ -830,7 +830,7 @@ index 1ff253b..b440b02 100644
    if (omnibox::IsWebUIOmniboxPopupEnabled() &&
        !location_bar_view_->is_full_webui_omnibox() &&
 diff --git a/chrome/browser/ui/views/omnibox/omnibox_view_views.cc b/chrome/browser/ui/views/omnibox/omnibox_view_views.cc
-index 1a14108..366a417 100644
+index 1a14108..b216e70 100644
 --- a/chrome/browser/ui/views/omnibox/omnibox_view_views.cc
 +++ b/chrome/browser/ui/views/omnibox/omnibox_view_views.cc
 @@ -59,6 +59,7 @@
@@ -862,7 +862,7 @@ index 1a14108..366a417 100644
      pref_change_registrar_.Add(
          omnibox::kPreventUrlElisionsInOmnibox,
          base::BindRepeating(&OmniboxViewViews::Update, base::Unretained(this)));
-@@ -402,6 +410,21 @@ void OmniboxViewViews::InstallPlaceholderText() {
+@@ -404,6 +412,21 @@ void OmniboxViewViews::InstallPlaceholderText() {
    std::optional<std::u16string> maybe_a11y_placeholder_text;
    omnibox::ComputePlaceholderText(*controller(), placeholder_text,
                                    maybe_a11y_placeholder_text);
@@ -884,14 +884,18 @@ index 1a14108..366a417 100644
    SetPlaceholderText(placeholder_text);
    const std::u16string a11y_text =
        maybe_a11y_placeholder_text.value_or(placeholder_text);
-@@ -1020,6 +1043,10 @@ void OmniboxViewViews::UpdateSteadyStateTextAlignment() {
+@@ -1018,8 +1041,13 @@ void OmniboxViewViews::UpdateSteadyStateTextAlignment() {
+   if (controller()->edit_model()->focus_state() == OMNIBOX_FOCUS_NONE &&
+       !controller()->edit_model()->user_input_in_progress() &&
        location_bar_view_ && location_bar_view_->GetProfile()) {
++    // zelium: by "Centered address bar" ("Centered URL" in the settings)
++    // alone, with the whole address as with the minimal one. Unfocused, the
++    // field elides the address at its end to fit (ELIDE_TAIL), so one too
++    // long to fit fills the field from its start, and the site's name is never
++    // cut off. See docs/compact-layout.md.
      center_text = location_bar_view_->GetProfile()->GetPrefs()->GetBoolean(
-         prefs::kHeliumMinimalLocationBar);
-+    // zelium: and only with "Centered address bar", see docs/compact-layout.md.
-+    center_text =
-+        center_text && location_bar_view_->GetProfile()->GetPrefs()->GetBoolean(
-+                           prefs::kHeliumCenteredLocationBar);
+-        prefs::kHeliumMinimalLocationBar);
++        prefs::kHeliumCenteredLocationBar);
    }
  
    SetHorizontalAlignment(center_text ? gfx::ALIGN_CENTER : gfx::ALIGN_LEFT);
@@ -1189,7 +1193,7 @@ index a473fb0..8f1e359 100644
          browser_view_->toolbar()->overflow_button() &&
          browser_view_->toolbar()->overflow_button()->GetVisible()) {
 diff --git a/chrome/browser/ui/views/toolbar/toolbar_view.cc b/chrome/browser/ui/views/toolbar/toolbar_view.cc
-index cadcc4d..7959d82 100644
+index cadcc4d..2001167 100644
 --- a/chrome/browser/ui/views/toolbar/toolbar_view.cc
 +++ b/chrome/browser/ui/views/toolbar/toolbar_view.cc
 @@ -82,6 +82,8 @@
@@ -1201,7 +1205,19 @@ index cadcc4d..7959d82 100644
  #include "chrome/browser/ui/views/frame/horizontal_tab_strip_region_view.h"
  #include "chrome/browser/ui/views/frame/top_container_view.h"
  #include "chrome/browser/ui/views/glic/glic_button_interface.h"
-@@ -1780,7 +1782,8 @@ void ToolbarView::Layout(PassKey) {
+@@ -883,8 +885,10 @@ void ToolbarView::Init() {
+     OnShowMediaButtonChanged();
+   }
+ 
++  // zelium: the field's place is zelium's setting; Helium's centers the
++  // address in the field (OmniboxViewViews::UpdateSteadyStateTextAlignment()).
+   location_bar_is_centered_.Init(
+-      prefs::kHeliumCenteredLocationBar, prefs,
++      zelium::GetCenteredAddressBarPref(), prefs,
+       base::BindRepeating(&ToolbarView::OnLocationBarCenteredChanged,
+                           base::Unretained(this)));
+ 
+@@ -1780,7 +1784,8 @@ void ToolbarView::Layout(PassKey) {
      LayoutCommon();
    }
  
@@ -1211,7 +1227,7 @@ index cadcc4d..7959d82 100644
      // Need to determine whether the overflow button should be visible, and only
      // update it if the visibility changes.
      const bool was_overflow_button_visible =
-@@ -1800,6 +1803,8 @@ void ToolbarView::Layout(PassKey) {
+@@ -1800,6 +1805,8 @@ void ToolbarView::Layout(PassKey) {
    // Call super implementation to ensure layout manager and child layouts
    // happen.
    LayoutSuperclass<AccessiblePaneView>(this);
@@ -1220,7 +1236,7 @@ index cadcc4d..7959d82 100644
  }
  
  void ToolbarView::OnThemeChanged() {
-@@ -1850,6 +1855,11 @@ void ToolbarView::ChildPreferredSizeChanged(views::View* child) {
+@@ -1850,6 +1857,11 @@ void ToolbarView::ChildPreferredSizeChanged(views::View* child) {
  }
  
  void ToolbarView::ChildVisibilityChanged(views::View* child) {
@@ -1232,7 +1248,7 @@ index cadcc4d..7959d82 100644
    if (child == home_) {
      if (!home_->GetVisible() && show_home_button_.GetValue()) {
        base::UmaHistogramBoolean("Toolbar.Overflow.HomeButton", true);
-@@ -2013,8 +2023,8 @@ void ToolbarView::InitLayout() {
+@@ -2013,8 +2025,8 @@ void ToolbarView::InitLayout() {
  void ToolbarView::LayoutCommon() {
    CHECK(display_mode_ == DisplayMode::kNormal, base::NotFatalUntil::M162);
  
@@ -1243,7 +1259,7 @@ index cadcc4d..7959d82 100644
  
    if (app_menu_button_) {
      const bool expanded = app_menu_button_->IsLabelPresentAndVisible();
-@@ -2061,8 +2071,6 @@ void ToolbarView::LayoutCommon() {
+@@ -2061,8 +2073,6 @@ void ToolbarView::LayoutCommon() {
        interior_margin.set_right(0);
      }
    }
@@ -1252,7 +1268,7 @@ index cadcc4d..7959d82 100644
    // Extend buttons to the window edge if we're either in a maximized or
    // fullscreen window. This makes the buttons easier to hit, see Fitts' law.
    // Note on layout synchronization: In Chromium UI Views, window maximize,
-@@ -2070,9 +2078,11 @@ void ToolbarView::LayoutCommon() {
+@@ -2070,9 +2080,11 @@ void ToolbarView::LayoutCommon() {
    // geometry and invoke `ToolbarView::Layout()`. This layout pass guarantees
    // `SetIsMaximizedOrFullscreen` remains reliably synchronized with window
    // bounds without requiring supplemental widget observation hooks.
@@ -1266,7 +1282,7 @@ index cadcc4d..7959d82 100644
  
    const bool collapse_button_on_trailing_edge =
        vertical_tabs_collapse_button_ &&
-@@ -2084,8 +2094,8 @@ void ToolbarView::LayoutCommon() {
+@@ -2084,8 +2096,8 @@ void ToolbarView::LayoutCommon() {
        !collapse_button_on_trailing_edge;
  
    if (vertical_tabs_collapse_button_) {
@@ -1277,7 +1293,7 @@ index cadcc4d..7959d82 100644
      vertical_tabs_collapse_button_->SetLeadingMargin(
          is_maximized_or_fullscreen && collapse_button_on_leading_edge
              ? button_margin.left()
-@@ -2120,6 +2130,10 @@ void ToolbarView::LayoutCommon() {
+@@ -2120,6 +2132,10 @@ void ToolbarView::LayoutCommon() {
    GetAppMenuControl()->SetIsMaximizedOrFullscreen(
        is_maximized_or_fullscreen && !collapse_button_on_trailing_edge);
  
@@ -1288,7 +1304,7 @@ index cadcc4d..7959d82 100644
    // Cast button visibility is controlled externally.
  }
  
-@@ -2164,7 +2178,11 @@ void ToolbarView::UpdateToolbarLayout() {
+@@ -2164,7 +2180,11 @@ void ToolbarView::UpdateToolbarLayout() {
    UpdateVerticalTabsCollapseButton();
    UpdateDynamicNewTabButton();
  
@@ -1301,7 +1317,7 @@ index cadcc4d..7959d82 100644
      const size_t target_index =
          IsVerticalLayout() && IsVerticalTabsRightAligned()
              ? GetIndexOf(app_menu_button_).value() + 1
-@@ -2260,8 +2278,9 @@ void ToolbarView::UpdateVerticalTabsCollapseButton() {
+@@ -2260,8 +2280,9 @@ void ToolbarView::UpdateVerticalTabsCollapseButton() {
                             show_vertical_tabs_collapse_button_.GetValue() &&
                             !zen_hide;
    // Let overflow layout decide whether the eligible button fits.
@@ -1313,7 +1329,7 @@ index cadcc4d..7959d82 100644
      vertical_tabs_collapse_button_->SetVisible(should_show);
    }
  
-@@ -2403,6 +2422,11 @@ views::AccessiblePaneView* ToolbarView::GetAsAccessiblePaneView() {
+@@ -2403,6 +2424,11 @@ views::AccessiblePaneView* ToolbarView::GetAsAccessiblePaneView() {
  
  views::BubbleAnchor ToolbarView::GetBubbleAnchor(
      std::optional<actions::ActionId> action_id) {
@@ -1325,6 +1341,27 @@ index cadcc4d..7959d82 100644
    // If a pinned toolbar actions button exists for the action_id, return that.
    if (pinned_toolbar_actions_ && action_id.has_value() &&
        pinned_toolbar_actions_->IsActionPinnedOrPoppedOut(action_id.value())) {
+@@ -2601,6 +2627,20 @@ gfx::Rect ToolbarView::GetCenteredLocationBarBounds(gfx::Rect bounds,
+                  location_bar_view_->GetMinimumSize().width(),
+                  kCenteredLocationBarMaxWidth);
+ 
++  // zelium: on the window's axis, whatever is beside the field. It narrows
++  // evenly to stay there, down to its least width, rather than move off the
++  // axis toward the side with the fewer buttons. See docs/top-bar.md.
++  if (parent()) {
++    const int axis = parent()->width() / 2 - x();
++    const int width = std::min(
++        centered_width, 2 * std::min(axis - bounds.x(), bounds.right() - axis));
++    if (width >= location_bar_view_->GetMinimumSize().width()) {
++      bounds.set_x(axis - width / 2);
++      bounds.set_width(width);
++      return bounds;
++    }
++  }
++
+   // Center against the full width of the toolbar's parent. If that position
+   // does not fit in the slot assigned by layout, fall back to centering within
+   // the slot instead.
 diff --git a/chrome/browser/ui/webui/side_panel/customize_chrome/customize_toolbar/customize_toolbar.mojom b/chrome/browser/ui/webui/side_panel/customize_chrome/customize_toolbar/customize_toolbar.mojom
 index 70b7230..a8a35ed 100644
 --- a/chrome/browser/ui/webui/side_panel/customize_chrome/customize_toolbar/customize_toolbar.mojom

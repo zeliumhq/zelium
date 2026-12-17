@@ -102,11 +102,29 @@
   <message name="IDS_SETTINGS_ZELIUM_LAYOUT_ONLY_SIDEBAR_DESCRIPTION" desc="Description of the 'Only sidebar' browser layout, read by screen readers after its name.">
     Keep navigation, the address field and the window buttons in the sidebar, and give the page the full height of the window.
   </message>
-  <message name="IDS_SETTINGS_ZELIUM_HIDE_TOP_BAR" desc="Short label of the toggle chip under the layout picker, beside the 'Compact mode' chip, that makes the toolbar across the top of the window hide as well while the sidebar is hidden, and come back when the pointer reaches the top edge of the window.">
-    Hide the top bar too
+  <message name="IDS_SETTINGS_ZELIUM_COMPACT_MODE_DESCRIPTION" desc="Description under the 'Compact mode' toggle of the Appearance settings. Compact mode hides the sidebar, the top bar or both, as the two settings under it choose: each hides never, in compact mode or always. 'In compact mode' is one of their choices.">
+    Hide the panels set to hide in compact mode until you point at the edge of the window
   </message>
-  <message name="IDS_SETTINGS_ZELIUM_HIDE_TOP_BAR_DESCRIPTION" desc="Tooltip of the 'Hide the top bar too' chip. It only works in compact mode and in the layout with the toolbar across the top.">
-    In compact mode, the toolbar at the top hides too and comes back at the top edge of the window. For the layout with the top toolbar.
+  <message name="IDS_SETTINGS_ZELIUM_HIDE_SIDEBAR" desc="Label of a setting under 'Compact mode' in the Appearance settings that chooses when the sidebar, the vertical strip with the tabs, hides: never, in compact mode or always.">
+    Hide the sidebar
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_HIDE_SIDEBAR_DESCRIPTION" desc="Description under 'Hide the sidebar'. A hidden sidebar slides back in when the pointer reaches the edge of the window on the sidebar's side.">
+    It shows again when you point at the edge of the window on its side
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_HIDE_TOP_BAR" desc="Label of a setting under 'Compact mode' in the Appearance settings that chooses when the toolbar across the top of the window hides: never, in compact mode or always.">
+    Hide the top bar
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_HIDE_TOP_BAR_DESCRIPTION" desc="Description under 'Hide the top bar'. A hidden top bar slides down over the page, without moving it, when the pointer reaches the top edge of the window. It only works in the layout with the toolbar across the top.">
+    It shows again over the page when you point at the top edge of the window. For the layout with the top toolbar.
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_HIDE_NEVER" desc="One of the choices of 'Hide the sidebar' and 'Hide the top bar' in the Appearance settings: the panel never hides.">
+    Never
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_HIDE_IN_COMPACT_MODE" desc="One of the choices of 'Hide the sidebar' and 'Hide the top bar' in the Appearance settings: the panel hides while compact mode is on.">
+    In compact mode
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_HIDE_ALWAYS" desc="One of the choices of 'Hide the sidebar' and 'Hide the top bar' in the Appearance settings: the panel is always hidden until the pointer reaches its edge of the window.">
+    Always
   </message>
   <message name="IDS_SETTINGS_ZELIUM_SYSTEM_TITLE_BAR" desc="Short label of the toggle chip under the layout picker that has the desktop draw the window's title bar, with its minimize, maximize and close buttons, and its borders, in place of the browser's own frame. Its full name is Chromium's 'Use system title bar and borders'.">
     System title bar
@@ -163,8 +181,20 @@
   <message name="IDS_SETTINGS_ZELIUM_GROUP_FONTS" desc="Small heading over the group of Appearance settings about the font size, the fonts and the zoom of web pages.">
     Fonts and zoom
   </message>
-  <message name="IDS_SETTINGS_ZELIUM_ADDRESS_CENTERED" desc="Short label of the toggle chip under the picture of the address bar that centers the address in it. Its full name is 'Centered address bar'.">
-    Centered
+  <message name="IDS_SETTINGS_ZELIUM_ADDRESS_CENTERED_BAR" desc="Short label of the toggle chip under the picture of the address bar that keeps the address bar in the middle of the window in the layout with the toolbar across the top. Its full name is 'Address bar in the middle of the window'.">
+    Centered bar
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_ADDRESS_CENTERED_BAR_NAME" desc="Full name of the 'Centered bar' chip, which screen readers read in place of its short label.">
+    Address bar in the middle of the window
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_ADDRESS_CENTERED_BAR_DESCRIPTION" desc="Tooltip of the 'Centered bar' chip. It only works in the layout with the toolbar across the top.">
+    Keep the address bar in the middle of the window, whatever is beside it. For the layout with the top toolbar.
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_ADDRESS_CENTERED" desc="Short label of the toggle chip under the picture of the address bar that puts the address in the middle of the address bar. Its full name is 'Address in the middle of the address bar'.">
+    Centered URL
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_ADDRESS_CENTERED_NAME" desc="Full name of the 'Centered URL' chip, which screen readers read in place of its short label.">
+    Address in the middle of the address bar
   </message>
   <message name="IDS_SETTINGS_ZELIUM_ADDRESS_MINIMAL_URL" desc="Short label of the toggle chip under the picture of the address bar that shows only the name of the site instead of the whole address. Its full name is 'Minimal URL in the address bar'.">
     Minimal URL

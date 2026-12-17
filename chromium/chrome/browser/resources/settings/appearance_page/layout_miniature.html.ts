@@ -22,6 +22,7 @@ ${this.layerSchemes_().map(scheme => html`
         ?raised="${!!this.tabDepthPref_?.value}"
         ?float-side="${this.isSideFloating_()}"
         ?float-top="${this.isTopHidden_()}"
+        ?field-start="${this.isFieldAtStart_()}"
         ?titlebar="${this.hasSystemTitleBar_()}">
       <div class="page"></div>
       <div class="bar"><span class="field"></span></div>

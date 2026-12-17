@@ -43,6 +43,12 @@ const FRAME = 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5' +
  */
 const ICON_PATHS: Map<string, string> = new Map([
   ['align-center', 'M21 5H3M17 12H7M19 19H5'],
+  // A field split by the middle line of the window, in lucide's manner.
+  [
+    'center-bar',
+    'M12 3v18M9 8H6a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h3' +
+        'M15 8h3a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-3',
+  ],
   [
     'frame',
     FRAME + 'M9 8h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V9' +
@@ -58,15 +64,9 @@ const ICON_PATHS: Map<string, string> = new Map([
     'M12 2v4M16.2 7.8l2.9-2.9M18 12h4M16.2 16.2l2.9 2.9M12 18v4' +
         'M4.9 19.1l2.9-2.9M2 12h4M4.9 4.9l2.9 2.9',
   ],
-  [
-    'maximize',
-    'M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3' +
-        'M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3',
-  ],
   ['panel-left', FRAME + 'M9 3v18'],
   ['panel-right', FRAME + 'M15 3v18'],
   ['panel-top', FRAME + 'M3 9h18'],
-  ['panel-top-close', FRAME + 'M3 9h18M9 16l3-3l3 3'],
   // Maximize and close, as a window's title bar has them.
   ['window-controls', 'M1.5 7h10v10h-10zM14.5 8l8 8M22.5 8l-8 8'],
   [

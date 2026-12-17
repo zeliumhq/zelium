@@ -118,8 +118,12 @@ In the strip:
   in the strip, where the field is as wide as the strip. The text of the address is centered by
   another setting, "Minimal URL in the address bar" (`UpdateSteadyStateTextAlignment()`), so
   with both on by default, turning the first off changed nothing in the strip; the user
-  reported that on 2026-12-10. The text is centered only with both settings on, wherever the
-  field is. At first that held in the strip alone and a toolbar on top was as in Helium; the
+  reported that on 2026-12-10. The text was then centered only with both settings on, wherever
+  the field is. Since 2026-12-17 Helium's setting is "Centered URL" alone, with the full URL
+  too, and the field's place in a toolbar on top is "Centered bar" ([`top-bar.md`](top-bar.md)).
+  The user asked why a full URL couldn't be centered ("почему у нас нельзя иметь centered с
+  полным URL, а не minimal?"): an unfocused field elides it at its end, so the site stays in
+  sight. At first that held in the strip alone and a toolbar on top was as in Helium; the
   rule then depended on where the field was, and the field is asked while it moves: taken out
   of the powerbar's panel it loses the focus, which is when it aligns its text, and it was not
   in the strip at that moment, so the text came back centered with the setting off ("то
@@ -224,7 +228,7 @@ it moved ("иногда оно непонятно почему просто ос
 
   A side panel on the strip's side, between the strip and the page, takes its room off that end
   of the column, and the buttons stay in the window's corner. Nothing of the side panel changes:
-  no strip above it, no buttons in its header. With "Hide the top bar too" the toolbar on top
+  no strip above it, no buttons in its header. With "Hide the top bar" the toolbar on top
   stops at the side panel in the same way ([`frameless.md`](frameless.md)).
 
   Verified on 2026-12-16 in the VM under sway, 1440x900, with "Customize Zelium" open, the
@@ -484,7 +488,7 @@ the field shows the address and nothing else until the user reaches for it
   so does a toolbar on top, whose text the icon leads: hidden there, the text would jump sideways
   as the field went from an address to a search and back, and it would no longer line up with
   the suggestions under it.
-- A centered address ("Minimal URL") stays in the middle of the whole field while it fits
+- A centered address ("Centered URL") stays in the middle of the whole field while it fits
   beside the icons, so it doesn't move as they come and go. An address too long for that is
   elided while they are in sight. A toolbar on top does the same with Chromium's icons, the
   site's at the start and the zoom and page actions at the end: centered in the room between

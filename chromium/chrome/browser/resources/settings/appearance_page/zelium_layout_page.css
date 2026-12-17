@@ -21,7 +21,8 @@
   margin-top: 16px;
 }
 
-/* The window's frame in one row, what hides in the next. */
+/* Chips in two rows: where the address bar and its address are, then what
+ * it shows. */
 .chips + .chips {
   margin-top: 8px;
 }
@@ -29,9 +30,10 @@
 /* The address bar drawn at its own size on a piece of the desktop, framed
  * as the miniatures are (miniature_cards.css): a mat of the card's color
  * inside a hairline edge, and the desktop's tone inside the mat with
- * concentric corners. It shows the address bar's four switches: the address
- * without its path, in the middle of the field when centered too, the
- * loading progress along the lower edge and the zoom at the far end. */
+ * concentric corners. It shows the switches of the address itself: the
+ * address without its path, in the middle of the field, the loading progress
+ * along the lower edge and the zoom at the far end. Where the field stands
+ * in the bar, the layout's miniature shows. */
 .address-stage {
   --frame-inset: 4px;
   background: var(--zl-card);
@@ -98,14 +100,13 @@
   display: none;
 }
 
-/* The address is in the middle only with both switches on, as in the
- * browser. The icon and the zoom then stand over the field's ends, so the
- * middle is the field's own. */
-.address-field[minimal][centered] .address {
+/* The icon and the zoom of a centered address stand over the field's ends,
+ * so the middle is the field's own. */
+.address-field[centered] .address {
   text-align: center;
 }
 
-.address-field[minimal][centered] svg {
+.address-field[centered] svg {
   left: 10px;
   position: absolute;
 }
@@ -126,7 +127,7 @@
   display: block;
 }
 
-.address-field[minimal][centered] .zoom {
+.address-field[centered] .zoom {
   position: absolute;
   right: 8px;
 }

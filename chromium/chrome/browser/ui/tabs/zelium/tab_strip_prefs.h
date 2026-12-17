@@ -42,11 +42,18 @@ inline void RegisterTabStripPrefs(user_prefs::PrefRegistrySyncable* registry) {
   // See docs/sidebar-hide.md.
   registry->RegisterBooleanPref(kSidebarHiddenPref, false);
   // See docs/frameless.md.
+  registry->RegisterIntegerPref(kSidebarHidePref,
+                                static_cast<int>(HideMode::kInCompactMode));
+  registry->RegisterIntegerPref(kTopBarHidePref,
+                                static_cast<int>(HideMode::kNever));
+  // Read once into kTopBarHidePref, see sidebar_hide.h.
   registry->RegisterBooleanPref(kHideTopBarPref, false);
   // See docs/compact-layout.md.
   registry->RegisterBooleanPref(kWindowControlsPref, true);
   // See docs/toolbar-zones.md.
   registry->RegisterDictionaryPref(kToolbarZonesPref);
+  // See docs/top-bar.md.
+  registry->RegisterBooleanPref(kCenteredAddressBarPref, true);
   // See docs/powerbar.md.
   registry->RegisterBooleanPref(kPowerbarCompactPref, false);
   // See unloaded_tabs_prefs.h.

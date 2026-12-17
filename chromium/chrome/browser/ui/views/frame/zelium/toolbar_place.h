@@ -29,6 +29,14 @@ inline constexpr char kWindowControlsPref[] = "zelium.window_controls";
 // default. See docs/toolbar-zones.md.
 inline constexpr char kToolbarZonesPref[] = "zelium.toolbar_zones";
 
+// A boolean pref, on by default: the address field of the toolbar on top is
+// in the middle of the window whatever is beside it, and narrows evenly
+// rather than move off the middle when the buttons beside it leave it less
+// room. Helium's "Centered address bar" (kHeliumCenteredLocationBar) did that
+// as far as the field fit in the middle, and centers the address in the
+// field now. "Centered bar" in the settings. See docs/top-bar.md.
+inline constexpr char kCenteredAddressBarPref[] = "zelium.centered_address_bar";
+
 }  // namespace zelium
 
 #endif  // CHROME_BROWSER_UI_VIEWS_FRAME_ZELIUM_TOOLBAR_PLACE_H_

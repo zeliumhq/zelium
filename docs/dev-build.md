@@ -69,6 +69,7 @@ with VA-API: the VM has none, which is why this wasn't seen there. `use_vaapi=fa
    - Both frame states: `rounded_frame = true` and `rounded_frame = false` (including Essentials
      corner radius and `WindowControls` close-button alignment).
    - Compact mode hide/show (from docked via toggle button without moving cursor, from revealed
-     floating card, with bookmarks bar visible, and with `hide_top_bar = true`).
+     floating card, with bookmarks bar visible, and with `top_bar_hide = 1` and `= 2` over a
+     docked sidebar, `sidebar_hide = 0`).
    - Edge cases: `--force-ui-direction=rtl`, Powerbar over `WindowControls`/top bar with debugger
      chip active, rapid toolbar pin/unpin/repin churn.

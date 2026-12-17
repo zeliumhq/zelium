@@ -26,8 +26,10 @@ inline void AllowlistSettingsPrefs(
   using extensions::api::settings_private::PrefType;
   allowlist[prefs::kZeliumWindowCornerRadius] = PrefType::kNumber;
   allowlist[kToolbarOnTopPref] = PrefType::kBoolean;
+  allowlist[kCenteredAddressBarPref] = PrefType::kBoolean;
   allowlist[kSidebarHiddenPref] = PrefType::kBoolean;
-  allowlist[kHideTopBarPref] = PrefType::kBoolean;
+  allowlist[kSidebarHidePref] = PrefType::kNumber;
+  allowlist[kTopBarHidePref] = PrefType::kNumber;
   allowlist[kWindowControlsPref] = PrefType::kBoolean;
   allowlist[kPowerbarCompactPref] = PrefType::kBoolean;
   allowlist[kDimUnloadedTabsPref] = PrefType::kBoolean;

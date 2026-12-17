@@ -17,6 +17,7 @@
 #include "chrome/browser/ui/views/frame/zelium/sidebar_toolbar_items.h"
 #include "chrome/browser/ui/views/frame/zelium/sidebar_toolbar_zones.h"
 #include "chrome/browser/ui/views/frame/zelium/tab_rows.h"
+#include "chrome/browser/ui/views/frame/zelium/toolbar_place.h"
 #include "chrome/browser/ui/views/frame/zelium/window_controls.h"
 #include "chrome/browser/ui/views/frame/zelium/workspace_switcher.h"
 #include "chrome/browser/ui/views/location_bar/location_bar_view.h"
@@ -237,6 +238,10 @@ int GetSidebarFootReservedHeight(const views::View& region) {
 int GetBarHeight() {
   return GetLayoutConstant(LayoutConstant::kToolbarButtonHeight) +
          2 * kBarVerticalPadding;
+}
+
+const char* GetCenteredAddressBarPref() {
+  return kCenteredAddressBarPref;
 }
 
 gfx::Insets GetToolbarInteriorMargin(const views::View& view) {

@@ -15,9 +15,9 @@ namespace views {
 class View;
 }  // namespace views
 
-// zelium: compact mode with "Hide the top bar too" (kHideTopBarPref, see
-// sidebar_hide.h) hides the toolbar on top, and the window's top edge brings
-// it back. The bar slides down over the page, which stays where it is with
+// zelium: "Hide the top bar" (kTopBarHidePref, see sidebar_hide.h) hides
+// the toolbar on top, always or in compact mode, and the window's top edge
+// brings it back. The bar slides down over the page, which stays where it is with
 // the bar hidden, as the bar with the window buttons of "Only sidebar" slides
 // over the page (window_controls.h). For that the top container has a layer
 // and is above the page and the floating sidebar, under the find bar

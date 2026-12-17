@@ -168,6 +168,10 @@ const BrowserViewParts& BrowserViewParts::From(
   return *browser_view.zelium_;
 }
 
+bool BrowserViewParts::IsZenModeOn() const {
+  return browser_view_->zen_mode_enabled_;
+}
+
 void BrowserViewParts::StartWatchers() {
   WatchToolbarCustomization(*browser_view_);
   WatchUnloadedTabDimming(*browser_view_);
@@ -201,9 +205,11 @@ void BrowserViewParts::StartWatchers() {
 }
 
 void BrowserViewParts::WatchSidebarHiddenPref(PrefChangeRegistrar& registrar) {
+  // Before UpdateSidebarHidden() looks at the prefs.
+  MoveHideTopBarToTopBarHide();
   // The toolbar on top is a bar to hide too.
-  for (const char* const pref :
-       {kSidebarHiddenPref, kHideTopBarPref, kToolbarOnTopPref}) {
+  for (const char* const pref : {kSidebarHiddenPref, kSidebarHidePref,
+                                 kTopBarHidePref, kToolbarOnTopPref}) {
     registrar.Add(pref,
                   base::BindRepeating(&BrowserViewParts::UpdateSidebarHidden,
                                       base::Unretained(this)));
@@ -226,12 +232,26 @@ void BrowserViewParts::MoveZenModeToHiddenSidebar() {
   pref_service->SetBoolean(prefs::kHeliumZenMode, false);
 }
 
+void BrowserViewParts::MoveHideTopBarToTopBarHide() {
+  PrefService* const pref_service = browser_view_->GetProfile()->GetPrefs();
+  if (!pref_service->HasPrefPath(kHideTopBarPref)) {
+    return;
+  }
+  // A choice made since wins over the old pref.
+  if (pref_service->GetBoolean(kHideTopBarPref) &&
+      !pref_service->HasPrefPath(kTopBarHidePref)) {
+    pref_service->SetInteger(kTopBarHidePref,
+                             static_cast<int>(HideMode::kInCompactMode));
+  }
+  pref_service->ClearPref(kHideTopBarPref);
+}
+
 // What RevealZenModeTopChromeImmediately() is to a toolbar on top. Something
 // is about to be shown at the toolbar in the strip, which a hidden strip
 // can't anchor.
 void BrowserViewParts::RevealZenModeSideChromeImmediately() {
   BrowserView& view = *browser_view_;
-  if ((!view.zen_mode_enabled_ && !sidebar_hidden_) ||
+  if ((!view.zen_mode_enabled_ && !hides_chrome()) ||
       view.zen_reveal_paused_ || !view.ShouldDrawVerticalTabStrip()) {
     return;
   }
@@ -254,6 +274,10 @@ void BrowserViewParts::RevealZenModeSideChromeImmediately() {
         FROM_HERE, hover_exit_grace_period_,
         base::BindOnce(&BrowserView::UpdateZenModeRevealFromCursor,
                        base::Unretained(&view)));
+    return;
+  }
+  // A docked strip is in sight already.
+  if (!view.zen_mode_enabled_ && !sidebar_hidden_) {
     return;
   }
   if (view.zen_side_chrome_animation_.IsShowing() &&
@@ -481,12 +505,20 @@ void BrowserViewParts::UpdateSidebarHidden() {
   // none, and has no fullscreen to ask about.
   const bool draws_strip =
       view.GetWidget() && view.ShouldDrawVerticalTabStrip();
-  const bool hidden = draws_strip && !view.IsZenModeEnabled() &&
-                      prefs->GetBoolean(kSidebarHiddenPref);
+  const bool can_hide = draws_strip && !view.IsZenModeEnabled();
+  const bool compact_mode = prefs->GetBoolean(kSidebarHiddenPref);
+  const bool hidden =
+      can_hide &&
+      IsHiddenBy(ToHideMode(prefs->GetInteger(kSidebarHidePref),
+                            HideMode::kInCompactMode),
+                 compact_mode);
   // From the prefs alone, which every window of the profile has: the toolbar
   // may not have moved yet when the layout changes.
-  const bool top_hidden = hidden && prefs->GetBoolean(kHideTopBarPref) &&
-                          prefs->GetBoolean(kToolbarOnTopPref);
+  const bool top_hidden =
+      can_hide && prefs->GetBoolean(kToolbarOnTopPref) &&
+      IsHiddenBy(ToHideMode(prefs->GetInteger(kTopBarHidePref),
+                            HideMode::kNever),
+                 compact_mode);
   // Before anything returns, so that the next call knows.
   const bool strip_was_drawn = std::exchange(strip_drawn_, draws_strip);
   BrowserAnimationController* const animations = GetAnimations();
@@ -520,6 +552,9 @@ void BrowserViewParts::UpdateSidebarHidden() {
       ClearDockSlide();
       view.InvalidateLayout();
     }
+    // A change of what compact mode hides may give the sidebar button a use
+    // or take it, see CompactModeHidesSidebar().
+    view.UpdateZenCollapseButtonVisibility();
     return;
   }
   // How far the card of a hidden sidebar is out and where, for one put back,
@@ -827,8 +862,9 @@ bool BrowserViewParts::RevealFromCursor(const gfx::Point& cursor,
     // The toolbar on top that hides comes first, as in zen mode: its sidebar
     // button is at the strip's edge of the window.
     const bool top_first = top_bar_hidden_ && !toolbar_in_strip && at_top;
+    // A docked strip, beside a top bar that hides alone, is in sight already.
     reveal_side =
-        !top_first && !leaving_through_side_gap &&
+        sidebar_hidden_ && !top_first && !leaving_through_side_gap &&
         ((in_side_trigger && DoesEdgeRevealHiddenSidebar(cursor)) ||
          (in_side_chrome && strip_in_sight));
     reveal_top = top_bar_hidden_ && !reveal_side && at_top;
@@ -895,7 +931,7 @@ bool BrowserViewParts::HasPointerLeftWindow() const {
 
 bool BrowserViewParts::OnEvent(const ui::Event& event) {
   BrowserView& view = *browser_view_;
-  if ((!view.zen_mode_enabled_ && !sidebar_hidden_) || !event.IsMouseEvent()) {
+  if ((!view.zen_mode_enabled_ && !hides_chrome()) || !event.IsMouseEvent()) {
     return false;
   }
   if (event.type() == ui::EventType::kMouseExited) {
@@ -923,7 +959,7 @@ bool BrowserViewParts::OnEvent(const ui::Event& event) {
 
 bool BrowserViewParts::OnActivationChanged() {
   BrowserView& view = *browser_view_;
-  if (!view.zen_mode_enabled_ && !sidebar_hidden_) {
+  if (!view.zen_mode_enabled_ && !hides_chrome()) {
     return false;
   }
   // A bubble takes the activation while it is being shown
@@ -1016,10 +1052,19 @@ float GetSidebarCardLook(const BrowserView* browser_view) {
   return 1.0f - page;
 }
 
+bool CompactModeHidesSidebar(const BrowserView* browser_view) {
+  return browser_view &&
+         ToHideMode(browser_view->GetProfile()->GetPrefs()->GetInteger(
+                        kSidebarHidePref),
+                    HideMode::kInCompactMode) == HideMode::kInCompactMode;
+}
+
 bool IsSidebarFloating(const BrowserView* browser_view) {
+  // Zen mode itself, not the top bar that hides as in zen mode beside a
+  // docked strip (IsZenModeEnabledForLayout()).
   return browser_view &&
          (IsSidebarHidden(browser_view) ||
-          (browser_view->IsZenModeEnabledForLayout() &&
+          (BrowserViewParts::From(*browser_view).IsZenModeOn() &&
            browser_view->ShouldDrawVerticalTabStrip() &&
            !browser_view->IsZenModeSideChromePinned()));
 }
@@ -1061,10 +1106,21 @@ void ToggleSidebar(BrowserWindowInterface* browser) {
     return;
   }
   PrefService* const prefs = browser_view->GetProfile()->GetPrefs();
+  const bool hides_sidebar = CompactModeHidesSidebar(browser_view);
+  const bool hides_top_bar =
+      prefs->GetBoolean(kToolbarOnTopPref) &&
+      ToHideMode(prefs->GetInteger(kTopBarHidePref), HideMode::kNever) ==
+          HideMode::kInCompactMode;
   const bool hide = !prefs->GetBoolean(kSidebarHiddenPref);
-  // The focus in the strip's address field keeps a hidden sidebar out, and
-  // the user asked for it to go: the page gets the focus.
-  if (hide && IsToolbarInSidebar(browser_view) &&
+  // Nothing to hide: compact mode stays off, rather than hide what the
+  // settings set to hide in it later. It can always be turned off.
+  if (hide && !hides_sidebar && !hides_top_bar) {
+    return;
+  }
+  // The focus in the address field keeps the sidebar or the bar that has it
+  // out, and the user asked for it to go: the page gets the focus.
+  if (hide &&
+      (IsToolbarInSidebar(browser_view) ? hides_sidebar : hides_top_bar) &&
       !IsPowerbarOpen(*browser_view)) {
     const LocationBarView* const location_bar =
         browser_view->GetLocationBarView();

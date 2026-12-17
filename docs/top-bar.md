@@ -20,8 +20,29 @@ setting makes `ShouldBeInSidebar()` say no for every strip. Nothing of the bar i
 This is one of zelium's two layouts, "sidebar and top toolbar". The other is the toolbar in
 the strip ([`compact-layout.md`](compact-layout.md)). Helium's Classic, Compact and Dynamic layouts are gone
 ([`sidebar-hide.md`](sidebar-hide.md)). Ctrl+S hides the strip here too. The bar stays across
-the window and the tabs come as a card under it at the strip's edge, unless "Hide the top bar
-too" hides the bar with them ([`frameless.md`](frameless.md)).
+the window and the tabs come as a card under it at the strip's edge. "Hide the top bar" hides
+the bar, in compact mode or always, over a docked or a hidden sidebar
+([`frameless.md`](frameless.md)).
+
+## The address field in the window's middle
+
+"Centered bar" (`zelium.centered_address_bar`, `kCenteredAddressBarPref` in `toolbar_place.h`, on
+by default) keeps the address field on the window's middle line, whatever stands beside it. The
+user asked for it on 2026-12-17 with a screenshot of the field off the middle ("чтобы URL-бар
+сверху был всегда по центру, несмотря на то, что находится рядом с ним"), and for it to be a
+setting of its own beside the one that centers the address inside the field.
+
+- Helium's centering (`ToolbarView::GetCenteredLocationBarBounds()`, `helium.browser.
+  centered_location_bar` until then) gave the field a width of the toolbar's less 5 to 12%, up to
+  700 DIP, and put it on the toolbar's middle when that fitted between the buttons, else in the
+  middle of the room between them: with extensions pinned on one side the field moved by half
+  their width. zelium keeps the width and narrows it the same on both sides of the window's
+  middle (the parent's, the top container's) until it fits between the buttons, so it never
+  moves off that line. Only below the field's minimum width does it fall back to Helium's way.
+- `location_bar_is_centered_` of the toolbar watches the new pref
+  (`zelium::GetCenteredAddressBarPref()`); Helium's pref is "Centered URL" now, the address in
+  the middle of the field, with the full URL too (`OmniboxViewViews`): an address too long for
+  the field is elided at its end when unfocused, so its start, the site, stays in sight.
 
 - The pref is `zelium.toolbar_on_top` (`zelium::kToolbarOnTopPref`), a boolean of the profile,
   not synced. Its name is in `toolbar_place.h` and not in `chrome/common/pref_names.h`, which

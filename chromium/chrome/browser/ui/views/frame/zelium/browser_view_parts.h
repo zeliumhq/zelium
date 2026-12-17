@@ -61,8 +61,9 @@ class BrowserViewParts {
   void StartWatchers();
 
   // Has UpdateSidebarHidden() called when the prefs of sidebar_hide.h change,
-  // or the layout's, and turns zen mode's pref into the hidden sidebar's, now
-  // and whenever it is set.
+  // or the layout's, and turns zen mode's pref into compact mode's, now and
+  // whenever it is set. A profile's "Hide the top bar too" from before
+  // kTopBarHidePref is moved into it first (MoveHideTopBarToTopBarHide()).
   // `registrar` is the browser view's and goes before these parts do.
   void WatchSidebarHiddenPref(PrefChangeRegistrar& registrar);
 
@@ -77,12 +78,20 @@ class BrowserViewParts {
   // alone.
   bool sidebar_hidden() const { return sidebar_hidden_; }
 
-  // Whether the top bar hides with the sidebar, see sidebar_hide.h: what
+  // Whether the top bar is hidden, see sidebar_hide.h: what
   // UpdateSidebarHidden() last found. BrowserView then shows and hides its
   // top chrome as in zen mode.
   bool top_bar_hidden() const { return top_bar_hidden_; }
 
-  // Looks again at whether the sidebar is hidden, and the top bar with it.
+  // Whether the sidebar or the top bar is hidden: BrowserView then watches
+  // the pointer, the focus and its menus to bring them, as in zen mode.
+  bool hides_chrome() const { return sidebar_hidden_ || top_bar_hidden_; }
+
+  // Whether Helium's zen mode itself is on, which BrowserView keeps to
+  // itself: IsZenModeEnabledForLayout() is also true for the hidden top bar.
+  bool IsZenModeOn() const;
+
+  // Looks again at whether the sidebar is hidden, and the top bar.
   // When that changed, what hides leaves at once, unless the pointer is on
   // it, or comes back. To be called when the prefs change and when zen mode,
   // fullscreen or the window's tab strip may have.
@@ -156,11 +165,14 @@ class BrowserViewParts {
   // the page card's top under it. Otherwise it is where BrowserView put it.
   void PlaceTopContainer();
 
-  // Compact mode is the hidden sidebar, and zen mode is never on
+  // Compact mode is zelium's, and zen mode is never on
   // (HeliumLayoutStateController::IsZenModeEnabled()): zen mode's pref, from
-  // a profile of before or from a sync, hides the sidebar and goes off. See
-  // docs/frameless.md.
+  // a profile of before or from a sync, turns compact mode on and goes off.
+  // See docs/frameless.md.
   void MoveZenModeToHiddenSidebar();
+  // kHideTopBarPref set becomes kTopBarHidePref in compact mode, and the old
+  // pref is cleared, see sidebar_hide.h.
+  void MoveHideTopBarToTopBarHide();
 
   // Whether a docked sidebar that is hidden or put back slides out or in, as
   // a side panel does, rather than going or coming at once: the window is

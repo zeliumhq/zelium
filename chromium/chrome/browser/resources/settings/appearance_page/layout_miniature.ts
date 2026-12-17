@@ -8,8 +8,9 @@
  * design/layout-settings.html: the window's surface holds the sidebar and
  * the toolbar, and the page is a plain card inset in it. The sidebar is an
  * address pill, three Essentials and a few tab pills, with nothing finer.
- * It follows the side of the sidebar, compact mode, where the hidden
- * sidebar floats as a card and the bar on top may hide too, the rounded
+ * It follows the side of the sidebar, what is hidden, where the hidden
+ * sidebar floats as a card and the page and a docked sidebar take the room of
+ * a hidden bar on top, the place of the address in that bar, the rounded
  * frame and raised tabs. It is a picture only, hidden from screen readers.
  */
 
@@ -20,6 +21,16 @@ import {getCss} from './layout_miniature.css.js';
 import {getHtml} from './layout_miniature.html.js';
 
 type PrefObject<T> = chrome.settingsPrivate.PrefObject<T>;
+
+/**
+ * When the sidebar ("zelium.sidebar_hide") or the bar on top
+ * ("zelium.top_bar_hide") hides: zelium::HideMode in sidebar_hide.h.
+ */
+export enum HideMode {
+  NEVER = 0,
+  IN_COMPACT_MODE = 1,
+  ALWAYS = 2,
+}
 
 const SettingsLayoutMiniatureElementBase =
     PrefServiceObserverMixinLit(CrLitElement);
@@ -45,8 +56,10 @@ export class SettingsLayoutMiniatureElement extends
 
       toolbarOnTopPref_: {type: Object},
       rightAlignedPref_: {type: Object},
-      sidebarHiddenPref_: {type: Object},
-      hideTopBarPref_: {type: Object},
+      compactModePref_: {type: Object},
+      sidebarHidePref_: {type: Object},
+      topBarHidePref_: {type: Object},
+      centeredAddressBarPref_: {type: Object},
       roundedFramePref_: {type: Object},
       tabDepthPref_: {type: Object},
       customFramePref_: {type: Object},
@@ -68,9 +81,11 @@ export class SettingsLayoutMiniatureElement extends
   private accessor toolbarOnTopPref_: PrefObject<boolean>|undefined = undefined;
   protected accessor rightAlignedPref_: PrefObject<boolean>|undefined =
       undefined;
-  private accessor sidebarHiddenPref_: PrefObject<boolean>|undefined =
+  private accessor compactModePref_: PrefObject<boolean>|undefined = undefined;
+  private accessor sidebarHidePref_: PrefObject<number>|undefined = undefined;
+  private accessor topBarHidePref_: PrefObject<number>|undefined = undefined;
+  private accessor centeredAddressBarPref_: PrefObject<boolean>|undefined =
       undefined;
-  private accessor hideTopBarPref_: PrefObject<boolean>|undefined = undefined;
   protected accessor roundedFramePref_: PrefObject<boolean>|undefined =
       undefined;
   protected accessor tabDepthPref_: PrefObject<boolean>|undefined = undefined;
@@ -84,8 +99,10 @@ export class SettingsLayoutMiniatureElement extends
     this.mirrorPrefs({
       'zelium.toolbar_on_top': 'toolbarOnTopPref_',
       'helium.browser.vertical_right_aligned': 'rightAlignedPref_',
-      'zelium.sidebar_hidden': 'sidebarHiddenPref_',
-      'zelium.hide_top_bar': 'hideTopBarPref_',
+      'zelium.sidebar_hidden': 'compactModePref_',
+      'zelium.sidebar_hide': 'sidebarHidePref_',
+      'zelium.top_bar_hide': 'topBarHidePref_',
+      'zelium.centered_address_bar': 'centeredAddressBarPref_',
       'helium.browser.rounded_frame': 'roundedFramePref_',
       'zelium.tab_depth': 'tabDepthPref_',
       'browser.custom_chrome_frame': 'customFramePref_',
@@ -103,11 +120,29 @@ export class SettingsLayoutMiniatureElement extends
   }
 
   /**
-   * Whether the sidebar is hidden ("Compact mode") and floats over the page
-   * as a card.
+   * Whether a part that hides by `mode` (zelium::HideMode: 0 never, 1 in
+   * compact mode, 2 always) is hidden now.
+   */
+  private isHiddenBy_(mode: number): boolean {
+    return mode === HideMode.ALWAYS ||
+        (mode === HideMode.IN_COMPACT_MODE && !!this.compactModePref_?.value);
+  }
+
+  /**
+   * Whether the sidebar is hidden ("Hide the sidebar") and floats over the
+   * page as a card.
    */
   protected isSideFloating_(): boolean {
-    return !!this.sidebarHiddenPref_?.value;
+    return this.isHiddenBy_(
+        this.sidebarHidePref_?.value ?? HideMode.IN_COMPACT_MODE);
+  }
+
+  /**
+   * Whether the address pill is off the middle of the bar on top ("Centered
+   * bar" off): after the navigation buttons, at the bar's start.
+   */
+  protected isFieldAtStart_(): boolean {
+    return this.centeredAddressBarPref_?.value === false;
   }
 
   /**
@@ -120,12 +155,12 @@ export class SettingsLayoutMiniatureElement extends
   }
 
   /**
-   * Whether the bar on top hides with the sidebar ("Hide the top bar too"),
-   * in a layout that has one.
+   * Whether the bar on top is hidden ("Hide the top bar"), in a layout that
+   * has one.
    */
   protected isTopHidden_(): boolean {
-    return this.isSideFloating_() && !!this.hideTopBarPref_?.value &&
-        this.shownLayout_() !== 'sidebar';
+    return this.shownLayout_() !== 'sidebar' &&
+        this.isHiddenBy_(this.topBarHidePref_?.value ?? HideMode.NEVER);
   }
 }
 

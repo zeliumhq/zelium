@@ -8,7 +8,9 @@
  * page about where things are in the window. The layout is chosen from two
  * miniatures of the window, which follow the other settings as they change.
  * Some switches the pictures show are chips under them, the rest are rows
- * in groups: Sidebar, Tabs, Address bar and Window. The 'tabs' and 'window'
+ * in groups: Sidebar, Tabs, Address bar and Window. Under the layout's
+ * chips, compact mode and what it hides: the sidebar and the top bar each
+ * hide never, in compact mode or always. The 'tabs' and 'window'
  * slots take rows of those groups that the Appearance page owns.
  */
 
@@ -27,6 +29,7 @@ import {loadTimeData} from '../i18n_setup.js';
 
 import {getCss} from './zelium_layout_page.css.js';
 import {getHtml} from './zelium_layout_page.html.js';
+import {HideMode} from './layout_miniature.js';
 import type {MiniatureCard} from './miniature_cards.js';
 
 type PrefObject<T> = chrome.settingsPrivate.PrefObject<T>;
@@ -68,7 +71,9 @@ export class ZeliumLayoutPageElement extends
   static override get properties() {
     return {
       toolbarOnTopPref_: {type: Object},
-      sidebarHiddenPref_: {type: Object},
+      compactModePref_: {type: Object},
+      sidebarHidePref_: {type: Object},
+      topBarHidePref_: {type: Object},
       customFramePref_: {type: Object},
       centeredLocationBarPref_: {type: Object},
       minimalLocationBarPref_: {type: Object},
@@ -77,12 +82,14 @@ export class ZeliumLayoutPageElement extends
       layoutCards_: {type: Array},
       windowCornerRadiusOptions_: {type: Array},
       tabRowStyleOptions_: {type: Array},
+      hideModeOptions_: {type: Array},
     };
   }
 
   private accessor toolbarOnTopPref_: PrefObject<boolean>|undefined = undefined;
-  private accessor sidebarHiddenPref_: PrefObject<boolean>|undefined =
-      undefined;
+  private accessor compactModePref_: PrefObject<boolean>|undefined = undefined;
+  private accessor sidebarHidePref_: PrefObject<number>|undefined = undefined;
+  private accessor topBarHidePref_: PrefObject<number>|undefined = undefined;
   private accessor customFramePref_: PrefObject<boolean>|undefined = undefined;
 
   /** Whether the platform has the system title bar setting. */
@@ -127,6 +134,19 @@ export class ZeliumLayoutPageElement extends
     {value: 1, name: loadTimeData.getString('zeliumTabHeightCompact')},
   ];
 
+  /**
+   * When the sidebar ("zelium.sidebar_hide") and the top bar
+   * ("zelium.top_bar_hide") hide, with the values of zelium::HideMode.
+   */
+  protected accessor hideModeOptions_: DropdownMenuOptionList = [
+    {value: HideMode.NEVER, name: loadTimeData.getString('zeliumHideNever')},
+    {
+      value: HideMode.IN_COMPACT_MODE,
+      name: loadTimeData.getString('zeliumHideInCompactMode'),
+    },
+    {value: HideMode.ALWAYS, name: loadTimeData.getString('zeliumHideAlways')},
+  ];
+
   /** The sample zoom as the address bar would write it, such as "110%". */
   protected readonly sampleZoom_: string =
       new Intl.NumberFormat(undefined, {style: 'percent'}).format(SAMPLE_ZOOM);
@@ -136,7 +156,9 @@ export class ZeliumLayoutPageElement extends
 
     this.mirrorPrefs({
       [TOOLBAR_ON_TOP_PREF]: 'toolbarOnTopPref_',
-      'zelium.sidebar_hidden': 'sidebarHiddenPref_',
+      'zelium.sidebar_hidden': 'compactModePref_',
+      'zelium.sidebar_hide': 'sidebarHidePref_',
+      'zelium.top_bar_hide': 'topBarHidePref_',
       [CUSTOM_FRAME_PREF]: 'customFramePref_',
       'helium.browser.centered_location_bar': 'centeredLocationBarPref_',
       'helium.browser.minimal_location_bar': 'minimalLocationBarPref_',
@@ -172,11 +194,24 @@ export class ZeliumLayoutPageElement extends
   }
 
   /**
-   * Whether "Hide the top bar too" does anything: in compact mode, with the
-   * toolbar in a bar across the top.
+   * Whether the layout has a bar across the top, for the settings of that
+   * bar: "Hide the top bar" and "Centered bar".
    */
-  protected canHideTopBar_(): boolean {
-    return !!this.sidebarHiddenPref_?.value && !!this.toolbarOnTopPref_?.value;
+  protected hasTopBar_(): boolean {
+    return !!this.toolbarOnTopPref_?.value;
+  }
+
+  /**
+   * Whether "Compact mode" can be switched: it hides anything, the sidebar or
+   * the top bar being set to hide in compact mode, or it is on, so that it
+   * can always be turned off. The defaults are the browser's.
+   */
+  protected hasCompactMode_(): boolean {
+    return !!this.compactModePref_?.value ||
+        (this.sidebarHidePref_?.value ?? HideMode.IN_COMPACT_MODE) ===
+        HideMode.IN_COMPACT_MODE ||
+        (this.hasTopBar_() &&
+         this.topBarHidePref_?.value === HideMode.IN_COMPACT_MODE);
   }
 }
 

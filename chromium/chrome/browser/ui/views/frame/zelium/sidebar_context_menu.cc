@@ -274,11 +274,15 @@ class SidebarContextMenu : public views::ContextMenuController,
     // The sidebar's icon on its side of the window. The other side is the
     // swap of sides, so that no two items have the same icon. Hide/Show is an
     // action item rather than a check so its shortcut aligns flush-right with
-    // the tab shortcuts above.
-    add(kHideSidebar,
-        IsSidebarHidden(&*browser_view_) ? IDS_ZELIUM_SIDEBAR_MENU_SHOW_SIDEBAR
-                                         : IDS_ZELIUM_SIDEBAR_MENU_HIDE_SIDEBAR,
-        right_aligned ? MenuIcon::kPanelRight : MenuIcon::kPanelLeft);
+    // the tab shortcuts above. It turns compact mode on and off, and is here
+    // while that hides the sidebar.
+    if (CompactModeHidesSidebar(&*browser_view_)) {
+      add(kHideSidebar,
+          IsSidebarHidden(&*browser_view_)
+              ? IDS_ZELIUM_SIDEBAR_MENU_SHOW_SIDEBAR
+              : IDS_ZELIUM_SIDEBAR_MENU_HIDE_SIDEBAR,
+          right_aligned ? MenuIcon::kPanelRight : MenuIcon::kPanelLeft);
+    }
     add_check(kSidebarOnRight, IDS_SETTINGS_ZELIUM_SIDEBAR_ON_RIGHT,
               MenuIcon::kArrowRightLeft);
     add_check(kToolbarOnTop, IDS_ZELIUM_SIDEBAR_MENU_TOOLBAR_ON_TOP,

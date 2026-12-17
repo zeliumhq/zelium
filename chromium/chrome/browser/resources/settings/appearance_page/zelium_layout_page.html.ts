@@ -35,18 +35,31 @@ export function getHtml(this: ZeliumLayoutPageElement) {
         ?disabled="${!this.canShowWindowControls_()}">
     </settings-pref-chip>
   </div>
-  <div class="chips">
-    <settings-pref-chip id="sidebarHidden"
-        pref-key="zelium.sidebar_hidden" icon="maximize"
-        label="$i18n{browserZenMode}"
-        description="$i18n{browserZenModeDescription}">
-    </settings-pref-chip>
-    <settings-pref-chip id="hideTopBar"
-        pref-key="zelium.hide_top_bar" icon="panel-top-close"
-        label="$i18n{zeliumHideTopBar}"
-        description="$i18n{zeliumHideTopBarDescription}"
-        ?disabled="${!this.canHideTopBar_()}">
-    </settings-pref-chip>
+  <settings-toggle-button class="hr" id="compactMode"
+      pref-key="zelium.sidebar_hidden" label="$i18n{browserZenMode}"
+      sub-label="$i18n{zeliumCompactModeDescription}"
+      ?disabled="${!this.hasCompactMode_()}">
+  </settings-toggle-button>
+  <div class="cr-row" id="sidebarHideRow">
+    <div class="flex cr-padded-text">
+      <div>$i18n{zeliumHideSidebar}</div>
+      <div class="cr-secondary-text">$i18n{zeliumHideSidebarDescription}</div>
+    </div>
+    <settings-dropdown-menu id="sidebarHide" label="$i18n{zeliumHideSidebar}"
+        pref-key="zelium.sidebar_hide"
+        .menuOptions="${this.hideModeOptions_}">
+    </settings-dropdown-menu>
+  </div>
+  <div class="cr-row" id="topBarHideRow">
+    <div class="flex cr-padded-text">
+      <div>$i18n{zeliumHideTopBar}</div>
+      <div class="cr-secondary-text">$i18n{zeliumHideTopBarDescription}</div>
+    </div>
+    <settings-dropdown-menu id="topBarHide" label="$i18n{zeliumHideTopBar}"
+        pref-key="zelium.top_bar_hide"
+        .menuOptions="${this.hideModeOptions_}"
+        ?disabled="${!this.hasTopBar_()}">
+    </settings-dropdown-menu>
   </div>
 </settings-section>
 
@@ -114,10 +127,20 @@ export function getHtml(this: ZeliumLayoutPageElement) {
     </div>
   </div>
   <div class="chips">
+    <settings-pref-chip id="centeredAddressBar"
+        pref-key="zelium.centered_address_bar" icon="center-bar"
+        label="$i18n{zeliumAddressCenteredBar}"
+        name="$i18n{zeliumAddressCenteredBarName}"
+        description="$i18n{zeliumAddressCenteredBarDescription}"
+        ?disabled="${!this.hasTopBar_()}">
+    </settings-pref-chip>
     <settings-pref-chip id="centeredLocationBar"
         pref-key="helium.browser.centered_location_bar" icon="align-center"
-        label="$i18n{zeliumAddressCentered}" name="$i18n{centeredLocationBar}">
+        label="$i18n{zeliumAddressCentered}"
+        name="$i18n{zeliumAddressCenteredName}">
     </settings-pref-chip>
+  </div>
+  <div class="chips">
     <settings-pref-chip id="minimalLocationBar"
         pref-key="helium.browser.minimal_location_bar" icon="globe"
         label="$i18n{zeliumAddressMinimalUrl}"

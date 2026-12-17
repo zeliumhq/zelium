@@ -43,12 +43,13 @@ Zen: сайдбар исчезает, страница на всю ширину,
 
 ## Hidden, not collapsed
 
-`zelium.sidebar_hidden` is a boolean pref of the profile, off by default and not synced. It holds
-for every window of the profile and over a restart. Ctrl+S, the sidebar button (in the strip's
-first row, or at the start of the bar on top) and the commands "Toggle vertical tabs" and "Toggle
-compact mode" flip it, all through `chrome::ToggleCollapseVerticalTabs()`, which calls
-`zelium::ToggleSidebar()`. The "Compact mode" chip of the settings page is the pref itself
-([`frameless.md`](frameless.md)).
+`zelium.sidebar_hidden` is a boolean pref of the profile, off by default and not synced: compact
+mode. It holds for every window of the profile and over a restart. Ctrl+S, the sidebar button (in
+the strip's first row, or at the start of the bar on top) and the commands "Toggle vertical tabs"
+and "Toggle compact mode" flip it, all through `chrome::ToggleCollapseVerticalTabs()`, which calls
+`zelium::ToggleSidebar()`. The "Compact mode" row of the settings page is the pref itself
+([`frameless.md`](frameless.md)). Whether compact mode hides the sidebar, the top bar or both is
+for two other settings ("What compact mode hides", below); by default it hides the sidebar alone.
 
 A hidden strip has no width in the window. The page, the bookmarks bar and a bar on top span the
 window. The strip is still there: it floats over the page as a card, 8 DIP from the window's
@@ -163,8 +164,35 @@ pointer and now decides whether the window's edge brings a hidden sidebar.
 
 ## Compact mode
 
-Since 2026-12-12 "Compact mode" on the settings page is this state: its chip is
+Since 2026-12-12 "Compact mode" on the settings page is this state: its switch is
 `zelium.sidebar_hidden`, and Helium's zen mode is never on ([`frameless.md`](frameless.md)).
+
+### What compact mode hides
+
+Since 2026-12-17 the sidebar and the top bar each have a setting under "Compact mode": "Hide the
+sidebar" and "Hide the top bar", each Never, In compact mode or Always. The user asked for it
+after wanting a sidebar that stays and a top bar that hides ("у меня есть идея разделить, в
+принципе, компакт мод на отдельные дропдауны для сайд-бара и топ-бара, чтобы можно было выбирать:
+1. не скрывать 2. скрывать в compact mode 3. скрывать всегда").
+
+- The prefs are `zelium.sidebar_hide` and `zelium.top_bar_hide` (`kSidebarHidePref`,
+  `kTopBarHidePref` in `sidebar_hide.h`), integers of the profile with the values of
+  `zelium::HideMode`: 0 never, 1 in compact mode, 2 always. The sidebar's is 1 by default, so
+  compact mode does what it did; the top bar's is 0. Not synced.
+- `zelium.sidebar_hidden` stays compact mode itself: Ctrl+S, the sidebar button and the
+  sidebar's menu turn it on and off. `UpdateSidebarHidden()` works out each part from its
+  setting and compact mode (`IsHiddenBy()`), so "Always" hides a part with compact mode off and
+  "Never" keeps it with compact mode on. The top bar hides only in the layout that has one.
+- Ctrl+S doesn't turn compact mode on while neither part is set to "In compact mode"
+  (`ToggleSidebar()`), and the settings page greys "Compact mode" then; both still turn it off. The sidebar button and the "Hide sidebar" entry of
+  the sidebar's menu are there only while the sidebar is set to "In compact mode"
+  (`CompactModeHidesSidebar()`): with "Never" or "Always" they would do nothing to it.
+- A docked sidebar under a hidden top bar stays where it is while the bar slides over the page,
+  and doesn't float: `IsSidebarFloating()` and the layout's `floating_vertical_tab_strip` ask for
+  zen mode or the hidden sidebar, not for the top bar.
+- "Hide the top bar too" (`zelium.hide_top_bar`, a boolean, [`frameless.md`](frameless.md)) is
+  read once: a profile that had it on gets the top bar "In compact mode", and the old pref is
+  cleared (`BrowserViewParts::MoveHideTopBarToTopBarHide()`).
 Before, zen mode had a hidden sidebar of its own: docked with "Always show the sidebar"
 (`helium.browser.zen_mode_sidebar_pinned`) and floating without it, with Ctrl+S flipping that pin,
 the page without its rounded frame, and `zelium.sidebar_hidden` not looked at.

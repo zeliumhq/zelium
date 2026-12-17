@@ -163,6 +163,12 @@
   width: calc(220 * var(--u));
 }
 
+/* "Centered bar" off: the address right after the navigation buttons. */
+.win[field-start] .bar {
+  justify-content: flex-start;
+  padding-inline-start: calc(76 * var(--u));
+}
+
 /* The sidebar: the address pill with only the sidebar, three Essentials and
  * the tabs with the active one filled. */
 .side {
@@ -276,8 +282,8 @@
   top: calc(var(--top) + var(--float));
 }
 
-/* "Hide the top bar too": the bar is gone with the sidebar, and the page and
- * the card have the window's top as they have its other edges. */
+/* "Hide the top bar": the bar is gone, and the page and the card have the
+ * window's top as they have its other edges. */
 .win[float-top][layout] .bar {
   display: none;
 }
@@ -287,6 +293,13 @@
 }
 
 .win[float-top][layout]:not([rounded]) .page {
+  top: 0;
+}
+
+/* A docked sidebar beside a hidden bar runs to the window's top, as with only
+ * the sidebar. */
+.win[float-top][layout]:not([float-side]) .side {
+  padding-top: calc(12 * var(--u));
   top: 0;
 }
 

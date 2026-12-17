@@ -29,8 +29,8 @@
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_ESSENTIALS_DESCRIPTION": "Show the icon of an Essential that isn't loaded faded and grey.",
   "IDS_SETTINGS_ZELIUM_LAYOUT_ONLY_SIDEBAR": "Only sidebar",
   "IDS_SETTINGS_ZELIUM_LAYOUT_ONLY_SIDEBAR_DESCRIPTION": "Keep navigation, the address field and the window buttons in the sidebar, and give the page the full height of the window.",
-  "IDS_SETTINGS_ZELIUM_HIDE_TOP_BAR": "Hide the top bar too",
-  "IDS_SETTINGS_ZELIUM_HIDE_TOP_BAR_DESCRIPTION": "In compact mode, the toolbar at the top hides too and comes back at the top edge of the window. For the layout with the top toolbar.",
+  "IDS_SETTINGS_ZELIUM_HIDE_TOP_BAR": "Hide the top bar",
+  "IDS_SETTINGS_ZELIUM_HIDE_TOP_BAR_DESCRIPTION": "It shows again over the page when you point at the top edge of the window. For the layout with the top toolbar.",
   "IDS_SETTINGS_ZELIUM_SYSTEM_TITLE_BAR": "System title bar",
   "IDS_SETTINGS_ZELIUM_SYSTEM_TITLE_BAR_DESCRIPTION": "Let the desktop draw the title bar, with its window buttons, and the window's borders.",
   "IDS_SETTINGS_ZELIUM_WINDOW_CONTROLS": "Window controls",
@@ -47,7 +47,7 @@
   "IDS_SETTINGS_ZELIUM_GROUP_WINDOW": "Window",
   "IDS_SETTINGS_ZELIUM_GROUP_TOOLBAR": "Toolbar",
   "IDS_SETTINGS_ZELIUM_GROUP_FONTS": "Fonts and zoom",
-  "IDS_SETTINGS_ZELIUM_ADDRESS_CENTERED": "Centered",
+  "IDS_SETTINGS_ZELIUM_ADDRESS_CENTERED": "Centered URL",
   "IDS_SETTINGS_ZELIUM_ADDRESS_MINIMAL_URL": "Minimal URL",
   "IDS_SETTINGS_ZELIUM_ADDRESS_LOADING_PROGRESS": "Loading progress",
   "IDS_SETTINGS_ZELIUM_ADDRESS_ZOOM_INDICATOR": "Zoom indicator",
@@ -135,5 +135,15 @@
     "Use Current Page as Home"
   ],
   "IDS_SETTINGS_KEEP_PINS": "Keep Essentials across windows and sessions",
-  "IDS_SETTINGS_KEEP_PINS_DESCRIPTION": "Essentials show up in every window and unload instead of closing. When disabled, each window keeps its own pinned tabs."
+  "IDS_SETTINGS_KEEP_PINS_DESCRIPTION": "Essentials show up in every window and unload instead of closing. When disabled, each window keeps its own pinned tabs.",
+  "IDS_SETTINGS_ZELIUM_COMPACT_MODE_DESCRIPTION": "Hide the panels set to hide in compact mode until you point at the edge of the window",
+  "IDS_SETTINGS_ZELIUM_HIDE_SIDEBAR": "Hide the sidebar",
+  "IDS_SETTINGS_ZELIUM_HIDE_SIDEBAR_DESCRIPTION": "It shows again when you point at the edge of the window on its side",
+  "IDS_SETTINGS_ZELIUM_HIDE_NEVER": "Never",
+  "IDS_SETTINGS_ZELIUM_HIDE_IN_COMPACT_MODE": "In compact mode",
+  "IDS_SETTINGS_ZELIUM_HIDE_ALWAYS": "Always",
+  "IDS_SETTINGS_ZELIUM_ADDRESS_CENTERED_BAR": "Centered bar",
+  "IDS_SETTINGS_ZELIUM_ADDRESS_CENTERED_BAR_NAME": "Address bar in the middle of the window",
+  "IDS_SETTINGS_ZELIUM_ADDRESS_CENTERED_BAR_DESCRIPTION": "Keep the address bar in the middle of the window, whatever is beside it. For the layout with the top toolbar.",
+  "IDS_SETTINGS_ZELIUM_ADDRESS_CENTERED_NAME": "Address in the middle of the address bar"
 }

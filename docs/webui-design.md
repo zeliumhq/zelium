@@ -295,17 +295,20 @@ its other layouts are gone. The browser is always the vertical layout (`sidebar-
   the text in full colour (11% under the pointer, 14% held). An off chip has the input edge, muted
   text and the hover fill under the pointer. The full name goes to screen readers and the description to the tooltip.
   The chips stand under the picture they change, and everything about the window's frame is
-  one of them: under the layouts, in two rows, the frame's "Rounded frame", "System title bar"
-  and "Window controls", then what hides, "Compact mode" and "Hide the top bar too" (in one
-  row of five the last one wrapped alone onto a second line); under a drawn address field, the
-  address bar's four switches, which it shows. "System title bar" is Chromium's "Use system title bar and
+  one of them: under the layouts, the frame's "Rounded frame", "System title bar" and "Window
+  controls"; under a drawn address field, in two rows, where the field and its address are,
+  "Centered bar" and "Centered URL", then what it shows, "Minimal URL", "Loading progress" and
+  "Zoom indicator". What hides was two chips under the layouts, "Compact mode" and "Hide the top
+  bar too", until 2026-12-17; now it is rows under the chips, the "Compact mode" switch and a
+  menu each for the sidebar and the top bar (Never, In compact mode, Always), which three chips
+  can't say ([`sidebar-hide.md`](sidebar-hide.md)). "System title bar" is Chromium's "Use system title bar and
   borders" (`browser.custom_chrome_frame`, `inverted` on the chip, which lights it while the pref
   is off), moved up from a row at the foot of the Window group on 2026-12-13 at the user's
   request (convenient settings, "нормальные настройки удобные"); it shows on Linux only, and the
   layout pictures draw it as a band in the desktop's tone above the window. "Window controls"
-  is grey while the system title bar is on, and "Hide the top bar too" without compact mode or
-  the top toolbar: a chip that does nothing in the state the others make says so instead of
-  going away.
+  is grey while the system title bar is on, and "Centered bar" and "Hide the top bar" without
+  the top toolbar, "Compact mode" while nothing is set to hide in it: a setting that does
+  nothing in the state the others make says so instead of going away.
   The chip opens its tooltip itself (`manual-mode`): under the pointer, or for a focus the
   keyboard gave it, and hides it when the pointer leaves, on a press, on blur, Escape, and when
   the window loses the focus or the page is hidden. cr-tooltip's own listeners left it open: a

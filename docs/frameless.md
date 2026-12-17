@@ -52,23 +52,27 @@ layout pictures draw the card over the page. Not verified: a shortcut set for "T
 mode", a sync, a policy that sets zen mode (it is left alone, so that each new window does not
 hide the sidebar again).
 
-## Hide the top bar too
+## Hide the top bar
 
-Patch `frame` (the `hide-top-bar` patch until 2026-12-14). The chip "Hide the top bar too", next to
-"Compact mode", hides the bar
-across the top with the sidebar, and the top edge of the window brings it back as the side edge
-brings the sidebar. The user asked for it on 2026-12-12 ("да, делай тогда Hide the top bar too"),
+Patch `frame` (the `hide-top-bar` patch until 2026-12-14). "Hide the top bar" hides the bar across
+the top, and the top edge of the window brings it back as the side edge brings the sidebar. Until
+2026-12-17 it was the chip "Hide the top bar too", next to "Compact mode", which hid the bar with
+the sidebar; now it is a setting of its own, Never, In compact mode or Always
+([`sidebar-hide.md`](sidebar-hide.md), "What compact mode hides"). The user asked for it on
+2026-12-12 ("да, делай тогда Hide the top bar too"),
 after the chip had been explained to them: with compact mode being the hidden sidebar, nothing
 was left to hide the top.
 
-- The pref is `zelium.hide_top_bar` (`zelium::kHideTopBarPref`), a boolean of the profile, off by
-  default and not synced. It does something only with the sidebar hidden and the toolbar on top
-  ([`top-bar.md`](top-bar.md)). "Only sidebar" has no bar across the top; its bar with the window
-  buttons opens at the top edge anyway. The chip stays where it is in both layouts and is grey
-  where it does nothing.
+- The pref is `zelium.top_bar_hide` (`zelium::kTopBarHidePref`), a `zelium::HideMode` of the
+  profile, Never by default and not synced. Until 2026-12-17 it was `zelium.hide_top_bar`, a
+  boolean that did something only with the sidebar hidden. It does something only with the
+  toolbar on top ([`top-bar.md`](top-bar.md)). "Only sidebar" has no bar across the top; its bar
+  with the window buttons opens at the top edge anyway. The setting stays where it is in both
+  layouts and is grey where it does nothing.
 - `zelium::BrowserViewParts::top_bar_hidden()` is that state, worked out with the hidden
   sidebar's from the prefs alone (`UpdateSidebarHidden()`), as the toolbar may not have moved yet
-  when the layout changes.
+  when the layout changes. The two are apart: the top bar hides over a docked sidebar, and
+  BrowserView's reveal of the top chrome runs while either hides (`hides_chrome()`).
 - What hides is what zen mode hid at the top, and it is driven the same way: BrowserView's top
   chrome (`zen_top_chrome_animation_`, the toolbar on top and the bookmarks bar).
   `BrowserView::IsZenModeEnabledForLayout()` and `GetTopChromeRevealRatio()` answer as in zen

@@ -27,9 +27,11 @@ namespace zelium {
 // sidebar_hide.h
 bool IsSidebarFloating(const BrowserView* browser_view);
 bool IsTopBarHidden(const BrowserView* browser_view);
+bool CompactModeHidesSidebar(const BrowserView* browser_view);
 
 // sidebar_toolbar.h
 gfx::Insets GetToolbarInteriorMargin(const views::View& view);
+const char* GetCenteredAddressBarPref();
 gfx::Insets PrepareSidebarToolbarLayout(ToolbarView& toolbar,
                                         const gfx::Insets& interior_margin);
 void LayoutSidebarToolbar(ToolbarView& toolbar);
