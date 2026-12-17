@@ -15,3 +15,4 @@ zelium/language-switch.patch
 zelium/bubbles.patch
 zelium/theme.patch
 zelium/tab-cycling.patch
+zelium/leveldb-cache-oversized.patch

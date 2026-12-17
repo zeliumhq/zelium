@@ -1,0 +1,86 @@
+diff --git a/third_party/leveldatabase/src/util/cache.cc b/third_party/leveldatabase/src/util/cache.cc
+index 2de389e..b52c589 100644
+--- a/third_party/leveldatabase/src/util/cache.cc
++++ b/third_party/leveldatabase/src/util/cache.cc
+@@ -282,7 +282,11 @@ Cache::Handle* LRUCache::Insert(const Slice& key, uint32_t hash, void* value,
+   e->refs = 1;  // for the returned handle.
+   std::memcpy(e->key_data, key.data(), key.size());
+ 
+-  if (capacity_ > 0) {
++  // zelium: an entry larger than the shard would evict every unpinned entry
++  // of the shard and, once released, stay over capacity until the shard's
++  // next Insert(). Hand it to the caller uncached, as with capacity_ == 0.
++  // See docs/leveldb-cache.md.
++  if (capacity_ > 0 && charge <= capacity_) {
+     e->refs++;  // for the cache's reference.
+     e->in_cache = true;
+     LRU_Append(&in_use_, e);
+@@ -291,6 +295,8 @@ Cache::Handle* LRUCache::Insert(const Slice& key, uint32_t hash, void* value,
+   } else {  // don't cache. (capacity_==0 is supported and turns off caching.)
+     // next is read by key() in an assert, so it must be initialized
+     e->next = nullptr;
++    // zelium: an older entry with the same key goes, as Insert() replaces it.
++    FinishErase(table_.Remove(key, hash));
+   }
+   while (usage_ > capacity_ && lru_.next != &lru_) {
+     LRUHandle* old = lru_.next;
+diff --git a/third_party/leveldatabase/src/util/cache_test.cc b/third_party/leveldatabase/src/util/cache_test.cc
+index 6e5ee4c..5bb296d 100644
+--- a/third_party/leveldatabase/src/util/cache_test.cc
++++ b/third_party/leveldatabase/src/util/cache_test.cc
+@@ -241,4 +241,55 @@ TEST_F(CacheTest, SetCapacity) {
+   ASSERT_EQ(0, cache_->TotalCharge());
+ }
+ 
++// zelium: an entry larger than its shard is handed to the caller uncached. It
++// evicts nothing, is freed on Release(), and replaces an older entry with its
++// key like any Insert(). See docs/leveldb-cache.md.
++TEST_F(CacheTest, OversizedEntryIsNotCached) {
++  // A shard holds (kCacheSize + 15) / 16 = 63: none of these is evicted.
++  const int kCount = 200;
++  for (int i = 0; i < kCount; i++) {
++    Insert(i, 1000 + i);
++  }
++  ASSERT_EQ(kCount, cache_->TotalCharge());
++
++  Cache::Handle* h = InsertAndReturnHandle(kCount, 2000, kCacheSize);
++  ASSERT_EQ(2000, DecodeValue(cache_->Value(h)));
++  ASSERT_EQ(-1, Lookup(kCount));
++  ASSERT_EQ(kCount, cache_->TotalCharge());
++  ASSERT_EQ(0, deleted_keys_.size());
++  cache_->Release(h);
++  ASSERT_EQ(1, deleted_keys_.size());
++  ASSERT_EQ(kCount, deleted_keys_[0]);
++  ASSERT_EQ(2000, deleted_values_[0]);
++  for (int i = 0; i < kCount; i++) {
++    ASSERT_EQ(1000 + i, Lookup(i));
++  }
++
++  // The older entry goes from the cache at once, and is freed once released.
++  Cache::Handle* pinned = cache_->Lookup(EncodeKey(1));
++  Insert(0, 3000, kCacheSize);
++  Insert(1, 3001, kCacheSize);
++  ASSERT_EQ(-1, Lookup(0));
++  ASSERT_EQ(-1, Lookup(1));
++  ASSERT_EQ(kCount - 2, cache_->TotalCharge());
++  ASSERT_EQ(4, deleted_keys_.size());
++  ASSERT_EQ(0, deleted_keys_[1]);
++  ASSERT_EQ(1000, deleted_values_[1]);
++  ASSERT_EQ(0, deleted_keys_[2]);
++  ASSERT_EQ(3000, deleted_values_[2]);
++  ASSERT_EQ(1, deleted_keys_[3]);
++  ASSERT_EQ(3001, deleted_values_[3]);
++  ASSERT_EQ(1001, DecodeValue(cache_->Value(pinned)));
++  cache_->Release(pinned);
++  ASSERT_EQ(5, deleted_keys_.size());
++  ASSERT_EQ(1, deleted_keys_[4]);
++  ASSERT_EQ(1001, deleted_values_[4]);
++
++  // Boundary: exactly a shard's capacity (63) is cached; one more (64) is not.
++  Insert(500, 5000, 63);
++  ASSERT_EQ(5000, Lookup(500));
++  Insert(501, 5001, 64);
++  ASSERT_EQ(-1, Lookup(501));
++}
++
+ }  // namespace leveldb
