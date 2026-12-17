@@ -14,6 +14,24 @@ source_set("hooks") {
   ]
 }
 
+if (is_linux) {
+  # zelium-launch, next to the browser binary: hands a launch to the Zelium
+  # that runs already, through its process singleton, without starting the
+  # browser binary, and starts the browser binary for everything else. //chrome
+  # has it as a data dependency, so it is in the browser's runtime_deps.
+  executable("zelium_launch") {
+    output_name = "zelium-launch"
+    sources = [ "zelium_launch_linux.c" ]
+
+    # libc alone: no libc++, nothing of Chromium's, so it starts in a
+    # millisecond. Without the default -ldl -lpthread -lrt too: glibc before
+    # 2.34 (the Debian sysroot's) has connect(), send() and read() in
+    # libpthread as well, which would take them.
+    no_default_deps = true
+    configs -= [ "//build/config:default_libs" ]
+  }
+}
+
 if (!is_android) {
   source_set("zelium") {
     sources = [

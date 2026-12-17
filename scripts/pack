@@ -47,7 +47,10 @@ export ZELIUM_LAUNCHER=$launcher
 export HELIUM_DESKTOP=zelium-dev.desktop
 # No VA-API: this is a component build, where it crashes the GPU process on a video's first frame.
 # See docs/dev-build.md.
-exec "$here/helium" --user-data-dir="${XDG_CONFIG_HOME:-$HOME/.config}/zelium-dev" \
+# zelium-launch hands the launch to a Zelium that runs already, its background process of Startup
+# boost included, without starting the browser binary, and starts the browser binary otherwise. See
+# docs/startup-boost.md.
+exec "$here/zelium-launch" "$here/helium" --user-data-dir="${XDG_CONFIG_HOME:-$HOME/.config}/zelium-dev" \
   --disable-accelerated-video-decode --disable-accelerated-video-encode "$@"
 EOF
 

@@ -1,3 +1,20 @@
+diff --git a/chrome/BUILD.gn b/chrome/BUILD.gn
+index dc6aad1..734b5f5 100644
+--- a/chrome/BUILD.gn
++++ b/chrome/BUILD.gn
+@@ -114,6 +114,12 @@ if (!is_android && !is_mac) {
+       ":packed_resources",
+     ]
+     data_deps = [ ":chrome_initial" ]
++
++    # zelium: Startup boost's launcher, which hands a launch to a running
++    # Zelium without starting the browser binary (docs/startup-boost.md).
++    if (is_linux) {
++      data_deps += [ "//chrome/browser/background/zelium:zelium_launch" ]
++    }
+   }
+ 
+   if (is_win) {
 diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
 index 717a41e..2e5b156 100644
 --- a/chrome/browser/BUILD.gn
