@@ -82,6 +82,8 @@ export class ZeliumLayoutPageElement extends
       layoutCards_: {type: Array},
       windowCornerRadiusOptions_: {type: Array},
       cornerStyleOptions_: {type: Array},
+      glassEnabledPref_: {type: Object},
+      glassPresetOptions_: {type: Array},
       tabRowStyleOptions_: {type: Array},
       hideModeOptions_: {type: Array},
     };
@@ -136,6 +138,22 @@ export class ZeliumLayoutPageElement extends
     {value: 1, name: loadTimeData.getString('zeliumCornerStyleRound')},
   ];
 
+  /** `zelium.glass_enabled`: the glass's options show while it is on. */
+  protected accessor glassEnabledPref_: PrefObject<boolean>|undefined =
+      undefined;
+
+  /**
+   * The presets of `zelium.glass_preset`, with the values of
+   * zelium::GlassPreset: 0 for Arc's frost, the default, 1 for subtle glass
+   * that shows more of the page and 2 for heavy glass that shows less. The
+   * browser takes a change at once (docs/glass.md).
+   */
+  protected accessor glassPresetOptions_: DropdownMenuOptionList = [
+    {value: 0, name: loadTimeData.getString('zeliumGlassPresetArcFrost')},
+    {value: 1, name: loadTimeData.getString('zeliumGlassPresetSubtle')},
+    {value: 2, name: loadTimeData.getString('zeliumGlassPresetHeavy')},
+  ];
+
   /**
    * The tab row styles of `zelium.tab_row_style`, with the values of
    * zelium::TabRowStyle: 0 for comfortable rows, the default, and 1 for
@@ -176,6 +194,7 @@ export class ZeliumLayoutPageElement extends
       'helium.browser.minimal_location_bar': 'minimalLocationBarPref_',
       'helium.browser.show_progress_bar': 'showProgressBarPref_',
       'helium.browser.show_zoom_indicator': 'showZoomIndicatorPref_',
+      'zelium.glass_enabled': 'glassEnabledPref_',
     });
   }
 

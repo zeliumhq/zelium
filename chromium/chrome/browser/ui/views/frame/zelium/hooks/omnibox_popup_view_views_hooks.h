@@ -5,6 +5,8 @@
 #ifndef CHROME_BROWSER_UI_VIEWS_FRAME_ZELIUM_HOOKS_OMNIBOX_POPUP_VIEW_VIEWS_HOOKS_H_
 #define CHROME_BROWSER_UI_VIEWS_FRAME_ZELIUM_HOOKS_OMNIBOX_POPUP_VIEW_VIEWS_HOOKS_H_
 
+#include "third_party/skia/include/core/SkColor.h"
+
 class LocationBarView;
 class OmniboxPopupView;
 
@@ -20,6 +22,10 @@ class View;
 // common_hooks.h, which says why. Each declaration is a copy of one in the
 // header named above it, which has its documentation.
 namespace zelium {
+
+// glass_material.h
+bool IsOnFrostedGlass(const views::View& view);
+SkColor GetGlassRowWash(SkColor surface, bool active, double hover);
 
 // powerbar.h
 void OnPowerbarPopupBounds(LocationBarView& location_bar,

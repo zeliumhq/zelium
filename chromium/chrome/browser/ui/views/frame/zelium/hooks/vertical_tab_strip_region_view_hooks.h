@@ -60,6 +60,9 @@ void UpdateFloatingStripShadow(views::View& strip,
                                bool floating,
                                int corner_radius);
 
+// glass_material.h
+void UpdateFloatingStripGlass(views::View& strip, bool floating);
+
 // workspace_switcher.h
 std::unique_ptr<views::View> CreateWorkspaceFoot(views::View* region,
                                                  TabStripModel* model);

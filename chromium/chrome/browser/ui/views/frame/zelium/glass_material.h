@@ -1,0 +1,162 @@
+// Copyright 2026 The zelium Authors
+// You can use, redistribute, and/or modify this source code under
+// the terms of the GPL-3.0 license that can be found in the LICENSE file.
+
+#ifndef CHROME_BROWSER_UI_VIEWS_FRAME_ZELIUM_GLASS_MATERIAL_H_
+#define CHROME_BROWSER_UI_VIEWS_FRAME_ZELIUM_GLASS_MATERIAL_H_
+
+#include <optional>
+
+#include "third_party/skia/include/core/SkColor.h"
+#include "ui/gfx/shadow_value.h"
+
+class BrowserView;
+class SkPath;
+
+namespace gfx {
+class Canvas;
+}  // namespace gfx
+
+namespace ui {
+class Layer;
+}  // namespace ui
+
+namespace views {
+class SquircleRect;
+class View;
+}  // namespace views
+
+// zelium: the material of what floats over the page in a window: solid, as
+// it was, or frosted glass. Glass blurs the page under it and makes its
+// colours more vivid (ui::Layer's backdrop filter, with the saturation of
+// ui/compositor/zelium_backdrop.h), then paints the surface's colour over
+// that as a tint, a sheen from the top left corner and a rim of light along
+// the edge. The floating sidebar card, the powerbar and the Ctrl+Tab preview
+// have it; a docked sidebar, the window's frame and the built-in pages stay
+// opaque. The prefs are in chrome/browser/ui/tabs/zelium/glass_prefs.h;
+// solid is the default. See docs/glass.md.
+namespace zelium {
+
+// How frosted glass looks over one surface: from the window's preset, and
+// lighter or darker as the surface is.
+struct GlassLook {
+  // The page under the glass is blurred by a Gaussian of this sigma, in DIP,
+  // as CSS's blur() does.
+  float blur_sigma = 0.0f;
+  // And saturated by this much after the blur (CSS's saturate()).
+  float saturation = 1.0f;
+  // The surface's colour lies over that with this alpha.
+  SkAlpha tint_alpha = SK_AlphaOPAQUE;
+  // White at this alpha in the top left corner, fading out along a diagonal
+  // as CSS's linear-gradient(150deg) does by 40% of the way across.
+  float sheen_alpha = 0.0f;
+  // White at this alpha in a line 1 DIP wide just inside the edge, at the
+  // top; it fades to 40% of that towards the bottom.
+  float rim_alpha = 0.0f;
+  // Black at this alpha on the edge itself, 1 DIP wide, so the glass stands
+  // off a page as light as it is.
+  float hairline_alpha = 0.0f;
+  // ui::Layer::SetBackdropFilterQuality(): the share of the page's pixels
+  // the blur reads.
+  float quality = 1.0f;
+};
+
+// Takes the material from the prefs of `browser_view`'s profile, now and
+// whenever they change, and has the window take it at once:
+// Widget::ThemeChanged(), whereupon what has glass gives its layer the
+// backdrop again and repaints (UpdateFrostedGlass()). Once per BrowserView.
+// Each window has its profile's material.
+void WatchGlassMaterial(BrowserView& browser_view);
+
+// The look of frosted glass over a surface of `surface`, its colour without
+// glass, in the window `view` is in; none while that window's material is
+// solid, or `view` is in no browser window.
+std::optional<GlassLook> GetGlassLook(const views::View& view,
+                                      SkColor surface);
+
+// Gives `layer` the backdrop of `look` within `bounds`, in the layer's
+// coordinates: the blur, the saturation, the quality and the bounds, outside
+// which the page is not blurred, such as the room a card's shadow takes.
+// Without a look it takes them all away, which leaves the layer with no
+// backdrop filter: no render pass of its own and no read of what is behind
+// it. Setting what the layer already has changes nothing.
+void ApplyFrostedGlassToLayer(ui::Layer& layer,
+                              const SkPath& bounds,
+                              const std::optional<GlassLook>& look);
+
+// For a view with a layer that paints a surface of `surface` in `shape`, in
+// its own coordinates, over the page: gives the layer the backdrop of the
+// glass of the view's window (ApplyFrostedGlassToLayer()), or takes it away
+// while the material is solid, and marks the view as one that is glass while
+// the material is (IsOnFrostedGlass()). For the view's OnThemeChanged() and
+// OnBoundsChanged(), which a change of the material and of the shape come
+// with. Returns the look, which the view paints with PaintFrostedSurface().
+std::optional<GlassLook> UpdateFrostedGlass(views::View& view,
+                                            const SkPath& shape,
+                                            SkColor surface);
+
+// Whether `view`, or a view it is in, is glass now (UpdateFrostedGlass()):
+// what it paints lies over the glass and not over the opaque surface, so a
+// fill meant to look the same over both is translucent. Follows the material
+// at once, before the view that is glass has taken its backdrop again: as
+// the theme changes, a view's children take their colours before it does.
+bool IsOnFrostedGlass(const views::View& view);
+
+// Paints frosted glass of `look` in `shape`, over the backdrop the view's
+// layer blurred: the surface's colour `surface` as a tint, the sheen, the
+// rim inside the edge and the hairline on it. The shapes of the rim and the
+// hairline are `shape` made smaller, concentric with it.
+void PaintFrostedSurface(gfx::Canvas& canvas,
+                         const views::SquircleRect& shape,
+                         SkColor surface,
+                         const GlassLook& look);
+// The same in `shape`, a rect or a rounded rect with circular corners, as
+// CustomCornersBackground::GetBackgroundPath() gives. Any other shape gets
+// the tint and the sheen alone.
+void PaintFrostedSurface(gfx::Canvas& canvas,
+                         const SkPath& shape,
+                         SkColor surface,
+                         const GlassLook& look);
+
+// Paints a card of `surface` that floats over the page, in `shape`, with
+// `shadows` around it, as the powerbar's panel and the Ctrl+Tab preview are:
+// as frosted glass of `look`, with the shadows outside the card alone so the
+// page shows through it, or opaque without one.
+void PaintFloatingCard(gfx::Canvas& canvas,
+                       const views::SquircleRect& shape,
+                       SkColor surface,
+                       const gfx::ShadowValues& shadows,
+                       const std::optional<GlassLook>& look);
+
+// The wash of a row or a tile over glass whose surface is `surface`: as the
+// flat tab rows' washes over the sidebar's surface (kColorZeliumSidebarHover,
+// kColorZeliumSidebarSelected), white or black at the alpha they have, here
+// left translucent so the glass shows through. `active` for the active or
+// selected one, else `hover` in [0, 1] of the hover wash.
+SkColor GetGlassRowWash(SkColor surface, bool active, double hover);
+
+// The wash of an address field over glass whose surface is `surface`, in
+// place of a field lighter than the surface: white, more of it under the
+// pointer (`hover` in [0, 1]), as the playground's field and active row.
+SkColor GetGlassFieldWash(SkColor surface, double hover);
+
+// For VerticalTabStripRegionView::SetFloatingStyleForLayout(): the strip
+// `strip` floats over the page as a card, or is docked. A floating card is
+// glass while the window's material is (UpdateFrostedGlass(), the card's
+// shape CustomCornersBackground::GetBackgroundPath(), its surface
+// kColorZeliumSidebar), and follows its bounds and the theme; a docked strip
+// never is, so it has no backdrop at all. Call after the card's corners are
+// set.
+void UpdateFloatingStripGlass(views::View& strip, bool floating);
+
+// For CustomCornersBackground::Paint(): paints `view`'s background, whose
+// shape is `shape`, as frosted glass when the view is glass now
+// (UpdateFloatingStripGlass()), in place of its fill and its outline, and
+// returns true; returns false and paints nothing otherwise.
+bool PaintFrostedBackground(gfx::Canvas& canvas,
+                            const views::View& view,
+                            const SkPath& shape);
+
+}  // namespace zelium
+
+#endif  // CHROME_BROWSER_UI_VIEWS_FRAME_ZELIUM_GLASS_MATERIAL_H_

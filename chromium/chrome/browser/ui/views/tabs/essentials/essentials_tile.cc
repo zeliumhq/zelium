@@ -28,6 +28,7 @@
 #include "chrome/browser/ui/layout_constants.h"
 #include "chrome/browser/ui/tabs/alert/tab_alert_icon.h"
 #include "chrome/browser/ui/tabs/tab_data.h"
+#include "chrome/browser/ui/views/frame/zelium/glass_material.h"
 #include "chrome/browser/ui/views/frame/zelium/sidebar_surface.h"
 #include "chrome/browser/ui/views/frame/zelium/tab_rows.h"
 #include "chrome/browser/ui/views/tabs/common/split_tab_view.h"
@@ -414,6 +415,9 @@ struct TileColors {
   // The active tab's background, the card of a compact light plate.
   SkColor card;
   bool dark;
+  // The tiles stand on frosted glass, whose colour is `surface` only as a
+  // tint (glass_material.h): their fills stay translucent.
+  bool glass;
 };
 
 TileColors GetTileColors(const views::View& view,
@@ -430,7 +434,16 @@ TileColors GetTileColors(const views::View& view,
                          : kColorTabBackgroundActiveFrameInactive);
   // Light text means a dark theme.
   return {foreground, color_provider.GetColor(kColorZeliumSidebar), card,
-          !color_utils::IsDark(foreground)};
+          !color_utils::IsDark(foreground), zelium::IsOnFrostedGlass(view)};
+}
+
+// A tile's fill `wash` over what it stands on: opaque over the surface, so
+// that a tile dragged over another hides it; as it is over glass, which an
+// opaque fill would cover with the surface's colour.
+SkColor OverSurface(SkColor wash, const TileColors& colors) {
+  return colors.glass ? wash
+                      : color_utils::GetResultingPaintColor(wash,
+                                                            colors.surface);
 }
 
 float GetHoverValue(const TabView& tab_view) {
@@ -456,11 +469,11 @@ void PaintWellOrPlate(gfx::Canvas* canvas,
   if (hibernated) {
     // The well is the surface, filled so that a tile dragged over another
     // hides it.
-    fill_flags.setColor(color_utils::GetResultingPaintColor(
+    fill_flags.setColor(OverSurface(
         WithAlpha(colors.foreground,
                   hover * (colors.dark ? kWellHoverAlphaDark
                                        : kWellHoverAlphaLight)),
-        colors.surface));
+        colors));
     canvas->DrawPath(fill, fill_flags);
     edge_flags.setColor(
         WithAlpha(colors.foreground, colors.dark ? kWellHairlineAlphaDark
@@ -470,10 +483,10 @@ void PaintWellOrPlate(gfx::Canvas* canvas,
   }
 
   if (colors.dark) {
-    fill_flags.setColor(color_utils::GetResultingPaintColor(
+    fill_flags.setColor(OverSurface(
         WithAlpha(colors.foreground,
                   std::lerp(kPlateAlphaDark, kPlateHoverAlphaDark, hover)),
-        colors.surface));
+        colors));
     canvas->DrawPath(fill, fill_flags);
 
     // A highlight along the top edge: the plate minus itself moved down.
@@ -491,10 +504,10 @@ void PaintWellOrPlate(gfx::Canvas* canvas,
     return;
   }
 
-  fill_flags.setColor(color_utils::GetResultingPaintColor(
+  fill_flags.setColor(OverSurface(
       WithAlpha(colors.card,
                 std::lerp(kPlateAlphaLight, kPlateHoverAlphaLight, hover)),
-      colors.surface));
+      colors));
   canvas->DrawPath(fill, fill_flags);
   edge_flags.setColor(WithAlpha(SK_ColorBLACK, kPlateEdgeAlphaLight));
   canvas->DrawPath(edge, edge_flags);
@@ -513,11 +526,11 @@ void PaintTileFill(gfx::Canvas* canvas,
   }
   cc::PaintFlags flags;
   flags.setAntiAlias(true);
-  flags.setColor(color_utils::GetResultingPaintColor(
+  flags.setColor(OverSurface(
       WithAlpha(colors.dark ? SK_ColorWHITE : SK_ColorBLACK,
                 (colors.dark ? kTileAlphaDark : kTileAlphaLight) +
                     hover * kTileHoverAlpha),
-      colors.surface));
+      colors));
   canvas->DrawPath(GetPath(shape), flags);
 }
 
@@ -530,8 +543,7 @@ void PaintTintedActiveTile(gfx::Canvas* canvas,
   const bool dark = colors.dark;
   cc::PaintFlags flags;
   flags.setAntiAlias(true);
-  flags.setColor(color_utils::GetResultingPaintColor(
-      WithAlpha(tint, kTintRimAlpha), colors.surface));
+  flags.setColor(OverSurface(WithAlpha(tint, kTintRimAlpha), colors));
   canvas->DrawPath(GetPath(shape), flags);
   flags.setColor(dark ? kTintFillDark : kTintFillLight);
   canvas->DrawPath(GetPath(shape, kTintRimWidth), flags);
@@ -736,7 +748,7 @@ bool PaintEssentialTile(TabView& tab_view, gfx::Canvas* canvas) {
                                  tab_view.IsActive()
                                      ? zelium::SidebarRowState::kActive
                                      : zelium::SidebarRowState::kSelected,
-                                 /*hover=*/0.0);
+                                 /*hover=*/0.0, colors.glass);
       } else {
         tab_view.tab_styling()->PaintTab(canvas);
       }
@@ -833,7 +845,8 @@ bool PaintEssentialSplitTile(SplitTabView& split_view, gfx::Canvas* canvas) {
                                card_tile->IsActive()
                                    ? zelium::SidebarRowState::kActive
                                    : zelium::SidebarRowState::kSelected,
-                               /*hover=*/0.0);
+                               /*hover=*/0.0,
+                               zelium::IsOnFrostedGlass(split_view));
     } else if (const std::optional<SkColor> color =
                    card_tile->GetBackgroundColor()) {
       cc::PaintFlags flags;

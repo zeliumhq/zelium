@@ -1,0 +1,638 @@
+// Copyright 2026 The zelium Authors
+// You can use, redistribute, and/or modify this source code under
+// the terms of the GPL-3.0 license that can be found in the LICENSE file.
+
+#include "chrome/browser/ui/views/frame/zelium/glass_material.h"
+
+#include <algorithm>
+#include <cmath>
+#include <memory>
+#include <optional>
+
+#include "base/functional/bind.h"
+#include "base/functional/function_ref.h"
+#include "base/location.h"
+#include "base/memory/raw_ptr.h"
+#include "base/memory/raw_ref.h"
+#include "base/numerics/safe_conversions.h"
+#include "base/scoped_observation.h"
+#include "base/task/sequenced_task_runner.h"
+#include "cc/paint/paint_flags.h"
+#include "cc/paint/paint_shader.h"
+#include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/ui/color/chrome_color_id.h"
+#include "chrome/browser/ui/tabs/zelium/glass_prefs.h"
+#include "chrome/browser/ui/views/frame/browser_view.h"
+#include "chrome/browser/ui/views/frame/custom_corners_background.h"
+#include "chrome/browser/ui/views/frame/zelium/sidebar_surface.h"
+#include "chrome/browser/ui/views/location_bar/location_bar_view.h"
+#include "components/prefs/pref_change_registrar.h"
+#include "components/prefs/pref_service.h"
+#include "third_party/skia/include/core/SkPath.h"
+#include "third_party/skia/include/core/SkPoint.h"
+#include "third_party/skia/include/core/SkRRect.h"
+#include "third_party/skia/include/core/SkRect.h"
+#include "ui/base/class_property.h"
+#include "ui/color/color_provider.h"
+#include "ui/compositor/layer.h"
+#include "ui/compositor/zelium_backdrop.h"
+#include "ui/gfx/canvas.h"
+#include "ui/gfx/color_utils.h"
+#include "ui/gfx/geometry/skia_conversions.h"
+#include "ui/gfx/scoped_canvas.h"
+#include "ui/gfx/shadow_value.h"
+#include "ui/gfx/skia_paint_util.h"
+#include "ui/views/background.h"
+#include "ui/views/view.h"
+#include "ui/views/view_observer.h"
+#include "ui/views/view_tracker.h"
+#include "ui/views/view_utils.h"
+#include "ui/views/widget/widget.h"
+#include "ui/views/zelium_squircle.h"
+
+namespace zelium {
+
+class FloatingStripGlass;
+class GlassMaterialWatcher;
+
+}  // namespace zelium
+
+DEFINE_UI_CLASS_PROPERTY_TYPE(zelium::FloatingStripGlass*)
+DEFINE_UI_CLASS_PROPERTY_TYPE(zelium::GlassMaterialWatcher*)
+
+namespace zelium {
+
+namespace {
+
+// What the prefs of a window's profile say (glass_prefs.h).
+struct GlassMaterial {
+  bool enabled = false;
+  GlassPreset preset = GlassPreset::kArcFrost;
+  bool low_gpu = false;
+
+  friend bool operator==(const GlassMaterial&, const GlassMaterial&) = default;
+};
+
+GlassMaterial ReadGlassMaterial(const PrefService& prefs) {
+  GlassMaterial material;
+  material.enabled = prefs.GetBoolean(kGlassEnabledPref);
+  switch (prefs.GetInteger(kGlassPresetPref)) {
+    case static_cast<int>(GlassPreset::kSubtle):
+      material.preset = GlassPreset::kSubtle;
+      break;
+    case static_cast<int>(GlassPreset::kHeavy):
+      material.preset = GlassPreset::kHeavy;
+      break;
+    default:
+      material.preset = GlassPreset::kArcFrost;
+      break;
+  }
+  material.low_gpu = prefs.GetBoolean(kGlassLowGpuPref);
+  return material;
+}
+
+// A preset, in the terms of design/glass-playground.html: the blur in DIP,
+// the saturation, the tint's opacity over a light and over a dark surface,
+// and the highlight, which the sheen and the rim are shares of.
+struct GlassPresetValues {
+  float blur_sigma;
+  float saturation;
+  float tint_light;
+  float tint_dark;
+  float highlight;
+};
+
+// The playground's "frost": Arc's sidebar. A dark surface gets a little more
+// tint, so light text keeps its contrast over a light page.
+constexpr GlassPresetValues kArcFrostValues = {30.0f, 1.4f, 0.55f, 0.60f,
+                                               0.35f};
+// More of the page: less blur and tint, more highlight, between the
+// playground's "subtle" and "frost" so text stays readable on a busy page.
+constexpr GlassPresetValues kSubtleValues = {16.0f, 1.6f, 0.40f, 0.48f, 0.55f};
+// Less of the page: little more than its colours shows through.
+constexpr GlassPresetValues kHeavyValues = {40.0f, 1.3f, 0.72f, 0.76f, 0.25f};
+
+const GlassPresetValues& GetPresetValues(GlassPreset preset) {
+  switch (preset) {
+    case GlassPreset::kArcFrost:
+      return kArcFrostValues;
+    case GlassPreset::kSubtle:
+      return kSubtleValues;
+    case GlassPreset::kHeavy:
+      return kHeavyValues;
+  }
+}
+
+// The sheen and the rim as shares of the highlight: the playground's sheen
+// is white at 22% of it, and the task's Arc look 18%; a dark surface gets
+// less of both, which would wash it out.
+constexpr float kSheenShareLight = 0.18f;
+constexpr float kSheenShareDark = 0.10f;
+constexpr float kRimShareLight = 0.55f;
+constexpr float kRimShareDark = 0.40f;
+// The sheen is gone 40% of the way along its diagonal.
+constexpr float kSheenReach = 0.4f;
+// The rim at the bottom, as a share of its alpha at the top.
+constexpr float kRimBottomShare = 0.4f;
+// The hairline on the edge: faint on a light surface, where it keeps the
+// glass off a white page, and stronger on a dark one, where the rim inside
+// it carries the edge over a dark page.
+constexpr float kHairlineLight = 0.08f;
+constexpr float kHairlineDark = 0.40f;
+// The share of the page's pixels the blur reads, in DIP (Layer divides it by
+// the device scale factor). A blur of 16 DIP or more hides any resampling;
+// a third is ChromeOS's for its blurred shelf and app list.
+constexpr float kQuality = 1.0f;
+constexpr float kLowGpuQuality = 0.33f;
+
+GlassLook MakeGlassLook(const GlassMaterial& material, bool dark) {
+  const GlassPresetValues& values = GetPresetValues(material.preset);
+  GlassLook look;
+  look.blur_sigma = values.blur_sigma;
+  look.saturation = values.saturation;
+  look.tint_alpha = base::ClampRound<SkAlpha>(
+      (dark ? values.tint_dark : values.tint_light) * SK_AlphaOPAQUE);
+  look.sheen_alpha =
+      values.highlight * (dark ? kSheenShareDark : kSheenShareLight);
+  look.rim_alpha = values.highlight * (dark ? kRimShareDark : kRimShareLight);
+  look.hairline_alpha = dark ? kHairlineDark : kHairlineLight;
+  look.quality = material.low_gpu ? kLowGpuQuality : kQuality;
+  return look;
+}
+
+BrowserView* FindBrowserView(const views::View& view) {
+  const views::Widget* const widget = view.GetWidget();
+  return widget ? BrowserView::GetBrowserViewForNativeWindow(
+                      widget->GetNativeWindow())
+                : nullptr;
+}
+
+SkColor WithAlpha(SkColor color, float alpha) {
+  return SkColorSetA(color, base::ClampRound<SkAlpha>(
+                                std::clamp(alpha, 0.0f, 1.0f) * 255.0f));
+}
+
+// Paints the glass in `shape`; `inset_shape` gives the shape that much
+// smaller, concentric with it, or none where it can't.
+void PaintGlass(gfx::Canvas& canvas,
+                const SkPath& shape,
+                base::FunctionRef<std::optional<SkPath>(float)> inset_shape,
+                SkColor surface,
+                const GlassLook& look) {
+  const SkRect bounds = shape.getBounds();
+  if (bounds.isEmpty()) {
+    return;
+  }
+
+  // The tint: the surface's colour over the blurred page.
+  cc::PaintFlags tint;
+  tint.setAntiAlias(true);
+  tint.setColor(SkColorSetA(surface, look.tint_alpha));
+  canvas.DrawPath(shape, tint);
+
+  // The sheen, as linear-gradient(150deg, white, transparent 40%): the
+  // gradient's line runs through the middle, down and a little to the right,
+  // and is as long as the box is across in that direction.
+  if (look.sheen_alpha > 0.0f) {
+    constexpr SkVector kDirection = {0.5f, 0.8660254f};
+    const float length = bounds.width() * kDirection.x() +
+                         bounds.height() * kDirection.y();
+    const SkPoint start = SkPoint::Make(bounds.centerX(), bounds.centerY()) -
+                          kDirection * (length / 2);
+    const SkPoint points[] = {start,
+                              start + kDirection * (length * kSheenReach)};
+    const SkColor4f colors[] = {
+        SkColor4f::FromColor(WithAlpha(SK_ColorWHITE, look.sheen_alpha)),
+        SkColor4f::FromColor(WithAlpha(SK_ColorWHITE, 0.0f))};
+    cc::PaintFlags sheen;
+    sheen.setAntiAlias(true);
+    sheen.setShader(cc::PaintShader::MakeLinearGradient(
+        points, colors, nullptr, 2, SkTileMode::kClamp));
+    canvas.DrawPath(shape, sheen);
+  }
+
+  const std::optional<SkPath> inner = inset_shape(1.0f);
+  const std::optional<SkPath> innermost = inset_shape(2.0f);
+  if (!inner || !innermost) {
+    return;
+  }
+  // The hairline: the outermost DIP of the shape.
+  if (look.hairline_alpha > 0.0f) {
+    gfx::ScopedCanvas scoped_canvas(&canvas);
+    canvas.ClipPath(*inner, /*do_anti_alias=*/true, SkClipOp::kDifference);
+    cc::PaintFlags hairline;
+    hairline.setAntiAlias(true);
+    hairline.setColor(WithAlpha(SK_ColorBLACK, look.hairline_alpha));
+    canvas.DrawPath(shape, hairline);
+  }
+  // The rim: the DIP inside that, light from above.
+  if (look.rim_alpha > 0.0f) {
+    gfx::ScopedCanvas scoped_canvas(&canvas);
+    canvas.ClipPath(*innermost, /*do_anti_alias=*/true,
+                    SkClipOp::kDifference);
+    const SkPoint points[] = {SkPoint::Make(bounds.x(), bounds.y()),
+                              SkPoint::Make(bounds.x(), bounds.bottom())};
+    const SkColor4f colors[] = {
+        SkColor4f::FromColor(WithAlpha(SK_ColorWHITE, look.rim_alpha)),
+        SkColor4f::FromColor(
+            WithAlpha(SK_ColorWHITE, look.rim_alpha * kRimBottomShare))};
+    cc::PaintFlags rim;
+    rim.setAntiAlias(true);
+    rim.setShader(cc::PaintShader::MakeLinearGradient(
+        points, colors, nullptr, 2, SkTileMode::kClamp));
+    canvas.DrawPath(*inner, rim);
+  }
+}
+
+// On a view that may be glass, and is while its window's material is: the
+// floating sidebar card while it floats, the powerbar's panel, the Ctrl+Tab
+// preview (UpdateFrostedGlass()).
+DEFINE_UI_CLASS_PROPERTY_KEY(bool, kGlassSurfaceKey, false)
+
+// Has the address fields in `view` take their fill again, which is another
+// over glass (GetFieldPaintColor(), zelium_location_bar_hooks.h).
+// LocationBarView takes its fill as its theme changes, as its bounds do and
+// as it gains or loses focus.
+void RefreshFieldsIn(views::View& view) {
+  if (LocationBarView* const field = views::AsViewClass<LocationBarView>(&view);
+      field && field->GetWidget()) {
+    field->OnThemeChanged();
+    return;
+  }
+  for (views::View* const child : view.children()) {
+    RefreshFieldsIn(*child);
+  }
+}
+
+// The same once the browser view's layout is over: the sidebar card starts
+// and stops floating in it (VerticalTabStripRegionView::
+// SetFloatingStyleForLayout()), which is no theme change, and a field taking
+// its fill there would change the layout it is in.
+void RefreshFieldsInSoon(views::View& view) {
+  base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+      FROM_HERE,
+      base::BindOnce(
+          [](std::unique_ptr<views::ViewTracker> tracker) {
+            if (views::View* const view = tracker->view()) {
+              RefreshFieldsIn(*view);
+            }
+          },
+          std::make_unique<views::ViewTracker>(&view)));
+}
+
+}  // namespace
+
+// Owned by the browser view, so it goes before the profile does.
+class GlassMaterialWatcher : public views::ViewObserver {
+ public:
+  explicit GlassMaterialWatcher(BrowserView& browser_view)
+      : browser_view_(browser_view) {
+    pref_registrar_.Init(browser_view.GetProfile()->GetPrefs());
+    for (const char* const pref :
+         {kGlassEnabledPref, kGlassPresetPref, kGlassLowGpuPref}) {
+      pref_registrar_.Add(pref,
+                          base::BindRepeating(&GlassMaterialWatcher::Update,
+                                              base::Unretained(this)));
+    }
+    view_observation_.Observe(&browser_view);
+    material_ = ReadGlassMaterial(*pref_registrar_.prefs());
+  }
+  GlassMaterialWatcher(const GlassMaterialWatcher&) = delete;
+  GlassMaterialWatcher& operator=(const GlassMaterialWatcher&) = delete;
+  ~GlassMaterialWatcher() override = default;
+
+  const GlassMaterial& material() const { return material_; }
+
+  // views::ViewObserver:
+  void OnViewIsDeleting(views::View* observed_view) override {
+    pref_registrar_.RemoveAll();
+    view_observation_.Reset();
+  }
+
+ private:
+  void Update() {
+    const GlassMaterial material = ReadGlassMaterial(*pref_registrar_.prefs());
+    if (material == material_) {
+      return;
+    }
+    material_ = material;
+    if (views::Widget* const widget = browser_view_->GetWidget()) {
+      // What is glass takes its backdrop again as its theme changes
+      // (UpdateFrostedGlass()), and what is painted over it, the tab rows,
+      // the tiles and the address field, repaints with it.
+      widget->ThemeChanged();
+    }
+    browser_view_->SchedulePaint();
+  }
+
+  const raw_ref<BrowserView> browser_view_;
+  PrefChangeRegistrar pref_registrar_;
+  GlassMaterial material_;
+  base::ScopedObservation<views::View, views::ViewObserver> view_observation_{
+      this};
+};
+
+// The glass of the floating sidebar card, owned by the strip while it
+// floats. It follows the card's size and the theme, which a change of the
+// material comes with. As the strip docks it goes, and takes the backdrop
+// with it.
+class FloatingStripGlass : public views::ViewObserver {
+ public:
+  explicit FloatingStripGlass(views::View& strip) : strip_(&strip) {
+    observation_.Observe(&strip);
+    strip.SetProperty(kGlassSurfaceKey, true);
+    // The rows and the tiles repaint with the strip's style
+    // (VerticalTabStripRegionView::SetFloatingStyleForLayout()); the field
+    // takes its fill again.
+    if (IsOnFrostedGlass(strip)) {
+      RefreshFieldsInSoon(strip);
+    }
+  }
+  FloatingStripGlass(const FloatingStripGlass&) = delete;
+  FloatingStripGlass& operator=(const FloatingStripGlass&) = delete;
+  ~FloatingStripGlass() override {
+    // Docked: no backdrop at all. Not as the strip is deleted, which has
+    // taken its layer.
+    views::View* const strip = strip_.get();
+    if (!strip) {
+      return;
+    }
+    const bool was_glass = IsOnFrostedGlass(*strip);
+    strip->ClearProperty(kGlassSurfaceKey);
+    if (strip->layer()) {
+      ApplyFrostedGlassToLayer(*strip->layer(), SkPath(), std::nullopt);
+    }
+    if (was_glass) {
+      RefreshFieldsInSoon(*strip);
+    }
+  }
+
+  // Gives the card's layer the backdrop of the window's glass for the card's
+  // shape now, or takes it away. What is painted on the card repaints when
+  // it starts or stops being glass, as the material changes: it has other
+  // fills over glass.
+  void Update() {
+    views::View* const strip = strip_.get();
+    const ui::ColorProvider* const color_provider =
+        strip ? strip->GetColorProvider() : nullptr;
+    const CustomCornersBackground* const background =
+        strip && strip->background()
+            ? strip->background()->AsA<CustomCornersBackground>()
+            : nullptr;
+    if (!color_provider || !background || !strip->layer()) {
+      return;
+    }
+    size_ = strip->size();
+    const bool glass = UpdateFrostedGlass(
+                           *strip, background->GetBackgroundPath(),
+                           color_provider->GetColor(kColorZeliumSidebar))
+                           .has_value();
+    if (glass != glass_) {
+      glass_ = glass;
+      RepaintCornersInStrip(*strip);
+    }
+  }
+
+  // views::ViewObserver:
+  void OnViewBoundsChanged(views::View* observed_view) override {
+    // The card moves on every frame of its slide: only a new size gives it a
+    // new shape.
+    if (observed_view->size() != size_) {
+      Update();
+    }
+  }
+  void OnViewThemeChanged(views::View* observed_view) override { Update(); }
+  void OnViewIsDeleting(views::View* observed_view) override {
+    observation_.Reset();
+    strip_ = nullptr;
+  }
+
+ private:
+  raw_ptr<views::View> strip_;
+  gfx::Size size_;
+  // Whether the card's layer has the glass's backdrop.
+  bool glass_ = false;
+  base::ScopedObservation<views::View, views::ViewObserver> observation_{this};
+};
+
+namespace {
+
+DEFINE_OWNED_UI_CLASS_PROPERTY_KEY(GlassMaterialWatcher,
+                                   kGlassMaterialWatcherKey)
+DEFINE_OWNED_UI_CLASS_PROPERTY_KEY(FloatingStripGlass, kFloatingStripGlassKey)
+
+}  // namespace
+
+void WatchGlassMaterial(BrowserView& browser_view) {
+  if (!browser_view.GetProperty(kGlassMaterialWatcherKey)) {
+    browser_view.SetProperty(
+        kGlassMaterialWatcherKey,
+        std::make_unique<GlassMaterialWatcher>(browser_view));
+  }
+}
+
+namespace {
+
+// The material of the window `view` is in, if it is glass.
+const GlassMaterial* GetGlassMaterial(const views::View& view) {
+  const BrowserView* const browser_view = FindBrowserView(view);
+  const GlassMaterialWatcher* const watcher =
+      browser_view ? browser_view->GetProperty(kGlassMaterialWatcherKey)
+                   : nullptr;
+  return watcher && watcher->material().enabled ? &watcher->material()
+                                                : nullptr;
+}
+
+}  // namespace
+
+std::optional<GlassLook> GetGlassLook(const views::View& view,
+                                      SkColor surface) {
+  const GlassMaterial* const material = GetGlassMaterial(view);
+  if (!material) {
+    return std::nullopt;
+  }
+  return MakeGlassLook(*material, color_utils::IsDark(surface));
+}
+
+void ApplyFrostedGlassToLayer(ui::Layer& layer,
+                              const SkPath& bounds,
+                              const std::optional<GlassLook>& look) {
+  if (!look) {
+    // Solid: a layer that never had glass is left as it is.
+    if (layer.background_blur() == 0.0f &&
+        ui::GetLayerBackdropSaturation(&layer) == 1.0f) {
+      return;
+    }
+    ui::SetLayerBackdropSaturation(&layer, 1.0f);
+    layer.SetBackgroundBlur(0.0f);
+    layer.ClearBackdropFilterBounds();
+    return;
+  }
+  layer.SetBackdropFilterQuality(look->quality);
+  layer.SetBackdropFilterBounds(bounds);
+  ui::SetLayerBackdropSaturation(&layer, look->saturation);
+  if (layer.background_blur() != look->blur_sigma) {
+    layer.SetBackgroundBlur(look->blur_sigma);
+  }
+}
+
+std::optional<GlassLook> UpdateFrostedGlass(views::View& view,
+                                            const SkPath& shape,
+                                            SkColor surface) {
+  view.SetProperty(kGlassSurfaceKey, true);
+  std::optional<GlassLook> look = GetGlassLook(view, surface);
+  if (ui::Layer* const layer = view.layer()) {
+    ApplyFrostedGlassToLayer(*layer, shape, look);
+  } else {
+    look.reset();
+  }
+  return look;
+}
+
+bool IsOnFrostedGlass(const views::View& view) {
+  // Worked out from the material and not kept: as the material changes, the
+  // views in what is glass take their colours again before it does
+  // (View::PropagateThemeChanged()).
+  for (const views::View* v = &view; v; v = v->parent()) {
+    if (v->GetProperty(kGlassSurfaceKey)) {
+      return v->layer() && GetGlassMaterial(*v);
+    }
+  }
+  return false;
+}
+
+void PaintFrostedSurface(gfx::Canvas& canvas,
+                         const views::SquircleRect& shape,
+                         SkColor surface,
+                         const GlassLook& look) {
+  PaintGlass(
+      canvas, shape.GetPath(),
+      [&shape](float inset) -> std::optional<SkPath> {
+        views::SquircleRect inner = shape;
+        inner.Inset(inset);
+        if (inner.rect().IsEmpty()) {
+          return std::nullopt;
+        }
+        return inner.GetPath();
+      },
+      surface, look);
+}
+
+void PaintFrostedSurface(gfx::Canvas& canvas,
+                         const SkPath& shape,
+                         SkColor surface,
+                         const GlassLook& look) {
+  SkRRect rrect;
+  SkRect rect;
+  bool has_rrect = shape.isRRect(&rrect);
+  if (!has_rrect && shape.isRect(&rect)) {
+    rrect.setRect(rect);
+    has_rrect = true;
+  }
+  PaintGlass(
+      canvas, shape,
+      [&](float inset) -> std::optional<SkPath> {
+        if (!has_rrect) {
+          return std::nullopt;
+        }
+        SkRRect inner;
+        rrect.inset(inset, inset, &inner);
+        if (inner.isEmpty()) {
+          return std::nullopt;
+        }
+        return SkPath::RRect(inner);
+      },
+      surface, look);
+}
+
+SkColor GetGlassRowWash(SkColor surface, bool active, double hover) {
+  // The washes of kColorZeliumSidebarHover and kColorZeliumSidebarSelected
+  // (zelium_color_mixer.cc).
+  constexpr SkAlpha kHoverAlpha = 0x12;
+  constexpr SkAlpha kActiveAlphaDark = 0x2B;
+  constexpr SkAlpha kActiveAlphaLight = 0xCC;
+  const bool dark = color_utils::IsDark(surface);
+  if (active) {
+    return SkColorSetA(SK_ColorWHITE,
+                       dark ? kActiveAlphaDark : kActiveAlphaLight);
+  }
+  return SkColorSetA(dark ? SK_ColorWHITE : SK_ColorBLACK,
+                     base::ClampRound<SkAlpha>(
+                         kHoverAlpha * std::clamp(hover, 0.0, 1.0)));
+}
+
+SkColor GetGlassFieldWash(SkColor surface, double hover) {
+  // design/glass-playground.html: the field is its row hover, white at 35%
+  // over light glass and 8% over dark, and its active row under the pointer,
+  // 72% and 16%.
+  constexpr SkAlpha kNormalAlphaLight = 0x59;
+  constexpr SkAlpha kNormalAlphaDark = 0x14;
+  constexpr SkAlpha kHoveredAlphaLight = 0xB8;
+  constexpr SkAlpha kHoveredAlphaDark = 0x29;
+  const bool dark = color_utils::IsDark(surface);
+  const float normal = dark ? kNormalAlphaDark : kNormalAlphaLight;
+  const float hovered = dark ? kHoveredAlphaDark : kHoveredAlphaLight;
+  return SkColorSetA(
+      SK_ColorWHITE,
+      base::ClampRound<SkAlpha>(std::lerp(
+          normal, hovered, static_cast<float>(std::clamp(hover, 0.0, 1.0)))));
+}
+
+void UpdateFloatingStripGlass(views::View& strip, bool floating) {
+  if (!floating) {
+    strip.ClearProperty(kFloatingStripGlassKey);
+    return;
+  }
+  FloatingStripGlass* glass = strip.GetProperty(kFloatingStripGlassKey);
+  if (!glass) {
+    glass = strip.SetProperty(kFloatingStripGlassKey,
+                              std::make_unique<FloatingStripGlass>(strip));
+  }
+  // The card's corners may have changed with the same size.
+  glass->Update();
+}
+
+void PaintFloatingCard(gfx::Canvas& canvas,
+                       const views::SquircleRect& shape,
+                       SkColor surface,
+                       const gfx::ShadowValues& shadows,
+                       const std::optional<GlassLook>& look) {
+  cc::PaintFlags flags;
+  flags.setAntiAlias(true);
+  flags.setColor(surface);
+  flags.setLooper(gfx::CreateShadowDrawLooper(shadows));
+  if (!look) {
+    shape.Draw(canvas, flags);
+    return;
+  }
+  // The shadows around the glass and not under it, where they would darken
+  // the page seen through it.
+  {
+    gfx::ScopedCanvas scoped_canvas(&canvas);
+    canvas.ClipPath(shape.GetPath(), /*do_anti_alias=*/true,
+                    SkClipOp::kDifference);
+    shape.Draw(canvas, flags);
+  }
+  PaintFrostedSurface(canvas, shape, surface, *look);
+}
+
+bool PaintFrostedBackground(gfx::Canvas& canvas,
+                            const views::View& view,
+                            const SkPath& shape) {
+  if (!view.GetProperty(kGlassSurfaceKey) || !view.layer()) {
+    return false;
+  }
+  const ui::ColorProvider* const color_provider = view.GetColorProvider();
+  if (!color_provider) {
+    return false;
+  }
+  const SkColor surface = color_provider->GetColor(kColorZeliumSidebar);
+  const std::optional<GlassLook> look = GetGlassLook(view, surface);
+  if (!look) {
+    return false;
+  }
+  PaintFrostedSurface(canvas, shape, surface, *look);
+  return true;
+}
+
+}  // namespace zelium

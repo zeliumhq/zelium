@@ -32,7 +32,6 @@
 #include "ui/gfx/geometry/vector2d.h"
 #include "ui/gfx/scoped_canvas.h"
 #include "ui/gfx/shadow_value.h"
-#include "ui/gfx/skia_paint_util.h"
 #include "ui/views/animation/animation_builder.h"
 #include "ui/views/style/typography.h"
 #include "ui/views/style/typography_provider.h"
@@ -270,14 +269,18 @@ void TabCyclePreview::OnMouseExited(const ui::MouseEvent& event) {
   }
 }
 
+void TabCyclePreview::OnBoundsChanged(const gfx::Rect& previous_bounds) {
+  // The card is as wide as the tabs it shows.
+  if (size() != previous_bounds.size()) {
+    UpdateGlass();
+  }
+}
+
 void TabCyclePreview::OnPaint(gfx::Canvas* canvas) {
   const ui::ColorProvider* const color_provider = GetColorProvider();
   if (!color_provider) {
     return;
   }
-  cc::PaintFlags flags;
-  flags.setAntiAlias(true);
-  flags.setColor(color_provider->GetColor(kColorOmniboxResultsBackground));
   const SkColor shadow =
       color_provider->GetColor(kColorZeliumFloatingStripShadow);
   gfx::ShadowValues shadows = {
@@ -285,9 +288,10 @@ void TabCyclePreview::OnPaint(gfx::Canvas* canvas) {
                        SkColorSetA(shadow, kShadowAlpha)),
       gfx::ShadowValue(gfx::Vector2d(0, kEdgeShadowOffset), kEdgeShadowBlur,
                        SkColorSetA(shadow, kEdgeShadowAlpha))};
-  flags.setLooper(gfx::CreateShadowDrawLooper(shadows));
-  views::DrawSquircleRect(*canvas, gfx::RectF(GetCardBounds()), kCardRadius,
-                          flags);
+  PaintFloatingCard(
+      *canvas, views::SquircleRect(gfx::RectF(GetCardBounds()), kCardRadius),
+      color_provider->GetColor(kColorOmniboxResultsBackground), shadows,
+      glass_look_);
 
   for (size_t i = 0; i < shown_.size(); ++i) {
     const auto item = items_.find(shown_[i]);
@@ -299,7 +303,19 @@ void TabCyclePreview::OnPaint(gfx::Canvas* canvas) {
 
 void TabCyclePreview::OnThemeChanged() {
   views::View::OnThemeChanged();
+  UpdateGlass();
   SchedulePaint();
+}
+
+void TabCyclePreview::UpdateGlass() {
+  const ui::ColorProvider* const color_provider = GetColorProvider();
+  if (!color_provider) {
+    return;
+  }
+  glass_look_ = UpdateFrostedGlass(
+      *this,
+      views::SquircleRect(gfx::RectF(GetCardBounds()), kCardRadius).GetPath(),
+      color_provider->GetColor(kColorOmniboxResultsBackground));
 }
 
 TabCyclePreview::Item& TabCyclePreview::GetItem(tabs::TabInterface& tab) {
@@ -374,9 +390,13 @@ void TabCyclePreview::PaintItem(gfx::Canvas& canvas,
   if (selected || hovered_ == index) {
     cc::PaintFlags fill;
     fill.setAntiAlias(true);
-    fill.setColor(colors.GetColor(selected
-                                      ? kColorOmniboxResultsBackgroundSelected
-                                      : kColorOmniboxResultsBackgroundHovered));
+    // Over glass, a wash that lets it show through, as a tab row's.
+    fill.setColor(
+        glass_look_
+            ? GetGlassRowWash(card, selected, /*hover=*/1.0)
+            : colors.GetColor(selected
+                                  ? kColorOmniboxResultsBackgroundSelected
+                                  : kColorOmniboxResultsBackgroundHovered));
     static_assert(kItemRadius == kCardRadius - kCardPadding);
     GetConcentricShape(bounds, kCardRadius, kCardPadding).Draw(canvas, fill);
   }
@@ -395,9 +415,11 @@ void TabCyclePreview::PaintItem(gfx::Canvas& canvas,
     if (!item.thumbnail.isNull() && !item.thumbnail.size().IsEmpty()) {
       DrawCover(canvas, item.thumbnail, thumbnail);
     } else {
-      canvas.FillRect(thumbnail, color_utils::GetResultingPaintColor(
-                                     SkColorSetA(text, kPlaceholderAlpha),
-                                     card));
+      const SkColor placeholder = SkColorSetA(text, kPlaceholderAlpha);
+      canvas.FillRect(thumbnail,
+                      glass_look_ ? placeholder
+                                  : color_utils::GetResultingPaintColor(
+                                        placeholder, card));
       if (!item.favicon.IsEmpty()) {
         const gfx::ImageSkia icon = item.favicon.Rasterize(&colors);
         if (!icon.isNull() && !icon.size().IsEmpty()) {

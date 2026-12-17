@@ -1,0 +1,204 @@
+diff --git a/chrome/browser/ui/views/frame/custom_corners_background.cc b/chrome/browser/ui/views/frame/custom_corners_background.cc
+--- a/chrome/browser/ui/views/frame/custom_corners_background.cc
++++ b/chrome/browser/ui/views/frame/custom_corners_background.cc
+@@ -20,6 +20,7 @@
+ #include "chrome/browser/ui/views/frame/custom_floating_corner.h"
+ #include "chrome/browser/ui/views/frame/safe_invoke/safe_invoke.h"
+ #include "chrome/browser/ui/views/frame/themed_background.h"
++#include "chrome/browser/ui/views/frame/zelium/hooks/custom_corners_background_hooks.h"
+ #include "chrome/browser/ui/views/helium/native_frame_materials.h"
+ #include "third_party/skia/include/core/SkPath.h"
+ #include "third_party/skia/include/core/SkPathBuilder.h"
+@@ -418,6 +419,12 @@ void CustomCornersBackground::Paint(gfx::Canvas* canvas,
+   CornerRadii radii;
+   const SkPath background_path =
+       GetBackgroundPath(view_->GetLocalBounds(), &radii);
++  // zelium: the floating sidebar card as frosted glass paints its tint,
++  // sheen, rim and hairline over the page its layer blurs, in place of the
++  // fill and the outline (docs/glass.md).
++  if (zelium::PaintFrostedBackground(*canvas, *view, background_path)) {
++    return;
++  }
+   const bool anti_alias = !radii[0].isZero() || !radii[1].isZero() ||
+                           !radii[2].isZero() || !radii[3].isZero();
+   // Anti-aliasing an axis-aligned rectangle at fractional pixel boundaries
+diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
+--- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
++++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
+@@ -446,6 +446,10 @@ void VerticalTabStripRegionView::SetFloatingStyleForLayout(FloatingStyle style,
+   background->SetCorners(corners);
+   background->SetOutline(outline);
+   background->SetPaintWithNativeFrameMaterials(floating);
++  // zelium: a floating card is frosted glass while the window's material is,
++  // in the shape the corners now give it; a docked strip has no backdrop
++  // (docs/glass.md).
++  zelium::UpdateFloatingStripGlass(*this, floating);
+ }
+ 
+ void VerticalTabStripRegionView::AddedToWidget() {
+diff --git a/chrome/browser/ui/views/location_bar/location_bar_view.cc b/chrome/browser/ui/views/location_bar/location_bar_view.cc
+--- a/chrome/browser/ui/views/location_bar/location_bar_view.cc
++++ b/chrome/browser/ui/views/location_bar/location_bar_view.cc
+@@ -1689,11 +1689,15 @@ void LocationBarView::RefreshBackground() {
+     border_color = SK_ColorTRANSPARENT;
+   }
+ 
++  // zelium: what the field paints over frosted glass (docs/glass.md).
++  const SkColor paint_color = zelium::GetFieldPaintColor(
++      *this, *color_provider, background_color_, opacity,
++      is_caret_visible || input_in_progress);
+   if (is_popup_mode_) {
+-    SetBackground(views::CreateSolidBackground(background_color_));
++    SetBackground(views::CreateSolidBackground(paint_color));
+   } else {
+     SetBackground(CreateRoundRectBackground(
+-        background_color_, border_color, size(),
++        paint_color, border_color, size(),
+         /*blend_mode=*/SkBlendMode::kSrcOver,
+         /*antialias=*/true, /*should_border_scale=*/true));
+   }
+diff --git a/chrome/browser/ui/views/omnibox/omnibox_result_view.cc b/chrome/browser/ui/views/omnibox/omnibox_result_view.cc
+--- a/chrome/browser/ui/views/omnibox/omnibox_result_view.cc
++++ b/chrome/browser/ui/views/omnibox/omnibox_result_view.cc
+@@ -348,6 +348,17 @@ std::unique_ptr<views::Background> OmniboxResultView::GetPopupCellBackground(
+         /*for_border_thickness=*/0);
+   }
+ 
++  // zelium: a translucent wash in the powerbar's card of frosted glass
++  // (docs/glass.md).
++  if (part_state != OmniboxPartState::NORMAL) {
++    if (const std::optional<SkColor> wash = zelium::GetPowerbarRowGlassWash(
++            *view, part_state == OmniboxPartState::SELECTED)) {
++      return views::CreateSquircleBackground(
++          *wash,
++          zelium::GetPowerbarRowRadius(*view, kIPHBackgroundBorderRadius));
++    }
++  }
++
+   // zelium: see GetPowerbarRowRadius(), with the corner style's corners
+   // (docs/squircles.md).
+   return views::CreateSquircleBackground(
+diff --git a/ui/compositor/BUILD.gn b/ui/compositor/BUILD.gn
+--- a/ui/compositor/BUILD.gn
++++ b/ui/compositor/BUILD.gn
+@@ -98,6 +98,7 @@ component("compositor") {
+     "transform_animation_curve_adapter.h",
+     "transform_recorder.cc",
+     "transform_recorder.h",
++    "zelium_backdrop.h",
+   ]
+ 
+   if (is_mac) {
+diff --git a/ui/compositor/layer.cc b/ui/compositor/layer.cc
+--- a/ui/compositor/layer.cc
++++ b/ui/compositor/layer.cc
+@@ -14,11 +14,13 @@
+ #include "base/check.h"
+ #include "base/check_op.h"
+ #include "base/command_line.h"
++#include "base/containers/flat_map.h"
+ #include "base/functional/bind.h"
+ #include "base/json/json_writer.h"
+ #include "base/logging.h"
+ #include "base/memory/ptr_util.h"
+ #include "base/memory/raw_ptr.h"
++#include "base/no_destructor.h"
+ #include "base/notreached.h"
+ #include "base/observer_list.h"
+ #include "base/trace_event/trace_event.h"
+@@ -43,6 +45,7 @@
+ #include "ui/compositor/layer_type.h"
+ #include "ui/compositor/layer_with_external_texture.h"
+ #include "ui/compositor/paint_context.h"
++#include "ui/compositor/zelium_backdrop.h"
+ #include "ui/gfx/animation/animation.h"
+ #include "ui/gfx/canvas.h"
+ #include "ui/gfx/geometry/dip_util.h"
+@@ -67,6 +70,14 @@ const Layer* GetRoot(const Layer* layer) {
+   return layer;
+ }
+ 
++// zelium: the backdrop saturation of the layers that have one, see
++// zelium_backdrop.h. Layers live on the UI thread alone. A layer leaves the
++// map when it is destroyed.
++base::flat_map<const Layer*, float>& GetBackdropSaturations() {
++  static base::NoDestructor<base::flat_map<const Layer*, float>> saturations;
++  return *saturations;
++}
++
+ #if DCHECK_IS_ON()
+ void CheckSnapped(float snapped_position) {
+   // The acceptable error epsilon should be small enough to detect visible
+@@ -233,6 +244,8 @@ Layer::Layer(LayerType type)
+ 
+ Layer::~Layer() {
+   CHECK(!cc_layer_);
++  // zelium: see zelium_backdrop.h.
++  GetBackdropSaturations().erase(this);
+ }
+ 
+ void Layer::Destroy() {
+@@ -267,6 +280,8 @@ std::unique_ptr<Layer> Layer::Clone() const {
+   clone->SetBackgroundInverted(background_inverted_);
+   clone->SetBackgroundZoom(zoom_, zoom_inset_);
+   clone->SetBackdropFilterQuality(backdrop_filter_quality_);
++  // zelium: see zelium_backdrop.h.
++  SetLayerBackdropSaturation(clone.get(), GetLayerBackdropSaturation(this));
+   if (has_explicit_backdrop_filter_bounds_) {
+     auto backdrop_filter_bounds = cc_layer_->backdrop_filter_bounds();
+     if (backdrop_filter_bounds) {
+@@ -777,6 +792,15 @@ void Layer::SetLayerBackgroundFilters() {
+                                                          SkTileMode::kClamp));
+   }
+ 
++  // zelium: frosted glass saturates what it blurred, as CSS's
++  // `backdrop-filter: blur() saturate()` does, see zelium_backdrop.h. After
++  // the blur, which averages the colours that are then made more vivid, so
++  // the saturation clips fewer of them.
++  if (const float saturation = GetLayerBackdropSaturation(this);
++      saturation != 1.0f) {
++    filters.Append(cc::FilterOperation::CreateSaturateFilter(saturation));
++  }
++
+   // The background zoom is applied after the background offset to support
+   // positioning of the background *before* magnifying it. Offsetting after
+   // magnifying is almost equivalent except it can lead to surprising clipping
+@@ -796,7 +820,9 @@ void Layer::RecomputeBackdropFilterBounds() {
+   }
+ 
+   // Only set bounds when backdrop filters are active.
+-  if (!background_blur_sigma_ && zoom_ == 1 && !background_inverted_) {
++  // zelium: a backdrop saturation is one too, see zelium_backdrop.h.
++  if (!background_blur_sigma_ && zoom_ == 1 && !background_inverted_ &&
++      GetLayerBackdropSaturation(this) == 1.0f) {
+     cc_layer_->ClearBackdropFilterBounds();
+     return;
+   }
+@@ -1649,4 +1675,27 @@ bool Layer::GetTransformRelativeToImpl(const Layer* ancestor,
+   return p == ancestor;
+ }
+ 
++// zelium: see zelium_backdrop.h.
++void SetLayerBackdropSaturation(Layer* layer, float saturation) {
++  base::flat_map<const Layer*, float>& saturations = GetBackdropSaturations();
++  if (saturation == GetLayerBackdropSaturation(layer)) {
++    return;
++  }
++  if (saturation == 1.0f) {
++    saturations.erase(layer);
++  } else {
++    saturations.insert_or_assign(layer, saturation);
++  }
++  // Has the layer build its backdrop filters again, and its backdrop's bounds
++  // where they are not set: SetLayerBackgroundFilters() is private.
++  layer->SetBackgroundBlur(layer->background_blur());
++}
++
++float GetLayerBackdropSaturation(const Layer* layer) {
++  const base::flat_map<const Layer*, float>& saturations =
++      GetBackdropSaturations();
++  const auto it = saturations.find(layer);
++  return it == saturations.end() ? 1.0f : it->second;
++}
++
+ }  // namespace ui

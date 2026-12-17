@@ -20,6 +20,7 @@ patches `settings-shortcut` and `compact-mode`. The design of the WebUI pages is
 | Window corner radius | `zelium.window_corner_radius` | (zelium's own) | 20 px, see window-corners.md |
 | Corner shape | `zelium.corner_style` | (zelium's own) | Squircle, see squircles.md |
 | Raised tabs | `zelium.tab_depth` | (zelium's own) | on, see tab-rows.md |
+| Frosted glass | `zelium.glass_enabled` | (zelium's own) | off (solid), see glass.md |
 
 zelium's own "Window controls" (`zelium.window_controls`) is on, as the user has it.
 

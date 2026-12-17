@@ -6,8 +6,10 @@
 #define CHROME_BROWSER_UI_VIEWS_OMNIBOX_ZELIUM_OMNIBOX_POPUP_HOOKS_H_
 
 #include <algorithm>
+#include <optional>
 
 #include "base/i18n/rtl.h"
+#include "chrome/browser/ui/color/chrome_color_id.h"
 #include "chrome/browser/ui/layout_constants.h"
 #include "chrome/browser/ui/omnibox/zelium/powerbar_state.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
@@ -16,6 +18,8 @@
 #include "chrome/browser/ui/views/frame/zelium/hooks/omnibox_rows_hooks.h"
 #include "chrome/browser/ui/views/location_bar/location_bar_view.h"
 #include "chrome/browser/ui/views/omnibox/rounded_omnibox_results_frame.h"
+#include "third_party/skia/include/core/SkColor.h"
+#include "ui/color/color_provider.h"
 #include "ui/gfx/geometry/insets.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/views/layout/flex_layout_types.h"
@@ -120,6 +124,23 @@ inline void FlexPowerbarRowText(views::View& text_view, bool toolbelt) {
                    : views::MinimumFlexSizeRule::kScaleToMinimum,
           views::MaximumFlexSizeRule::kUnbounded)
           .WithOrder(2));
+}
+
+// For OmniboxResultView::GetPopupCellBackground(): the fill of `row` under
+// the pointer, or `selected`, in the powerbar's card while the card is
+// frosted glass (glass_material.h). The card's own colour is only its tint
+// there, so the row's opaque fill, which is made to be seen over that colour,
+// would cover the glass: the row has the translucent wash of a tab row over
+// glass instead. None elsewhere.
+inline std::optional<SkColor> GetPowerbarRowGlassWash(const views::View& row,
+                                                       bool selected) {
+  const ui::ColorProvider* const color_provider = row.GetColorProvider();
+  if (!color_provider || !IsInPowerbarCard(row) || !IsOnFrostedGlass(row)) {
+    return std::nullopt;
+  }
+  return GetGlassRowWash(
+      color_provider->GetColor(kColorOmniboxResultsBackground), selected,
+      /*hover=*/1.0);
 }
 
 }  // namespace zelium

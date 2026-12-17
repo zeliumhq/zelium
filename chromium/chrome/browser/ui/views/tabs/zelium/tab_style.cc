@@ -5,6 +5,7 @@
 #include "chrome/browser/ui/views/tabs/zelium/tab_style.h"
 
 #include "chrome/browser/ui/layout_constants.h"
+#include "chrome/browser/ui/views/frame/zelium/glass_material.h"
 #include "chrome/browser/ui/views/frame/zelium/sidebar_row_state.h"
 #include "chrome/browser/ui/views/frame/zelium/sidebar_surface.h"
 #include "chrome/browser/ui/views/frame/zelium/tab_rows.h"
@@ -42,7 +43,8 @@ bool PaintSidebarTab(gfx::Canvas* canvas,
     return false;
   }
   PaintSidebarRow(canvas, gfx::RectF(tab.GetLocalBounds()), radius,
-                  *color_provider, ToSidebarRowState(state), hover);
+                  *color_provider, ToSidebarRowState(state), hover,
+                  IsOnFrostedGlass(tab));
   return true;
 }
 

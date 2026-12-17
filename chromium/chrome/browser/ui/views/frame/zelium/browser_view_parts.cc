@@ -29,6 +29,7 @@
 #include "chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h"
 #include "chrome/browser/ui/views/frame/zelium/browser_overlays.h"
 #include "chrome/browser/ui/views/frame/zelium/corner_style.h"
+#include "chrome/browser/ui/views/frame/zelium/glass_material.h"
 #include "chrome/browser/ui/views/frame/zelium/powerbar.h"
 #include "chrome/browser/ui/views/frame/zelium/sidebar_animations.h"
 #include "chrome/browser/ui/views/frame/zelium/sidebar_hide.h"
@@ -178,6 +179,7 @@ void BrowserViewParts::StartWatchers() {
   WatchUnloadedTabDimming(*browser_view_);
   WatchTabRowStyle(*browser_view_);
   WatchCornerStyle(*browser_view_);
+  WatchGlassMaterial(*browser_view_);
   // The sidebar's slide is one of the browser's animations, as the side
   // panel's is, and runs at the compositor's rate. The provider is the
   // browser's and is added once.

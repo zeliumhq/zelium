@@ -6,9 +6,11 @@
 #define CHROME_BROWSER_UI_VIEWS_FRAME_ZELIUM_POWERBAR_PANEL_H_
 
 #include <memory>
+#include <optional>
 
 #include "base/memory/weak_ptr.h"
 #include "base/scoped_observation.h"
+#include "chrome/browser/ui/views/frame/zelium/glass_material.h"
 #include "ui/base/metadata/metadata_header_macros.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/size.h"
@@ -156,10 +158,16 @@ class PowerbarPanel : public views::View, public views::ViewObserver {
 
   // views::View:
   void Layout(PassKey) override;
+  void OnBoundsChanged(const gfx::Rect& previous_bounds) override;
   void OnPaint(gfx::Canvas* canvas) override;
   void OnThemeChanged() override;
 
  private:
+  // The card is frosted glass while the window's material is, with the
+  // backdrop in its shape alone and not in the room its shadow takes
+  // (glass_material.h).
+  void UpdateGlass();
+
   // The panel a little smaller about the middle of the field's card.
   gfx::Transform GetAwayTransform() const;
 
@@ -175,6 +183,8 @@ class PowerbarPanel : public views::View, public views::ViewObserver {
   void OnCopyFaded();
 
   bool classic_ = false;
+  // How the card's glass looks; none while it is solid.
+  std::optional<GlassLook> glass_look_;
   views::ViewTracker rows_;
   base::ScopedObservation<views::View, views::ViewObserver> rows_observation_{
       this};

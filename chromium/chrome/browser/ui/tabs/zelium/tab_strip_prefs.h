@@ -11,6 +11,7 @@
 #include "chrome/browser/ui/helium/helium_layout_state_controller.h"
 #include "chrome/browser/ui/omnibox/zelium/powerbar_state.h"
 #include "chrome/browser/ui/tabs/zelium/corner_style_prefs.h"
+#include "chrome/browser/ui/tabs/zelium/glass_prefs.h"
 #include "chrome/browser/ui/tabs/zelium/tab_row_prefs.h"
 #include "chrome/browser/ui/tabs/zelium/tree_tabs_prefs.h"
 #include "chrome/browser/ui/tabs/zelium/unloaded_tabs_prefs.h"
@@ -41,6 +42,11 @@ inline void RegisterTabStripPrefs(user_prefs::PrefRegistrySyncable* registry) {
   // See docs/squircles.md.
   registry->RegisterIntegerPref(kCornerStylePref,
                                 static_cast<int>(CornerStyle::kSquircle));
+  // Solid by default. See docs/glass.md.
+  registry->RegisterBooleanPref(kGlassEnabledPref, false);
+  registry->RegisterIntegerPref(kGlassPresetPref,
+                                static_cast<int>(GlassPreset::kArcFrost));
+  registry->RegisterBooleanPref(kGlassLowGpuPref, false);
   // See docs/top-bar.md.
   registry->RegisterBooleanPref(kToolbarOnTopPref, false);
   // See docs/sidebar-hide.md.

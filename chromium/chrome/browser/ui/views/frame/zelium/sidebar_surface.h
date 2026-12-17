@@ -194,19 +194,24 @@ SkColor GetSidebarRowBackgroundColor(const ui::ColorProvider& color_provider,
 // fill is a card with a highlight along the top of a dark one, and a hairline
 // and a shadow a line below `bounds` around a light one. Its corners are
 // squircles or circles as the corner style says (views::SquircleRect).
+// `on_glass` when what is under the fill is frosted glass and not the opaque
+// surface (IsOnFrostedGlass(), glass_material.h): the wash is then left as
+// translucent as it is, so the glass shows through it, as Arc's rows do.
 void PaintSidebarCard(gfx::Canvas* canvas,
                       const gfx::RectF& bounds,
                       float radius,
                       const ui::ColorProvider& color_provider,
                       SidebarRowState state,
-                      double hover);
+                      double hover,
+                      bool on_glass);
 // The same for a shape whose corners may differ, such as a tile in a corner
 // of the floating card (GetCornersInStrip()).
 void PaintSidebarCard(gfx::Canvas* canvas,
                       const gfx::RRectF& shape,
                       const ui::ColorProvider& color_provider,
                       SidebarRowState state,
-                      double hover);
+                      double hover,
+                      bool on_glass);
 
 // The same for a row of the strip, whose fill is a line shorter than its
 // view at the top and at the bottom (tab_rows.h).
@@ -215,7 +220,8 @@ void PaintSidebarRow(gfx::Canvas* canvas,
                      float radius,
                      const ui::ColorProvider& color_provider,
                      SidebarRowState state,
-                     double hover);
+                     double hover,
+                     bool on_glass);
 
 // The colour of a row's title and icons over `background`: the text colour
 // on the active row, and at 85% on the others, as in Zen. With the depth

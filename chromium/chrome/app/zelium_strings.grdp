@@ -61,6 +61,33 @@
   <message name="IDS_SETTINGS_ZELIUM_CORNER_STYLE_ROUND" desc="Name of the choice of corner shape where corners are plain quarter circles, as most apps draw them.">
     Round
   </message>
+  <message name="IDS_SETTINGS_ZELIUM_GLASS" desc="Label for the toggle that makes the panels floating over the web page translucent like frosted glass, so the page shows through them blurred. Off by default.">
+    Frosted glass
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_GLASS_DESCRIPTION" desc="Description for the toggle that makes the panels floating over the web page frosted glass: the sidebar while it floats over the page, the field that opens a new tab in the middle of the window, and the row of tab previews Ctrl+Tab shows.">
+    Blur the page behind the floating sidebar, the new tab field and the tab switcher instead of covering it.
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_GLASS_PRESET" desc="Label for the menu that chooses how frosted glass looks: how strongly it blurs the page behind it and how much of its own colour it adds.">
+    Glass style
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_GLASS_PRESET_DESCRIPTION" desc="Description for the menu that chooses how frosted glass looks.">
+    How much of the page shows through.
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_GLASS_PRESET_ARC_FROST" desc="Name of the default look of frosted glass, a strong blur with a light tint as in the Arc browser's sidebar. Arc is a product name and is not translated.">
+    Arc frost
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_GLASS_PRESET_SUBTLE" desc="Name of the look of frosted glass that blurs the page less and tints it less, so more of the page shows through.">
+    Subtle
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_GLASS_PRESET_HEAVY" desc="Name of the look of frosted glass that blurs the page more and tints it more, so little more than the page's colours shows through.">
+    Heavy
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_GLASS_LOW_GPU" desc="Label for the toggle that makes frosted glass cheaper to draw by blurring a smaller copy of the page.">
+    Reduced blur quality
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_GLASS_LOW_GPU_DESCRIPTION" desc="Description for the toggle that makes frosted glass cheaper to draw, for computers with slow graphics.">
+    Blur a smaller copy of the page. Easier on slower graphics.
+  </message>
   <message name="IDS_SETTINGS_ZELIUM_TOOLBAR_ON_TOP_DESCRIPTION" desc="Description for the toggle that puts the toolbar in a bar across the top of the window instead of inside the vertical tab strip.">
     Keep navigation, the address field and extensions in a bar across the top of the window, and only tabs in the sidebar.
   </message>

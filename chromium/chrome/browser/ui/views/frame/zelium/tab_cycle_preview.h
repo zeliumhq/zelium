@@ -16,6 +16,7 @@
 #include "base/functional/callback.h"
 #include "base/memory/weak_ptr.h"
 #include "chrome/browser/ui/thumbnails/thumbnail_image.h"
+#include "chrome/browser/ui/views/frame/zelium/glass_material.h"
 #include "components/tabs/public/tab_interface.h"
 #include "ui/base/metadata/metadata_header_macros.h"
 #include "ui/base/models/image_model.h"
@@ -70,6 +71,7 @@ class TabCyclePreview : public views::View {
   bool OnMousePressed(const ui::MouseEvent& event) override;
   void OnMouseMoved(const ui::MouseEvent& event) override;
   void OnMouseExited(const ui::MouseEvent& event) override;
+  void OnBoundsChanged(const gfx::Rect& previous_bounds) override;
   void OnPaint(gfx::Canvas* canvas) override;
   void OnThemeChanged() override;
 
@@ -103,6 +105,11 @@ class TabCyclePreview : public views::View {
 
   void PaintItem(gfx::Canvas& canvas, const Item& item, size_t index) const;
 
+  // The card is frosted glass while the window's material is, with the
+  // backdrop in its shape alone and not in the room its shadow takes
+  // (glass_material.h).
+  void UpdateGlass();
+
   // The faded card is hidden, unless it came back meanwhile.
   void OnFadedOut();
 
@@ -119,6 +126,8 @@ class TabCyclePreview : public views::View {
   size_t selected_ = 0;
   std::optional<size_t> hovered_;
   bool fading_out_ = false;
+  // How the card's glass looks; none while it is solid.
+  std::optional<GlassLook> glass_look_;
   base::WeakPtrFactory<TabCyclePreview> weak_factory_{this};
 };
 

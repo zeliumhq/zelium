@@ -473,9 +473,10 @@ void PaintSidebarRow(gfx::Canvas* canvas,
                      float radius,
                      const ui::ColorProvider& color_provider,
                      SidebarRowState state,
-                     double hover) {
+                     double hover,
+                     bool on_glass) {
   PaintSidebarCard(canvas, GetTabRowFillBounds(bounds), radius,
-                   color_provider, state, hover);
+                   color_provider, state, hover, on_glass);
 }
 
 void PaintSidebarCard(gfx::Canvas* canvas,
@@ -483,24 +484,29 @@ void PaintSidebarCard(gfx::Canvas* canvas,
                       float radius,
                       const ui::ColorProvider& color_provider,
                       SidebarRowState state,
-                      double hover) {
+                      double hover,
+                      bool on_glass) {
   PaintSidebarCard(canvas, gfx::RRectF(bounds, radius), color_provider, state,
-                   hover);
+                   hover, on_glass);
 }
 
 void PaintSidebarCard(gfx::Canvas* canvas,
                       const gfx::RRectF& shape,
                       const ui::ColorProvider& color_provider,
                       SidebarRowState state,
-                      double hover) {
-  // Opaque, the wash over the surface, so that a row dragged over another
-  // hides it.
+                      double hover,
+                      bool on_glass) {
   SkColor fill = GetRowFillColor(color_provider, state, hover);
   if (SkColorGetA(fill) == SK_AlphaTRANSPARENT) {
     return;
   }
-  fill = color_utils::GetResultingPaintColor(
-      fill, color_provider.GetColor(kColorZeliumSidebar));
+  // Opaque, the wash over the surface, so that a row dragged over another
+  // hides it. Over glass the wash stays translucent: made opaque over the
+  // surface's colour it would cover the glass with that colour.
+  if (!on_glass) {
+    fill = color_utils::GetResultingPaintColor(
+        fill, color_provider.GetColor(kColorZeliumSidebar));
+  }
   // The corners as the corner style draws them (docs/squircles.md), as the
   // tab's clip path (VerticalTabStyleViews::GetPath()) has them.
   const views::SquircleRect squircle(shape);

@@ -231,6 +231,8 @@ void PowerbarPanel::SetClassic(bool classic) {
     return;
   }
   classic_ = classic;
+  // The card's corners change with the look.
+  UpdateGlass();
   SchedulePaint();
 }
 
@@ -410,6 +412,13 @@ void PowerbarPanel::Layout(PassKey) {
   PlaceField();
 }
 
+void PowerbarPanel::OnBoundsChanged(const gfx::Rect& previous_bounds) {
+  // The card's shape changes with the suggestions' rows under the field.
+  if (size() != previous_bounds.size()) {
+    UpdateGlass();
+  }
+}
+
 void PowerbarPanel::OnPaint(gfx::Canvas* canvas) {
   const ui::ColorProvider* const color_provider = GetColorProvider();
   if (!color_provider) {
@@ -419,9 +428,6 @@ void PowerbarPanel::OnPaint(gfx::Canvas* canvas) {
     PaintCard(canvas, *color_provider);
     return;
   }
-  cc::PaintFlags flags;
-  flags.setAntiAlias(true);
-  flags.setColor(color_provider->GetColor(kColorOmniboxResultsBackground));
   const SkColor shadow =
       color_provider->GetColor(kColorZeliumFloatingStripShadow);
   gfx::ShadowValues shadows = {
@@ -437,17 +443,30 @@ void PowerbarPanel::OnPaint(gfx::Canvas* canvas) {
                         RoundedOmniboxResultsFrame::kDefaultElevation,
                         popup_shadow, popup_shadow),
                     std::back_inserter(shadows));
-  flags.setLooper(gfx::CreateShadowDrawLooper(shadows));
   // Squircle corners, as the corner style draws them (docs/squircles.md);
-  // the shadow follows the shape.
-  views::DrawSquircleRect(*canvas, gfx::RectF(GetPanelBounds()),
-                          GetPanelRadius(/*classic=*/true), flags);
+  // the shadow follows the shape. Glass shows the page through the card.
+  PaintFloatingCard(*canvas,
+                    views::SquircleRect(gfx::RectF(GetPanelBounds()),
+                                        GetPanelRadius(/*classic=*/true)),
+                    color_provider->GetColor(kColorOmniboxResultsBackground),
+                    shadows, glass_look_);
 }
 
 void PowerbarPanel::PaintCard(gfx::Canvas* canvas,
                               const ui::ColorProvider& colors) const {
   const SkColor fill = colors.GetColor(kColorOmniboxResultsBackground);
   const CardShadows card_shadows = GetCardShadows(color_utils::IsDark(fill));
+
+  // Glass shows the page through the card, with a rim and a hairline of its
+  // own in place of the menu's border (docs/glass.md).
+  if (glass_look_) {
+    PaintFloatingCard(*canvas,
+                      views::SquircleRect(gfx::RectF(GetPanelBounds()),
+                                          GetPanelRadius(/*classic=*/false)),
+                      fill, {card_shadows.ambient, card_shadows.contact},
+                      glass_look_);
+    return;
+  }
 
   // In pixels, with the card's edges on whole pixels and the hairline a
   // whole number of them, as views' MenuCardBackground draws a menu's card
@@ -488,7 +507,19 @@ void PowerbarPanel::PaintCard(gfx::Canvas* canvas,
 
 void PowerbarPanel::OnThemeChanged() {
   views::View::OnThemeChanged();
+  UpdateGlass();
   SchedulePaint();
+}
+
+void PowerbarPanel::UpdateGlass() {
+  const ui::ColorProvider* const color_provider = GetColorProvider();
+  if (!color_provider) {
+    return;
+  }
+  glass_look_ = UpdateFrostedGlass(
+      *this,
+      views::SquircleRect(gfx::RectF(GetPanelBounds()), GetRadius()).GetPath(),
+      color_provider->GetColor(kColorOmniboxResultsBackground));
 }
 
 gfx::Transform PowerbarPanel::GetAwayTransform() const {

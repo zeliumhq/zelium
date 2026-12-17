@@ -6,6 +6,7 @@
 #define CHROME_BROWSER_UI_VIEWS_FRAME_ZELIUM_HOOKS_LOCATION_BAR_VIEW_HOOKS_H_
 
 #include "chrome/browser/ui/views/frame/zelium/address_icons_mode.h"
+#include "third_party/skia/include/core/SkColor.h"
 
 class LocationBarView;
 
@@ -28,6 +29,10 @@ void SetAddressIconShown(views::View& icon, bool shown, bool animate);
 void ResetAddressIcon(views::View& icon);
 void UpdateAddressIcons(views::View& location_bar);
 void OnAddressLaidOut(views::View& location_bar);
+
+// glass_material.h
+bool IsOnFrostedGlass(const views::View& view);
+SkColor GetGlassFieldWash(SkColor surface, double hover);
 
 // powerbar.h
 void OnPowerbarAddressBlurred(LocationBarView& location_bar);

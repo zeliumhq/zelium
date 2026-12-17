@@ -193,6 +193,26 @@ export function getHtml(this: ZeliumLayoutPageElement) {
         .menuOptions="${this.cornerStyleOptions_}">
     </settings-dropdown-menu>
   </div>
+  <settings-toggle-button class="hr" id="glassEnabled"
+      pref-key="zelium.glass_enabled" label="$i18n{zeliumGlass}"
+      sub-label="$i18n{zeliumGlassDescription}">
+  </settings-toggle-button>
+  ${this.glassEnabledPref_?.value ? html`
+    <div class="cr-row continuation" id="glassPresetRow">
+      <div class="flex cr-padded-text">
+        <div>$i18n{zeliumGlassPreset}</div>
+        <div class="cr-secondary-text">$i18n{zeliumGlassPresetDescription}</div>
+      </div>
+      <settings-dropdown-menu id="glassPreset" label="$i18n{zeliumGlassPreset}"
+          pref-key="zelium.glass_preset"
+          .menuOptions="${this.glassPresetOptions_}">
+      </settings-dropdown-menu>
+    </div>
+    <settings-toggle-button class="continuation" id="glassLowGpu"
+        pref-key="zelium.glass_low_gpu" label="$i18n{zeliumGlassLowGpu}"
+        sub-label="$i18n{zeliumGlassLowGpuDescription}">
+    </settings-toggle-button>
+  ` : ''}
   <slot name="window"></slot>
 </settings-section>
 <!--_html_template_end_-->`;

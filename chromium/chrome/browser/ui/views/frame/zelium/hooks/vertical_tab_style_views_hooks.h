@@ -32,7 +32,8 @@ void PaintSidebarRow(gfx::Canvas* canvas,
                      float radius,
                      const ui::ColorProvider& color_provider,
                      SidebarRowState state,
-                     double hover);
+                     double hover,
+                     bool on_glass);
 SkColor GetSidebarRowTextColor(const ui::ColorProvider& color_provider,
                                SidebarRowState state,
                                SkColor background);
