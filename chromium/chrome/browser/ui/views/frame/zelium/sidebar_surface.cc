@@ -18,6 +18,7 @@
 #include "chrome/browser/ui/views/frame/zelium/sidebar_hide.h"
 #include "chrome/browser/ui/views/frame/zelium/tab_rows.h"
 #include "chrome/browser/ui/views/frame/zelium/window_corners.h"
+#include "chrome/browser/ui/views/frame/zelium/window_glass.h"
 #include "chrome/browser/ui/views/tabs/zelium/hooks/tab_view_hooks.h"
 #include "chrome/browser/ui/views/toolbar/toolbar_view.h"
 #include "third_party/skia/include/core/SkClipOp.h"
@@ -446,6 +447,8 @@ bool UpdateSidebarSurface(BrowserView& browser_view) {
         toolbar, views::kCascadingBackgroundColor,
         surface ? kColorZeliumSidebar : kColorToolbar);
   }
+  // Only a window with the surface is glass itself (window_glass.h).
+  UpdateWindowGlass(browser_view, /*theme_changes=*/true);
   // The backgrounds, tabs, tiles and the address field pick their colours
   // when they paint or when the theme changes; this is as rare.
   if (views::Widget* const widget = browser_view.GetWidget()) {
@@ -566,6 +569,10 @@ void PaintPageShadows(gfx::Canvas& canvas,
       (!contents->IsInSplitView() && !contents->ShouldUseRoundedFrame())) {
     return;
   }
+  // In a window of glass the shadow lies around the card alone: what it
+  // paints under the card would show through where the page doesn't cover
+  // it, in its corners (window_glass.h).
+  const bool glass = IsWindowGlass(browser_view);
   for (const ContentsContainerView* const page :
        {contents->GetActiveContentsContainerView(),
         contents->GetInactiveContentsContainerView()}) {
@@ -574,8 +581,14 @@ void PaintPageShadows(gfx::Canvas& canvas,
     const int radius = GetPageCardRadiusOf(*page);
     if (page->GetVisible() && page->bounds() != background.bounds() &&
         radius >= 0) {
-      PaintPageShadow(&canvas, gfx::RectF(page->GetMirroredBounds()), radius,
-                      *color_provider);
+      const gfx::RectF card(page->GetMirroredBounds());
+      gfx::ScopedCanvas scoped_canvas(&canvas);
+      if (glass) {
+        canvas.sk_canvas()->clipRRect(
+            SkRRect::MakeRectXY(gfx::RectFToSkRect(card), radius, radius),
+            SkClipOp::kDifference, /*doAntiAlias=*/true);
+      }
+      PaintPageShadow(&canvas, card, radius, *color_provider);
     }
   }
 }

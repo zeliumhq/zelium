@@ -23,6 +23,8 @@
   "IDS_SETTINGS_ZELIUM_GLASS_PRESET_ARC_FROST": "Arc buzu",
   "IDS_SETTINGS_ZELIUM_GLASS_PRESET_SUBTLE": "Hafif",
   "IDS_SETTINGS_ZELIUM_GLASS_PRESET_HEAVY": "Yoğun",
+  "IDS_SETTINGS_ZELIUM_GLASS_WINDOW": "Saydam pencere",
+  "IDS_SETTINGS_ZELIUM_GLASS_WINDOW_DESCRIPTION": "Kenar çubuğunun arkasındaki ve sayfanın çevresindeki masaüstünü bulanıklaştır. Sayfalar opak kalır.",
   "IDS_SETTINGS_ZELIUM_GLASS_LOW_GPU": "Düşük bulanıklık kalitesi",
   "IDS_SETTINGS_ZELIUM_GLASS_LOW_GPU_DESCRIPTION": "Sayfanın küçültülmüş bir kopyasını bulanıklaştır. Yavaş grafik kartlarını daha az yorar.",
   "IDS_SETTINGS_ZELIUM_TOOLBAR_ON_TOP_DESCRIPTION": "Gezinme, adres alanı ve uzantılar pencerenin üstündeki bir çubukta durur, kenar çubuğunda yalnızca sekmeler kalır.",

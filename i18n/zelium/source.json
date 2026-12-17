@@ -23,6 +23,8 @@
   "IDS_SETTINGS_ZELIUM_GLASS_PRESET_ARC_FROST": "Arc frost",
   "IDS_SETTINGS_ZELIUM_GLASS_PRESET_SUBTLE": "Subtle",
   "IDS_SETTINGS_ZELIUM_GLASS_PRESET_HEAVY": "Heavy",
+  "IDS_SETTINGS_ZELIUM_GLASS_WINDOW": "Transparent window",
+  "IDS_SETTINGS_ZELIUM_GLASS_WINDOW_DESCRIPTION": "Blur the desktop behind the sidebar and around the page. Pages stay opaque.",
   "IDS_SETTINGS_ZELIUM_GLASS_LOW_GPU": "Reduced blur quality",
   "IDS_SETTINGS_ZELIUM_GLASS_LOW_GPU_DESCRIPTION": "Blur a smaller copy of the page. Easier on slower graphics.",
   "IDS_SETTINGS_ZELIUM_TOOLBAR_ON_TOP_DESCRIPTION": "Keep navigation, the address field and extensions in a bar across the top of the window, and only tabs in the sidebar.",

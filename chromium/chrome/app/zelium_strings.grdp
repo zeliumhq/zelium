@@ -82,6 +82,12 @@
   <message name="IDS_SETTINGS_ZELIUM_GLASS_PRESET_HEAVY" desc="Name of the look of frosted glass that blurs the page more and tints it more, so little more than the page's colours shows through.">
     Heavy
   </message>
+  <message name="IDS_SETTINGS_ZELIUM_GLASS_WINDOW" desc="Label for the toggle, shown while frosted glass is on, that makes the browser window itself translucent: the sidebar and the edges around the web page show the desktop and the windows behind the browser, blurred. Web pages stay opaque.">
+    Transparent window
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_GLASS_WINDOW_DESCRIPTION" desc="Description for the toggle that makes the browser window translucent. Only some Linux desktops (KDE Plasma, Hyprland) can blur what is behind a window; on others the sidebar stays solid.">
+    Blur the desktop behind the sidebar and around the page. Pages stay opaque.
+  </message>
   <message name="IDS_SETTINGS_ZELIUM_GLASS_LOW_GPU" desc="Label for the toggle that makes frosted glass cheaper to draw by blurring a smaller copy of the page.">
     Reduced blur quality
   </message>

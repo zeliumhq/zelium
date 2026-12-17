@@ -23,6 +23,8 @@
   "IDS_SETTINGS_ZELIUM_GLASS_PRESET_ARC_FROST": "Arc フロスト",
   "IDS_SETTINGS_ZELIUM_GLASS_PRESET_SUBTLE": "控えめ",
   "IDS_SETTINGS_ZELIUM_GLASS_PRESET_HEAVY": "強め",
+  "IDS_SETTINGS_ZELIUM_GLASS_WINDOW": "透明なウィンドウ",
+  "IDS_SETTINGS_ZELIUM_GLASS_WINDOW_DESCRIPTION": "サイドバーの背後とページの周囲にデスクトップをぼかして表示します。ページは不透明のままです。",
   "IDS_SETTINGS_ZELIUM_GLASS_LOW_GPU": "ぼかしの品質を下げる",
   "IDS_SETTINGS_ZELIUM_GLASS_LOW_GPU_DESCRIPTION": "縮小したページをぼかします。性能の低いグラフィックスでも軽く動作します。",
   "IDS_SETTINGS_ZELIUM_TOOLBAR_ON_TOP_DESCRIPTION": "ナビゲーション、アドレス欄、拡張機能をウィンドウ上部のバーに置き、サイドバーにはタブだけを表示します。",

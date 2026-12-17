@@ -23,6 +23,8 @@
   "IDS_SETTINGS_ZELIUM_GLASS_PRESET_ARC_FROST": "Escarcha de Arc",
   "IDS_SETTINGS_ZELIUM_GLASS_PRESET_SUBTLE": "Sutil",
   "IDS_SETTINGS_ZELIUM_GLASS_PRESET_HEAVY": "Intenso",
+  "IDS_SETTINGS_ZELIUM_GLASS_WINDOW": "Ventana transparente",
+  "IDS_SETTINGS_ZELIUM_GLASS_WINDOW_DESCRIPTION": "Desenfoca el escritorio detrás de la barra lateral y alrededor de la página. Las páginas siguen siendo opacas.",
   "IDS_SETTINGS_ZELIUM_GLASS_LOW_GPU": "Desenfoque de menor calidad",
   "IDS_SETTINGS_ZELIUM_GLASS_LOW_GPU_DESCRIPTION": "Desenfoca una copia reducida de la página. Exige menos a gráficos lentos.",
   "IDS_SETTINGS_ZELIUM_TOOLBAR_ON_TOP_DESCRIPTION": "Muestra la navegación, el campo de dirección y las extensiones en una barra en la parte superior de la ventana, y solo las pestañas en la barra lateral.",

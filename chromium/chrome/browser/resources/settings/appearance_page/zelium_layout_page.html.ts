@@ -208,6 +208,10 @@ export function getHtml(this: ZeliumLayoutPageElement) {
           .menuOptions="${this.glassPresetOptions_}">
       </settings-dropdown-menu>
     </div>
+    <settings-toggle-button class="continuation" id="glassWindow"
+        pref-key="zelium.glass_window" label="$i18n{zeliumGlassWindow}"
+        sub-label="$i18n{zeliumGlassWindowDescription}">
+    </settings-toggle-button>
     <settings-toggle-button class="continuation" id="glassLowGpu"
         pref-key="zelium.glass_low_gpu" label="$i18n{zeliumGlassLowGpu}"
         sub-label="$i18n{zeliumGlassLowGpuDescription}">

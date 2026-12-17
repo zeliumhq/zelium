@@ -42,6 +42,7 @@
 #include "chrome/browser/ui/views/frame/zelium/toolbar_place.h"
 #include "chrome/browser/ui/views/frame/zelium/top_bar_over_page.h"
 #include "chrome/browser/ui/views/frame/zelium/top_edge_reveal_policy.h"
+#include "chrome/browser/ui/views/frame/zelium/window_glass.h"
 #include "chrome/browser/ui/views/toolbar/toolbar_view.h"
 #include "chrome/grit/generated_resources.h"
 #include "components/prefs/pref_service.h"
@@ -229,6 +230,7 @@ class WindowControlsBar : public views::View,
     in_strip_ = in_strip;
     strip_edge_room_ = edge_room;
     UpdateButtonInsets();
+    UpdateGlassOverPage(*this, GetGlassRow());
     InvalidateLayout();
     SchedulePaint();
   }
@@ -284,6 +286,7 @@ class WindowControlsBar : public views::View,
       SetBackground(nullptr);
     }
     UpdateButtonInsets();
+    UpdateGlassOverPage(*this, GetGlassRow());
     InvalidateLayout();
     SchedulePaint();
   }
@@ -372,6 +375,8 @@ class WindowControlsBar : public views::View,
 
   // views::View:
   void OnBoundsChanged(const gfx::Rect& previous_bounds) override {
+    // The row moves as the bar slides over the page.
+    UpdateGlassOverPage(*this, GetGlassRow());
     if (!on_top_bar_) {
       return;
     }
@@ -388,6 +393,12 @@ class WindowControlsBar : public views::View,
   // bounds as they were: a bar shown at the place it was laid out at while
   // hidden stayed cut away. Both look at them now.
   void AddedToWidget() override { RenewLayerClip(); }
+  void OnThemeChanged() override {
+    views::View::OnThemeChanged();
+    // The window may have started or stopped being glass.
+    UpdateGlassOverPage(*this, GetGlassRow());
+    SchedulePaint();
+  }
   void VisibilityChanged(views::View* starting_from, bool is_visible) override {
     if (is_visible) {
       RenewLayerClip();
@@ -415,6 +426,12 @@ class WindowControlsBar : public views::View,
       return;
     }
     if (in_strip_) {
+      return;
+    }
+    // In a window of glass the row frosts the page under it, and the window's
+    // own glass shows beside it; the cards' tops stay under the row
+    // (window_glass.h).
+    if (PaintGlassOverPage(*canvas, *this, GetGlassRow())) {
       return;
     }
     const SkColor color = GetColorProvider()->GetColor(
@@ -515,6 +532,14 @@ class WindowControlsBar : public views::View,
   // Over the page and not in the strip nor on the top bar, where the view is
   // only the row.
   bool IsOverPage() const { return !in_strip_ && !on_top_bar_; }
+
+  // The row over the page, where it is as the bar slides, in this view's
+  // coordinates; empty elsewhere. In a window of glass it frosts the page
+  // under it (UpdateGlassOverPage()).
+  gfx::Rect GetGlassRow() const {
+    return IsOverPage() ? gfx::Rect(0, GetSlide(), width(), GetBarHeight())
+                        : gfx::Rect();
+  }
 
   // How far the bar over the page is above where it is when open, while it
   // slides in; 0 or less.

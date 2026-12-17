@@ -23,6 +23,8 @@
   "IDS_SETTINGS_ZELIUM_GLASS_PRESET_ARC_FROST": "Arc-rijp",
   "IDS_SETTINGS_ZELIUM_GLASS_PRESET_SUBTLE": "Subtiel",
   "IDS_SETTINGS_ZELIUM_GLASS_PRESET_HEAVY": "Zwaar",
+  "IDS_SETTINGS_ZELIUM_GLASS_WINDOW": "Transparant venster",
+  "IDS_SETTINGS_ZELIUM_GLASS_WINDOW_DESCRIPTION": "Het bureaublad achter de zijbalk en rond de pagina wazig tonen. Pagina's blijven ondoorzichtig.",
   "IDS_SETTINGS_ZELIUM_GLASS_LOW_GPU": "Lagere vervagingskwaliteit",
   "IDS_SETTINGS_ZELIUM_GLASS_LOW_GPU_DESCRIPTION": "Een verkleinde kopie van de pagina vervagen. Lichter voor tragere grafische kaarten.",
   "IDS_SETTINGS_ZELIUM_TOOLBAR_ON_TOP_DESCRIPTION": "Navigatie, het adresveld en extensies staan in een balk boven in het venster, en in de zijbalk staan alleen tabbladen.",

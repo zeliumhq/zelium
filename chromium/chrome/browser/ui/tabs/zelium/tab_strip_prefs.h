@@ -47,6 +47,7 @@ inline void RegisterTabStripPrefs(user_prefs::PrefRegistrySyncable* registry) {
   registry->RegisterIntegerPref(kGlassPresetPref,
                                 static_cast<int>(GlassPreset::kArcFrost));
   registry->RegisterBooleanPref(kGlassLowGpuPref, false);
+  registry->RegisterBooleanPref(kGlassWindowPref, true);
   // See docs/top-bar.md.
   registry->RegisterBooleanPref(kToolbarOnTopPref, false);
   // See docs/sidebar-hide.md.

@@ -34,6 +34,13 @@ inline constexpr char kGlassPresetPref[] = "zelium.glass_preset";
 // resolution. "Reduced blur quality".
 inline constexpr char kGlassLowGpuPref[] = "zelium.glass_low_gpu";
 
+// A boolean pref of the profile: while frosted glass is on, the window itself
+// is glass too, where the compositor blurs what is behind it: the docked
+// sidebar, the top bar and the margins around the page show the desktop
+// blurred, the page stays opaque. True by default; it only counts while
+// kGlassEnabledPref is on. "Transparent window". See docs/glass.md.
+inline constexpr char kGlassWindowPref[] = "zelium.glass_window";
+
 }  // namespace zelium
 
 #endif  // CHROME_BROWSER_UI_TABS_ZELIUM_GLASS_PREFS_H_

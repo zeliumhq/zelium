@@ -16,7 +16,9 @@ zelium_frame_headers = [
   "zelium/glass_material.h",
   "zelium/hooks/app_menu_hooks.h",
   "zelium/hooks/browser_commands_hooks.h",
+  "zelium/hooks/browser_desktop_window_tree_host_linux_hooks.h",
   "zelium/hooks/browser_frame_view_hooks.h",
+  "zelium/hooks/browser_frame_view_linux_hooks.h",
   "zelium/hooks/browser_navigator_hooks.h",
   "zelium/hooks/browser_view_hooks.h",
   "zelium/hooks/browser_view_tabbed_layout_impl_hooks.h",
@@ -34,6 +36,7 @@ zelium_frame_headers = [
   "zelium/hooks/omnibox_view_views_hooks.h",
   "zelium/hooks/opaque_browser_frame_view_hooks.h",
   "zelium/hooks/tab_view_vertical_layout_hooks.h",
+  "zelium/hooks/themed_background_hooks.h",
   "zelium/hooks/toolbar_view_hooks.h",
   "zelium/hooks/vertical_new_tab_button_hooks.h",
   "zelium/hooks/vertical_tab_strip_region_view_hooks.h",
@@ -54,6 +57,7 @@ zelium_frame_headers = [
   "zelium/window_controls.h",
   "zelium/window_controls_bar_layout.h",
   "zelium/window_corners.h",
+  "zelium/window_glass.h",
   "zelium/workspace_switcher.h",
   "zelium/zen_mode_reveal.h",
 ]
@@ -103,6 +107,7 @@ zelium_frame_sources = [
   "zelium/unloaded_tabs.cc",
   "zelium/window_controls.cc",
   "zelium/window_corners.cc",
+  "zelium/window_glass.cc",
   "zelium/workspace_switcher.cc",
 ]
 

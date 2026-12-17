@@ -40,6 +40,7 @@
 #include "chrome/browser/ui/views/frame/zelium/top_bar_over_page.h"
 #include "chrome/browser/ui/views/frame/zelium/unloaded_tabs.h"
 #include "chrome/browser/ui/views/frame/zelium/window_controls.h"
+#include "chrome/browser/ui/views/frame/zelium/window_glass.h"
 #include "chrome/browser/ui/views/frame/zelium/zen_mode_reveal.h"
 #include "chrome/browser/ui/views/location_bar/location_bar_view.h"
 #include "chrome/browser/ui/views/tabs/organizer/organizer_tray_view.h"
@@ -327,6 +328,8 @@ void BrowserViewParts::PlaceTopContainer() {
     // then.
     top_container->DestroyLayer();
   }
+  // The bar frosts the page under it in a window of glass (window_glass.h).
+  UpdateTopBarGlass(*top_container, top_bar_hidden_);
   // Over the page and the floating sidebar, under the find bar; otherwise
   // where BrowserView put it. See browser_overlays.h.
   RestackOverlays();

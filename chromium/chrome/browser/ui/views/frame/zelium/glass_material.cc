@@ -25,6 +25,7 @@
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/frame/custom_corners_background.h"
 #include "chrome/browser/ui/views/frame/zelium/sidebar_surface.h"
+#include "chrome/browser/ui/views/frame/zelium/window_glass.h"
 #include "chrome/browser/ui/views/location_bar/location_bar_view.h"
 #include "components/prefs/pref_change_registrar.h"
 #include "components/prefs/pref_service.h"
@@ -69,6 +70,8 @@ struct GlassMaterial {
   bool enabled = false;
   GlassPreset preset = GlassPreset::kArcFrost;
   bool low_gpu = false;
+  // The window itself is glass too, where it can be (window_glass.h).
+  bool window = true;
 
   friend bool operator==(const GlassMaterial&, const GlassMaterial&) = default;
 };
@@ -88,6 +91,7 @@ GlassMaterial ReadGlassMaterial(const PrefService& prefs) {
       break;
   }
   material.low_gpu = prefs.GetBoolean(kGlassLowGpuPref);
+  material.window = prefs.GetBoolean(kGlassWindowPref);
   return material;
 }
 
@@ -289,7 +293,8 @@ class GlassMaterialWatcher : public views::ViewObserver {
       : browser_view_(browser_view) {
     pref_registrar_.Init(browser_view.GetProfile()->GetPrefs());
     for (const char* const pref :
-         {kGlassEnabledPref, kGlassPresetPref, kGlassLowGpuPref}) {
+         {kGlassEnabledPref, kGlassPresetPref, kGlassLowGpuPref,
+          kGlassWindowPref}) {
       pref_registrar_.Add(pref,
                           base::BindRepeating(&GlassMaterialWatcher::Update,
                                               base::Unretained(this)));
@@ -316,6 +321,9 @@ class GlassMaterialWatcher : public views::ViewObserver {
       return;
     }
     material_ = material;
+    // The window may start or stop being glass itself, and tells the
+    // platform window so before it repaints.
+    UpdateWindowGlass(*browser_view_, /*theme_changes=*/true);
     if (views::Widget* const widget = browser_view_->GetWidget()) {
       // What is glass takes its backdrop again as its theme changes
       // (UpdateFrostedGlass()), and what is painted over it, the tab rows,
@@ -445,6 +453,12 @@ const GlassMaterial* GetGlassMaterial(const views::View& view) {
 
 }  // namespace
 
+bool WantsWindowGlass(const BrowserView& browser_view) {
+  const GlassMaterialWatcher* const watcher =
+      browser_view.GetProperty(kGlassMaterialWatcherKey);
+  return watcher && watcher->material().enabled && watcher->material().window;
+}
+
 std::optional<GlassLook> GetGlassLook(const views::View& view,
                                       SkColor surface) {
   const GlassMaterial* const material = GetGlassMaterial(view);
@@ -498,7 +512,9 @@ bool IsOnFrostedGlass(const views::View& view) {
       return v->layer() && GetGlassMaterial(*v);
     }
   }
-  return false;
+  // Anything else in a window of glass, such as the docked sidebar, lies
+  // over the window's glass.
+  return IsWindowGlass(view);
 }
 
 void PaintFrostedSurface(gfx::Canvas& canvas,
@@ -619,6 +635,10 @@ void PaintFloatingCard(gfx::Canvas& canvas,
 bool PaintFrostedBackground(gfx::Canvas& canvas,
                             const views::View& view,
                             const SkPath& shape) {
+  // The top bar over the page in a window of glass frosts the page alone.
+  if (PaintTopBarGlass(canvas, view)) {
+    return true;
+  }
   if (!view.GetProperty(kGlassSurfaceKey) || !view.layer()) {
     return false;
   }

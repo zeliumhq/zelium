@@ -1,9 +1,11 @@
 # Frosted glass
 
-Patch `glass`. Most of the code is in
+Patches `glass`, `wayland-blur` and `window-glass`. Most of the code is in
 `chromium/chrome/browser/ui/views/frame/zelium/glass_material.{h,cc}` (the watcher and the
-painting), `chromium/ui/compositor/zelium_backdrop.h` (a layer's backdrop saturation) and
-`chromium/chrome/browser/ui/tabs/zelium/glass_prefs.h` (the prefs).
+painting), `zelium/window_glass.{h,cc}` (the window as glass, below),
+`chromium/ui/compositor/zelium_backdrop.h` (a layer's backdrop saturation),
+`chromium/ui/ozone/platform/wayland/host/zelium_background_effect_manager.{h,cc}` (the
+compositor's blur) and `chromium/chrome/browser/ui/tabs/zelium/glass_prefs.h` (the prefs).
 
 What floats over the page can be frosted glass instead of an opaque card: the page under it shows
 through, blurred and a little more vivid, with the surface's colour over it as a tint. It is the
@@ -18,10 +20,12 @@ by default: everything stays as solid as it was.
 - The powerbar's panel (powerbar.md).
 - The Ctrl+Tab preview (tab-cycling.md).
 
-What stays opaque: a docked sidebar, the window's frame and toolbar, the page cards, the built-in
-pages (the new tab page, Settings), menus and bubbles. The top bar of the window controls
-(frameless.md) is a bar across the top of the frame and not a card over the page, so it
-stays solid too; it belongs to the docked surface of phase 3 (below).
+- With "Transparent window" on, where the desktop's compositor can blur behind a window: the window
+  itself, the docked sidebar, the toolbar and the room around the page (below, "The window as
+  glass"), and the bars that slide over the page there.
+
+What stays opaque: the pages, also the built-in ones (the new tab page, Settings), menus and
+bubbles; and the docked sidebar, the frame and the toolbar where the window can't be glass.
 
 ## How it is drawn
 
@@ -82,10 +86,12 @@ Otherwise it is 1.
 | `zelium.glass_enabled` | bool | false (solid) |
 | `zelium.glass_preset` | int | 0 (Arc frost) |
 | `zelium.glass_low_gpu` | bool | false |
+| `zelium.glass_window` | bool | true (counts only with `glass_enabled`) |
 
 They are registered with the tab strip's prefs (`tab_strip_prefs.h`) and allowed in Settings
-(`zelium_prefs.h`). The Window group of Settings > Appearance > Layout has the toggle; the preset
-and the quality toggle show under it while it is on (`zelium_layout_page.html.ts`).
+(`zelium_prefs.h`). The Window group of Settings > Appearance > Layout has the toggle; the preset,
+"Transparent window" and the quality toggle show under it while it is on
+(`zelium_layout_page.html.ts`).
 
 `WatchGlassMaterial()` gives each browser window a watcher (`browser_view_parts.cc`, next to the
 corner style's). When a pref changes it keeps the new material and calls `Widget::ThemeChanged()`:
@@ -154,17 +160,153 @@ tab's chevron (tab_tree_views.cc) stays opaque.
   (`FloatingStripGlass::OnViewBoundsChanged()`).
 - Nothing changes visibility in `Layout()`; `RestackBrowserOverlays()` is untouched.
 
-## Phase 3: the docked sidebar
 
-The docked sidebar sits on the window's own surface, so its glass would blur the desktop and not
-the page: that is the compositor's blur (KWin's blur protocol, `ext-background-effect` on
-Wayland). Where it would go:
+## The window as glass
 
-- `UpdateFloatingStripGlass()` takes `floating`: a docked strip clears its glass there today. A
-  docked branch would ask the frame for the compositor's blur and paint the same
-  `PaintFrostedBackground()`.
-- Upstream already has the pieces of a blurred strip: `CustomCornersBackground::SetUseBackgroundBlur()`
-  (a fixed 5 DIP blur, unused), `VerticalTabStripBackgroundBlurBackdrop` and the macOS glass frame
-  (`features::IsGlassFrameEnabled()`).
-- `GlassLook` and `PaintFrostedSurface()` are independent of where the blur comes from; a new pref
-  (say `zelium.glass_docked`) would sit in `glass_prefs.h` next to the others.
+With glass on and "Transparent window" (`zelium.glass_window`, on by default, counts only while
+`zelium.glass_enabled` is on), a browser window with the sidebar surface is glass itself where the
+desktop's compositor blurs what is behind a window: the docked sidebar, the toolbar, the top bar
+and the room around the page show the desktop blurred, under the sidebar's colour as a tint. The
+pages stay opaque, the built-in ones too. `IsWindowGlass()` (`window_glass.h`) says whether a
+window is glass now:
+
+- the platform can blur behind it: the compositor announced `ext_background_effect_manager_v1`
+  with its `blur` capability, or it is Hyprland (`HYPRLAND_INSTANCE_SIGNATURE`), which blurs
+  translucent windows by its own rules, or the browser runs with `--zelium-force-window-glass`
+  (translucent, blurred or not, for trying it on another compositor);
+- it is not fullscreen;
+- the profile wants it (`WantsWindowGlass()`), and it has the sidebar surface.
+
+It is worked out as it is asked, from the prefs and the surface as they are now, as
+`IsOnFrostedGlass()` is. Elsewhere, on GNOME, KWin before the protocol, X11, Windows and macOS,
+the window stays exactly as solid as without glass, and what floats over the page keeps its own
+glass.
+
+### The protocol (`wayland-blur`)
+
+`ZeliumBackgroundEffectManager` binds `ext_background_effect_manager_v1` (staging, version 1)
+through `WaylandConnection`'s global objects, as the other managers are, and keeps whether its
+`capabilities` event had `blur`; the compositor sends it right after the bind, so during the
+connection's first roundtrip. Nobody else in Chromium uses the protocol.
+
+`WaylandSurface` keeps a blur region in its double-buffered `State`, next to the opaque region,
+and gives it to the compositor with the frame it belongs to (`ApplyPendingState()`):
+
+1. the first region that isn't empty creates the surface's `ext_background_effect_surface_v1`
+   (`get_background_effect`), once: the protocol has no second one for a surface;
+2. each region goes as a `wl_region` in the surface's coordinates, from pixels to DIP as the
+   opaque region does (`CreateAndAddRegion()`, the enclosed rects), and again when the scale
+   changes;
+3. an empty region sends `set_blur_region(NULL)`, which takes the blur away, and keeps the object;
+4. the object is a member declared after the `wl_surface`, so it is destroyed before it, as the
+   protocol asks.
+
+`ui::ZeliumBackgroundBlurExtension` (`ui/platform_window/extensions`, as
+`WaylandToplevelExtension` is) is the narrow way in: `SupportsBackgroundBlur()` and
+`SetBackgroundBlurRegion()` in pixels. `WaylandToplevelWindow` implements it.
+
+A compositor that changes its capabilities while the browser runs is followed at the next frame
+hints, as the window is resized or changes state.
+
+### The regions
+
+`BrowserDesktopWindowTreeHostLinux::UpdateFrameHints()` works out Chromium's opaque region and
+hands it to `UpdateWindowGlassHints()`. While the window is glass that makes, in whole DIP of the
+widget:
+
+- inside: the pixels whose middles lie in the frame's clip. For a restored window with the
+  client's frame that is `GetRestoredClipRegion()`, inside the frame's shadow, with each rounded
+  corner cut row by row (`round(r - sqrt(r² - (r - i - 0.5)²))` DIP of row `i`); maximized, tiled
+  or with the system's frame it is the whole widget.
+- pages: the web contents of each page shown (`ContentsContainerView::GetContentsBounds()`, inside
+  the card's outline), less a square as large as the card's corner radius at each of its corners.
+- opaque region: pages within inside, in pixels as the enclosed rects;
+- blur region: inside less the opaque region, in pixels as the enclosing rects. Rects in whole DIP
+  come back from Wayland's conversion as they were, so no strip is left unblurred along a page's
+  edge.
+
+The squares keep the opaque region off the page's rounded corners whatever their radius; the blur
+goes under them, and under the card's outline and the page's corners.
+
+While the window isn't glass the host's region stays and the blur region is taken away.
+
+The pages move without the host knowing: the sidebar slides, a split opens, the window's corner
+setting changes. `WindowGlass` watches the browser view, the `MultiContentsView` and its pages
+(bounds and visibility), and gives the platform window both regions again
+(`PlatformWindow::SetOpaqueRegion()` and the extension; not the host's `UpdateFrameHints()`,
+whose size constraints would go to the compositor on every frame of a slide). That happens in the
+layout, before the frame is drawn, and Wayland takes the regions with that frame.
+
+### The corners
+
+A window of glass is translucent to its edge, so its corners are what the frame's clip makes them.
+`UpdateWindowGlassCorners()` makes each corner as round as the desktop rounds a window (the Window
+corner radius setting, window-corners.md), and at least as round as Chromium's, all four of them:
+the page card is concentric with that. A corner a page reaches without a card concentric with it,
+as the page without Helium's rounded frame reaches the window's top and bottom right, keeps
+Chromium's: the page is opaque there and the frame's edge goes around it as before. The frame's
+shadow and its 1 px edge are painted around the clip (`PaintRestoredFrameBorderLinux()`), so they
+follow the corners and no shadow is painted inside the window.
+
+### One tint, nothing opaque under it
+
+- The frame (`OpaqueBrowserFrameView::OnPaint()`) has no frame colour and no theme images; it
+  paints its shadow and its edge, then the glass (`PaintWindowGlass()`): the sidebar's colour at
+  the preset's tint in the clip, or in its bounds while maximized. Without the sheen and the rim: as
+  large as the window they would wash out the sidebar.
+- `ThemedBackground::PaintBackground()` paints nothing and `GetBackgroundColor()` has none, as with
+  Helium's native frame materials. So the browser view's edge, the docked strip, the toolbar, the
+  top container, the room around the page (`MultiContentsBackgroundView`), a side panel's frame,
+  the bookmarks bar and a split's mini toolbar are transparent over the one tint.
+- The page cards' shadows are painted around the cards alone (`PaintPageShadows()`), not under
+  them.
+- Rows, tiles and the address field take their washes over glass: `IsOnFrostedGlass()` is true in
+  a window of glass outside the views that are glass of their own.
+- The docked strip has no backdrop of its own: what is behind it is the desktop, blurred by the
+  compositor.
+- A bar that slides over the page, the row of window controls (frameless.md) and the top bar of
+  "Hide the top bar too", frosts the page under it as the floating sidebar does
+  (`UpdateGlassOverPage()`): its layer blurs the part of the page cards under its row, which it
+  tints, with a hairline along the row's lower edge. Beside the cards it is transparent and the
+  window's glass shows, so nothing is tinted twice. The cards' tops under the controls' row are
+  not painted (`PaintPageCardTops()`): the page goes on under the frosted row. The top bar paints
+  none in any window: it slides over the card, whose top keeps its place (frameless.md).
+- An inactive window looks the same: the sidebar's colour doesn't change with activation.
+
+### Live
+
+A change of the prefs reaches `UpdateWindowGlass()` through `GlassMaterialWatcher`, and a change of
+the surface through `UpdateSidebarSurface()`; both work out whether the window is glass, give the
+platform window its regions and have the widget take its colours again
+(`Widget::ThemeChanged()`). A change of the window's state, frame, scale or size comes through the
+host's `UpdateFrameHints()`; when the window starts or stops being glass there, it takes its
+colours too and the frame repaints. Nothing changes in a `Layout()` but the regions.
+
+### Known limits
+
+- How strongly the desktop is blurred is the compositor's (KWin: System Settings > Desktop
+  Effects > Blur); the presets set the tint, and "Reduced blur quality" only the bars' and cards'
+  own blur.
+- `BrowserView::FrameColorsChanged()` gives the widget the sidebar's colour for what shows before
+  the views paint. On Linux `DesktopWindowTreeHostPlatform::SetBackgroundColor()` does nothing, so
+  none of it reaches a window of glass; it is left as it is (ui/color has no transparent colour
+  id, and a new one builds every user of `ui/color` again).
+- The text's colours stay those worked out over the opaque surface, as over the floating card.
+- Without viewporter at a fractional scale Wayland's buffer scale is rounded up, and a region may
+  be a DIP short at an edge.
+
+### Trying it
+
+On KDE Plasma 6.8, `WAYLAND_DEBUG=1` shows the bind and `set_blur_region`, and
+`--vmodule=zelium_background_effect_manager=1` logs the capabilities. The nested KWin 6.3 of the
+test VM has no `ext-background-effect`: there `--zelium-force-window-glass` shows the window
+translucent without a blur, which is enough for the painting and the regions.
+
+### What builds again
+
+`wayland-blur` builds the Wayland platform (`ui/ozone/platform/wayland`, about 170 files: its
+`wayland_object.h` and `wayland_surface.h` are widely included there) and links the components
+that depend on `ui/platform_window` again. `window-glass` touches four of Chromium's files
+(`browser_desktop_window_tree_host_linux.cc`, `browser_frame_view_linux.cc`,
+`opaque_browser_frame_view.cc`, `themed_background.cc`) through hooks headers of their own, and
+`browser_view.cc` does not build again.

@@ -1,0 +1,670 @@
+// Copyright 2026 The zelium Authors
+// You can use, redistribute, and/or modify this source code under
+// the terms of the GPL-3.0 license that can be found in the LICENSE file.
+
+#include "chrome/browser/ui/views/frame/zelium/window_glass.h"
+
+#include <algorithm>
+#include <cmath>
+#include <memory>
+#include <optional>
+#include <vector>
+
+#include "base/command_line.h"
+#include "base/functional/bind.h"
+#include "base/location.h"
+#include "base/memory/raw_ptr.h"
+#include "base/memory/weak_ptr.h"
+#include "base/numerics/safe_conversions.h"
+#include "base/scoped_multi_source_observation.h"
+#include "base/scoped_observation.h"
+#include "base/task/sequenced_task_runner.h"
+#include "cc/paint/paint_flags.h"
+#include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/ui/color/chrome_color_id.h"
+#include "chrome/browser/ui/views/frame/browser_frame_view.h"
+#include "chrome/browser/ui/views/frame/browser_view.h"
+#include "chrome/browser/ui/views/frame/browser_widget.h"
+#include "chrome/browser/ui/views/frame/contents_container_view.h"
+#include "chrome/browser/ui/views/frame/multi_contents_view.h"
+#include "chrome/browser/ui/views/frame/zelium/glass_material.h"
+#include "chrome/browser/ui/views/frame/zelium/sidebar_surface.h"
+#include "chrome/browser/ui/views/frame/zelium/window_corners.h"
+#include "chrome/common/pref_names.h"
+#include "components/prefs/pref_change_registrar.h"
+#include "components/prefs/pref_service.h"
+#include "third_party/skia/include/core/SkPath.h"
+#include "third_party/skia/include/core/SkRRect.h"
+#include "third_party/skia/include/core/SkRect.h"
+#include "third_party/skia/include/core/SkRegion.h"
+#include "third_party/skia/include/pathops/SkPathOps.h"
+#include "ui/base/class_property.h"
+#include "ui/color/color_provider.h"
+#include "ui/compositor/layer.h"
+#include "ui/gfx/canvas.h"
+#include "ui/gfx/geometry/rect.h"
+#include "ui/gfx/geometry/rect_conversions.h"
+#include "ui/gfx/geometry/rect_f.h"
+#include "ui/gfx/geometry/rounded_corners_f.h"
+#include "ui/gfx/geometry/skia_conversions.h"
+#include "ui/gfx/scoped_canvas.h"
+#include "ui/views/view.h"
+#include "ui/views/view_observer.h"
+#include "ui/views/widget/widget.h"
+
+#if BUILDFLAG(IS_LINUX)
+#include "ui/aura/window.h"
+#include "ui/aura/window_tree_host_platform.h"
+#include "ui/platform_window/extensions/zelium_background_blur_extension.h"
+#include "ui/platform_window/platform_window.h"
+#endif
+
+namespace zelium {
+
+class TopBarGlass;
+class WindowGlass;
+
+}  // namespace zelium
+
+DEFINE_UI_CLASS_PROPERTY_TYPE(zelium::TopBarGlass*)
+DEFINE_UI_CLASS_PROPERTY_TYPE(zelium::WindowGlass*)
+
+namespace zelium {
+
+namespace {
+
+BrowserView* FindBrowserView(const views::View& view) {
+  const views::Widget* const widget = view.GetWidget();
+  return widget ? BrowserView::GetBrowserViewForNativeWindow(
+                      widget->GetNativeWindow())
+                : nullptr;
+}
+
+// The pixels of the window, in DIP, whose middles lie in `rrect`, a rect with
+// circular corners: whole rows less a few DIP at each end in the corners.
+SkRegion GetPixelsIn(const SkRRect& rrect) {
+  const SkIRect bounds = rrect.rect().round();
+  SkRegion region(bounds);
+  struct Corner {
+    SkRRect::Corner corner;
+    bool left;
+    bool upper;
+  };
+  for (const Corner& corner :
+       {Corner{SkRRect::kUpperLeft_Corner, true, true},
+        Corner{SkRRect::kUpperRight_Corner, false, true},
+        Corner{SkRRect::kLowerLeft_Corner, true, false},
+        Corner{SkRRect::kLowerRight_Corner, false, false}}) {
+    const float radius = rrect.radii(corner.corner).x();
+    for (int row = 0; row < radius; ++row) {
+      // How far in the arc is at the row's middle.
+      const float from_centre = radius - (row + 0.5f);
+      const int cut = base::ClampRound(
+          radius - std::sqrt(std::max(0.0f, radius * radius -
+                                                from_centre * from_centre)));
+      if (cut <= 0) {
+        // Further rows are cut less.
+        break;
+      }
+      region.op(
+          SkIRect::MakeXYWH(corner.left ? bounds.left() : bounds.right() - cut,
+                            corner.upper ? bounds.top() + row
+                                         : bounds.bottom() - 1 - row,
+                            cut, 1),
+          SkRegion::kDifference_Op);
+    }
+  }
+  return region;
+}
+
+// The pages of the window of `browser_view` that are opaque for certain, in
+// the widget's coordinates, in DIP: the web contents in each page card, or
+// in the page that fills the contents area, less a square as large as the
+// card's corners at each corner of a card, which a corner radius that changes
+// before the region follows it stays within.
+SkRegion GetOpaquePages(BrowserView& browser_view) {
+  SkRegion pages;
+  const MultiContentsView* const contents = browser_view.multi_contents_view();
+  if (!contents || !contents->IsDrawn()) {
+    return pages;
+  }
+  for (const ContentsContainerView* const page :
+       contents->contents_container_views()) {
+    if (!page || !page->IsDrawn()) {
+      continue;
+    }
+    const gfx::Rect bounds =
+        page->ConvertRectToWidget(page->GetContentsBounds());
+    if (bounds.IsEmpty()) {
+      continue;
+    }
+    SkRegion page_region(gfx::RectToSkIRect(bounds));
+    const int radius = std::min(
+        {GetPageCardRadiusOf(*page), bounds.width() / 2, bounds.height() / 2});
+    if (radius > 0) {
+      for (const SkIRect& corner :
+           {SkIRect::MakeXYWH(bounds.x(), bounds.y(), radius, radius),
+            SkIRect::MakeXYWH(bounds.right() - radius, bounds.y(), radius,
+                              radius),
+            SkIRect::MakeXYWH(bounds.x(), bounds.bottom() - radius, radius,
+                              radius),
+            SkIRect::MakeXYWH(bounds.right() - radius,
+                              bounds.bottom() - radius, radius, radius)}) {
+        page_region.op(corner, SkRegion::kDifference_Op);
+      }
+    }
+    pages.op(page_region, SkRegion::kUnion_Op);
+  }
+  return pages;
+}
+
+std::vector<gfx::Rect> ToPixels(const SkRegion& region_dip,
+                                float scale,
+                                bool enclosing) {
+  std::vector<gfx::Rect> rects;
+  for (SkRegion::Iterator it(region_dip); !it.done(); it.next()) {
+    const gfx::Rect rect = gfx::SkIRectToRect(it.rect());
+    rects.push_back(enclosing ? gfx::ScaleToEnclosingRect(rect, scale)
+                              : gfx::ScaleToEnclosedRect(rect, scale));
+  }
+  return rects;
+}
+
+// The page cards of the window of `browser_view` under `rect`, in `view`'s
+// coordinates: where the page shows under it. A card's shape reaches far
+// enough down to cover the rect; the page that fills the contents area
+// without a card is a plain rect.
+SkPath GetPageUnder(BrowserView& browser_view,
+                    const views::View& view,
+                    const gfx::Rect& rect) {
+  SkPath pages;
+  if (rect.IsEmpty()) {
+    return pages;
+  }
+  const MultiContentsView* const contents = browser_view.multi_contents_view();
+  if (!contents || !contents->IsDrawn()) {
+    return pages;
+  }
+  const gfx::RectF area = views::View::ConvertRectToTarget(
+      contents, &view, gfx::RectF(contents->GetLocalBounds()));
+  const std::optional<PageCards> cards = FindPageCards(browser_view);
+  if (!cards) {
+    pages = SkPath::Rect(gfx::RectFToSkRect(area));
+  } else {
+    SkOpBuilder builder;
+    for (const PageCardTop& card : cards->cards) {
+      gfx::RectF shape = views::View::ConvertRectToTarget(
+          &browser_view, &view,
+          gfx::RectF(card.left, card.top, card.right - card.left, 0));
+      shape.set_height(std::max(0.0f, area.bottom() - shape.y()));
+      builder.add(SkPath::RRect(SkRRect::MakeRectXY(gfx::RectFToSkRect(shape),
+                                                    card.radius, card.radius)),
+                  kUnion_SkPathOp);
+    }
+    if (!builder.resolve(&pages)) {
+      return SkPath();
+    }
+  }
+  SkPath under;
+  if (!Op(pages, SkPath::Rect(gfx::RectToSkRect(rect)), kIntersect_SkPathOp,
+          &under)) {
+    return SkPath();
+  }
+  return under;
+}
+
+}  // namespace
+
+// The glass of one browser window, owned by its BrowserView: what the
+// platform window allows (UpdateWindowGlassHints()), whether the window is
+// glass, and the hints that follow the pages as they move.
+class WindowGlass : public views::ViewObserver {
+ public:
+  explicit WindowGlass(BrowserView& browser_view)
+      : browser_view_(&browser_view) {
+    observations_.AddObservation(&browser_view);
+    pref_registrar_.Init(browser_view.GetProfile()->GetPrefs());
+    // The window's corners and the page cards' follow the setting; the
+    // cards take theirs first (window_corners.h), in a task of their own.
+    pref_registrar_.Add(
+        prefs::kZeliumWindowCornerRadius,
+        base::BindRepeating(&WindowGlass::OnCornerRadiusChanged,
+                            base::Unretained(this)));
+  }
+  WindowGlass(const WindowGlass&) = delete;
+  WindowGlass& operator=(const WindowGlass&) = delete;
+  ~WindowGlass() override = default;
+
+  // Whether the platform window can be glass now.
+  bool IsAllowed() const { return supported_ && !fullscreen_; }
+
+  // Whether it is glass as the hints have it (UpdateState()).
+  bool glass() const { return glass_; }
+
+  // What the platform window tells the host, and the opaque region the host
+  // worked out for it, which the window has while it isn't glass.
+  void SetHostHints(bool supported,
+                    bool fullscreen,
+                    float scale,
+                    bool showing_frame,
+                    const std::vector<gfx::Rect>& opaque_region) {
+    supported_ = supported;
+    fullscreen_ = fullscreen;
+    scale_ = scale;
+    showing_frame_ = showing_frame;
+    host_opaque_region_ = opaque_region;
+    has_host_hints_ = true;
+    ObservePages();
+  }
+
+  // Works out whether the window is glass now; returns whether that changed.
+  bool UpdateState() {
+    const bool glass = IsWindowGlass(browser_view_);
+    if (glass == glass_) {
+      return false;
+    }
+    glass_ = glass;
+    return true;
+  }
+
+  // The window's opaque region, and its blur region: the host's and none
+  // while it isn't glass, else the pages and all the rest of the window
+  // inside its frame's shadow and rounded corners, in pixels.
+  void GetRegions(std::vector<gfx::Rect>& opaque_region,
+                  std::optional<std::vector<gfx::Rect>>& blur_region) {
+    blur_region.reset();
+    if (!glass_ || !browser_view_) {
+      opaque_region = host_opaque_region_;
+      return;
+    }
+    BrowserFrameView* const frame = GetFrameView();
+    if (!frame) {
+      opaque_region = host_opaque_region_;
+      return;
+    }
+    // In DIP, whose rects the platform's pixels round-trip to: Wayland
+    // takes the regions in DIP, as the enclosed rects of what it gets.
+    const SkRRect clip = showing_frame_
+                             ? frame->GetRestoredClipRegion()
+                             : SkRRect::MakeRect(gfx::RectToSkRect(
+                                   frame->GetLocalBounds()));
+    if (clip != last_clip_) {
+      // The frame paints the glass in the clip (PaintWindowGlass()).
+      last_clip_ = clip;
+      frame->SchedulePaint();
+    }
+    const SkRegion inside = GetPixelsIn(clip);
+    SkRegion opaque = GetOpaquePages(*browser_view_);
+    opaque.op(inside, SkRegion::kIntersect_Op);
+    SkRegion blur = inside;
+    blur.op(opaque, SkRegion::kDifference_Op);
+    opaque_region = ToPixels(opaque, scale_, /*enclosing=*/false);
+    blur_region = ToPixels(blur, scale_, /*enclosing=*/true);
+  }
+
+#if BUILDFLAG(IS_LINUX)
+  // Gives the platform window the regions of now.
+  void ApplyRegions() {
+    if (!has_host_hints_) {
+      return;
+    }
+    ui::PlatformWindow* const window = GetPlatformWindow();
+    if (!window) {
+      return;
+    }
+    std::vector<gfx::Rect> opaque_region;
+    std::optional<std::vector<gfx::Rect>> blur_region;
+    GetRegions(opaque_region, blur_region);
+    window->SetOpaqueRegion(std::move(opaque_region));
+    if (ui::ZeliumBackgroundBlurExtension* const blur =
+            ui::GetZeliumBackgroundBlurExtension(*window)) {
+      blur->SetBackgroundBlurRegion(std::move(blur_region));
+    }
+  }
+#else
+  void ApplyRegions() {}
+#endif
+
+  // The window takes its colours again as it starts or stops being glass.
+  void Repaint(bool theme_change) {
+    if (!browser_view_) {
+      return;
+    }
+    if (views::Widget* const widget = browser_view_->GetWidget();
+        widget && theme_change) {
+      widget->ThemeChanged();
+    }
+    browser_view_->SchedulePaint();
+    if (BrowserFrameView* const frame = GetFrameView()) {
+      frame->SchedulePaint();
+    }
+  }
+
+  // views::ViewObserver:
+  void OnViewBoundsChanged(views::View* observed_view) override {
+    if (glass_) {
+      ApplyRegions();
+    }
+  }
+  void OnViewVisibilityChanged(views::View* observed_view,
+                               views::View* starting_view,
+                               bool visible) override {
+    if (glass_) {
+      ApplyRegions();
+    }
+  }
+  void OnViewIsDeleting(views::View* observed_view) override {
+    observations_.RemoveObservation(observed_view);
+    if (observed_view == browser_view_) {
+      observations_.RemoveAllObservations();
+      pref_registrar_.RemoveAll();
+      browser_view_ = nullptr;
+    }
+  }
+
+ private:
+  BrowserFrameView* GetFrameView() const {
+    BrowserWidget* const widget =
+        browser_view_ ? browser_view_->browser_widget() : nullptr;
+    return widget ? widget->GetFrameView() : nullptr;
+  }
+
+  // The pages and what they are in, as the layout moves them.
+  void ObservePages() {
+    MultiContentsView* const contents =
+        browser_view_ ? browser_view_->multi_contents_view() : nullptr;
+    if (!contents || observing_pages_) {
+      return;
+    }
+    observing_pages_ = true;
+    observations_.AddObservation(contents);
+    for (ContentsContainerView* const page :
+         contents->contents_container_views()) {
+      if (page) {
+        observations_.AddObservation(page);
+      }
+    }
+  }
+
+  void OnCornerRadiusChanged() {
+    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, base::BindOnce(&WindowGlass::AfterCornerRadiusChanged,
+                                  weak_factory_.GetWeakPtr()));
+  }
+  void AfterCornerRadiusChanged() {
+    if (glass_) {
+      ApplyRegions();
+    }
+  }
+
+#if BUILDFLAG(IS_LINUX)
+  ui::PlatformWindow* GetPlatformWindow() const {
+    views::Widget* const widget =
+        browser_view_ ? browser_view_->GetWidget() : nullptr;
+    aura::Window* const window = widget ? widget->GetNativeWindow() : nullptr;
+    if (!window || !window->GetHost()) {
+      return nullptr;
+    }
+    aura::WindowTreeHostPlatform* const host =
+        aura::WindowTreeHostPlatform::GetHostForWindow(window);
+    return host ? host->platform_window() : nullptr;
+  }
+#endif
+
+  raw_ptr<BrowserView> browser_view_;
+  bool supported_ = false;
+  bool fullscreen_ = false;
+  float scale_ = 1.0f;
+  bool showing_frame_ = false;
+  bool has_host_hints_ = false;
+  std::vector<gfx::Rect> host_opaque_region_;
+  bool glass_ = false;
+  bool observing_pages_ = false;
+  SkRRect last_clip_;
+  PrefChangeRegistrar pref_registrar_;
+  base::ScopedMultiSourceObservation<views::View, views::ViewObserver>
+      observations_{this};
+  base::WeakPtrFactory<WindowGlass> weak_factory_{this};
+};
+
+// The glass of the top bar while it slides over the page, owned by its top
+// container: follows the container's bounds and the theme.
+class TopBarGlass : public views::ViewObserver {
+ public:
+  explicit TopBarGlass(views::View& top_container)
+      : top_container_(&top_container) {
+    observation_.Observe(&top_container);
+    Update();
+  }
+  TopBarGlass(const TopBarGlass&) = delete;
+  TopBarGlass& operator=(const TopBarGlass&) = delete;
+  ~TopBarGlass() override {
+    // No backdrop at all once it is back above the page. Not as the
+    // container is deleted, which has taken its layer.
+    if (views::View* const top_container = top_container_.get()) {
+      UpdateGlassOverPage(*top_container, gfx::Rect());
+    }
+  }
+
+  void Update() {
+    if (views::View* const top_container = top_container_.get()) {
+      UpdateGlassOverPage(*top_container, top_container->GetLocalBounds());
+    }
+  }
+
+  // views::ViewObserver:
+  void OnViewBoundsChanged(views::View* observed_view) override { Update(); }
+  void OnViewThemeChanged(views::View* observed_view) override { Update(); }
+  void OnViewIsDeleting(views::View* observed_view) override {
+    observation_.Reset();
+    top_container_ = nullptr;
+  }
+
+ private:
+  raw_ptr<views::View> top_container_;
+  base::ScopedObservation<views::View, views::ViewObserver> observation_{this};
+};
+
+namespace {
+
+DEFINE_OWNED_UI_CLASS_PROPERTY_KEY(WindowGlass, kWindowGlassKey)
+DEFINE_OWNED_UI_CLASS_PROPERTY_KEY(TopBarGlass, kTopBarGlassKey)
+
+}  // namespace
+
+bool IsWindowGlass(const BrowserView* browser_view) {
+  if (!browser_view) {
+    return false;
+  }
+  const WindowGlass* const glass = browser_view->GetProperty(kWindowGlassKey);
+  return glass && glass->IsAllowed() && WantsWindowGlass(*browser_view) &&
+         UsesSidebarSurface(browser_view);
+}
+
+bool IsWindowGlass(const views::View& view) {
+  return IsWindowGlass(FindBrowserView(view));
+}
+
+#if BUILDFLAG(IS_LINUX)
+void UpdateWindowGlassHints(BrowserView& browser_view,
+                            ui::PlatformWindow& window,
+                            float scale,
+                            bool showing_frame,
+                            bool fullscreen,
+                            std::vector<gfx::Rect>& opaque_region) {
+  WindowGlass* glass = browser_view.GetProperty(kWindowGlassKey);
+  if (!glass) {
+    glass = browser_view.SetProperty(
+        kWindowGlassKey, std::make_unique<WindowGlass>(browser_view));
+  }
+  ui::ZeliumBackgroundBlurExtension* const blur =
+      ui::GetZeliumBackgroundBlurExtension(window);
+  const bool supported =
+      (blur && blur->SupportsBackgroundBlur()) ||
+      base::CommandLine::ForCurrentProcess()->HasSwitch(
+          kForceWindowGlassSwitch);
+  glass->SetHostHints(supported, fullscreen, scale, showing_frame,
+                      opaque_region);
+  const bool changed = glass->UpdateState();
+  std::optional<std::vector<gfx::Rect>> blur_region;
+  glass->GetRegions(opaque_region, blur_region);
+  if (blur) {
+    blur->SetBackgroundBlurRegion(std::move(blur_region));
+  }
+  if (changed) {
+    glass->Repaint(/*theme_change=*/true);
+  }
+}
+#endif
+
+void UpdateWindowGlass(BrowserView& browser_view, bool theme_changes) {
+  WindowGlass* const glass = browser_view.GetProperty(kWindowGlassKey);
+  if (!glass) {
+    return;
+  }
+  const bool changed = glass->UpdateState();
+  glass->ApplyRegions();
+  if (changed) {
+    glass->Repaint(/*theme_change=*/!theme_changes);
+  }
+}
+
+void UpdateWindowGlassCorners(BrowserView* browser_view,
+                              gfx::RoundedCornersF& corners) {
+  // Rounded at the top only while restored with the client's frame, not
+  // tiled.
+  if (corners.upper_left() <= 0.0f || !IsWindowGlass(browser_view)) {
+    return;
+  }
+  const float radius =
+      std::max(corners.upper_left(),
+               static_cast<float>(GetRadiusInWindowCorner(browser_view, 0)));
+  // A corner a page reaches, as the page without its card does, keeps
+  // Chromium's: the page is opaque there and squarer than the desktop's
+  // corner, and the frame's edge goes around it as it always did. A card
+  // concentric with the corner, or further in, leaves it to the glass.
+  const gfx::RectF window(
+      browser_view->ConvertRectToWidget(browser_view->GetLocalBounds()));
+  bool reached[4] = {};  // Upper left, upper right, lower right, lower left.
+  if (const MultiContentsView* const contents =
+          browser_view->multi_contents_view();
+      contents && contents->IsDrawn()) {
+    for (const ContentsContainerView* const page :
+         contents->contents_container_views()) {
+      if (!page || !page->IsDrawn()) {
+        continue;
+      }
+      const gfx::RectF card(page->ConvertRectToWidget(page->GetLocalBounds()));
+      const float card_radius =
+          static_cast<float>(std::max(0, GetPageCardRadiusOf(*page)));
+      // Whether the card's corner, whose arc is centred `dx` and `dy` further
+      // in than the window's, lies outside the window's arc.
+      const auto outside = [&](float dx, float dy) {
+        dx = std::max(0.0f, dx);
+        dy = std::max(0.0f, dy);
+        return std::hypot(dx, dy) + card_radius > radius + 0.5f;
+      };
+      const float left = window.x() + radius - (card.x() + card_radius);
+      const float right = (card.right() - card_radius) - (window.right() - radius);
+      const float top = window.y() + radius - (card.y() + card_radius);
+      const float bottom =
+          (card.bottom() - card_radius) - (window.bottom() - radius);
+      reached[0] |= outside(left, top);
+      reached[1] |= outside(right, top);
+      reached[2] |= outside(right, bottom);
+      reached[3] |= outside(left, bottom);
+    }
+  }
+  corners = gfx::RoundedCornersF(
+      reached[0] ? corners.upper_left() : radius,
+      reached[1] ? corners.upper_right() : radius,
+      reached[2] ? corners.lower_right() : radius,
+      reached[3] ? corners.lower_left() : radius);
+}
+
+bool PaintWindowGlass(gfx::Canvas& canvas,
+                      const views::View& frame,
+                      const SkPath& shape) {
+  const ui::ColorProvider* const color_provider = frame.GetColorProvider();
+  if (!color_provider || !IsWindowGlass(frame)) {
+    return false;
+  }
+  const SkColor surface = color_provider->GetColor(kColorZeliumSidebar);
+  const std::optional<GlassLook> look = GetGlassLook(frame, surface);
+  if (!look) {
+    return false;
+  }
+  // The tint alone: the frame's edge is its own, and a sheen as large as the
+  // window would wash out the sidebar under it.
+  cc::PaintFlags flags;
+  flags.setAntiAlias(true);
+  flags.setColor(SkColorSetA(surface, look->tint_alpha));
+  canvas.DrawPath(shape, flags);
+  return true;
+}
+
+void UpdateGlassOverPage(views::View& bar, const gfx::Rect& row) {
+  ui::Layer* const layer = bar.layer();
+  if (!layer) {
+    return;
+  }
+  BrowserView* const browser_view = FindBrowserView(bar);
+  const ui::ColorProvider* const color_provider = bar.GetColorProvider();
+  std::optional<GlassLook> look;
+  SkPath shape;
+  if (browser_view && color_provider && IsWindowGlass(browser_view)) {
+    shape = GetPageUnder(*browser_view, bar, row);
+    if (!shape.isEmpty()) {
+      look = GetGlassLook(bar, color_provider->GetColor(kColorZeliumSidebar));
+    }
+  }
+  ApplyFrostedGlassToLayer(*layer, shape, look);
+}
+
+bool PaintGlassOverPage(gfx::Canvas& canvas,
+                        const views::View& bar,
+                        const gfx::Rect& row) {
+  BrowserView* const browser_view = FindBrowserView(bar);
+  const ui::ColorProvider* const color_provider = bar.GetColorProvider();
+  if (!browser_view || !color_provider || !IsWindowGlass(browser_view)) {
+    return false;
+  }
+  const SkPath shape = GetPageUnder(*browser_view, bar, row);
+  const SkColor surface = color_provider->GetColor(kColorZeliumSidebar);
+  const std::optional<GlassLook> look = GetGlassLook(bar, surface);
+  if (shape.isEmpty() || !look) {
+    // Beside the page the window's own glass shows.
+    return true;
+  }
+  gfx::ScopedCanvas scoped_canvas(&canvas);
+  canvas.ClipPath(shape, /*do_anti_alias=*/true);
+  // The tint over the page the layer blurred, as the window's glass beside
+  // it has over the desktop.
+  canvas.DrawColor(SkColorSetA(surface, look->tint_alpha));
+  // The row's lower edge over the page, as the floating sidebar's hairline.
+  canvas.FillRect(gfx::Rect(row.x(), row.bottom() - 1, row.width(), 1),
+                  SkColorSetA(SK_ColorBLACK,
+                              base::ClampRound<SkAlpha>(
+                                  look->hairline_alpha * SK_AlphaOPAQUE)));
+  return true;
+}
+
+void UpdateTopBarGlass(views::View& top_container, bool over_page) {
+  if (!over_page) {
+    top_container.ClearProperty(kTopBarGlassKey);
+    return;
+  }
+  if (TopBarGlass* const glass = top_container.GetProperty(kTopBarGlassKey)) {
+    glass->Update();
+    return;
+  }
+  top_container.SetProperty(kTopBarGlassKey,
+                            std::make_unique<TopBarGlass>(top_container));
+}
+
+bool PaintTopBarGlass(gfx::Canvas& canvas, const views::View& view) {
+  return view.GetProperty(kTopBarGlassKey) &&
+         PaintGlassOverPage(canvas, view, view.GetLocalBounds());
+}
+
+}  // namespace zelium

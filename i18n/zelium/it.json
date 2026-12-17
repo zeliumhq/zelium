@@ -23,6 +23,8 @@
   "IDS_SETTINGS_ZELIUM_GLASS_PRESET_ARC_FROST": "Brina Arc",
   "IDS_SETTINGS_ZELIUM_GLASS_PRESET_SUBTLE": "Leggero",
   "IDS_SETTINGS_ZELIUM_GLASS_PRESET_HEAVY": "Intenso",
+  "IDS_SETTINGS_ZELIUM_GLASS_WINDOW": "Finestra trasparente",
+  "IDS_SETTINGS_ZELIUM_GLASS_WINDOW_DESCRIPTION": "Sfoca il desktop dietro la barra laterale e intorno alla pagina. Le pagine restano opache.",
   "IDS_SETTINGS_ZELIUM_GLASS_LOW_GPU": "Sfocatura di qualità ridotta",
   "IDS_SETTINGS_ZELIUM_GLASS_LOW_GPU_DESCRIPTION": "Sfoca una copia ridotta della pagina. Più leggero per le schede grafiche lente.",
   "IDS_SETTINGS_ZELIUM_TOOLBAR_ON_TOP_DESCRIPTION": "Mostra navigazione, campo dell'indirizzo ed estensioni in una barra nella parte superiore della finestra e solo le schede nella barra laterale.",

@@ -23,6 +23,8 @@
   "IDS_SETTINGS_ZELIUM_GLASS_PRESET_ARC_FROST": "Arc-Frost",
   "IDS_SETTINGS_ZELIUM_GLASS_PRESET_SUBTLE": "Dezent",
   "IDS_SETTINGS_ZELIUM_GLASS_PRESET_HEAVY": "Stark",
+  "IDS_SETTINGS_ZELIUM_GLASS_WINDOW": "Transparentes Fenster",
+  "IDS_SETTINGS_ZELIUM_GLASS_WINDOW_DESCRIPTION": "Den Desktop hinter der Seitenleiste und um die Seite herum verschwommen zeigen. Seiten bleiben deckend.",
   "IDS_SETTINGS_ZELIUM_GLASS_LOW_GPU": "Geringere Unschärfequalität",
   "IDS_SETTINGS_ZELIUM_GLASS_LOW_GPU_DESCRIPTION": "Eine verkleinerte Kopie der Seite weichzeichnen. Schont langsamere Grafikkarten.",
   "IDS_SETTINGS_ZELIUM_TOOLBAR_ON_TOP_DESCRIPTION": "Navigation, Adressfeld und Erweiterungen in einer Leiste am oberen Fensterrand, in der Seitenleiste nur Tabs.",

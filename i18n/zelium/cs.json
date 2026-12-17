@@ -23,6 +23,8 @@
   "IDS_SETTINGS_ZELIUM_GLASS_PRESET_ARC_FROST": "Námraza Arc",
   "IDS_SETTINGS_ZELIUM_GLASS_PRESET_SUBTLE": "Jemné",
   "IDS_SETTINGS_ZELIUM_GLASS_PRESET_HEAVY": "Silné",
+  "IDS_SETTINGS_ZELIUM_GLASS_WINDOW": "Průhledné okno",
+  "IDS_SETTINGS_ZELIUM_GLASS_WINDOW_DESCRIPTION": "Rozmazat plochu za postranním panelem a kolem stránky. Stránky zůstávají neprůhledné.",
   "IDS_SETTINGS_ZELIUM_GLASS_LOW_GPU": "Nižší kvalita rozmazání",
   "IDS_SETTINGS_ZELIUM_GLASS_LOW_GPU_DESCRIPTION": "Rozmazávat zmenšenou kopii stránky. Šetrnější k pomalejší grafice.",
   "IDS_SETTINGS_ZELIUM_TOOLBAR_ON_TOP_DESCRIPTION": "Navigace, pole adresy a rozšíření jsou na liště v horní části okna a v postranním panelu zůstanou jen karty.",

@@ -23,6 +23,8 @@
   "IDS_SETTINGS_ZELIUM_GLASS_PRESET_ARC_FROST": "Іній Arc",
   "IDS_SETTINGS_ZELIUM_GLASS_PRESET_SUBTLE": "Легке",
   "IDS_SETTINGS_ZELIUM_GLASS_PRESET_HEAVY": "Щільне",
+  "IDS_SETTINGS_ZELIUM_GLASS_WINDOW": "Прозоре вікно",
+  "IDS_SETTINGS_ZELIUM_GLASS_WINDOW_DESCRIPTION": "Розмивати робочий стіл за бічною панеллю й навколо сторінки. Сторінки лишаються непрозорими.",
   "IDS_SETTINGS_ZELIUM_GLASS_LOW_GPU": "Спрощене розмиття",
   "IDS_SETTINGS_ZELIUM_GLASS_LOW_GPU_DESCRIPTION": "Розмивати зменшену копію сторінки. Легше для слабкої відеокарти.",
   "IDS_SETTINGS_ZELIUM_TOOLBAR_ON_TOP_DESCRIPTION": "Навігація, адресний рядок і розширення розташовані на панелі вздовж верхнього краю вікна, а в бічній панелі залишаються тільки вкладки.",

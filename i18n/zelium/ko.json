@@ -23,6 +23,8 @@
   "IDS_SETTINGS_ZELIUM_GLASS_PRESET_ARC_FROST": "Arc 프로스트",
   "IDS_SETTINGS_ZELIUM_GLASS_PRESET_SUBTLE": "은은하게",
   "IDS_SETTINGS_ZELIUM_GLASS_PRESET_HEAVY": "강하게",
+  "IDS_SETTINGS_ZELIUM_GLASS_WINDOW": "투명한 창",
+  "IDS_SETTINGS_ZELIUM_GLASS_WINDOW_DESCRIPTION": "사이드바 뒤와 페이지 주변의 데스크톱을 흐리게 보여 줍니다. 페이지는 불투명하게 유지됩니다.",
   "IDS_SETTINGS_ZELIUM_GLASS_LOW_GPU": "흐림 품질 낮추기",
   "IDS_SETTINGS_ZELIUM_GLASS_LOW_GPU_DESCRIPTION": "축소한 페이지를 흐리게 처리합니다. 느린 그래픽에서 부담이 적습니다.",
   "IDS_SETTINGS_ZELIUM_TOOLBAR_ON_TOP_DESCRIPTION": "탐색, 주소 입력란, 확장 프로그램을 창 상단의 막대에 두고 사이드바에는 탭만 표시합니다.",

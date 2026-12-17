@@ -32,9 +32,11 @@ class View;
 // ui/compositor/zelium_backdrop.h), then paints the surface's colour over
 // that as a tint, a sheen from the top left corner and a rim of light along
 // the edge. The floating sidebar card, the powerbar and the Ctrl+Tab preview
-// have it; a docked sidebar, the window's frame and the built-in pages stay
-// opaque. The prefs are in chrome/browser/ui/tabs/zelium/glass_prefs.h;
-// solid is the default. See docs/glass.md.
+// have it. The window itself, with its docked sidebar, is glass too where the
+// desktop's compositor can blur behind it (window_glass.h), and opaque
+// elsewhere; the pages stay opaque. The prefs are in
+// chrome/browser/ui/tabs/zelium/glass_prefs.h; solid is the default. See
+// docs/glass.md.
 namespace zelium {
 
 // How frosted glass looks over one surface: from the window's preset, and
@@ -68,6 +70,11 @@ struct GlassLook {
 // Each window has its profile's material.
 void WatchGlassMaterial(BrowserView& browser_view);
 
+// Whether the profile of `browser_view` wants the window itself to be glass
+// (kGlassEnabledPref and kGlassWindowPref). Whether it is depends on more,
+// see IsWindowGlass() in window_glass.h.
+bool WantsWindowGlass(const BrowserView& browser_view);
+
 // The look of frosted glass over a surface of `surface`, its colour without
 // glass, in the window `view` is in; none while that window's material is
 // solid, or `view` is in no browser window.
@@ -95,11 +102,13 @@ std::optional<GlassLook> UpdateFrostedGlass(views::View& view,
                                             const SkPath& shape,
                                             SkColor surface);
 
-// Whether `view`, or a view it is in, is glass now (UpdateFrostedGlass()):
-// what it paints lies over the glass and not over the opaque surface, so a
-// fill meant to look the same over both is translucent. Follows the material
-// at once, before the view that is glass has taken its backdrop again: as
-// the theme changes, a view's children take their colours before it does.
+// Whether `view`, or a view it is in, is glass now (UpdateFrostedGlass()),
+// or lies in a window that is glass (IsWindowGlass(), window_glass.h), as
+// the docked sidebar does: what it paints lies over the glass and not over
+// the opaque surface, so a fill meant to look the same over both is
+// translucent. Follows the material at once, before the view that is glass
+// has taken its backdrop again: as the theme changes, a view's children take
+// their colours before it does.
 bool IsOnFrostedGlass(const views::View& view);
 
 // Paints frosted glass of `look` in `shape`, over the backdrop the view's
@@ -151,8 +160,9 @@ void UpdateFloatingStripGlass(views::View& strip, bool floating);
 
 // For CustomCornersBackground::Paint(): paints `view`'s background, whose
 // shape is `shape`, as frosted glass when the view is glass now
-// (UpdateFloatingStripGlass()), in place of its fill and its outline, and
-// returns true; returns false and paints nothing otherwise.
+// (UpdateFloatingStripGlass()), or is the top bar over the page of a window
+// of glass (PaintTopBarGlass(), window_glass.h), in place of its fill and its
+// outline, and returns true; returns false and paints nothing otherwise.
 bool PaintFrostedBackground(gfx::Canvas& canvas,
                             const views::View& view,
                             const SkPath& shape);
