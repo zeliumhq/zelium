@@ -82,6 +82,15 @@ window it is shown for (`tooltip_aura.cc`), and so the browser's theme and colou
 of the WebUI pages (`cr-tooltip` with `zelium-ui`, `docs/webui-design.md`) are drawn by the page
 and keep their inverted card.
 
+## The icon a bubble opens from
+
+An icon in the address field (page info, a page action, a content setting) stays pressed while its
+bubble is open. Its ink drop clips to a round rect, as a toolbar button's does
+(`IconLabelBubbleView::HighlightPathGenerator::GetRoundRect()`). Chromium gave it only a path, which
+made the ink drop mask its ripple with a layer, and at a fractional scale such as 1.25 that mask let
+a column of the pressed ripple through beside the plate: a grey strip one pixel wide next to the page
+info icon while page info was open (the user, 2026-12-17). The hover highlight never showed it.
+
 ## Colours
 
 As with the menus, the colours apply without a theme the user picked, the condition of Zen's
