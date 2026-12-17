@@ -24,6 +24,7 @@
     background: var(--zl-muted);
     border: 1px solid var(--zl-border);
     border-radius: var(--zl-radius-lg) var(--zl-radius-lg) 0 0;
+    corner-shape: var(--zl-corner-shape);
     box-sizing: border-box;
     color: var(--zl-foreground);
     display: flex;
@@ -89,7 +90,8 @@
     align-self: center;
     background: var(--zl-card);
     border: 1px solid var(--zl-border);
-    border-radius: 8px;
+    border-radius: calc(8px * var(--zl-corner-scale));
+    corner-shape: var(--zl-corner-shape);
     box-sizing: border-box;
     display: flex;
     height: 32px;
@@ -273,5 +275,6 @@
 :host-context([zelium-ui]):host([day-end]) #content {
   border-bottom-color: var(--zl-border);
   border-radius: 0 0 var(--zl-radius-lg) var(--zl-radius-lg);
+  corner-shape: var(--zl-corner-shape);
   box-shadow: var(--zl-shadow-sm);
 }

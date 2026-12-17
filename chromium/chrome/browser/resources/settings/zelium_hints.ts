@@ -129,6 +129,7 @@ const STYLE = `
   background: var(--zl-foreground) !important;
   border: 0 !important;
   border-radius: var(--zl-radius-md) !important;
+  corner-shape: var(--zl-corner-shape);
   box-shadow: var(--zl-shadow-md) !important;
   box-sizing: border-box !important;
   color: var(--zl-background) !important;

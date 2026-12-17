@@ -49,6 +49,7 @@
   background: var(--zl-popover);
   border: none;
   border-radius: var(--zl-radius-lg);
+  corner-shape: var(--zl-corner-shape);
   bottom: 20px;
   box-shadow: var(--zl-shadow-lg);
   box-sizing: border-box;

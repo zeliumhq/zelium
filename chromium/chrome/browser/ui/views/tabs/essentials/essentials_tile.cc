@@ -45,7 +45,6 @@
 #include "third_party/skia/include/core/SkBitmap.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "third_party/skia/include/core/SkPath.h"
-#include "third_party/skia/include/core/SkRRect.h"
 #include "third_party/skia/include/core/SkRect.h"
 #include "ui/views/view_tracker.h"
 #include "third_party/skia/include/core/SkTileMode.h"
@@ -73,6 +72,7 @@
 #include "ui/views/view.h"
 #include "ui/views/view_utils.h"
 #include "ui/views/widget/widget.h"
+#include "ui/views/zelium_squircle.h"
 
 namespace zelium {
 
@@ -185,14 +185,13 @@ gfx::RRectF GetTileShape(const views::View& view,
   return gfx::RRectF(bounds, zelium::GetCornersInStrip(view, bounds, radius));
 }
 
-SkPath GetPath(const gfx::RRectF& shape) {
-  return SkPath::RRect(SkRRect(shape));
-}
-
-// `shape` moved in by `inset` on every side, its corners as much smaller.
-gfx::RRectF Inset(gfx::RRectF shape, float inset) {
-  shape.Inset(inset);
-  return shape;
+// The outline of `shape` with its corners as the corner style draws them
+// (docs/squircles.md), moved in by `inset` on every side and concentric with
+// it.
+SkPath GetPath(const gfx::RRectF& shape, float inset = 0.0f) {
+  views::SquircleRect squircle(shape);
+  squircle.Inset(inset);
+  return squircle.GetPath();
 }
 
 template <typename T>
@@ -452,7 +451,7 @@ void PaintWellOrPlate(gfx::Canvas* canvas,
   edge_flags.setStyle(cc::PaintFlags::kStroke_Style);
   edge_flags.setStrokeWidth(kHairlineWidth);
   const SkPath fill = GetPath(shape);
-  const SkPath edge = GetPath(Inset(shape, kHairlineWidth / 2));
+  const SkPath edge = GetPath(shape, kHairlineWidth / 2);
 
   if (hibernated) {
     // The well is the surface, filled so that a tile dragged over another
@@ -535,7 +534,7 @@ void PaintTintedActiveTile(gfx::Canvas* canvas,
       WithAlpha(tint, kTintRimAlpha), colors.surface));
   canvas->DrawPath(GetPath(shape), flags);
   flags.setColor(dark ? kTintFillDark : kTintFillLight);
-  canvas->DrawPath(GetPath(Inset(shape, kTintRimWidth)), flags);
+  canvas->DrawPath(GetPath(shape, kTintRimWidth), flags);
 }
 
 // Paints a light plate behind a mostly dark, monochrome favicon in a dark

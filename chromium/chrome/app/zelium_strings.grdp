@@ -49,6 +49,18 @@
   <message name="IDS_SETTINGS_ZELIUM_WINDOW_CORNER_RADIUS_DESCRIPTION" desc="Description for the menu that sets how round the desktop makes the corners of the browser window.">
     How round your desktop makes the window's corners. The floating sidebar and the page are rounded to match.
   </message>
+  <message name="IDS_SETTINGS_ZELIUM_CORNER_STYLE" desc="Label for the menu that chooses the shape of the rounded corners the browser draws on its tabs, cards, menus and buttons: squircles (corners that curve smoothly into the edges, like a superellipse) or plain round ones (quarter circles).">
+    Corner shape
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_CORNER_STYLE_DESCRIPTION" desc="Description for the menu that chooses the shape of the rounded corners the browser draws. A squircle is a rounded square whose corners curve smoothly into its edges.">
+    The shape of the corners of tabs, cards, menus and buttons. Squircles curve smoothly into their edges.
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_CORNER_STYLE_SQUIRCLE" desc="Name of the choice of corner shape where corners are squircles: a rounded square whose corners curve smoothly into its edges, as a superellipse does. The default.">
+    Squircle
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_CORNER_STYLE_ROUND" desc="Name of the choice of corner shape where corners are plain quarter circles, as most apps draw them.">
+    Round
+  </message>
   <message name="IDS_SETTINGS_ZELIUM_TOOLBAR_ON_TOP_DESCRIPTION" desc="Description for the toggle that puts the toolbar in a bar across the top of the window instead of inside the vertical tab strip.">
     Keep navigation, the address field and extensions in a bar across the top of the window, and only tabs in the sidebar.
   </message>

@@ -14,6 +14,7 @@
 :host {
   aspect-ratio: 16 / 10;
   border-radius: var(--zl-radius-lg);
+  corner-shape: var(--zl-corner-shape);
   display: block;
   overflow: hidden;
   position: relative;
@@ -208,9 +209,13 @@
   grid-template-columns: repeat(3, 1fr);
 }
 
+/* The tiles and the rows have the corner style's corners, as the browser's
+ * own; the window, the page card and the address field keep round ones, as
+ * theirs do for now (docs/squircles.md). */
 .essentials i {
   background: var(--m-lift);
-  border-radius: calc(10 * var(--u));
+  border-radius: calc(10 * var(--u) * var(--zl-corner-scale));
+  corner-shape: var(--zl-corner-shape);
   height: calc(38 * var(--u));
 }
 
@@ -222,7 +227,8 @@
 
 .tabs i {
   background: var(--m-lift);
-  border-radius: calc(9 * var(--u));
+  border-radius: calc(9 * var(--u) * var(--zl-corner-scale));
+  corner-shape: var(--zl-corner-shape);
   height: calc(28 * var(--u));
 }
 

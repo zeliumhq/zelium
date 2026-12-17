@@ -21,7 +21,6 @@
 #include "chrome/browser/ui/views/toolbar/overflow_button.h"
 #include "chrome/browser/ui/views/toolbar/pinned_toolbar_actions_container.h"
 #include "chrome/browser/ui/views/toolbar/toolbar_view.h"
-#include "third_party/skia/include/core/SkRRect.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/color/color_provider.h"
 #include "ui/events/event.h"
@@ -39,6 +38,7 @@
 #include "ui/views/view_targeter.h"
 #include "ui/views/view_utils.h"
 #include "ui/views/widget/widget.h"
+#include "ui/views/zelium_squircle.h"
 
 namespace zelium::sidebar_toolbar_internal {
 
@@ -205,7 +205,9 @@ void ItemSlot::OnPaint(gfx::Canvas* canvas) {
   cc::PaintFlags flags;
   flags.setAntiAlias(true);
   flags.setColor(colors->GetColor(kColorToolbarInkDropHover));
-  canvas->sk_canvas()->drawRRect(static_cast<SkRRect>(plate_), flags);
+  // The item's shape, its corners as the corner style draws them
+  // (docs/squircles.md): a round button's stays round.
+  views::SquircleRect(plate_).Draw(*canvas, flags);
 }
 
 BEGIN_METADATA(ItemSlot)

@@ -10,6 +10,7 @@
 #include "base/values.h"
 #include "chrome/browser/ui/helium/helium_layout_state_controller.h"
 #include "chrome/browser/ui/omnibox/zelium/powerbar_state.h"
+#include "chrome/browser/ui/tabs/zelium/corner_style_prefs.h"
 #include "chrome/browser/ui/tabs/zelium/tab_row_prefs.h"
 #include "chrome/browser/ui/tabs/zelium/tree_tabs_prefs.h"
 #include "chrome/browser/ui/tabs/zelium/unloaded_tabs_prefs.h"
@@ -37,6 +38,9 @@ inline void RegisterTabStripPrefs(user_prefs::PrefRegistrySyncable* registry) {
 
   // zelium::kDefaultWindowCornerRadius. Of this desktop, so not synced.
   registry->RegisterIntegerPref(prefs::kZeliumWindowCornerRadius, 20);
+  // See docs/squircles.md.
+  registry->RegisterIntegerPref(kCornerStylePref,
+                                static_cast<int>(CornerStyle::kSquircle));
   // See docs/top-bar.md.
   registry->RegisterBooleanPref(kToolbarOnTopPref, false);
   // See docs/sidebar-hide.md.

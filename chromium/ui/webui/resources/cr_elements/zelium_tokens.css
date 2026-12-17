@@ -26,10 +26,18 @@
 }
 
 html {
+  /* The corners of 6 px or more are squircles, CSS's superellipse(1.45) as
+   * the browser's own surfaces draw them (views::SquircleRect), each a fifth
+   * larger than its circle was. Settings > Appearance > "Corner shape" makes
+   * them round, through colors.css' html:not(#z), which outranks this rule.
+   * A rule with such a radius adds corner-shape: var(--zl-corner-shape); a
+   * pill, a circle and a smaller radius stay round. See docs/squircles.md. */
+  --zl-corner-shape: superellipse(1.45);
+  --zl-corner-scale: 1.2;
   --zl-radius-sm: 4px;
-  --zl-radius-md: 6px;
-  --zl-radius-lg: 10px;
-  --zl-radius-xl: 12px;
+  --zl-radius-md: calc(6px * var(--zl-corner-scale));
+  --zl-radius-lg: calc(10px * var(--zl-corner-scale));
+  --zl-radius-xl: calc(12px * var(--zl-corner-scale));
   /* A row is one line of text (20 px) with 12 px above and below it, the
    * same 12 px a card keeps at its sides (--cr-section-padding in settings),
    * and a control in it has 8 px above and below. */

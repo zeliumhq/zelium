@@ -35,6 +35,7 @@
  * along the lower edge and the zoom at the far end. Where the field stands
  * in the bar, the layout's miniature shows. */
 .address-stage {
+corner-shape: var(--zl-corner-shape);
   --frame-inset: 4px;
   background: var(--zl-card);
   border-radius: var(--zl-radius-lg);
@@ -47,6 +48,7 @@
   align-items: center;
   background: color-mix(in oklab, var(--zl-foreground) 4%, var(--zl-card));
   border-radius: calc(var(--zl-radius-lg) - var(--frame-inset));
+  corner-shape: var(--zl-corner-shape);
   display: flex;
   height: 88px;
   justify-content: center;

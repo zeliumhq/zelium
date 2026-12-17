@@ -95,6 +95,10 @@ The same in a normal, a maximized and a fullscreen window. The look of the user'
 screenshot of 2026-12-14 ("вот как должно быть": card 19, tiles 11) is a setting of 27, between
 the menu's 26 (card 18, tiles 10) and 28 (card 20, tiles 12).
 
+These are the radii asked for. In the Squircle corner style, the default, a tile or a row draws
+its corner as a squircle a fifth larger (squircles.md). The page card and the floating card stay
+circles: the web contents' layer clips the page to one, and the two cards meet corner to corner.
+
 The cards had at least their own radius until 2026-12-12: every setting up to 18 gave the page
 card Helium's 10, and 0 left the "rounded frame" rounded (the user, "почему corner radius 0 все
 равно не 0? конкретно для rounded frame around the window"). A square window has square cards

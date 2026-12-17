@@ -36,6 +36,7 @@
 :host-context([zelium-ui]):host([list-start]) #main-container {
   border-start-end-radius: var(--zl-radius-lg);
   border-start-start-radius: var(--zl-radius-lg);
+  corner-shape: var(--zl-corner-shape);
   border-top: 1px solid var(--zl-card-border);
   overflow: clip;
 }
@@ -44,6 +45,7 @@
   border-bottom: 1px solid var(--zl-card-border);
   border-end-end-radius: var(--zl-radius-lg);
   border-end-start-radius: var(--zl-radius-lg);
+  corner-shape: var(--zl-corner-shape);
   margin-bottom: 40px;
   overflow: clip;
 }

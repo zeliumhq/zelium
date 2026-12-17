@@ -23,7 +23,8 @@
 :host-context([zelium-ui]) #noResults cr-icon {
   background: var(--zl-card);
   border: 1px solid var(--zl-border);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--zl-corner-scale));
+  corner-shape: var(--zl-corner-shape);
   box-sizing: border-box;
   height: 32px;
   padding: 7px;

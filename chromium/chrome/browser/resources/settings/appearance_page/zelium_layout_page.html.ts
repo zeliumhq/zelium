@@ -183,6 +183,16 @@ export function getHtml(this: ZeliumLayoutPageElement) {
         .menuOptions="${this.windowCornerRadiusOptions_}">
     </settings-dropdown-menu>
   </div>
+  <div class="cr-row" id="cornerStyleRow">
+    <div class="flex cr-padded-text">
+      <div>$i18n{zeliumCornerStyle}</div>
+      <div class="cr-secondary-text">$i18n{zeliumCornerStyleDescription}</div>
+    </div>
+    <settings-dropdown-menu id="cornerStyle" label="$i18n{zeliumCornerStyle}"
+        pref-key="zelium.corner_style"
+        .menuOptions="${this.cornerStyleOptions_}">
+    </settings-dropdown-menu>
+  </div>
   <slot name="window"></slot>
 </settings-section>
 <!--_html_template_end_-->`;

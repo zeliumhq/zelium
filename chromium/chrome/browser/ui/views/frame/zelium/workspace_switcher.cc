@@ -50,6 +50,7 @@
 #include "ui/views/view_targeter.h"
 #include "ui/views/view_targeter_delegate.h"
 #include "ui/views/view_utils.h"
+#include "ui/views/zelium_squircle.h"
 
 namespace zelium {
 
@@ -433,7 +434,7 @@ class WorkspaceSwitcher : public views::View, public WorkspaceModel::Observer {
       cc::PaintFlags plate;
       plate.setAntiAlias(true);
       plate.setColor(GetPlateColor(text));
-      canvas->DrawRoundRect(cell, kButtonRadius, plate);
+      views::DrawSquircleRect(*canvas, cell, kButtonRadius, plate);
     }
     // Zen shows the others at 70 %, the one shown and the hovered whole.
     const float opacity = active || hovered ? 1.0f : 0.7f;
@@ -534,7 +535,7 @@ class WorkspaceCreateButton : public views::View {
       cc::PaintFlags plate;
       plate.setAntiAlias(true);
       plate.setColor(GetPlateColor(text));
-      canvas->DrawRoundRect(bounds, kButtonRadius, plate);
+      views::DrawSquircleRect(*canvas, bounds, kButtonRadius, plate);
     }
     cc::PaintFlags bar;
     bar.setAntiAlias(true);

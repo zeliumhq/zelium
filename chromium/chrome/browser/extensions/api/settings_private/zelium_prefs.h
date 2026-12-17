@@ -8,6 +8,7 @@
 #include "chrome/browser/background/zelium/startup_boost_prefs.h"
 #include "chrome/browser/extensions/api/settings_private/prefs_util.h"
 #include "chrome/browser/ui/omnibox/zelium/powerbar_state.h"
+#include "chrome/browser/ui/tabs/zelium/corner_style_prefs.h"
 #include "chrome/browser/ui/tabs/zelium/tab_row_prefs.h"
 #include "chrome/browser/ui/tabs/zelium/tree_tabs_prefs.h"
 #include "chrome/browser/ui/tabs/zelium/unloaded_tabs_prefs.h"
@@ -25,6 +26,7 @@ inline void AllowlistSettingsPrefs(
     extensions::PrefsUtil::TypedPrefMap& allowlist) {
   using extensions::api::settings_private::PrefType;
   allowlist[prefs::kZeliumWindowCornerRadius] = PrefType::kNumber;
+  allowlist[kCornerStylePref] = PrefType::kNumber;
   allowlist[kToolbarOnTopPref] = PrefType::kBoolean;
   allowlist[kCenteredAddressBarPref] = PrefType::kBoolean;
   allowlist[kSidebarHiddenPref] = PrefType::kBoolean;

@@ -50,6 +50,7 @@
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/rect_conversions.h"
 #include "ui/gfx/geometry/rect_f.h"
+#include "ui/gfx/geometry/rounded_corners_f.h"
 #include "ui/gfx/image/image.h"
 #include "ui/gfx/image/image_skia.h"
 #include "ui/views/controls/button/button.h"
@@ -58,6 +59,7 @@
 #include "ui/views/paint_info.h"
 #include "ui/views/view.h"
 #include "ui/views/view_utils.h"
+#include "ui/views/zelium_squircle.h"
 #include "url/gurl.h"
 
 namespace zelium {
@@ -213,7 +215,8 @@ class PinUnloadButton : public views::Button {
     if (GetState() == STATE_HOVERED || GetState() == STATE_PRESSED) {
       flags.setColor(WithAlpha(
           text, GetState() == STATE_PRESSED ? kPressedAlpha : kHoverAlpha));
-      canvas->DrawRoundRect(GetLocalBounds(), kMinusPlateRadius, flags);
+      views::DrawSquircleRect(*canvas, gfx::RectF(GetLocalBounds()),
+                              kMinusPlateRadius, flags);
     }
     flags.setColor(text);
     const gfx::RectF bounds(GetLocalBounds());
@@ -376,16 +379,14 @@ class PinResetButton : public views::Button {
     flags.setAntiAlias(true);
     const int plate_width = plate_width_;
     if (shows_home_icon()) {
-      // A plate with the row's corners at its start: a rounded rect whose
-      // end corners lie past the clip.
-      const int radius = GetTabRowCornerRadius();
-      canvas->Save();
-      canvas->ClipRect(gfx::Rect(plate_width, height()));
+      // A plate with the row's corners at its start, in the corner style's
+      // shape, and square ones at its end.
+      const float radius = GetTabRowCornerRadius();
       flags.setColor(WithAlpha(
           text, GetState() == STATE_PRESSED ? kPressedAlpha : kHoverAlpha));
-      canvas->DrawRoundRect(
-          gfx::Rect(0, 0, plate_width + radius, height()), radius, flags);
-      canvas->Restore();
+      views::SquircleRect(gfx::RectF(0, 0, plate_width, height()),
+                          gfx::RoundedCornersF(radius, 0, 0, radius))
+          .Draw(*canvas, flags);
       return;
     }
     // The slash between the favicon and the title, tilted as Zen's.

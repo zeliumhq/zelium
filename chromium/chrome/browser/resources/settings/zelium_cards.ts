@@ -141,12 +141,14 @@ const STYLE = `
 [${CARD}~='first'] {
   border-start-end-radius: var(--zl-radius-lg);
   border-start-start-radius: var(--zl-radius-lg);
+  corner-shape: var(--zl-corner-shape);
   border-top: 1px solid var(--zl-card-border) !important;
 }
 [${CARD}~='last'] {
   border-bottom: 1px solid var(--zl-card-border) !important;
   border-end-end-radius: var(--zl-radius-lg);
   border-end-start-radius: var(--zl-radius-lg);
+  corner-shape: var(--zl-corner-shape);
 }
 [${CARD}~='first'] {
   --zl-row-radius: var(--zelium-card-inner) var(--zelium-card-inner) 0 0;

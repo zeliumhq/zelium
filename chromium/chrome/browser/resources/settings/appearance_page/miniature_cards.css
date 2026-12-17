@@ -60,6 +60,7 @@
   --frame-inset: 4px;
   background: var(--zl-card);
   border-radius: var(--zl-radius-lg);
+  corner-shape: var(--zl-corner-shape);
   box-shadow: inset 0 0 0 1px var(--frame-edge);
   padding: var(--frame-inset);
   position: relative;
@@ -67,6 +68,7 @@
 
 settings-layout-miniature {
   border-radius: calc(var(--zl-radius-lg) - var(--frame-inset));
+  corner-shape: var(--zl-corner-shape);
 }
 
 .card:hover .frame {

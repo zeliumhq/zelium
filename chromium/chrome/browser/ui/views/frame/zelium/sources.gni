@@ -60,6 +60,8 @@ zelium_frame_headers = [
 zelium_frame_sources = [
   "zelium/address_icons.cc",
   "zelium/browser_view_parts.cc",
+  "zelium/corner_style.cc",
+  "zelium/corner_style.h",
   "zelium/floating_strip_shadow.cc",
   "zelium/fullscreen.cc",
   "zelium/fullscreen.h",

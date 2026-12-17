@@ -42,6 +42,7 @@
 #include "ui/views/view.h"
 #include "ui/views/view_utils.h"
 #include "ui/views/widget/widget.h"
+#include "ui/views/zelium_squircle.h"
 
 namespace zelium {
 
@@ -112,14 +113,10 @@ SkColor GetRowFillColor(const ui::ColorProvider& color_provider,
   }
 }
 
-SkPath GetPath(const gfx::RRectF& shape) {
-  return SkPath::RRect(SkRRect(shape));
-}
-
 // The active card of the depth effect: its fill with a shadow on a light card,
-// then the highlight or the hairline.
+// then the highlight or the hairline, all with the card's squircle corners.
 void PaintDepthCard(gfx::Canvas* canvas,
-                    const gfx::RRectF& shape,
+                    const views::SquircleRect& shape,
                     SkColor fill) {
   const bool dark = color_utils::IsDark(fill);
   cc::PaintFlags fill_flags;
@@ -129,7 +126,7 @@ void PaintDepthCard(gfx::Canvas* canvas,
     fill_flags.setLooper(gfx::CreateShadowDrawLooper(
         {gfx::ShadowValue(gfx::Vector2d(0, 1), 2, kDepthShadowLight)}));
   }
-  canvas->DrawPath(GetPath(shape), fill_flags);
+  shape.Draw(*canvas, fill_flags);
 
   cc::PaintFlags edge_flags;
   edge_flags.setAntiAlias(true);
@@ -137,19 +134,19 @@ void PaintDepthCard(gfx::Canvas* canvas,
   if (dark) {
     // A highlight along the top edge: the card minus itself moved down.
     gfx::ScopedCanvas scoped_canvas(canvas);
-    const SkPath path = GetPath(shape);
-    gfx::RRectF below = shape;
+    const SkPath path = shape.GetPath();
+    views::SquircleRect below = shape;
     below.Offset(0, kHairlineWidth);
     canvas->ClipPath(path, true);
-    canvas->ClipPath(GetPath(below), true, SkClipOp::kDifference);
+    canvas->ClipPath(below.GetPath(), true, SkClipOp::kDifference);
     canvas->DrawPath(path, edge_flags);
     return;
   }
   edge_flags.setStyle(cc::PaintFlags::kStroke_Style);
   edge_flags.setStrokeWidth(kHairlineWidth);
-  gfx::RRectF edge = shape;
+  views::SquircleRect edge = shape;
   edge.Inset(kHairlineWidth / 2);
-  canvas->DrawPath(GetPath(edge), edge_flags);
+  edge.Draw(*canvas, edge_flags);
 }
 
 bool ShouldUseSurface(BrowserView& browser_view) {
@@ -504,14 +501,17 @@ void PaintSidebarCard(gfx::Canvas* canvas,
   }
   fill = color_utils::GetResultingPaintColor(
       fill, color_provider.GetColor(kColorZeliumSidebar));
+  // The corners as the corner style draws them (docs/squircles.md), as the
+  // tab's clip path (VerticalTabStyleViews::GetPath()) has them.
+  const views::SquircleRect squircle(shape);
   if (!UsesFlatTabRows() && state == SidebarRowState::kActive) {
-    PaintDepthCard(canvas, shape, fill);
+    PaintDepthCard(canvas, squircle, fill);
     return;
   }
   cc::PaintFlags flags;
   flags.setAntiAlias(true);
   flags.setColor(fill);
-  canvas->DrawPath(GetPath(shape), flags);
+  squircle.Draw(*canvas, flags);
 }
 
 SkColor GetSidebarRowTextColor(const ui::ColorProvider& color_provider,
@@ -534,6 +534,9 @@ void PaintPageShadow(gfx::Canvas* canvas,
                      const gfx::RectF& page,
                      float radius,
                      const ui::ColorProvider& color_provider) {
+  // Circular, as the page card is until it takes squircle corners too
+  // (docs/squircles.md): its shadow, PaintPageCardTops() and
+  // ContentsContainerOutline go with the card's clip.
   cc::PaintFlags flags;
   flags.setAntiAlias(true);
   // The page covers the shape; only its shadow shows.

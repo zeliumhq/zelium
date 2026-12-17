@@ -71,6 +71,7 @@
 #include "ui/views/view_class_properties.h"
 #include "ui/views/view_utils.h"
 #include "ui/views/widget/widget.h"
+#include "ui/views/zelium_squircle.h"
 
 namespace zelium::workspace_strip_internal {
 
@@ -223,10 +224,14 @@ class WorkspaceActionsButton : public views::View {
     cc::PaintFlags flags;
     flags.setAntiAlias(true);
     if (IsMouseHovered()) {
-      // Concentric with the header's plate.
+      // Concentric with the header's plate, in the corner style's shape.
       flags.setColor(SkColorSetA(text, 0x1A));
-      canvas->DrawRoundRect(
-          bounds, std::max(4, GetTabRowCornerRadius() - kActionsInset), flags);
+      const int plate_radius = GetTabRowCornerRadius();
+      (plate_radius - kActionsInset >= 4
+           ? views::SquircleRect::Concentric(bounds, plate_radius,
+                                             kActionsInset)
+           : views::SquircleRect(bounds, 4))
+          .Draw(*canvas, flags);
     }
     flags.setColor(SkColorSetA(text, 0xCC));
     const gfx::PointF center = bounds.CenterPoint();
@@ -372,7 +377,7 @@ void WorkspaceHeader::OnPaint(gfx::Canvas* canvas) {
     cc::PaintFlags flags;
     flags.setAntiAlias(true);
     flags.setColor(SkColorSetA(GetTextColor(*this), 0x12));
-    canvas->DrawRoundRect(plate, GetTabRowCornerRadius(), flags);
+    views::DrawSquircleRect(*canvas, plate, GetTabRowCornerRadius(), flags);
   }
   PaintChevron(canvas);
 }
@@ -722,11 +727,11 @@ void WorkspaceCreationForm::OnThemeChanged() {
   title_->SetEnabledColor(text);
   subtitle_->SetEnabledColor(SkColorSetA(text, 0x66));
   name_->SetColor(text);
-  name_row_->SetBackground(views::CreateRoundedRectBackground(
+  name_row_->SetBackground(views::CreateSquircleBackground(
       SkColorSetA(text, 0x0D), GetTabRowCornerRadius()));
   // Zen rings the icon's place with a dashed line; here a thin solid one.
   icon_->SetBorder(
-      views::CreateRoundedRectBorder(1, 6, SkColorSetA(text, 0x80)));
+      views::CreateSquircleBorder(1, 6, SkColorSetA(text, 0x80)));
 }
 
 void WorkspaceCreationForm::ContentsChanged(

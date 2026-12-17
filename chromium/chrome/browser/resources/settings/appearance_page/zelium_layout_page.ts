@@ -81,6 +81,7 @@ export class ZeliumLayoutPageElement extends
       showZoomIndicatorPref_: {type: Object},
       layoutCards_: {type: Array},
       windowCornerRadiusOptions_: {type: Array},
+      cornerStyleOptions_: {type: Array},
       tabRowStyleOptions_: {type: Array},
       hideModeOptions_: {type: Array},
     };
@@ -123,6 +124,17 @@ export class ZeliumLayoutPageElement extends
   protected accessor windowCornerRadiusOptions_: DropdownMenuOptionList =
       WINDOW_CORNER_RADII.map(
           radius => ({value: radius, name: `${radius} px`}));
+
+  /**
+   * The corner styles of `zelium.corner_style`, with the values of
+   * zelium::CornerStyle: 0 for squircles, the default, and 1 for round
+   * corners. The browser and its pages take a change at once
+   * (docs/squircles.md).
+   */
+  protected accessor cornerStyleOptions_: DropdownMenuOptionList = [
+    {value: 0, name: loadTimeData.getString('zeliumCornerStyleSquircle')},
+    {value: 1, name: loadTimeData.getString('zeliumCornerStyleRound')},
+  ];
 
   /**
    * The tab row styles of `zelium.tab_row_style`, with the values of

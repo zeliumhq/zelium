@@ -24,6 +24,7 @@ button {
   background: var(--chip-fill);
   border: 1px solid var(--chip-edge);
   border-radius: var(--zl-radius-md);
+  corner-shape: var(--zl-corner-shape);
   box-sizing: border-box;
   color: var(--zl-muted-foreground);
   cursor: pointer;

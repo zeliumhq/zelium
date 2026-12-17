@@ -40,6 +40,7 @@
 #include "ui/views/layout/layout_types.h"
 #include "ui/views/view.h"
 #include "ui/views/view_utils.h"
+#include "ui/views/zelium_squircle.h"
 
 namespace zelium {
 
@@ -189,13 +190,13 @@ class EssentialsGridBackground : public views::Background {
     }
 
     if (controller->refusing_drag()) {
-      gfx::RectF outline(view->GetContentsBounds());
-      const float outset = kFullGridOutlineOffset + kDashedStrokeWidth / 2;
-      outline.Outset(outset);
-      canvas->DrawRoundRect(
-          outline, tile_radius + outset,
-          GetDashedStrokeFlags(
-              color_provider->GetColor(ui::kColorAlertHighSeverity)));
+      // Concentric with the tiles' corners, in the corner style's shape.
+      views::SquircleRect outline(gfx::RectF(view->GetContentsBounds()),
+                                  tile_radius);
+      outline.Inset(-(kFullGridOutlineOffset + kDashedStrokeWidth / 2));
+      outline.Draw(*canvas,
+                   GetDashedStrokeFlags(color_provider->GetColor(
+                       ui::kColorAlertHighSeverity)));
       return;
     }
 
@@ -204,18 +205,17 @@ class EssentialsGridBackground : public views::Background {
     }
     const SkColor accent = views::GetCascadingAccentColor(view);
     for (const gfx::Rect& slot : controller->drop_slots()) {
-      gfx::RectF bounds(view->GetMirroredRect(slot));
-      bounds.Inset(kDashedStrokeWidth / 2);
-      // Square at a radius of 0, which the sidebar's is at a small Corner
-      // Radius setting.
-      const float radius = std::max(0.0f, tile_radius - kDashedStrokeWidth / 2);
+      // A tile's shape, in by half the stroke. Square at a radius of 0, which
+      // the sidebar's is at a small Corner Radius setting.
+      views::SquircleRect shape(gfx::RectF(view->GetMirroredRect(slot)),
+                                tile_radius);
+      shape.Inset(kDashedStrokeWidth / 2);
       cc::PaintFlags fill_flags;
       fill_flags.setAntiAlias(true);
       fill_flags.setColor(SkColorSetA(accent, kDropSlotFillAlpha));
-      canvas->DrawRoundRect(bounds, radius, fill_flags);
-      canvas->DrawRoundRect(
-          bounds, radius,
-          GetDashedStrokeFlags(SkColorSetA(accent, kDropSlotStrokeAlpha)));
+      shape.Draw(*canvas, fill_flags);
+      shape.Draw(*canvas, GetDashedStrokeFlags(
+                              SkColorSetA(accent, kDropSlotStrokeAlpha)));
     }
   }
 };

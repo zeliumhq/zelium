@@ -1,0 +1,795 @@
+diff --git a/chrome/browser/resources/bookmarks/list.css b/chrome/browser/resources/bookmarks/list.css
+--- a/chrome/browser/resources/bookmarks/list.css
++++ b/chrome/browser/resources/bookmarks/list.css
+@@ -22,6 +22,7 @@
+ .card {
+   background-color: var(--cr-card-background-color);
+   border-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: var(--cr-card-shadow);
+   margin: 0 auto;
+   min-width: 300px;
+diff --git a/chrome/browser/resources/downloads/item.css b/chrome/browser/resources/downloads/item.css
+--- a/chrome/browser/resources/downloads/item.css
++++ b/chrome/browser/resources/downloads/item.css
+@@ -102,6 +102,7 @@ cr-button {
+ 
+ #content {
+   border-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   margin: 6px auto;
+   min-height: 75px;
+   width: var(--downloads-card-width);
+diff --git a/chrome/browser/resources/extensions/item.css b/chrome/browser/resources/extensions/item.css
+--- a/chrome/browser/resources/extensions/item.css
++++ b/chrome/browser/resources/extensions/item.css
+@@ -64,6 +64,7 @@ cr-tooltip-icon {
+ #card {
+   background-color: var(--cr-card-background-color);
+   border-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: var(--cr-card-shadow);
+   display: flex;
+   flex-direction: column;
+diff --git a/chrome/browser/resources/extensions/keyboard_shortcuts.css b/chrome/browser/resources/extensions/keyboard_shortcuts.css
+--- a/chrome/browser/resources/extensions/keyboard_shortcuts.css
++++ b/chrome/browser/resources/extensions/keyboard_shortcuts.css
+@@ -19,6 +19,7 @@
+   /* zelium: a card as settings draws a group, with an edge and no shadow. */
+   border: 1px solid var(--zl-card-border);
+   border-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: none;
+   color: var(--cr-primary-text-color);
+   margin: 0 auto 16px auto;
+diff --git a/chrome/browser/resources/extensions/shared_style.css b/chrome/browser/resources/extensions/shared_style.css
+--- a/chrome/browser/resources/extensions/shared_style.css
++++ b/chrome/browser/resources/extensions/shared_style.css
+@@ -114,6 +114,7 @@ a[href] {
+ .panel-background {
+   background-color: var(--cr-card-background-color);
+   border-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: var(--cr-card-shadow);
+   padding: 0 var(--cr-section-padding);
+   container-type: inline-size;
+@@ -181,6 +182,7 @@ a[href] {
+ .page-content {
+   border: 1px solid var(--zl-card-border);
+   border-radius: var(--zl-radius-lg);
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: none;
+   margin: 24px auto 64px;
+   min-height: auto;
+diff --git a/chrome/browser/resources/extensions/site_permissions/site_permissions.css b/chrome/browser/resources/extensions/site_permissions/site_permissions.css
+--- a/chrome/browser/resources/extensions/site_permissions/site_permissions.css
++++ b/chrome/browser/resources/extensions/site_permissions/site_permissions.css
+@@ -24,6 +24,7 @@
+ #site-permissions-container {
+   background-color: var(--cr-card-background-color);
+   border-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: var(--cr-card-shadow);
+   color: var(--cr-primary-text-color);
+   margin: 0 auto;
+diff --git a/chrome/browser/resources/history/history_cross_device_signin_promo.css b/chrome/browser/resources/history/history_cross_device_signin_promo.css
+--- a/chrome/browser/resources/history/history_cross_device_signin_promo.css
++++ b/chrome/browser/resources/history/history_cross_device_signin_promo.css
+@@ -20,6 +20,7 @@
+   align-items: center;
+   background: var(--cr-card-background-color);
+   border-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: var(--cr-card-shadow);
+   box-sizing: border-box;
+   margin-block-start: 16px;
+diff --git a/chrome/browser/resources/history/history_filter_chips.css b/chrome/browser/resources/history/history_filter_chips.css
+--- a/chrome/browser/resources/history/history_filter_chips.css
++++ b/chrome/browser/resources/history/history_filter_chips.css
+@@ -50,6 +50,7 @@
+   --md-select-side-padding: 8px;
+   --md-select-width: auto;
+   border-radius: var(--cr-chip-border-radius, 8px);
++  corner-shape: var(--zl-corner-shape);
+   field-sizing: content;
+   font-size: var(--cr-chip-font-size, 12px);
+   font-weight: 500;
+diff --git a/chrome/browser/resources/history/history_item.css b/chrome/browser/resources/history/history_item.css
+--- a/chrome/browser/resources/history/history_item.css
++++ b/chrome/browser/resources/history/history_item.css
+@@ -48,6 +48,7 @@
+ 
+ :host([is-card-start][is-card-end]) #main-container {
+   border-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+ }
+ 
+ #date-accessed {
+@@ -102,6 +103,7 @@
+ <if expr="is_android">
+   border-start-end-radius: var(--cr-card-border-radius);
+   border-start-start-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+ </if>
+ }
+ 
+@@ -110,6 +112,7 @@
+ <if expr="is_android">
+   border-end-end-radius: var(--cr-card-border-radius);
+   border-end-start-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+ </if>
+ }
+ 
+@@ -458,14 +461,17 @@
+ 
+ :host([is-card-start]) #background {
+   border-radius: var(--cr-card-border-radius) var(--cr-card-border-radius) 0 0;
++  corner-shape: var(--zl-corner-shape);
+ }
+ 
+ :host([is-card-end]) #background {
+   border-radius: 0 0 var(--cr-card-border-radius) var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+ }
+ 
+ :host([is-card-start][is-card-end]) #background {
+   border-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+ }
+ 
+ #options {
+diff --git a/chrome/browser/resources/history/history_sync_promo.css b/chrome/browser/resources/history/history_sync_promo.css
+--- a/chrome/browser/resources/history/history_sync_promo.css
++++ b/chrome/browser/resources/history/history_sync_promo.css
+@@ -20,6 +20,7 @@
+   align-items: center;
+   background: var(--cr-card-background-color);
+   border-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: var(--cr-card-shadow);
+   box-sizing: border-box;
+   margin-block-start: 16px;
+diff --git a/chrome/browser/resources/history/synced_device_card.css b/chrome/browser/resources/history/synced_device_card.css
+--- a/chrome/browser/resources/history/synced_device_card.css
++++ b/chrome/browser/resources/history/synced_device_card.css
+@@ -28,6 +28,7 @@
+   /* Holds the card surface so the device header sits on the page. */
+   background-color: var(--cr-card-background-color);
+   border-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   /* Leave room for row focus rings outside rounded corners. */
+   overflow: clip;
+   overflow-clip-margin: 2px;
+@@ -68,6 +69,7 @@
+   background-color: var(--cr-card-background-color);
+ </if>
+   border-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: var(--cr-card-shadow);
+ }
+ 
+diff --git a/chrome/browser/resources/settings/appearance_page/appearance_layout_page.css b/chrome/browser/resources/settings/appearance_page/appearance_layout_page.css
+--- a/chrome/browser/resources/settings/appearance_page/appearance_layout_page.css
++++ b/chrome/browser/resources/settings/appearance_page/appearance_layout_page.css
+@@ -16,6 +16,7 @@
+ 
+ .browser-layout-option {
+   border-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   flex: 1;
+   flex-direction: column;
+   gap: 8px;
+diff --git a/chrome/browser/resources/settings/autofill_page/account_card.css b/chrome/browser/resources/settings/autofill_page/account_card.css
+--- a/chrome/browser/resources/settings/autofill_page/account_card.css
++++ b/chrome/browser/resources/settings/autofill_page/account_card.css
+@@ -27,6 +27,7 @@ settings-sync-account-control[showing-promo]::part(banner) {
+   /* Make the banner image stay within setting-section's card border radius. */
+   border-top-left-radius: var(--cr-card-border-radius);
+   border-top-right-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+ }
+ 
+ settings-sync-account-control[showing-promo]::part(title) {
+@@ -37,6 +38,7 @@ settings-sync-account-control[showing-promo]::part(title) {
+ #account-card {
+   background-color: var(--cr-card-background-color);
+   border-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: var(--cr-card-shadow);
+   flex: 1;
+   margin-bottom: 20px;
+diff --git a/chrome/browser/resources/settings/autofill_page/autofill_page.css b/chrome/browser/resources/settings/autofill_page/autofill_page.css
+--- a/chrome/browser/resources/settings/autofill_page/autofill_page.css
++++ b/chrome/browser/resources/settings/autofill_page/autofill_page.css
+@@ -48,6 +48,7 @@
+ #suggestionsFromGeminiCard {
+   background-color: var(--cr-card-background-color);
+   border-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: var(--cr-card-shadow);
+   overflow: hidden;
+ }
+diff --git a/chrome/browser/resources/settings/autofill_page/autofill_shared_lit.css b/chrome/browser/resources/settings/autofill_page/autofill_shared_lit.css
+--- a/chrome/browser/resources/settings/autofill_page/autofill_shared_lit.css
++++ b/chrome/browser/resources/settings/autofill_page/autofill_shared_lit.css
+@@ -10,6 +10,7 @@
+ .multi-card > .card {
+   background-color: var(--cr-card-background-color);
+   border-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: var(--cr-card-shadow);
+   margin-top: var(--cr-section-vertical-margin);
+ }
+diff --git a/chrome/browser/resources/settings/autofill_page/category_reference_card.css b/chrome/browser/resources/settings/autofill_page/category_reference_card.css
+--- a/chrome/browser/resources/settings/autofill_page/category_reference_card.css
++++ b/chrome/browser/resources/settings/autofill_page/category_reference_card.css
+@@ -14,6 +14,7 @@
+   background-color: var(--cr-card-background-color);
+   box-shadow: var(--cr-card-shadow);
+   border-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   overflow: hidden;
+ }
+ 
+diff --git a/chrome/browser/resources/settings/clear_browsing_data_dialog/clear_browsing_data_dialog.css b/chrome/browser/resources/settings/clear_browsing_data_dialog/clear_browsing_data_dialog.css
+--- a/chrome/browser/resources/settings/clear_browsing_data_dialog/clear_browsing_data_dialog.css
++++ b/chrome/browser/resources/settings/clear_browsing_data_dialog/clear_browsing_data_dialog.css
+@@ -32,6 +32,7 @@
+ #onExitCheckboxContainer {
+   background-color: var(--dbd-container-color);
+   border-radius: var(--dbd-container-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   padding: 8px var(--cr-section-padding) 12px var(--cr-section-padding);
+ }
+ 
+@@ -40,6 +41,7 @@
+   border-bottom-right-radius: var(--dbd-container-stacked-border-radius);
+   border-top-left-radius: var(--dbd-container-border-radius);
+   border-top-right-radius: var(--dbd-container-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   margin-bottom: 2px;
+ }
+ 
+@@ -69,6 +71,7 @@
+   border: none;
+   border-bottom-left-radius: var(--dbd-container-border-radius);
+   border-bottom-right-radius: var(--dbd-container-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   border-top-left-radius: var(--dbd-container-stacked-border-radius);
+   border-top-right-radius: var(--dbd-container-stacked-border-radius);
+   padding: var(--cr-section-vertical-padding) 16px;
+diff --git a/chrome/browser/resources/settings/clear_browsing_data_dialog/other_google_data_dialog.css b/chrome/browser/resources/settings/clear_browsing_data_dialog/other_google_data_dialog.css
+--- a/chrome/browser/resources/settings/clear_browsing_data_dialog/other_google_data_dialog.css
++++ b/chrome/browser/resources/settings/clear_browsing_data_dialog/other_google_data_dialog.css
+@@ -40,12 +40,14 @@ cr-link-row:first-of-type {
+   border-bottom-right-radius: var(--dbd-container-stacked-border-radius);
+   border-top-left-radius: var(--dbd-container-border-radius);
+   border-top-right-radius: var(--dbd-container-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   margin-bottom: 2px;
+ }
+ 
+ cr-link-row:last-of-type {
+   border-bottom-left-radius: var(--dbd-container-border-radius);
+   border-bottom-right-radius: var(--dbd-container-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   border-top-left-radius: var(--dbd-container-stacked-border-radius);
+   border-top-right-radius: var(--dbd-container-stacked-border-radius);
+   margin-bottom: 0;
+@@ -58,6 +60,7 @@ cr-link-row:not(:first-of-type):not(:last-of-type) {
+ 
+ cr-link-row:only-of-type {
+   border-radius: var(--dbd-container-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   margin-bottom: 0;
+ }
+ 
+diff --git a/chrome/browser/resources/settings/controls/settings_radio_group.css b/chrome/browser/resources/settings/controls/settings_radio_group.css
+--- a/chrome/browser/resources/settings/controls/settings_radio_group.css
++++ b/chrome/browser/resources/settings/controls/settings_radio_group.css
+@@ -18,6 +18,7 @@ cr-radio-group {
+   cr-radio-group {
+     background-color: var(--cr-card-background-color);
+     border-radius: var(--cr-card-border-radius);
++    corner-shape: var(--zl-corner-shape);
+     gap: 0;
+     overflow: hidden;
+   }
+@@ -26,6 +27,7 @@ cr-radio-group {
+   ::slotted(cr-radio-button) {
+     background-color: transparent;
+     border-radius: var(--cr-card-border-radius);
++    corner-shape: var(--zl-corner-shape);
+     box-sizing: border-box;
+     cursor: pointer;
+     flex: 1;
+diff --git a/chrome/browser/resources/settings/people_page/people_page.css b/chrome/browser/resources/settings/people_page/people_page.css
+--- a/chrome/browser/resources/settings/people_page/people_page.css
++++ b/chrome/browser/resources/settings/people_page/people_page.css
+@@ -68,6 +68,7 @@ settings-sync-account-control[showing-promo]::part(banner) {
+      radius. */
+   border-top-left-radius: var(--cr-card-border-radius);
+   border-top-right-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+ }
+ 
+ settings-sync-account-control[showing-promo]::part(title) {
+diff --git a/chrome/browser/resources/settings/privacy_page/privacy_guide/privacy_guide_page.css b/chrome/browser/resources/settings/privacy_page/privacy_guide/privacy_guide_page.css
+--- a/chrome/browser/resources/settings/privacy_page/privacy_guide/privacy_guide_page.css
++++ b/chrome/browser/resources/settings/privacy_page/privacy_guide/privacy_guide_page.css
+@@ -57,6 +57,7 @@
+ #privacyGuideCard {
+   background-color: var(--cr-card-background-color);
+   border-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: var(--cr-card-shadow);
+   box-sizing: border-box;
+   display: flex;
+diff --git a/chrome/browser/resources/settings/safety_hub/safety_hub_page.css b/chrome/browser/resources/settings/safety_hub/safety_hub_page.css
+--- a/chrome/browser/resources/settings/safety_hub/safety_hub_page.css
++++ b/chrome/browser/resources/settings/safety_hub/safety_hub_page.css
+@@ -18,6 +18,7 @@
+ .box {
+   background-color: var(--cr-card-background-color);
+   border-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: var(--cr-card-shadow);
+ }
+ 
+diff --git a/chrome/browser/resources/settings/settings_columned_section_lit.css b/chrome/browser/resources/settings/settings_columned_section_lit.css
+--- a/chrome/browser/resources/settings/settings_columned_section_lit.css
++++ b/chrome/browser/resources/settings/settings_columned_section_lit.css
+@@ -72,6 +72,7 @@ settings-collapse-radio-button .settings-columned-section {
+   .settings-columned-section .column {
+     background-color: var(--color-settings-columned-section-background);
+     border-radius: var(--cr-card-border-radius);
++    corner-shape: var(--zl-corner-shape);
+     box-sizing: border-box;
+     display: flex;
+     flex-direction: column;
+diff --git a/chrome/browser/resources/settings/settings_page/settings_section.css b/chrome/browser/resources/settings/settings_page/settings_section.css
+--- a/chrome/browser/resources/settings/settings_page/settings_section.css
++++ b/chrome/browser/resources/settings/settings_page/settings_section.css
+@@ -66,6 +66,7 @@
+ #card {
+   background-color: var(--cr-card-background-color);
+   border-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: var(--cr-card-shadow);
+   flex: 1;
+   overflow: hidden;
+diff --git a/chrome/browser/resources/settings/settings_shared_lit.css b/chrome/browser/resources/settings/settings_shared_lit.css
+--- a/chrome/browser/resources/settings/settings_shared_lit.css
++++ b/chrome/browser/resources/settings/settings_shared_lit.css
+@@ -105,6 +105,7 @@ h2 {
+ 
+ :host-context([zelium-ui]) :is(.cr-row, .settings-box)[actionable]::before {
+   border-radius: var(--zl-row-radius, 0);
++  corner-shape: var(--zl-corner-shape);
+   content: '';
+   inset: 0 calc(-1 * var(--zl-row-bleed, 0px));
+   pointer-events: none;
+@@ -268,6 +269,7 @@ cr-radio-group {
+ 
+ :host-context([zelium-ui]) .list-button[is='action-link']::before {
+   border-radius: var(--zl-row-radius, 0);
++  corner-shape: var(--zl-corner-shape);
+   content: '';
+   inset: 0 calc(-1 * var(--zl-row-bleed, 0px));
+   pointer-events: none;
+diff --git a/chrome/browser/resources/settings_shared/md_select.css b/chrome/browser/resources/settings_shared/md_select.css
+--- a/chrome/browser/resources/settings_shared/md_select.css
++++ b/chrome/browser/resources/settings_shared/md_select.css
+@@ -24,6 +24,7 @@
+   background-size: var(--md-arrow-width);
+   border: 1px solid var(--zl-input);
+   border-radius: var(--zl-radius-md);
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: var(--zl-shadow-xs);
+   box-sizing: border-box;
+   color: var(--md-select-text-color);
+diff --git a/chrome/browser/ui/views/omnibox/omnibox_result_view.cc b/chrome/browser/ui/views/omnibox/omnibox_result_view.cc
+--- a/chrome/browser/ui/views/omnibox/omnibox_result_view.cc
++++ b/chrome/browser/ui/views/omnibox/omnibox_result_view.cc
+@@ -63,6 +63,7 @@
+ #include "ui/views/layout/layout_types.h"
+ #include "ui/views/view.h"
+ #include "ui/views/view_class_properties.h"
++#include "ui/views/zelium_squircle.h"
+ 
+ namespace {
+ 
+@@ -347,8 +348,9 @@ std::unique_ptr<views::Background> OmniboxResultView::GetPopupCellBackground(
+         /*for_border_thickness=*/0);
+   }
+ 
+-  // zelium: see GetPowerbarRowRadius().
+-  return views::CreateRoundedRectBackground(
++  // zelium: see GetPowerbarRowRadius(), with the corner style's corners
++  // (docs/squircles.md).
++  return views::CreateSquircleBackground(
+       GetOmniboxBackgroundColorId(part_state),
+       zelium::GetPowerbarRowRadius(*view, kIPHBackgroundBorderRadius));
+ }
+diff --git a/chrome/browser/ui/views/tabs/common/tab_view.cc b/chrome/browser/ui/views/tabs/common/tab_view.cc
+--- a/chrome/browser/ui/views/tabs/common/tab_view.cc
++++ b/chrome/browser/ui/views/tabs/common/tab_view.cc
+@@ -100,6 +100,7 @@
+ #include "ui/views/view.h"
+ #include "ui/views/view_class_properties.h"
+ #include "ui/views/view_utils.h"
++#include "ui/views/zelium_squircle.h"
+ 
+ namespace {
+ constexpr int kFocusRingInset = 0.0f;
+@@ -1080,13 +1081,20 @@ void TabView::UpdateClipPathAndRoundedCorners() {
+ }
+ 
+ void TabView::UpdateLayerRoundedCorners() {
+-  const SkScalar corner_radius = GetCornerRadius();
++  // zelium: a circle the clip path's squircle corners fit in, which the fast
++  // rounded corners would otherwise cut (docs/squircles.md).
++  const SkScalar corner_radius =
++      views::SquircleRect::GetEnclosingCircularRadius(GetCornerRadius(),
++                                                      gfx::SizeF());
+   layer()->SetRoundedCornerRadius(gfx::RoundedCornersF(corner_radius));
+   layer()->SetIsFastRoundedCorner(true);
+ }
+ 
+ void TabView::OnThemeChanged() {
+   views::View::OnThemeChanged();
++  // zelium: a change of the corner style comes with a theme change
++  // (docs/squircles.md).
++  UpdateClipPathAndRoundedCorners();
+   UpdateColors();
+ }
+ 
+diff --git a/chrome/browser/ui/views/tabs/common/vertical_tab_style_views.cc b/chrome/browser/ui/views/tabs/common/vertical_tab_style_views.cc
+--- a/chrome/browser/ui/views/tabs/common/vertical_tab_style_views.cc
++++ b/chrome/browser/ui/views/tabs/common/vertical_tab_style_views.cc
+@@ -25,6 +25,7 @@
+ #include "ui/gfx/scoped_canvas.h"
+ #include "ui/views/view_utils.h"
+ #include "ui/views/widget/widget.h"
++#include "ui/views/zelium_squircle.h"
+ 
+ VerticalTabStyleViews::VerticalTabStyleViews(
+     std::unique_ptr<TabStyleViewDelegate> delegate)
+@@ -54,19 +55,15 @@ VerticalTabStyleViews::GetSeparatorOpacitiesForTesting() const {  // IN-TEST
+ SkPath VerticalTabStyleViews::GetPath(TabStyle::PathType path_type,
+                                       float scale,
+                                       const TabPathFlags& flags) const {
+-  const SkScalar corner_radius = GetCornerRadius();
+-  gfx::RectF bounds(delegate_->GetView()->GetLocalBounds());
++  // zelium: corners in the corner style's shape, as zelium paints the row
++  // (docs/squircles.md), decided in DIP.
++  views::SquircleRect shape(gfx::RectF(delegate_->GetView()->GetLocalBounds()),
++                            GetCornerRadius());
+ 
+   if (flags.render_units == TabStyle::RenderUnits::kPixels) {
+-    bounds.Scale(scale);
++    shape.Scale(scale);
+   }
+-  const SkScalar scaled_corner_radius =
+-      flags.render_units == TabStyle::RenderUnits::kPixels
+-          ? corner_radius * scale
+-          : corner_radius;
+-
+-  return SkPath::RRect(SkRRect::MakeRectXY(
+-      gfx::RectFToSkRect(bounds), scaled_corner_radius, scaled_corner_radius));
++  return shape.GetPath();
+ }
+ 
+ std::optional<SkPath> VerticalTabStyleViews::GetChildClipPath(
+diff --git a/chrome/browser/ui/webui/theme_source.cc b/chrome/browser/ui/webui/theme_source.cc
+--- a/chrome/browser/ui/webui/theme_source.cc
++++ b/chrome/browser/ui/webui/theme_source.cc
+@@ -28,6 +28,7 @@
+ #include "chrome/browser/ui/color/chrome_color_id.h"
+ #include "chrome/browser/ui/color/chrome_color_provider_utils.h"
+ #include "chrome/browser/ui/webui/current_channel_logo.h"
++#include "chrome/browser/ui/webui/zelium_corner_style_css.h"
+ #include "chrome/common/channel_info.h"
+ #include "chrome/common/url_constants.h"
+ #include "chrome/grit/theme_resources.h"
+@@ -539,6 +540,15 @@ void ThemeSource::SendColorsCss(
+     std::move(callback).Run(nullptr);
+     return;
+   }
++#if !BUILDFLAG(IS_ANDROID)
++  // zelium: the shape of the pages' corners, which comes with their colors so
++  // that a change of it reaches open pages as a change of colors does
++  // (docs/squircles.md).
++  if (Profile* profile = GetProfileForRequest(wc_getter)) {
++    *css_content +=
++        zelium::GetCornerStyleCss(*profile->GetOriginalProfile()->GetPrefs());
++  }
++#endif
+ 
+   std::move(callback).Run(
+       base::MakeRefCounted<base::RefCountedString>(std::move(*css_content)));
+diff --git a/ui/views/BUILD.gn b/ui/views/BUILD.gn
+--- a/ui/views/BUILD.gn
++++ b/ui/views/BUILD.gn
+@@ -382,6 +382,7 @@ component("views") {
+     "window/window_resources.h",
+     "window/window_shape.h",
+     "word_lookup_client.h",
++    "zelium_squircle.h",
+   ]
+ 
+   sources = [
+@@ -615,6 +616,7 @@ component("views") {
+     "window/non_client_view.cc",
+     "window/window_button_order_provider.cc",
+     "window/window_shape.cc",
++    "zelium_squircle.cc",
+   ]
+ 
+   # Other targets in this file (e.g. tests) get access to the internal headers.
+diff --git a/ui/views/controls/menu/menu_item_view.cc b/ui/views/controls/menu/menu_item_view.cc
+--- a/ui/views/controls/menu/menu_item_view.cc
++++ b/ui/views/controls/menu/menu_item_view.cc
+@@ -81,6 +81,7 @@
+ #include "ui/views/view_guard.h"
+ #include "ui/views/view_utils.h"
+ #include "ui/views/widget/widget.h"
++#include "ui/views/zelium_squircle.h"
+ 
+ namespace views {
+ 
+@@ -1723,9 +1724,9 @@ void MenuItemView::PaintBackground(gfx::Canvas* canvas,
+       flags.setStyle(cc::PaintFlags::kFill_Style);
+       flags.setColor(
+           GetColorProvider()->GetColor(ui::kColorMenuItemBackgroundSelected));
+-      const SkScalar radius = SkIntToScalar(config.item_corner_radius);
+-      canvas->sk_canvas()->drawRoundRect(gfx::RectToSkRect(item_bounds), radius,
+-                                         radius, flags);
++      // In the corner style's shape (docs/squircles.md), as the menu's card.
++      SquircleRect(gfx::RectF(item_bounds), config.item_corner_radius)
++          .Draw(*canvas, flags);
+       return;
+     }
+ 
+diff --git a/ui/views/controls/menu/menu_scroll_view_container.cc b/ui/views/controls/menu/menu_scroll_view_container.cc
+--- a/ui/views/controls/menu/menu_scroll_view_container.cc
++++ b/ui/views/controls/menu/menu_scroll_view_container.cc
+@@ -53,6 +53,7 @@
+ #include "ui/views/view.h"
+ #include "ui/views/view_class_properties.h"
+ #include "ui/views/view_decoration.h"
++#include "ui/views/zelium_squircle.h"
+ 
+ #if BUILDFLAG(IS_CHROMEOS)
+ #include "chromeos/constants/chromeos_features.h"
+@@ -110,27 +111,22 @@ class MenuCardBackground : public Background {
+     bounds = gfx::RectF(
+         gfx::ToRoundedRect(gfx::ScaleRect(bounds, scale_x, scale_y)));
+     corners.Scale(scale);
++    // Its corners as the corner style draws them (docs/squircles.md),
++    // decided in pixels, which at a menu's radius is as in DIP.
++    SquircleRect shape(bounds, corners);
+ 
+     cc::PaintFlags flags;
+     flags.setAntiAlias(true);
+     flags.setStyle(cc::PaintFlags::kFill_Style);
+     flags.setColor(fill.ResolveToSkColor(color_provider));
+-    canvas->sk_canvas()->drawRRect(SkRRect(gfx::RRectF(bounds, corners)),
+-                                   flags);
++    shape.Draw(*canvas->sk_canvas(), flags);
+ 
+     const float hairline = std::max(std::ceil(scale - 0.5f), 1.f);
+-    bounds.Inset(hairline / 2);
+-    const auto inset = [hairline](float radius) {
+-      return std::max(radius - hairline / 2, 0.f);
+-    };
+-    corners = gfx::RoundedCornersF(
+-        inset(corners.upper_left()), inset(corners.upper_right()),
+-        inset(corners.lower_right()), inset(corners.lower_left()));
++    shape.Inset(hairline / 2);
+     flags.setStyle(cc::PaintFlags::kStroke_Style);
+     flags.setStrokeWidth(hairline);
+     flags.setColor(color_provider->GetColor(ui::kColorMenuBorder));
+-    canvas->sk_canvas()->drawRRect(SkRRect(gfx::RRectF(bounds, corners)),
+-                                   flags);
++    shape.Draw(*canvas->sk_canvas(), flags);
+   }
+ 
+  private:
+diff --git a/ui/webui/resources/cr_components/history_clusters/cluster.css b/ui/webui/resources/cr_components/history_clusters/cluster.css
+--- a/ui/webui/resources/cr_components/history_clusters/cluster.css
++++ b/ui/webui/resources/cr_components/history_clusters/cluster.css
+@@ -55,6 +55,7 @@
+   :host(:not([in-side-panel])) #container {
+     background-color: var(--cr-card-background-color);
+     border-radius: var(--cr-card-border-radius);
++    corner-shape: var(--zl-corner-shape);
+     box-shadow: var(--cr-card-shadow);
+     padding: var(--cluster-padding-vertical) 0;
+   }
+diff --git a/ui/webui/resources/cr_elements/cr_action_menu/cr_action_menu.css b/ui/webui/resources/cr_elements/cr_action_menu/cr_action_menu.css
+--- a/ui/webui/resources/cr_elements/cr_action_menu/cr_action_menu.css
++++ b/ui/webui/resources/cr_elements/cr_action_menu/cr_action_menu.css
+@@ -26,6 +26,7 @@
+   background-color: var(--cr-menu-background-color);
+   border: 1px solid var(--zl-border);
+   border-radius: var(--cr-menu-border-radius, var(--zl-radius-md));
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: var(--cr-menu-shadow);
+   margin: 0;
+   min-width: 128px;
+diff --git a/ui/webui/resources/cr_elements/cr_actionable_row_style_lit.css b/ui/webui/resources/cr_elements/cr_actionable_row_style_lit.css
+--- a/ui/webui/resources/cr_elements/cr_actionable_row_style_lit.css
++++ b/ui/webui/resources/cr_elements/cr_actionable_row_style_lit.css
+@@ -35,6 +35,7 @@
+  * layer stays above whatever is behind the row and below the row's content. */
+ :host::before {
+   border-radius: var(--zl-row-radius, 0);
++  corner-shape: var(--zl-corner-shape);
+   content: '';
+   inset: 0 calc(-1 * var(--zl-row-bleed, 0px));
+   pointer-events: none;
+diff --git a/ui/webui/resources/cr_elements/cr_button/cr_button.css b/ui/webui/resources/cr_elements/cr_button/cr_button.css
+--- a/ui/webui/resources/cr_elements/cr_button/cr_button.css
++++ b/ui/webui/resources/cr_elements/cr_button/cr_button.css
+@@ -194,6 +194,7 @@ cr-ripple { z-index: 1; }
+   --cr-button-active-background-color:
+       color-mix(in oklab, var(--zl-foreground) 8%, var(--zl-outline-background));
+   border-radius: var(--zl-radius-md);
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: var(--cr-button-shadow, var(--zl-shadow-xs));
+   cursor: default;
+   font-family: var(--zl-font-sans);
+@@ -239,6 +240,7 @@ cr-ripple { z-index: 1; }
+ 
+ :host(.floating-button) {
+   border-radius: var(--zl-radius-md);
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: var(--zl-shadow-sm);
+   transition: none;
+ }
+diff --git a/ui/webui/resources/cr_elements/cr_chip/cr_chip.css b/ui/webui/resources/cr_elements/cr_chip/cr_chip.css
+--- a/ui/webui/resources/cr_elements/cr_chip/cr_chip.css
++++ b/ui/webui/resources/cr_elements/cr_chip/cr_chip.css
+@@ -32,6 +32,7 @@ button {
+   border: 1px solid var(--color-chip-border,
+       var(--cr-fallback-color-tonal-outline));
+   border-radius: var(--cr-chip-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   color: var(--cr-chip-color);
+   cursor: pointer;
+   font-family: inherit;
+diff --git a/ui/webui/resources/cr_elements/cr_dialog/cr_dialog.css b/ui/webui/resources/cr_elements/cr_dialog/cr_dialog.css
+--- a/ui/webui/resources/cr_elements/cr_dialog/cr_dialog.css
++++ b/ui/webui/resources/cr_elements/cr_dialog/cr_dialog.css
+@@ -175,6 +175,7 @@ dialog,
+   background-color: var(--cr-dialog-background-color, var(--zl-popover));
+   background-image: none;
+   border-radius: var(--cr-dialog-border-radius, var(--zl-radius-xl));
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: var(--zl-shadow-lg);
+   color: var(--zl-foreground);
+ }
+diff --git a/ui/webui/resources/cr_elements/cr_icon_button/cr_icon_button.css b/ui/webui/resources/cr_elements/cr_icon_button/cr_icon_button.css
+--- a/ui/webui/resources/cr_elements/cr_icon_button/cr_icon_button.css
++++ b/ui/webui/resources/cr_elements/cr_icon_button/cr_icon_button.css
+@@ -135,6 +135,7 @@ cr-icon {
+   --cr-icon-button-icon-size: 16px;
+   --cr-icon-button-transition: 0s;
+   border-radius: var(--zl-radius-md);
++  corner-shape: var(--zl-corner-shape);
+   cursor: default;
+ }
+ 
+diff --git a/ui/webui/resources/cr_elements/cr_input/cr_input_style_lit.css b/ui/webui/resources/cr_elements/cr_input/cr_input_style_lit.css
+--- a/ui/webui/resources/cr_elements/cr_input/cr_input_style_lit.css
++++ b/ui/webui/resources/cr_elements/cr_input/cr_input_style_lit.css
+@@ -220,6 +220,7 @@
+ 
+ #input-container {
+   border-radius: var(--cr-input-border-radius, 8px);
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: var(--zl-shadow-xs);
+   box-sizing: border-box;
+ }
+diff --git a/ui/webui/resources/cr_elements/cr_nav_menu_item_style_lit.css b/ui/webui/resources/cr_elements/cr_nav_menu_item_style_lit.css
+--- a/ui/webui/resources/cr_elements/cr_nav_menu_item_style_lit.css
++++ b/ui/webui/resources/cr_elements/cr_nav_menu_item_style_lit.css
+@@ -93,6 +93,7 @@
+   --cr-icon-ripple-size: 16px;
+   --cr-icon-size: 16px;
+   border-radius: var(--zl-radius-md);
++  corner-shape: var(--zl-corner-shape);
+   font-size: 13px;
+   font-weight: 400;
+   gap: 10px;
+diff --git a/ui/webui/resources/cr_elements/cr_shared_style_lit.css b/ui/webui/resources/cr_elements/cr_shared_style_lit.css
+--- a/ui/webui/resources/cr_elements/cr_shared_style_lit.css
++++ b/ui/webui/resources/cr_elements/cr_shared_style_lit.css
+@@ -95,6 +95,7 @@
+ paper-tooltip::part(tooltip),
+ cr-tooltip::part(tooltip) {
+   border-radius: var(--paper-tooltip-border-radius, var(--zl-radius-md));
++  corner-shape: var(--zl-corner-shape);
+   font-size: 12px;
+   font-weight: 400;
+   line-height: 16px;
+diff --git a/ui/webui/resources/cr_elements/cr_slider/cr_slider.css b/ui/webui/resources/cr_elements/cr_slider/cr_slider.css
+--- a/ui/webui/resources/cr_elements/cr_slider/cr_slider.css
++++ b/ui/webui/resources/cr_elements/cr_slider/cr_slider.css
+@@ -259,6 +259,7 @@
+ #label {
+   background: var(--zl-foreground);
+   border-radius: var(--zl-radius-md);
++  corner-shape: var(--zl-corner-shape);
+   bottom: 18px;
+   line-height: 16px;
+   padding: 4px 8px;
+diff --git a/ui/webui/resources/cr_elements/cr_tabs/cr_tabs.css b/ui/webui/resources/cr_elements/cr_tabs/cr_tabs.css
+--- a/ui/webui/resources/cr_elements/cr_tabs/cr_tabs.css
++++ b/ui/webui/resources/cr_elements/cr_tabs/cr_tabs.css
+@@ -157,7 +157,8 @@
+ :host {
+   background: var(--zl-muted);
+   border: 1px solid var(--zl-border);
+-  border-radius: 8px;
++  border-radius: calc(8px * var(--zl-corner-scale));
++  corner-shape: var(--zl-corner-shape);
+   box-sizing: border-box;
+   color: var(--zl-muted-foreground);
+   cursor: default;
+@@ -169,7 +170,8 @@
+ 
+ .tab {
+   border: 1px solid transparent;
+-  border-radius: 6px;
++  border-radius: calc(6px * var(--zl-corner-scale));
++  corner-shape: var(--zl-corner-shape);
+   box-sizing: border-box;
+   color: var(--zl-muted-foreground);
+   flex: var(--cr-tabs-flex, 1);
+diff --git a/ui/webui/resources/cr_elements/cr_toast/cr_toast.css b/ui/webui/resources/cr_elements/cr_toast/cr_toast.css
+--- a/ui/webui/resources/cr_elements/cr_toast/cr_toast.css
++++ b/ui/webui/resources/cr_elements/cr_toast/cr_toast.css
+@@ -18,6 +18,7 @@
+   background: var(--cr-toast-background);
+   border: 1px solid var(--zl-border);
+   border-radius: var(--zl-radius-lg);
++  corner-shape: var(--zl-corner-shape);
+   bottom: 0;
+   box-shadow: var(--zl-shadow-lg);
+   font-size: 14px;
+diff --git a/ui/webui/resources/cr_elements/cr_toolbar/cr_toolbar_search_field.css b/ui/webui/resources/cr_elements/cr_toolbar/cr_toolbar_search_field.css
+--- a/ui/webui/resources/cr_elements/cr_toolbar/cr_toolbar_search_field.css
++++ b/ui/webui/resources/cr_elements/cr_toolbar/cr_toolbar_search_field.css
+@@ -312,6 +312,7 @@ input::selection {
+       var(--zl-control-background));
+   border: 1px solid var(--zl-input);
+   border-radius: var(--zl-radius-md);
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: var(--zl-shadow-xs);
+   box-sizing: border-box;
+   height: 32px;
+diff --git a/ui/webui/resources/cr_elements/cr_tooltip/cr_tooltip.css b/ui/webui/resources/cr_elements/cr_tooltip/cr_tooltip.css
+--- a/ui/webui/resources/cr_elements/cr_tooltip/cr_tooltip.css
++++ b/ui/webui/resources/cr_elements/cr_tooltip/cr_tooltip.css
+@@ -35,6 +35,7 @@
+   color: var(--paper-tooltip-text-color, var(--zl-background));
+   padding: 6px 12px;
+   border-radius: var(--zl-radius-md);
++  corner-shape: var(--zl-corner-shape);
+   text-wrap: balance;
+ }
+ 
+diff --git a/ui/webui/resources/cr_elements/md_select_lit.css b/ui/webui/resources/cr_elements/md_select_lit.css
+--- a/ui/webui/resources/cr_elements/md_select_lit.css
++++ b/ui/webui/resources/cr_elements/md_select_lit.css
+@@ -84,6 +84,7 @@
+   background-position: calc(100% - var(--md-select-side-padding) + 2px) center;
+   border: 1px solid var(--zl-input);
+   border-radius: var(--zl-radius-md);
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: var(--zl-shadow-xs);
+   cursor: default;
+   font-size: 13px;

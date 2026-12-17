@@ -22,6 +22,7 @@
 #scrollContainer {
   border: 1px solid var(--zl-border);
   border-radius: var(--zl-radius-md);
+  corner-shape: var(--zl-corner-shape);
   box-sizing: border-box;
 }
 

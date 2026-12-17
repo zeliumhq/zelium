@@ -22,7 +22,6 @@
 #include "chrome/browser/ui/views/omnibox/rounded_omnibox_results_frame.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "third_party/skia/include/core/SkM44.h"
-#include "third_party/skia/include/core/SkRRect.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/color/color_id.h"
 #include "ui/color/color_provider.h"
@@ -37,7 +36,6 @@
 #include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/rect_conversions.h"
 #include "ui/gfx/geometry/rect_f.h"
-#include "ui/gfx/geometry/skia_conversions.h"
 #include "ui/gfx/geometry/transform_util.h"
 #include "ui/gfx/geometry/vector2d.h"
 #include "ui/gfx/shadow_value.h"
@@ -46,6 +44,7 @@
 #include "ui/views/animation/animation_builder.h"
 #include "ui/views/layout/flex_layout_types.h"
 #include "ui/views/view_class_properties.h"
+#include "ui/views/zelium_squircle.h"
 #include "ui/wm/core/window_util.h"
 
 namespace zelium {
@@ -439,8 +438,10 @@ void PowerbarPanel::OnPaint(gfx::Canvas* canvas) {
                         popup_shadow, popup_shadow),
                     std::back_inserter(shadows));
   flags.setLooper(gfx::CreateShadowDrawLooper(shadows));
-  canvas->DrawRoundRect(GetPanelBounds(), GetPanelRadius(/*classic=*/true),
-                        flags);
+  // Squircle corners, as the corner style draws them (docs/squircles.md);
+  // the shadow follows the shape.
+  views::DrawSquircleRect(*canvas, gfx::RectF(GetPanelBounds()),
+                          GetPanelRadius(/*classic=*/true), flags);
 }
 
 void PowerbarPanel::PaintCard(gfx::Canvas* canvas,
@@ -459,9 +460,12 @@ void PowerbarPanel::PaintCard(gfx::Canvas* canvas,
   const float scale_y = std::abs(matrix.rc(1, 1));
   const float scale = std::min(scale_x, scale_y);
   canvas->sk_canvas()->scale(1 / scale_x, 1 / scale_y);
-  gfx::RectF bounds(gfx::ToRoundedRect(
-      gfx::ScaleRect(gfx::RectF(GetPanelBounds()), scale_x, scale_y)));
-  float radius = GetPanelRadius(/*classic=*/false) * scale;
+  // Squircle corners, as the corner style draws them (docs/squircles.md);
+  // the shadow and the hairline follow the shape.
+  views::SquircleRect shape(
+      gfx::RectF(gfx::ToRoundedRect(
+          gfx::ScaleRect(gfx::RectF(GetPanelBounds()), scale_x, scale_y))),
+      GetPanelRadius(/*classic=*/false) * scale);
 
   cc::PaintFlags flags;
   flags.setAntiAlias(true);
@@ -469,22 +473,17 @@ void PowerbarPanel::PaintCard(gfx::Canvas* canvas,
   flags.setColor(fill);
   flags.setLooper(gfx::CreateShadowDrawLooper(
       {card_shadows.ambient.Scale(scale), card_shadows.contact.Scale(scale)}));
-  canvas->sk_canvas()->drawRRect(SkRRect::MakeRectXY(gfx::RectFToSkRect(bounds),
-                                                     radius, radius),
-                                 flags);
+  shape.Draw(*canvas->sk_canvas(), flags);
 
   // The hairline in a menu's border colour, just inside the edge, over the
   // fill: the card's edge on a page of its own colour.
   const float hairline = std::max(std::ceil(scale - 0.5f), 1.f);
-  bounds.Inset(hairline / 2);
-  radius = std::max(radius - hairline / 2, 0.f);
+  shape.Inset(hairline / 2);
   flags.setLooper(nullptr);
   flags.setStyle(cc::PaintFlags::kStroke_Style);
   flags.setStrokeWidth(hairline);
   flags.setColor(colors.GetColor(ui::kColorMenuBorder));
-  canvas->sk_canvas()->drawRRect(SkRRect::MakeRectXY(gfx::RectFToSkRect(bounds),
-                                                     radius, radius),
-                                 flags);
+  shape.Draw(*canvas->sk_canvas(), flags);
 }
 
 void PowerbarPanel::OnThemeChanged() {

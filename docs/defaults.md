@@ -18,6 +18,7 @@ patches `settings-shortcut` and `compact-mode`. The design of the WebUI pages is
 | Cycle tabs in recently used order | `helium.browser.mru_tab_cycling` | off | on, see tab-cycling.md |
 | On startup | `session.restore_on_startup` | open the new tab page | continue where you left off |
 | Window corner radius | `zelium.window_corner_radius` | (zelium's own) | 20 px, see window-corners.md |
+| Corner shape | `zelium.corner_style` | (zelium's own) | Squircle, see squircles.md |
 | Raised tabs | `zelium.tab_depth` | (zelium's own) | on, see tab-rows.md |
 
 zelium's own "Window controls" (`zelium.window_controls`) is on, as the user has it.

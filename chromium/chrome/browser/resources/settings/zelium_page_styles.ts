@@ -228,6 +228,7 @@ settings-section[hidden-by-search] {
 /* The captions preview stands clear of the eyebrow over it, with the radius
  * of a card. */
 :host(settings-captions-page) .preview-box {
+corner-shape: var(--zl-corner-shape);
   border-radius: var(--zl-radius-lg);
   margin-top: 12px;
 }

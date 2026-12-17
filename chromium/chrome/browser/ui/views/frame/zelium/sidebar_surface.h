@@ -192,7 +192,8 @@ SkColor GetSidebarRowBackgroundColor(const ui::ColorProvider& color_provider,
 // under the pointer (`hover` in [0, 1]), nothing otherwise, opaque over the
 // surface. Flat without the depth effect (tab_rows.h). With it the active
 // fill is a card with a highlight along the top of a dark one, and a hairline
-// and a shadow a line below `bounds` around a light one.
+// and a shadow a line below `bounds` around a light one. Its corners are
+// squircles or circles as the corner style says (views::SquircleRect).
 void PaintSidebarCard(gfx::Canvas* canvas,
                       const gfx::RectF& bounds,
                       float radius,

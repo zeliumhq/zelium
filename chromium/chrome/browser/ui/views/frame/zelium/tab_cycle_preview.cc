@@ -15,7 +15,6 @@
 #include "chrome/browser/ui/thumbnails/thumbnail_tab_helper.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "third_party/skia/include/core/SkPath.h"
-#include "third_party/skia/include/core/SkRRect.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/color/color_provider.h"
 #include "ui/compositor/layer.h"
@@ -28,7 +27,6 @@
 #include "ui/gfx/geometry/insets.h"
 #include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/rect_f.h"
-#include "ui/gfx/geometry/skia_conversions.h"
 #include "ui/gfx/geometry/transform.h"
 #include "ui/gfx/geometry/transform_util.h"
 #include "ui/gfx/geometry/vector2d.h"
@@ -39,6 +37,7 @@
 #include "ui/views/style/typography.h"
 #include "ui/views/style/typography_provider.h"
 #include "ui/views/view_class_properties.h"
+#include "ui/views/zelium_squircle.h"
 
 namespace zelium {
 
@@ -97,9 +96,12 @@ size_t GetMaxShown(const gfx::Rect& window) {
                                         static_cast<int>(kMaxShown)));
 }
 
-SkPath GetRoundRectPath(const gfx::Rect& rect, int radius) {
-  return SkPath::RRect(
-      SkRRect::MakeRectXY(gfx::RectToSkRect(rect), radius, radius));
+// The shape of `rect`, `gap` inside a card with corners of `card_radius`,
+// concentric with it as kItemRadius and kThumbnailRadius are.
+views::SquircleRect GetConcentricShape(const gfx::Rect& rect,
+                                       int card_radius,
+                                       int gap) {
+  return views::SquircleRect::Concentric(gfx::RectF(rect), card_radius, gap);
 }
 
 // Draws `image` over `bounds` as a page is seen: as wide as it, from its top,
@@ -284,7 +286,8 @@ void TabCyclePreview::OnPaint(gfx::Canvas* canvas) {
       gfx::ShadowValue(gfx::Vector2d(0, kEdgeShadowOffset), kEdgeShadowBlur,
                        SkColorSetA(shadow, kEdgeShadowAlpha))};
   flags.setLooper(gfx::CreateShadowDrawLooper(shadows));
-  canvas->DrawRoundRect(GetCardBounds(), kCardRadius, flags);
+  views::DrawSquircleRect(*canvas, gfx::RectF(GetCardBounds()), kCardRadius,
+                          flags);
 
   for (size_t i = 0; i < shown_.size(); ++i) {
     const auto item = items_.find(shown_[i]);
@@ -374,7 +377,8 @@ void TabCyclePreview::PaintItem(gfx::Canvas& canvas,
     fill.setColor(colors.GetColor(selected
                                       ? kColorOmniboxResultsBackgroundSelected
                                       : kColorOmniboxResultsBackgroundHovered));
-    canvas.DrawRoundRect(bounds, kItemRadius, fill);
+    static_assert(kItemRadius == kCardRadius - kCardPadding);
+    GetConcentricShape(bounds, kCardRadius, kCardPadding).Draw(canvas, fill);
   }
 
   const gfx::Rect thumbnail(bounds.x() + kItemPadding,
@@ -382,8 +386,12 @@ void TabCyclePreview::PaintItem(gfx::Canvas& canvas,
                             kThumbnailHeight);
   {
     gfx::ScopedCanvas clip(&canvas);
-    canvas.ClipPath(GetRoundRectPath(thumbnail, kThumbnailRadius),
-                    /*do_anti_alias=*/true);
+    static_assert(kThumbnailRadius ==
+                  kCardRadius - kCardPadding - kItemPadding);
+    canvas.ClipPath(
+        GetConcentricShape(thumbnail, kCardRadius, kCardPadding + kItemPadding)
+            .GetPath(),
+        /*do_anti_alias=*/true);
     if (!item.thumbnail.isNull() && !item.thumbnail.size().IsEmpty()) {
       DrawCover(canvas, item.thumbnail, thumbnail);
     } else {
@@ -410,9 +418,10 @@ void TabCyclePreview::PaintItem(gfx::Canvas& canvas,
   outline.setStyle(cc::PaintFlags::kStroke_Style);
   outline.setStrokeWidth(1);
   outline.setColor(SkColorSetA(text, kOutlineAlpha));
-  gfx::RectF outline_bounds(thumbnail);
-  outline_bounds.Inset(0.5f);
-  canvas.DrawRoundRect(outline_bounds, kThumbnailRadius - 0.5f, outline);
+  views::SquircleRect outline_shape =
+      GetConcentricShape(thumbnail, kCardRadius, kCardPadding + kItemPadding);
+  outline_shape.Inset(0.5f);
+  outline_shape.Draw(canvas, outline);
 
   // The icon and the title under the preview.
   gfx::Rect title_row(thumbnail.x(), thumbnail.bottom() + kTitleGap,
