@@ -87,6 +87,53 @@ index efce464..872ebe4 100644
    RecreateLayout();
  }
  
+diff --git a/chrome/browser/ui/views/location_bar/icon_label_bubble_view.cc b/chrome/browser/ui/views/location_bar/icon_label_bubble_view.cc
+index 705f4a8..344e958 100644
+--- a/chrome/browser/ui/views/location_bar/icon_label_bubble_view.cc
++++ b/chrome/browser/ui/views/location_bar/icon_label_bubble_view.cc
+@@ -132,7 +132,9 @@ END_METADATA
+ class IconLabelBubbleView::HighlightPathGenerator
+     : public views::HighlightPathGenerator {
+  public:
+-  HighlightPathGenerator() = default;
++  // zelium: `host` is the view the generator is installed on.
++  explicit HighlightPathGenerator(const IconLabelBubbleView* host)
++      : host_(host) {}
+ 
+   HighlightPathGenerator(const HighlightPathGenerator&) = delete;
+   HighlightPathGenerator& operator=(const HighlightPathGenerator&) = delete;
+@@ -141,6 +143,22 @@ class IconLabelBubbleView::HighlightPathGenerator
+   SkPath GetHighlightPath(const views::View* view) override {
+     return static_cast<const IconLabelBubbleView*>(view)->GetHighlightPath();
+   }
++
++  // zelium: a round rect makes the ink drop clip to it, as a toolbar button's
++  // does, instead of masking it with the path. At a fractional scale that mask
++  // lets a column of the pressed ripple through beside the icon, a strip next
++  // to page info while its bubble is open. `rect` is ignored because the
++  // host's path already leaves out the separator.
++  std::optional<gfx::RRectF> GetRoundRect(const gfx::RectF& rect) override {
++    SkRRect rrect;
++    if (!host_->GetHighlightPath().isRRect(&rrect)) {
++      return std::nullopt;
++    }
++    return gfx::RRectF(rrect);
++  }
++
++ private:
++  const raw_ptr<const IconLabelBubbleView> host_;
+ };
+ 
+ views::ImageView* IconLabelBubbleView::GetCrossfadeImageView() {
+@@ -190,7 +208,7 @@ IconLabelBubbleView::IconLabelBubbleView(const gfx::FontList& font_list,
+       this));
+ 
+   views::HighlightPathGenerator::Install(
+-      this, std::make_unique<HighlightPathGenerator>());
++      this, std::make_unique<HighlightPathGenerator>(this));
+   SetFocusBehavior(views::PlatformStyle::kDefaultFocusBehavior);
+ 
+   UpdateBorder();
 diff --git a/ui/views/controls/button/md_text_button.cc b/ui/views/controls/button/md_text_button.cc
 index 6502632..1f1d68f 100644
 --- a/ui/views/controls/button/md_text_button.cc
