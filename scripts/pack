@@ -50,7 +50,11 @@ export HELIUM_DESKTOP=zelium-dev.desktop
 # zelium-launch hands the launch to a Zelium that runs already, its background process of Startup
 # boost included, without starting the browser binary, and starts the browser binary otherwise. See
 # docs/startup-boost.md.
-exec "$here/zelium-launch" "$here/helium" --user-data-dir="${XDG_CONFIG_HOME:-$HOME/.config}/zelium-dev" \
+if [[ -x "$here/zelium-launch" ]]; then
+  exec "$here/zelium-launch" "$here/helium" --user-data-dir="${XDG_CONFIG_HOME:-$HOME/.config}/zelium-dev" \
+    --disable-accelerated-video-decode --disable-accelerated-video-encode "$@"
+fi
+exec "$here/helium" --user-data-dir="${XDG_CONFIG_HOME:-$HOME/.config}/zelium-dev" \
   --disable-accelerated-video-decode --disable-accelerated-video-encode "$@"
 EOF
 

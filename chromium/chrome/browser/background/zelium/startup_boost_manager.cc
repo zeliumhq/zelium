@@ -211,6 +211,12 @@ void StartupBoostManager::OnQuitCancelled() {
   if (background_launch_ && !settled_) {
     StartSettleTimer();
   }
+  // If the first frame or fallback timer fired while the quit was in progress,
+  // StartDeferredExtensions() saw IsTryingToQuit() and skipped starting them.
+  if (g_extension_deferral_over && !deferred_extensions_started_ &&
+      !HasNoBrowserWindows()) {
+    StartDeferredExtensions();
+  }
 }
 
 void StartupBoostManager::OnBrowserCreated(BrowserWindowInterface* browser) {
@@ -402,10 +408,17 @@ void StartupBoostManager::StartDeferredExtensionsAfterFirstFrame(
   compositor->RequestSuccessfulPresentationTimeForNextFrame(
       base::IgnoreArgs<const viz::FrameTimingDetails&>(base::BindOnce(
           [](base::WeakPtr<StartupBoostManager> manager) {
-            if (manager) {
-              VLOG(1) << "startup boost: the first frame is on the screen";
-              manager->StartDeferredExtensions();
+            if (!manager) {
+              return;
             }
+            VLOG(1) << "startup boost: the first frame is on the screen";
+            // The presentation callback runs inside DoComposite() while
+            // drawing the frame; post out so creating ExtensionHosts and
+            // WebContents never runs reentrantly mid-draw.
+            base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+                FROM_HERE,
+                base::BindOnce(&StartupBoostManager::StartDeferredExtensions,
+                               manager));
           },
           weak_factory_.GetWeakPtr())));
 }

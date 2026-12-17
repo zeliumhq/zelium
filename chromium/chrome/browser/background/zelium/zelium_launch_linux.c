@@ -210,7 +210,7 @@ int main(int argc, char** argv) {
   }
   g_browser_argv = argv + 1;
   const char* disable = getenv("ZELIUM_LAUNCH_DISABLE");
-  if (disable && *disable) {
+  if (disable && *disable && strcmp(disable, "0") != 0) {
     RunBrowser();
   }
 
@@ -335,26 +335,12 @@ int main(int argc, char** argv) {
   socklen_t address_length =
       (socklen_t)(offsetof(struct sockaddr_un, sun_path) + socket_path_length +
                   1);
-  // Non-blocking, as SetupSocketOnly() makes it: a browser that doesn't
-  // accept is left to the browser binary, which knows what to do with it.
-  int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
-  if (fd < 0) {
-    RunBrowser();
-  }
-  int result;
-  do {
-    result = connect(fd, (const struct sockaddr*)&address, address_length);
-  } while (result != 0 && errno == EINTR);
-  // A stale socket of a browser that crashed refuses the connection.
-  if (result != 0 || !CheckCookie(remote_cookie, cookie)) {
-    close(fd);
-    RunBrowser();
-  }
-
   // "START\0<current dir>\0<argv[0]>\0...\0<argv[n]>", with no delimiter after
-  // the last token. base::nix::ScopedXdgActivationTokenInjector adds the
-  // launch's activation token to the browser's switches, so it does here, as a
-  // switch: before the "--" that ends them.
+  // the last token. Build it before connect() so an oversized command line
+  // falls back cleanly without sending an empty connection to the browser.
+  // base::nix::ScopedXdgActivationTokenInjector adds the launch's activation
+  // token to the browser's switches, so it does here, as a switch: before the
+  // "--" that ends them.
   static char message[kMaxMessageLength];
   size_t used = 0;
   char current_dir[PATH_MAX];
@@ -367,7 +353,6 @@ int main(int argc, char** argv) {
   if (token && *token &&
       !Join(token_switch, sizeof(token_switch),
             "--xdg-activation-token=", token, "")) {
-    close(fd);
     RunBrowser();
   }
   int ok = getcwd(current_dir, sizeof(current_dir)) &&
@@ -383,10 +368,25 @@ int main(int argc, char** argv) {
     ok = AppendString(message, &used, token_switch);
   }
   if (!ok) {
-    close(fd);
     RunBrowser();
   }
   used--;  // The last token's delimiter.
+
+  // Non-blocking, as SetupSocketOnly() makes it: a browser that doesn't
+  // accept is left to the browser binary, which knows what to do with it.
+  int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+  if (fd < 0) {
+    RunBrowser();
+  }
+  int result;
+  do {
+    result = connect(fd, (const struct sockaddr*)&address, address_length);
+  } while (result != 0 && errno == EINTR);
+  // A stale socket of a browser that crashed refuses the connection.
+  if (result != 0 || !CheckCookie(remote_cookie, cookie)) {
+    close(fd);
+    RunBrowser();
+  }
 
   // One send(): the browser parses what its first read finds.
   ssize_t sent;

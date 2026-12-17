@@ -60,7 +60,7 @@ inline constexpr base::TimeDelta kUpdateCheckInterval = base::Seconds(60);
 // whichever comes first: a window that is minimized, off screen or headless may
 // show no frame for a long time.
 inline constexpr base::TimeDelta kDeferredExtensionsFallbackDelay =
-    base::Seconds(1);
+    base::Seconds(2);
 
 // Startup boost, Edge's way of making the browser open fast
 // (docs/startup-boost.md). Closing the last window lets Zelium exit as usual,

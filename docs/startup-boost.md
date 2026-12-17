@@ -118,7 +118,9 @@ does. So it can only take a launch over, never change one.
    as a normal exit). `SHUTDOWN` (a browser on its way out), anything else, or nothing within 20 s
    (`kTimeoutInSeconds`) goes to the browser binary. A browser that hangs makes the launch wait
    those 20 s here and again in the browser binary, which then ends the hung one
-   (`KillProcessByLockPath()`) and starts in its place, as it does without zelium-launch.
+   (`KillProcessByLockPath()`) and starts in its place, as it does without zelium-launch. If the
+   hung browser recovers during the browser binary's wait after zelium-launch already sent the
+   command, it may handle both command lines and open two windows.
 
 `ZELIUM_LAUNCH_DISABLE=1` starts the browser binary at once, to tell a problem of zelium-launch from
 one of the browser.
@@ -198,7 +200,8 @@ the manager ends the deferral itself:
   compositor (`views::Widget::GetCompositor()`) for the time of its next presented frame
   (`ui::Compositor::RequestSuccessfulPresentationTimeForNextFrame()`). The compositor exists from
   the widget's creation and makes its first frame once `Widget::Show()` has made it visible, so the
-  callback comes with the window's first frame on the screen. It starts a timer of one second
+  callback comes with the window's first frame on the screen and posts `StartDeferredExtensions()`
+  to the UI task runner (out of `DoComposite()`). It starts a timer of two seconds
   (`kDeferredExtensionsFallbackDelay`) too: a window that is minimized, off screen or headless may
   show no frame for a long time, and a compositor that goes first drops the callback.
 - Whichever comes first calls `StartDeferredExtensions()`, which stops the timer, ends the deferral
@@ -241,8 +244,8 @@ that may have no background pages, the hunk changes nothing.
 Event pages and MV3 service workers still wake on events while the process waits (an alarm, a
 message, a profile's extension installed or updated). Deferred MV2 persistent pages other than
 request blockers have no listeners while they wait, so one-shot events like alarms or idle-state
-changes are missed until the first window opens (runtime messages wait in `LazyBackgroundTaskQueue`
-until then); saving their renderer processes is the main memory win.
+changes are missed until the first window's first frame (≤2 s) (runtime messages wait in
+`LazyBackgroundTaskQueue` until then); saving their renderer processes is the main memory win.
 
 **Extensions that block requests, at once.** A `webRequestBlocking` listener filters only what it
 sees, and a page that the first window loads before the extension has started goes through
