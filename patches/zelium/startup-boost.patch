@@ -119,7 +119,7 @@ index 4fc728d..c574800 100644
  #include "chrome/browser/browser_process.h"
  #include "chrome/browser/extensions/extension_management.h"
  #include "chrome/browser/profiles/profile.h"
-@@ -99,6 +100,20 @@ bool ChromeProcessManagerDelegate::IsExtensionBackgroundPageAllowed(
+@@ -99,6 +100,21 @@ bool ChromeProcessManagerDelegate::IsExtensionBackgroundPageAllowed(
  
  bool ChromeProcessManagerDelegate::DeferCreatingStartupBackgroundHosts(
      content::BrowserContext* context) const {
@@ -127,10 +127,11 @@ index 4fc728d..c574800 100644
 +  // zelium: a background launch of Startup boost waits for the user with as
 +  // little memory as it can, so it creates the background pages of its
 +  // extensions, and sends the runtime.onStartup that wakes the others, only
-+  // once its first window opens (OnBrowserCreated(); the window is in
-+  // GlobalBrowserCollection by then) or it waits for no window any more.
-+  // Those that block requests (webRequestBlocking, as uBlock Origin) it starts
-+  // before, so they filter the window's pages from the first request.
++  // once its first window has put its first frame on the screen, or it waits
++  // for no window any more: StartupBoostManager starts them then, and
++  // OnBrowserCreated() below starts nothing before. Those that block requests
++  // (webRequestBlocking, as uBlock Origin) it starts before, so they filter
++  // the window's pages from the first request.
 +  if (!context->IsOffTheRecord() &&
 +      zelium::startup_boost::ShouldDeferExtensionStartup()) {
 +    return true;

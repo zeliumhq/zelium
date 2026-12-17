@@ -12,12 +12,15 @@
 
 #include "base/command_line.h"
 #include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
 #include "base/location.h"
+#include "base/logging.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/no_destructor.h"
 #include "base/one_shot_event.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/task/thread_pool.h"
+#include "base/trace_event/trace_event.h"
 #include "build/build_config.h"
 #include "chrome/browser/background/zelium/startup_boost_prefs.h"
 #include "chrome/browser/browser_process.h"
@@ -30,6 +33,7 @@
 #include "chrome/browser/profiles/nuke_profile_directory_utils.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/profiles/profile_manager.h"
+#include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
 #include "chrome/common/buildflags.h"
 #include "chrome/common/chrome_switches.h"
@@ -38,6 +42,7 @@
 #include "components/keep_alive_registry/scoped_keep_alive.h"
 #include "components/prefs/pref_registry_simple.h"
 #include "components/prefs/pref_service.h"
+#include "components/viz/common/frame_timing_details.h"
 #include "content/public/common/content_switches.h"
 #include "extensions/browser/extension_registry.h"
 #include "extensions/browser/extension_system.h"
@@ -46,6 +51,9 @@
 #include "extensions/common/manifest_handlers/background_info.h"
 #include "extensions/common/mojom/api_permission_id.mojom-shared.h"
 #include "extensions/common/permissions/permissions_data.h"
+#include "ui/base/base_window.h"
+#include "ui/compositor/compositor.h"
+#include "ui/views/widget/widget.h"
 
 #if BUILDFLAG(IS_LINUX)
 #include "base/nix/xdg_util.h"
@@ -83,7 +91,8 @@ bool HasNoBrowserWindows() {
 }
 
 // Set once a background launch holds back no extension any more: its first
-// window opened, it waits for no window, or the manager is gone.
+// window showed its first frame, it waits for no window, or the manager is
+// gone.
 bool g_extension_deferral_over = false;
 
 }  // namespace
@@ -161,6 +170,7 @@ StartupBoostManager::~StartupBoostManager() {
   // The main loop has ended: nothing is held back, and nothing starts now.
   g_extension_deferral_over = true;
   deferred_extensions_started_ = true;
+  deferred_extensions_timer_.Stop();
   ReleaseKeepAlives();
 }
 
@@ -204,10 +214,18 @@ void StartupBoostManager::OnQuitCancelled() {
 }
 
 void StartupBoostManager::OnBrowserCreated(BrowserWindowInterface* browser) {
-  // ChromeProcessManagerDelegate starts the extensions of the window's
-  // profile, whichever of us it tells first; this starts those of the other
-  // loaded profiles.
-  StartDeferredExtensions();
+  // A background launch's first window: the extensions it held back start once
+  // the window is on the screen, those of every loaded profile, the window's
+  // included (ShouldDeferExtensionStartup() is still true for
+  // ChromeProcessManagerDelegate, whichever of us it tells first). Once the
+  // deferral is over, as for a later window, there is nothing to wait for.
+  if (!deferred_extensions_started_) {
+    if (background_launch_ && !g_extension_deferral_over) {
+      StartDeferredExtensionsAfterFirstFrame(browser);
+    } else {
+      StartDeferredExtensions();
+    }
+  }
 
   // A window waits for the user: its close starts the next binary, as any
   // close does.
@@ -287,8 +305,9 @@ void StartupBoostManager::StartSettleTimer() {
 
 void StartupBoostManager::StartRequestBlockingExtensions(
     base::WeakPtr<Profile> profile) {
-  // A window opened first, which started all of them, or the process waits no
-  // more.
+  // The deferral is over, which started all of them, or the process waits no
+  // more. A window that opened first doesn't end it: it holds the others back
+  // until its first frame, and these start now, before its pages load.
   if (!profile || !ShouldDeferExtensionStartup() ||
       browser_shutdown::IsTryingToQuit()) {
     return;
@@ -318,6 +337,9 @@ void StartupBoostManager::StartRequestBlockingExtensions(
 }
 
 void StartupBoostManager::StartDeferredExtensions() {
+  // Whichever of the first frame, the timer or the end of the wait comes
+  // first.
+  deferred_extensions_timer_.Stop();
   // From now on ShouldDeferExtensionStartup() is false, so the calls below
   // start what they find held back, and so does a profile that loads later.
   g_extension_deferral_over = true;
@@ -330,6 +352,9 @@ void StartupBoostManager::StartDeferredExtensions() {
     return;
   }
   deferred_extensions_started_ = true;
+  TRACE_EVENT0("browser,startup",
+               "StartupBoostManager::StartDeferredExtensions");
+  VLOG(1) << "startup boost: starting the held back extensions";
   // ChromeProcessManagerDelegate::OnProfileAdded() does the same for a profile
   // that loads. ProcessManager starts its extensions once, whoever asks.
   ProfileManager* profile_manager = g_browser_process->profile_manager();
@@ -342,6 +367,47 @@ void StartupBoostManager::StartDeferredExtensions() {
       process_manager->MaybeCreateStartupBackgroundHosts();
     }
   }
+}
+
+void StartupBoostManager::StartDeferredExtensionsAfterFirstFrame(
+    BrowserWindowInterface* browser) {
+  if (deferred_extensions_timer_.IsRunning()) {
+    return;  // A window before this one is on its way to the screen.
+  }
+  TRACE_EVENT0("browser,startup",
+               "StartupBoostManager::StartDeferredExtensionsAfterFirstFrame");
+  VLOG(1) << "startup boost: the extensions wait for the first frame";
+  deferred_extensions_timer_.Start(
+      FROM_HERE, kDeferredExtensionsFallbackDelay,
+      base::BindOnce(
+          [](StartupBoostManager* manager) {
+            VLOG(1) << "startup boost: no first frame within "
+                    << kDeferredExtensionsFallbackDelay;
+            manager->StartDeferredExtensions();
+          },
+          base::Unretained(this)));
+  // The compositor exists from the widget's creation, in Browser::Create(), and
+  // makes its first frame once Widget::Show() has made it visible. A
+  // compositor that goes before it presents a frame drops the callback, and
+  // the timer starts them.
+  ui::BaseWindow* window = browser ? browser->GetWindow() : nullptr;
+  views::Widget* widget =
+      window
+          ? views::Widget::GetWidgetForNativeWindow(window->GetNativeWindow())
+          : nullptr;
+  ui::Compositor* compositor = widget ? widget->GetCompositor() : nullptr;
+  if (!compositor) {
+    return;
+  }
+  compositor->RequestSuccessfulPresentationTimeForNextFrame(
+      base::IgnoreArgs<const viz::FrameTimingDetails&>(base::BindOnce(
+          [](base::WeakPtr<StartupBoostManager> manager) {
+            if (manager) {
+              VLOG(1) << "startup boost: the first frame is on the screen";
+              manager->StartDeferredExtensions();
+            }
+          },
+          weak_factory_.GetWeakPtr())));
 }
 
 void StartupBoostManager::StartUpdateChecks() {
@@ -433,9 +499,11 @@ void StartupBoostManager::OnClosingAllBrowsers(bool closing) {
 }
 
 void StartupBoostManager::OnAppTerminating() {
-  // As in OnQuitRequested(): nothing may settle or relaunch from here on.
+  // As in OnQuitRequested(): nothing may settle or relaunch from here on, and
+  // the held back extensions don't start on the way out.
   settle_timer_.Stop();
   StopUpdateChecks();
+  deferred_extensions_timer_.Stop();
 
   const bool window_close = browser_shutdown::GetShutdownType() ==
                             browser_shutdown::ShutdownType::kWindowClose;
@@ -547,8 +615,11 @@ void StartupBoostManager::ReleaseKeepAlives() {
   keep_alive.reset();
   // A process that waits for no window, as Startup boost was turned off and
   // something else keeps it alive, runs its extensions as any process does. One
-  // that has begun to shut down starts nothing.
-  StartDeferredExtensions();
+  // that has begun to shut down starts nothing. Its first window, which lets
+  // go of the keep-alives too, starts them once it is on the screen.
+  if (!deferred_extensions_timer_.IsRunning()) {
+    StartDeferredExtensions();
+  }
 }
 
 void RegisterLocalStatePrefs(PrefRegistrySimple* registry) {
@@ -581,8 +652,13 @@ bool IsBackgroundLaunch() {
 }
 
 bool ShouldDeferExtensionStartup() {
-  if (g_extension_deferral_over || !IsBackgroundLaunch() ||
-      !HasNoBrowserWindows()) {
+  if (g_extension_deferral_over || !IsBackgroundLaunch()) {
+    return false;
+  }
+  // The manager ends the deferral once the first window is on the screen.
+  // Without one, before it is created or should it be gone, nothing would, so
+  // a window ends it at once.
+  if (!StartupBoostManager::Get() && !HasNoBrowserWindows()) {
     return false;
   }
 #if BUILDFLAG(ENABLE_BACKGROUND_MODE)

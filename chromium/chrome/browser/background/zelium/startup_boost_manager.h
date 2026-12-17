@@ -55,15 +55,22 @@ inline constexpr base::TimeDelta kBackgroundRetryDelay = base::Hours(24);
 // binary, which it then starts in its place.
 inline constexpr base::TimeDelta kUpdateCheckInterval = base::Seconds(60);
 
+// The extensions a background launch held back start once its first window has
+// put its first frame on the screen, or this long after the window was created,
+// whichever comes first: a window that is minimized, off screen or headless may
+// show no frame for a long time.
+inline constexpr base::TimeDelta kDeferredExtensionsFallbackDelay =
+    base::Seconds(1);
+
 // Startup boost, Edge's way of making the browser open fast
 // (docs/startup-boost.md). Closing the last window lets Zelium exit as usual,
 // so data cleared on exit, session cookies and incognito go, and a new binary
 // is picked up; then a new Zelium starts at once with --no-startup-window and
 // waits in the background, with the profile loaded, until the user opens a
 // window. While it waits, extension startup background hosts (other than
-// request blockers) are deferred until the first window opens. One for the
-// browser process, from just before the first windows open to the end of the
-// main loop.
+// request blockers) are deferred until the first window has shown its first
+// frame. One for the browser process, from just before the first windows open
+// to the end of the main loop.
 class StartupBoostManager : public BrowserCollectionObserver {
  public:
   // `background_launch`: the process was started with --no-startup-window and
@@ -122,11 +129,19 @@ class StartupBoostManager : public BrowserCollectionObserver {
   // request, while the others wait for the window.
   void StartRequestBlockingExtensions(base::WeakPtr<Profile> profile);
 
-  // The background launch has a window, or waits for one no more: from now on
-  // ShouldDeferExtensionStartup() holds nothing back, and this starts the
-  // extensions it held back in every loaded profile, unless the process is on
-  // its way out.
+  // The background launch's first window has shown its first frame, or it waits
+  // for one no more: from now on ShouldDeferExtensionStartup() holds nothing
+  // back, and this starts the extensions it held back in every loaded profile,
+  // unless the process is on its way out. Idempotent.
   void StartDeferredExtensions();
+
+  // The background launch's first window is created and the extensions wait for
+  // it to be on the screen: StartDeferredExtensions() once the window's
+  // compositor has presented its first frame, or
+  // kDeferredExtensionsFallbackDelay after now, whichever comes first. Starting
+  // them in Browser::Create(), as Chromium does, would hold back the window's
+  // show and first paint.
+  void StartDeferredExtensionsAfterFirstFrame(BrowserWindowInterface* browser);
 
   // While the background launch waits without windows, it looks for a new
   // binary every kUpdateCheckInterval, off the UI thread.
@@ -172,6 +187,9 @@ class StartupBoostManager : public BrowserCollectionObserver {
   PrefChangeRegistrar registrar_;
   base::OneShotTimer settle_timer_;
   base::RepeatingTimer update_check_timer_;
+  // Runs while the extensions wait for the first window's first frame
+  // (StartDeferredExtensionsAfterFirstFrame()).
+  base::OneShotTimer deferred_extensions_timer_;
   base::CallbackListSubscription closing_all_browsers_subscription_;
   base::CallbackListSubscription app_terminating_subscription_;
   base::ScopedObservation<GlobalBrowserCollection, BrowserCollectionObserver>
@@ -202,11 +220,14 @@ bool IsBackgroundLaunch();
 // Whether the extensions' background pages, and the runtime.onStartup event
 // that wakes the others, are held back
 // (ChromeProcessManagerDelegate::DeferCreatingStartupBackgroundHosts()): in a
-// background launch, until its first window opens or it waits for one no
-// more. False as soon as a window is in GlobalBrowserCollection, which adds it
-// before it tells any observer, so ChromeProcessManagerDelegate starts them
-// whatever the order of the observers. The startup profile loads before the
-// manager exists, so this does without it.
+// background launch, until its first window has shown its first frame (at most
+// kDeferredExtensionsFallbackDelay after the window's creation), or it waits
+// for a window no more. Still true while Browser::Create() tells the observers
+// of GlobalBrowserCollection about the first window, so
+// ChromeProcessManagerDelegate::OnBrowserCreated() starts nothing then,
+// whatever the order of the observers; the manager starts them all. The startup
+// profile loads before the manager exists, so this does without it; a window
+// without a manager to start them ends the deferral.
 bool ShouldDeferExtensionStartup();
 
 // Creates the manager, just before the browser opens its first windows.

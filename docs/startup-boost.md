@@ -4,8 +4,11 @@ Edge's way of making the browser open fast, on Linux. Closing the last window le
 usual; then a new Zelium starts at once with `--no-startup-window` and waits in the background,
 with its profile loaded, until the user opens a window. The next launch only passes its command
 line to that process, through the process singleton, and a window opens without the start-up of
-the browser process and the profile. While it waits, the process holds one profile and only the
-extensions that block requests ([below](#memory-while-waiting)).
+the browser process and the profile. The launcher does even that without the browser binary:
+`zelium-launch` talks to the process singleton itself, in about 3 ms
+([below](#zelium-launch)). While it waits, the process holds one profile and only the extensions
+that block requests ([below](#memory-while-waiting)), and those it holds back start once the first
+window is on the screen.
 
 Settings → System:
 
@@ -62,6 +65,93 @@ pass through `OpenTabsInBrowser()`, which hands the launch's XDG activation toke
 window is open, so the first window that activates takes it and KWin on Wayland gives it the focus.
 `OpenTabsInBrowser()` takes the global token too, so it never lingers for a later window.
 
+## zelium-launch
+
+A launch into a running Zelium still starts the browser binary: the dynamic loader maps its
+libraries (close to 600 in the component build), `ChromeMain()` sets up crash reporting, ICU, the
+feature list and the user data directory, and only then does `ProcessSingleton` find the other
+process and send it the command line. On the buildbox that took the dev build 1.1 to 1.5 s, the
+same order as a cold start of the window it was meant to spare.
+
+`zelium-launch` (`zelium_launch_linux.c`) does what `ProcessSingleton::NotifyOtherProcess()` does
+there, without the browser: C, libc alone (no libc++, nothing of Chromium's), 18 KB. It runs as
+`zelium-launch <browser binary> [arguments...]`; without a binary it prints its usage and exits
+with 2. Anything it doesn't handle exactly as the browser would, and anything that goes wrong, ends
+in `execv()` of the browser binary with the arguments untouched, which then does what it always
+does. So it can only take a launch over, never change one.
+
+1. The arguments, as `base::CommandLine` reads them on POSIX: ASCII whitespace trimmed, `--` ends
+   the switches, `--` or `-` starts one, a value only after `=`, the last one wins. Every switch
+   has to be one of those a launch from a desktop entry, `xdg-open` or the launchers carries:
+   `--user-data-dir`, `--profile-directory`, `--new-window`, `--incognito`,
+   `--xdg-activation-token`, `--desktop-startup-id`, `--zelium-quit`, `--no-startup-window`,
+   `--disable-accelerated-video-decode`, `--disable-accelerated-video-encode`, `--ozone-platform`,
+   `--no-sandbox`, `--test-type`, `--no-first-run`, `--no-default-browser-check`. Any other
+   (`--version`, `--help`, `--type`, `--headless`, `--remote-debugging-port`, `--load-extension`,
+   ...) goes to the browser, which acts on many of them before the process singleton. Switch names
+   are case-sensitive, as in `base::CommandLine`, so `--User-Data-Dir` goes to the browser too.
+2. The user data directory, as `InitializeUserDataDir()` finds it: `--user-data-dir=`, else
+   `$CHROME_USER_DATA_DIR`, else Helium's default: `$HELIUM_CONFIG_HOME`, else
+   `$XDG_CONFIG_HOME`, else `$HOME/.config`, and `net.imput.helium` in it (`net.imput.helium.dev`
+   unless `OFFICIAL_BUILD`, which the target gets from `//build/config`, as the browser does). As
+   in the browser, `--user-data-dir /path` with a space names no directory: the default one is
+   used, and `/path` is a URL to open. The browser skips variables that aren't UTF-8, and makes a
+   relative directory of an empty `$HELIUM_CONFIG_HOME`; those, and every variable beyond ASCII, go
+   to the browser. The directory is resolved with `realpath()`, as
+   `PathService::OverrideAndCreateIfNeeded()` does; one that doesn't exist has no browser in it.
+3. `ConnectSocket()`: `SingletonSocket` and `SingletonCookie` in the directory are symbolic links,
+   the cookie next to the socket's target names the same cookie, before `connect()` and after it.
+   The socket is non-blocking, as `SetupSocketOnly()` makes it. A stale socket (a browser that was
+   killed) refuses the connection; the browser binary then takes the profile over, as it would.
+4. The message: `START\0<current directory>\0<browser binary>\0<argument>\0...`, no delimiter after
+   the last one, as `NotifyOtherProcessWithTimeout()` writes it, at most 32 KiB
+   (`kMaxMessageLength`), in one `send()` (`MSG_NOSIGNAL`), then `shutdown(SHUT_WR)`. The browser
+   parses whatever its first read finds, so a message the socket doesn't take at once goes to the
+   browser binary.
+5. Like `base::nix::ScopedXdgActivationTokenInjector` in the browser, it adds
+   `--xdg-activation-token=` with `$XDG_ACTIVATION_TOKEN`, else `$DESKTOP_STARTUP_ID`, whenever one
+   is set: at the end of the switches, before a `--`. The receiving browser then hands it to the
+   window, and KWin gives the window the focus.
+6. The reply: `ACK` and the end of the stream mean the browser took the command line; then it
+   prints `Opening in existing browser session.` and exits with 0, as the browser binary does
+   (`IDS_USED_EXISTING_BROWSER`, `CHROME_RESULT_CODE_NORMAL_EXIT_PROCESS_NOTIFIED`, which counts
+   as a normal exit). `SHUTDOWN` (a browser on its way out), anything else, or nothing within 20 s
+   (`kTimeoutInSeconds`) goes to the browser binary. A browser that hangs makes the launch wait
+   those 20 s here and again in the browser binary, which then ends the hung one
+   (`KillProcessByLockPath()`) and starts in its place, as it does without zelium-launch.
+
+`ZELIUM_LAUNCH_DISABLE=1` starts the browser binary at once, to tell a problem of zelium-launch from
+one of the browser.
+
+On the buildbox, into a background process of the dev build: 3.4 ms from `execv()` of
+zelium-launch to its exit (median of 20; 2.4 to 6.3), 5.4 ms through `scripts/pack`'s launcher (a
+bash script), against 1.14 s for the browser binary itself. Its message is the browser binary's,
+byte for byte the same length; only the token sits after the URLs rather than among the switches,
+which `base::CommandLine` reads back the same.
+
+**Where it is.** `executable("zelium_launch")` in `chrome/browser/background/zelium/BUILD.gn`
+(Linux only) makes `zelium-launch` next to the browser binary, with `no_default_deps` and without
+`//build/config:default_libs`: glibc before 2.34, the Debian sysroot's, has `connect()`, `send()`
+and `read()` in libpthread as well, which `-lpthread` would have bound them to. `ldd` shows libc
+alone. `//chrome:chrome` has it among its `data_deps` (in `startup-boost.patch`), so
+`scripts/bb start` builds it and the browser's `runtime_deps`, which `scripts/pack` and
+`scripts/ship` take their files from, list `./zelium-launch`.
+
+`scripts/pack`'s launcher (`zelium-dev`) ends in `exec "$here/zelium-launch" "$here/helium" ...`,
+with its own switches before the arguments it gets. The menu entry, the "Quit Zelium" action and
+the autostart entry (`$ZELIUM_LAUNCHER`) all go through it. At login no Zelium runs, so there it
+finds no `SingletonSocket` and starts the browser, a millisecond later than before.
+
+**Not in a release yet.** CI packages what `helium-linux` lists, not the `runtime_deps`: its
+`package/runtime-files.txt` names the files of the tarball and the AppImage, and
+`package/helium-wrapper.sh`, which the tarball, the deb and the rpm start, ends in
+`exec "$HERE/helium" "$@"`; the AppImage's `AppRun` (`helium-wrapper-appimage.sh`) runs
+`"${HERE}"/opt/helium/helium "$@"`. zelium doesn't change that submodule yet, so a release has
+neither the binary nor a wrapper that uses it. It takes `zelium-launch` in `runtime-files.txt` and
+the wrappers' last lines as `exec "$HERE/zelium-launch" "$HERE/helium" "$@"` (and the AppImage's
+path), falling back to the browser when the file is missing. `CHROME_WRAPPER`, which both set, is
+the wrapper or the AppImage itself, so the autostart entry needs nothing more.
+
 ## Memory while waiting
 
 A background launch may wait for hours, so it loads one profile and starts few extensions.
@@ -79,10 +169,11 @@ background launch opens no window. They load when the user launches Zelium:
 `GetLastOpenedProfiles()` itself and restores their windows as a cold start does. A normal launch,
 and a launch into a process that has a window, are unchanged.
 
-**Extensions with the first window.**
+**Extensions after the first window's first frame.**
 `ChromeProcessManagerDelegate::DeferCreatingStartupBackgroundHosts()` returns true for a profile
-that isn't off the record while `ShouldDeferExtensionStartup()`: a background launch without a
-window, unless Chromium's own "Continue running background apps" (`kBackgroundModeEnabled`) is on.
+that isn't off the record while `ShouldDeferExtensionStartup()`: a background launch until its first
+window has put its first frame on the screen, unless Chromium's own "Continue running background
+apps" (`kBackgroundModeEnabled`) is on.
 `ProcessManager::MaybeCreateStartupBackgroundHosts()` then neither creates the persistent
 background pages nor sends `runtime.onStartup`, which wakes every event page and service worker
 that listens for it. The deferral has to come from a hook, not from the manager: the extension
@@ -90,18 +181,48 @@ system of the startup profile is ready, and `OnProfileAdded()` asks for its back
 inside `CreateInitialProfile()`, before the manager exists.
 
 Chromium asks again when a profile loads (`OnProfileAdded()`) and when a window opens
-(`ChromeProcessManagerDelegate::OnBrowserCreated()`, for the window's profile). Both the delegate
-and the manager observe `GlobalBrowserCollection`, but the order doesn't matter:
-`GlobalBrowserCollection::OnBrowserCreated()` adds the window to the collection before it tells
-any observer, so `ShouldDeferExtensionStartup()` is already false when the delegate asks. The
-manager's `OnBrowserCreated()` then starts the held back extensions of every other loaded profile
-(`StartDeferredExtensions()`, which calls `MaybeCreateStartupBackgroundHosts()` for each: it starts
-a profile's extensions once, whoever asks), and from then on nothing is held back, also when the
-windows close again and the process stays. The same happens when the process waits for no window
-any more but goes on running: Startup boost turned off while something else keeps it alive. A
-process on its way out (a quit, the shutdown, a new binary) starts nothing; should it stay after
-all, its next window starts them. A launch that shows only the profile picker opens no browser
-window, so the extensions wait on until one opens.
+(`ChromeProcessManagerDelegate::OnBrowserCreated()`, for the window's profile). The second comes
+from `Browser::Create()`, after the window's views are built and before `Widget::Show()`: starting
+the extensions there, as Chromium does, put their background pages, the `runtime.onStartup` of
+their workers and the processes they start between the user's launch and the window on the screen.
+On the buildbox (dev build, X11 on Xvfb, a launch through zelium-launch into a background process
+with four waiting extensions: two MV2 persistent pages, two MV3 workers) `StartDeferredExtensions()`
+takes 25 to 37 ms of the UI thread, and moving it after the first frame brought the end of the
+first window's `Widget::Show()` from 179 to 156 ms after the launch (medians of 7 runs each; the
+runs spread over 70 ms and more). So
+`ShouldDeferExtensionStartup()` stays true while the first window is created and shown, whatever
+the order of the delegate and the manager among the observers of `GlobalBrowserCollection`, and
+the manager ends the deferral itself:
+
+- Its `OnBrowserCreated()`, for the first window of a background launch, asks the window's
+  compositor (`views::Widget::GetCompositor()`) for the time of its next presented frame
+  (`ui::Compositor::RequestSuccessfulPresentationTimeForNextFrame()`). The compositor exists from
+  the widget's creation and makes its first frame once `Widget::Show()` has made it visible, so the
+  callback comes with the window's first frame on the screen. It starts a timer of one second
+  (`kDeferredExtensionsFallbackDelay`) too: a window that is minimized, off screen or headless may
+  show no frame for a long time, and a compositor that goes first drops the callback.
+- Whichever comes first calls `StartDeferredExtensions()`, which stops the timer, ends the deferral
+  and calls `MaybeCreateStartupBackgroundHosts()` for every loaded profile, the window's included
+  (it starts a profile's extensions once, whoever asks). From then on nothing is held back, also
+  when the windows close again and the process stays.
+- On the buildbox (X11 on Xvfb) the first frame came 135 to 190 ms after the window's creation and
+  80 to 100 ms after the end of its `Widget::Show()`; headless ozone shows no frame, and the timer
+  started the extensions after 1.00 s.
+
+The first window also lets go of the background launch's keep-alives, after a return to the
+message loop; that starts nothing while the timer runs. Later windows, and windows after the
+deferral, wait for nothing. Without a manager, before it is created or after it is gone, nothing
+would end the deferral, so there a window ends it at once.
+
+The same happens when the process waits for no window any more but goes on running: Startup boost
+turned off while something else keeps it alive. A process on its way out (a quit, the shutdown, a
+new binary) starts nothing: `OnAppTerminating()` stops the timer, and `StartDeferredExtensions()`
+returns early once a quit or the shutdown has begun, so a first window closed, or a quit, before
+its first frame and the timer starts no extension on the way out; should the process stay after
+all, its next window starts them. A profile that loads while the extensions wait for the frame is
+held back with the others and started with them, or by its own `OnProfileAdded()` if it is still
+loading then. A launch that shows only the profile picker opens no browser window, so the
+extensions wait on until one opens.
 
 An extension that loads after the extension system is ready doesn't pass through
 `MaybeCreateStartupBackgroundHosts()`: `--load-extension`, which `UnpackedInstaller` finishes
@@ -110,8 +231,8 @@ after `ready()`, an external or delayed install, an update, a reload or an enabl
 that page back too, under the same condition `MaybeCreateStartupBackgroundHosts()` would defer
 on now: the profile's startup pages don't exist yet (`startup_background_hosts_created_`), the
 profile isn't off the record, background pages are allowed for it, and the delegate defers. Each
-of those deferrals ends with another `MaybeCreateStartupBackgroundHosts()` (the window,
-`StartDeferredExtensions()`, or `OnProfileAdded()` for a profile still being initialized), and its
+of those deferrals ends with another `MaybeCreateStartupBackgroundHosts()`
+(`StartDeferredExtensions()`, or `OnProfileAdded()` for a profile still being initialized), and its
 `CreateStartupBackgroundHosts()` goes through all enabled extensions, so the page starts with the
 others and gets their `runtime.onStartup`. Once the startup pages exist, off the record (incognito
 and guest contexts, whose process managers get the original profile's loads), and for profiles
@@ -129,13 +250,16 @@ unfiltered. Once the startup profile's extension system is ready,
 `StartRequestBlockingExtensions()` creates the background page of every enabled extension that has
 a persistent background page and the `webRequestBlocking` permission
 (`ProcessManager::CreateBackgroundHost()`), uBlock Origin among them: Helium's component, MV2 with
-`background.html`, which `ComponentLoader::LoadAll()` loads before `ready()`. One that loads later
-(an update, a reload, an unpacked one) starts at once: the hunk in `OnExtensionLoaded()` passes
-over extensions with `webRequestBlocking`. Event pages can't use webRequest at all
-(`kWebRequestConflictsWithLazyBackground`), and the service workers of MV3 extensions register their listeners for the browser to wake them.
-When the window opens, `CreateStartupBackgroundHosts()` passes over their pages, which exist
-(`CreateBackgroundHost()` makes one per extension and returns early for another), and sends them
-`runtime.onStartup` with the others: once, when the window opens rather than at the start. Its
+`background.html`, which `ComponentLoader::LoadAll()` loads before `ready()`. It does so while
+`ShouldDeferExtensionStartup()` holds, also should a window have opened before it ran: that window
+holds the other extensions back until its first frame, and these have to filter its pages. One
+that loads later (an update, a reload, an unpacked one) starts at once: the hunk in
+`OnExtensionLoaded()` passes over extensions with `webRequestBlocking`. Event pages can't use
+webRequest at all (`kWebRequestConflictsWithLazyBackground`), and the service workers of MV3
+extensions register their listeners for the browser to wake them. When the deferral ends,
+`CreateStartupBackgroundHosts()` passes over their pages, which exist (`CreateBackgroundHost()`
+makes one per extension and returns early for another), and sends them `runtime.onStartup` with
+the others: once, with the first window rather than at the start. Its
 `DispatchOnStartupEventImpl()` queues the event until a page that is still loading has loaded.
 
 That page's navigation tells `SpareRenderProcessHostManager` about the profile when it commits
@@ -286,18 +410,21 @@ up first on GNOME; KDE and systemd's `xdg-autostart-generator` ignore it.
 
 - `chromium/chrome/browser/background/zelium/`: `startup_boost_manager.{h,cc}` (the manager and
   the hooks' definitions), `startup_boost_autostart_linux.{h,cc}`, `startup_boost_prefs.h`,
-  `startup_boost_hooks.h` (what Chromium's files call), `BUILD.gn`.
-- `patches/zelium/startup-boost.patch`: the hooks in `chrome_browser_main.cc` (creation before the
-  first windows, destruction after the main loop, `--zelium-quit` without a running Zelium, no
-  last opened profiles in a background launch), `chrome_process_manager_delegate.cc` (extensions
-  wait for the first window), `extensions/browser/process_manager.cc` (so do those that load
+  `startup_boost_hooks.h` (what Chromium's files call), `zelium_launch_linux.c` (zelium-launch),
+  `BUILD.gn`.
+- `patches/zelium/startup-boost.patch`: zelium-launch among the `data_deps` of `//chrome:chrome`
+  (`chrome/BUILD.gn`), the hooks in `chrome_browser_main.cc` (creation before the first windows,
+  destruction after the main loop, `--zelium-quit` without a running Zelium, no last opened
+  profiles in a background launch), `chrome_process_manager_delegate.cc` (extensions wait for the
+  first window's first frame), `extensions/browser/process_manager.cc` (so do those that load
   later), `application_lifetime_desktop.cc`, `browser_close_manager.cc`,
   `startup_browser_creator.cc` (`--zelium-quit` from another process), `browser_prefs.cc`; the
   toggles in `system_page`.
 - `zelium_prefs.h` (the settings page may set both prefs), `zelium_settings_strings.h`,
   `zelium_strings.grdp`.
-- `scripts/pack`: `ZELIUM_LAUNCHER` in the launcher, the "Quit Zelium" action in the desktop
-  entry. Its id is `quit`, lowercase like the entry's other actions; the name is what menus show.
+- `scripts/pack`: `ZELIUM_LAUNCHER` and zelium-launch in the launcher, the "Quit Zelium" action in
+  the desktop entry. Its id is `quit`, lowercase like the entry's other actions; the name is what
+  menus show.
 
 ## Not covered yet
 
@@ -320,6 +447,16 @@ up first on GNOME; KDE and systemd's `xdg-autostart-generator` ignore it.
   background launch waits ends the deferral, but nothing asks for the held back pages then: they
   start with the first window or a profile that loads. Extensions that load after that start at
   once.
+- A first window closed, or a quit, within about 100 ms of a launch into a background process, the
+  first frame not yet shown: the process exits, and no background launch follows. Seen on the
+  buildbox with this change and without it, probably because the launch's keep-alives are still
+  held when the window closes, which makes the close no `kWindowClose`; not looked into further.
+- The first frame's callback is checked on X11 (Xvfb) and headless ozone only, not yet on Wayland
+  (KWin); the timer covers a compositor that never shows one. A window that opens minimized waits
+  for the timer.
+- zelium-launch isn't in a release (above), and `scripts/zelium-gui` still starts the browser
+  binary itself on the instabox; a launch through zelium-launch there takes `scripts/pack`'s
+  launcher or `out/Dev/zelium-launch out/Dev/helium ...` by hand.
 - No unit tests yet. To check by hand, on the instabox: the close, relaunch, open, close cycle;
   Quit from the menu and from the desktop entry; a killed background process twice in a row; the
   autostart entry on KDE; a new build unpacked while a background process waits; the focus of a
@@ -327,4 +464,5 @@ up first on GNOME; KDE and systemd's `xdg-autostart-generator` ignore it.
   after the first window (uBlock Origin alone, then all of them), and uBlock Origin blocking on the
   first window's pages; a launch with two profiles open at the last exit; an unpacked extension
   with a persistent page (`--load-extension`) in a background launch, with no process until the
-  first window.
+  first window; a launch through zelium-launch from the menu entry, its window focused on KWin
+  (the activation token), and the extensions' processes only after the window is on the screen.

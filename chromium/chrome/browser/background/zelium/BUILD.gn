@@ -63,10 +63,16 @@ if (!is_android) {
       "//chrome/common:non_code_constants",
       "//components/keep_alive_registry",
       "//components/prefs",
+      "//components/viz/common",
       "//content/public/common",
       "//extensions/browser",
       "//extensions/common",
       "//ui/base",
+
+      # The first window's first frame, after which the held back extensions
+      # start.
+      "//ui/compositor",
+      "//ui/views",
     ]
     if (is_linux) {
       # upgrade_util.h, for the check for a new binary.
