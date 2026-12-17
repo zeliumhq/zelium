@@ -5,6 +5,7 @@
 #include "chrome/browser/ui/views/frame/zelium/tab_rows.h"
 
 #include <algorithm>
+#include <array>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -21,6 +22,7 @@
 #include "chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h"
 #include "chrome/browser/ui/views/frame/zelium/sidebar_metrics.h"
 #include "chrome/browser/ui/views/frame/zelium/sidebar_surface.h"
+#include "chrome/browser/ui/views/frame/zelium/window_corners.h"
 #include "chrome/browser/ui/views/tabs/tab/tab_title.h"
 #include "chrome/browser/ui/views/tabs/vertical/vertical_new_tab_button.h"
 #include "chrome/browser/ui/views/tabs/zelium/hooks/tab_view_hooks.h"
@@ -32,6 +34,7 @@
 #include "ui/gfx/font_list.h"
 #include "ui/gfx/geometry/insets.h"
 #include "ui/gfx/geometry/insets_f.h"
+#include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/rect_f.h"
 #include "ui/gfx/geometry/size.h"
 #include "ui/views/controls/label.h"
@@ -190,7 +193,8 @@ int GetTileRadius(const BrowserView* browser_view) {
 // corners (Helium's rounded frame off, compact mode with the toolbar in the
 // strip): the page card's radius doesn't change there, nor the floating
 // card's (UpdatePageCardRadius(), VerticalTabStripRegionView::
-// SetFloatingStyleForLayout()).
+// SetFloatingStyleForLayout()). And the tiles in the window's corners, whose
+// shape goes by those (GetCornersKey()).
 class TabRowStyleWatcher : public views::ViewObserver {
  public:
   explicit TabRowStyleWatcher(BrowserView& browser_view)
@@ -200,11 +204,16 @@ class TabRowStyleWatcher : public views::ViewObserver {
         {kTabRowStylePref, kTabDepthPref},
         base::BindRepeating(&TabRowStyleWatcher::Update,
                             base::Unretained(this)));
+    // A tile in a corner of the window follows the pref even when the
+    // tiles' own radius doesn't change with it, capped (GetCornersInStrip()).
     pref_registrar_.Add(
         prefs::kZeliumWindowCornerRadius,
-        base::BindRepeating(&TabRowStyleWatcher::ScheduleTileRadiusCheck,
+        base::BindRepeating(&TabRowStyleWatcher::ScheduleCornersRepaint,
                             base::Unretained(this)));
     view_observation_.Observe(&browser_view);
+    if (views::View* const region = FindRegion()) {
+      region_observation_.Observe(region);
+    }
     Update();
     // With the style in force, which Update() took.
     tile_radius_ = GetTileRadius(&browser_view);
@@ -217,9 +226,31 @@ class TabRowStyleWatcher : public views::ViewObserver {
   void OnViewAddedToWidget(views::View* observed_view) override {
     ScheduleTileRadiusCheck();
   }
+  void OnChildViewAdded(views::View* observed_view,
+                        views::View* child) override {
+    if (observed_view == &*browser_view_ &&
+        views::IsViewClass<VerticalTabStripRegionView>(child) &&
+        !region_observation_.IsObserving()) {
+      region_observation_.Observe(child);
+    }
+  }
+  // The browser view's size changes as the window maximizes, restores or
+  // goes fullscreen, and the strip's place as it moves or changes sides.
+  void OnViewBoundsChanged(views::View* observed_view) override {
+    const std::array<int, 5> corners = GetCornersKey();
+    if (corners != corners_key_) {
+      corners_key_ = corners;
+      RepaintStrip();
+    }
+  }
   void OnViewIsDeleting(views::View* observed_view) override {
+    if (observed_view != &*browser_view_) {
+      region_observation_.Reset();
+      return;
+    }
     weak_factory_.InvalidateWeakPtrs();
     pref_registrar_.RemoveAll();
+    region_observation_.Reset();
     view_observation_.Reset();
   }
 
@@ -237,18 +268,59 @@ class TabRowStyleWatcher : public views::ViewObserver {
                                   weak_factory_.GetWeakPtr()));
   }
 
+  void ScheduleCornersRepaint() {
+    repaint_corners_ = true;
+    ScheduleTileRadiusCheck();
+  }
+
   void CheckTileRadius() {
     tile_radius_check_scheduled_ = false;
     const int radius = GetTileRadius(&*browser_view_);
-    if (radius == tile_radius_) {
+    const bool repaint = radius != tile_radius_ || repaint_corners_;
+    repaint_corners_ = false;
+    corners_key_ = GetCornersKey();
+    if (!repaint) {
       return;
     }
     tile_radius_ = radius;
+    RepaintStrip();
+  }
+
+  views::View* FindRegion() const {
     for (views::View* const child : browser_view_->children()) {
       if (views::IsViewClass<VerticalTabStripRegionView>(child)) {
-        RepaintCornersInStrip(*child);
+        return child;
       }
     }
+    return nullptr;
+  }
+
+  void RepaintStrip() {
+    if (views::View* const region = FindRegion()) {
+      RepaintCornersInStrip(*region);
+    }
+  }
+
+  // Where the strip is against the window's rounded corners, which the
+  // tiles in them go by (GetCornersInStrip()): the corners' radius, 0 in a
+  // maximized or fullscreen window or under the system title bar
+  // (GetWindowCornerRadius()), and the strip's distance from each of the
+  // window's edges, from -1, out over it, to that radius, beyond which it is
+  // out of the corners. A strip that slides out or in changes it in its
+  // first or last frames, not in every one.
+  std::array<int, 5> GetCornersKey() const {
+    const int radius = GetWindowCornerRadius(&*browser_view_);
+    const views::View* const region = FindRegion();
+    if (!region || radius <= 0) {
+      return {radius, 0, 0, 0, 0};
+    }
+    const auto clamp = [radius](int distance) {
+      return std::clamp(distance, -1, radius);
+    };
+    const gfx::Rect& bounds = region->bounds();
+    return {radius, clamp(bounds.x()), clamp(bounds.y()),
+            clamp(browser_view_->width() - bounds.right()),
+            clamp(browser_view_->height() - bounds.bottom())};
   }
 
   void Update() {
@@ -285,9 +357,17 @@ class TabRowStyleWatcher : public views::ViewObserver {
   std::optional<std::pair<TabRowStyle, bool>> laid_out_style_;
   // What the tiles were last painted with, see CheckTileRadius().
   int tile_radius_ = 0;
+  // The window's corners the tiles were last painted in, see
+  // GetCornersKey().
+  std::array<int, 5> corners_key_ = {};
   bool tile_radius_check_scheduled_ = false;
+  // The pref changed: repaint whatever the tiles' own radius is now.
+  bool repaint_corners_ = false;
   base::ScopedObservation<views::View, views::ViewObserver> view_observation_{
       this};
+  // The vertical tab strip's region, a child of the browser view.
+  base::ScopedObservation<views::View, views::ViewObserver>
+      region_observation_{this};
   base::WeakPtrFactory<TabRowStyleWatcher> weak_factory_{this};
 };
 

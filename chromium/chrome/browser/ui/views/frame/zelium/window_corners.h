@@ -34,6 +34,14 @@ inline constexpr int kMaxWindowCornerRadius = 40;
 // pref's when `browser_view` is null.
 int GetRadiusInWindowCorner(const BrowserView* browser_view, int gap);
 
+// The radius the corners of the window of `browser_view` have on the screen,
+// as the pref says, at the browser view's corners: 0 where they are square,
+// in a maximized or fullscreen window, under a title bar the window manager
+// draws (the system title bar), and for null. For what sits right in a
+// corner of the window rather than in a card, as the tiles of a docked
+// sidebar do (GetCornersInStrip()).
+int GetWindowCornerRadius(const BrowserView* browser_view);
+
 // Has `browser_view` laid out and its cards rounded again whenever the pref
 // changes. For the life of the view.
 void WatchWindowCorners(BrowserView& browser_view);

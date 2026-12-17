@@ -187,6 +187,20 @@ never collapses its child into a 0 px square while always keeping `r_inner < r_o
   smaller tiles in a card with a large radius. The tile clips itself with that shape, worked out
   when it paints, and the region repaints its tiles when the card's radius or style changes, and
   when the page card's radius does (`zelium::RepaintCornersInStrip()`).
+- A docked strip has the window's corners: a tile in one of them takes, at that corner, the
+  window's radius less its inset, as in the card's (`zelium::GetWindowCornerRadius()`, the pref's
+  radius, 0 in a maximized or fullscreen window and under the system title bar). That is the
+  docked strip under a top bar that slides over the page, whose first tiles are 8 DIP from the
+  window's top: at a radius of 22 the tile's corner there is 14 DIP and its other three keep 8.
+  With the card's rule alone the tile came out nearly square in the window's corner, and the user
+  set the radius to 26 to make it look right, which then made the floating card too round (the
+  user, 2026-12-17, with screenshots of both at 22 and 26: "здесь неправильные корнер-радиусы").
+  The tiles repaint when the window maximizes, restores or goes fullscreen, when the strip
+  moves against the window's corners (changes sides, a bar above it comes or goes), and when the
+  pref changes even if their own radius doesn't (`TabRowStyleWatcher::GetCornersKey()`). The
+  browser view's corners stand for the window's: a frameless window has nothing of the frame
+  around it. While a sidebar docks the
+  rounder of the two corners counts, which goes from the card's to the window's.
 - History: from build 0090f5a the card had the tiles' radius plus the padding, 11 + 8 = 19 DIP in
   Comfortable and 20 in Compact, which kept the tiles concentric at any setting. That is the
   user's "вот как должно быть" of 2026-12-14. The page card under it kept following the setting

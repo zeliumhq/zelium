@@ -282,8 +282,59 @@ int GetFloatingSidebarCornerRadius(const BrowserView* browser_view) {
 gfx::RoundedCornersF GetCornersInStrip(const views::View& view,
                                        const gfx::RectF& bounds,
                                        float radius) {
-  gfx::RoundedCornersF corners(radius);
   const BrowserView* const browser_view = GetBrowserViewOf(view);
+  const float largest = std::min(bounds.width(), bounds.height()) / 2;
+  // A corner `dx` and `dy` from the edges of a container rounded by
+  // `container_radius` is in the container's corner while both are less than
+  // that. It is concentric with the container's, but never squarer than the
+  // view's own, which for an expanded Essentials tile is already concentric
+  // with the floating card (GetEssentialTileExpandedCornerRadius()): one
+  // corner squarer than the other three looks chipped.
+  const auto in_corner = [&](float container_radius, float dx, float dy) {
+    const float inset = std::max(dx, dy);
+    if (std::min(dx, dy) < 0 || inset >= container_radius) {
+      return radius;
+    }
+    return std::clamp(container_radius - inset, std::min(radius, largest),
+                      largest);
+  };
+  // The corners of `bounds` in a container at `container`, in `view`'s
+  // coordinates; the rounder of those and `corners`.
+  const auto round_in = [&](gfx::RoundedCornersF corners,
+                            const gfx::RectF& container,
+                            float container_radius) {
+    if (container_radius <= 0) {
+      return corners;
+    }
+    const float left = bounds.x() - container.x();
+    const float top = bounds.y() - container.y();
+    const float right = container.right() - bounds.right();
+    const float bottom = container.bottom() - bounds.bottom();
+    corners.set_upper_left(std::max(corners.upper_left(),
+                                    in_corner(container_radius, left, top)));
+    corners.set_upper_right(std::max(corners.upper_right(),
+                                     in_corner(container_radius, right, top)));
+    corners.set_lower_right(std::max(
+        corners.lower_right(), in_corner(container_radius, right, bottom)));
+    corners.set_lower_left(std::max(corners.lower_left(),
+                                    in_corner(container_radius, left, bottom)));
+    return corners;
+  };
+  gfx::RoundedCornersF corners(radius);
+  if (!browser_view) {
+    return corners;
+  }
+
+  // A docked sidebar has the window's corners: a tile right in one is
+  // concentric with the window's corner, which is far rounder than the
+  // floating card's the tiles' own radius goes by. Concentric with that
+  // card, the tile came out nearly square in the window's corner (the user,
+  // 2026-12-17, with a radius of 22: "здесь неправильные корнер-радиусы").
+  // The browser view's corners are the window's (GetWindowCornerRadius()).
+  gfx::RectF window(browser_view->GetLocalBounds());
+  views::View::ConvertRectToTarget(browser_view, &view, &window);
+  corners = round_in(corners, window, GetWindowCornerRadius(browser_view));
+
   // A sidebar put back from its card is a card until it is docked.
   const float look =
       IsSidebarFloating(browser_view) ? 1.0f : GetSidebarCardLook(browser_view);
@@ -304,28 +355,7 @@ gfx::RoundedCornersF GetCornersInStrip(const views::View& view,
   // As the layout rounds the card as it docks.
   const float card_radius = static_cast<float>(
       base::ClampRound(GetFloatingSidebarCornerRadius(browser_view) * look));
-  const float largest = std::min(bounds.width(), bounds.height()) / 2;
-  // A corner `dx` and `dy` from the card's edges is in the card's corner
-  // while both are less than its radius. It is concentric with the card's,
-  // but never squarer than the view's own, which for an expanded Essentials
-  // tile is already concentric (GetEssentialTileExpandedCornerRadius()): one
-  // corner squarer than the other three looks chipped.
-  const auto in_card = [&](float dx, float dy) {
-    const float inset = std::max(dx, dy);
-    if (std::min(dx, dy) < 0 || inset >= card_radius) {
-      return radius;
-    }
-    return std::clamp(card_radius - inset, std::min(radius, largest), largest);
-  };
-  const float left = bounds.x() - card.x();
-  const float top = bounds.y() - card.y();
-  const float right = card.right() - bounds.right();
-  const float bottom = card.bottom() - bounds.bottom();
-  corners.set_upper_left(in_card(left, top));
-  corners.set_upper_right(in_card(right, top));
-  corners.set_lower_right(in_card(right, bottom));
-  corners.set_lower_left(in_card(left, bottom));
-  return corners;
+  return round_in(corners, card, card_radius);
 }
 
 void RepaintCornersInStrip(views::View& region) {
