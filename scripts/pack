@@ -24,7 +24,7 @@ fi
 extra=$(mktemp -d)
 trap 'rm -rf "$extra"' EXIT
 
-# The icon in each size branding/gen.py draws, so a panel takes the one drawn for its size (16-24 px
+# The icon in each size branding/gen.py draws, so a panel takes the one drawn for its size (up to 32 px
 # is a simpler drawing) instead of scaling down the 256 px one. They come from the repo as
 # `scripts/bb` last synced it, the same sync the build was made from.
 mkdir "$extra/icons"

@@ -1,9 +1,11 @@
 # zelium's logo over Helium's: `file target`, the file in branding/ and the target in the Chromium
 # tree. scripts/apply_branding.py writes them after Helium's resources
-# (helium-linux/helium-chromium/resources/helium_resources.txt), whose targets these are.
-# branding/gen.py draws the files; docs/branding.md.
+# (helium-linux/helium-chromium/resources/helium_resources.txt, and helium-windows'
+# resources/platform_resources.txt on Windows), on every platform; most targets are theirs, the rest
+# are Chromium's logo where Helium leaves it. branding/gen.py draws the files; docs/branding.md.
 
-# The app icon. 16, 24 and 32 px are the small drawing (no hairlines, no shading).
+# The app icon. 16, 24 and 32 px are the small drawing (no hairlines, no shading). The 16 and 32 px
+# ones are also chrome://version's favicon.
 png/product_logo_16.png chrome/app/theme/chromium/product_logo_16.png
 png/product_logo_24.png chrome/app/theme/chromium/product_logo_24.png
 png/product_logo_48.png chrome/app/theme/chromium/product_logo_48.png
@@ -22,6 +24,17 @@ png/product_logo_256.png chrome/app/theme/chromium/linux/product_logo_256.png
 png/product_logo_16.png chrome/app/theme/default_100_percent/chromium/linux/product_logo_16.png
 png/product_logo_32.png chrome/app/theme/default_100_percent/chromium/linux/product_logo_32.png
 svg/icon.svg chrome/app/theme/chromium/product_logo.svg
+png/product_logo_16.png components/resources/default_100_percent/chromium/favicon_product.png
+png/product_logo_32.png components/resources/default_200_percent/chromium/favicon_product.png
+
+# Windows: the icon of the exe (its windows, shortcuts and installers), the icon of the files it
+# opens, web pages and PDFs alike as in Helium, and the Start menu tiles, which Helium leaves
+# Chromium's.
+win/app.ico chrome/app/theme/chromium/win/chromium.ico
+win/document.ico chrome/app/theme/chromium/win/chromium_doc.ico
+win/document.ico chrome/app/theme/chromium/win/chromium_pdf.ico
+win/Logo.png chrome/app/theme/chromium/win/tiles/Logo.png
+win/SmallLogo.png chrome/app/theme/chromium/win/tiles/SmallLogo.png
 
 # The flat mark: the tray icon, the new tab page's favicon and the vector icons.
 png/product_logo_22_mono.png chrome/app/theme/chromium/product_logo_22_mono.png
@@ -39,8 +52,12 @@ icon/product_logo.icon ui/message_center/vector_icons/chrome_product.icon
 icon/product_logo.icon ui/message_center/vector_icons/product_old.icon
 icon/product_logo_color.icon components/vector_icons/chromium/product_refresh.icon
 
-# The wordmark of chrome://version.
+# The wordmark of chrome://version, and 22 px tall in the payment request dialog's header.
 png/product_logo.png components/resources/default_100_percent/chromium/product_logo.png
 png/product_logo_white.png components/resources/default_100_percent/chromium/product_logo_white.png
 png/product_logo_200.png components/resources/default_200_percent/chromium/product_logo.png
 png/product_logo_white_200.png components/resources/default_200_percent/chromium/product_logo_white.png
+png/product_logo_name_22.png chrome/app/theme/default_100_percent/chromium/product_logo_name_22.png
+png/product_logo_name_22_white.png chrome/app/theme/default_100_percent/chromium/product_logo_name_22_white.png
+png/product_logo_name_22_200.png chrome/app/theme/default_200_percent/chromium/product_logo_name_22.png
+png/product_logo_name_22_white_200.png chrome/app/theme/default_200_percent/chromium/product_logo_name_22_white.png

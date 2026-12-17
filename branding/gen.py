@@ -5,8 +5,9 @@ The mark is a six-petal lotus: six circles of radius R on a ring of radius RING 
 the first 30 degrees right of up. Where two neighbours overlap they make a petal; a hexagonal
 opening is cut out of the middle. The app icon puts it on a graphite tile over the faint discs of
 the six circles, drawn as hairlines; the half of each petal turned from the light is a shade darker.
-Small sizes (up to 32 px) drop the hairlines and the shading and draw the flower larger, on a darker
-tile with a fainter rim, so the tile's edge holds on a panel, light or dark.
+Small sizes (up to 40 px) drop the hairlines and the shading and draw the flower larger, on a darker
+tile with a fainter rim, so the tile's edge holds on a panel, light or dark. Windows also gets the
+icon as an .ico, a document icon for the files it opens and its Start menu tiles.
 
     gen.py              writes svg/ and icon/ (no dependencies)
     gen.py --png        also renders png/ with resvg (`nix shell nixpkgs#resvg`); the wordmark
@@ -16,6 +17,7 @@ tile with a fainter rim, so the tile's edge holds on a panel, light or dark.
 import argparse
 import math
 import shutil
+import struct
 import subprocess
 import tempfile
 from pathlib import Path
@@ -145,10 +147,10 @@ def gradient(name, stops, y1=0, y2=256):
     return ''.join(out) + '</linearGradient>'
 
 
-def icon(small=False):
-    """The app icon; small: without hairlines and shading, the flower SMALL_SCALE larger, on a
-    darker tile whose rim is fainter and wider, so it shows on a dark panel without greying the
-    edge on a lighter one."""
+def icon_layers(small=False):
+    """The app icon's defs and body; small: without hairlines and shading, the flower SMALL_SCALE
+    larger, on a darker tile whose rim is fainter and wider, so it shows on a dark panel without
+    greying the edge on a lighter one."""
     s = SMALL_SCALE if small else 1.0
     bg, rim = (SMALL_TILE_BG, SMALL_RIM) if small else (TILE_BG, RIM)
     defs = [f'<clipPath id="tile"><path d="{TILE}"/></clipPath>',
@@ -168,8 +170,55 @@ def icon(small=False):
     if not small:
         body.append(f'<path d="{shade_svg()}" fill="url(#shade)"/>')
     body.append(f'<path d="{TILE}" stroke="url(#edge)" stroke-width="{rim[2]}"/>')
-    return svg('\n'.join(defs), '<g clip-path="url(#tile)">\n<rect width="256" height="256" '
-               'fill="url(#bg)"/>\n' + '\n'.join(body) + '\n</g>')
+    return '\n'.join(defs), ('<g clip-path="url(#tile)">\n<rect width="256" height="256" '
+                             'fill="url(#bg)"/>\n' + '\n'.join(body) + '\n</g>')
+
+
+def icon(small=False):
+    return svg(*icon_layers(small))
+
+
+def placed_icon(x, y, size, small):
+    """The app icon size wide at (x, y), as defs and body for another drawing."""
+    defs, body = icon_layers(small)
+    return defs, f'<g transform="translate({f(x)} {f(y)}) scale({f(size / 256)})">\n{body}\n</g>'
+
+
+# The document icon: a page with its top right corner folded, the app icon on it.
+PAGE_LEFT, PAGE_RIGHT, PAGE_TOP, PAGE_BOTTOM, FOLD, CORNER = 44, 212, 14, 242, 52, 10
+# The app icon on the page: its width, larger up to 32 px so the flower still shows, and its bottom.
+DOC_TILE, SMALL_DOC_TILE, DOC_TILE_BOTTOM = 120, 136, 212
+
+
+def document(size=256):
+    """Windows' icon for the files zelium opens, drawn for size px: the page's edge one pixel wide
+    and darker while the app icon on it is small, so the page holds on a white folder."""
+    tile = SMALL_DOC_TILE if size <= 32 else DOC_TILE
+    small = size * tile / 256 <= SMALL_MAX
+    l, r, t, b, k = PAGE_LEFT, PAGE_RIGHT, PAGE_TOP, PAGE_BOTTOM, CORNER
+    page = (f'M {l + k} {t} L {r - FOLD} {t} L {r} {t + FOLD} L {r} {b - k} '
+            f'A {k} {k} 0 0 1 {r - k} {b} L {l + k} {b} A {k} {k} 0 0 1 {l} {b - k} '
+            f'L {l} {t + k} A {k} {k} 0 0 1 {l + k} {t} Z')
+    flap = (f'M {r - FOLD} {t} L {r - FOLD} {t + FOLD - k} '
+            f'A {k} {k} 0 0 0 {r - FOLD + k} {t + FOLD} L {r} {t + FOLD} Z')
+    icon_defs, icon_body = placed_icon(C - tile / 2, DOC_TILE_BOTTOM - tile, tile, small)
+    defs = [gradient('page', ((0, '#FFFFFF'), (1, '#F0F0F0')), t, b),
+            gradient('flap', ((0, '#E4E4E4'), (1, '#D2D2D2')), t, t + FOLD), icon_defs]
+    edge = (f'stroke="#000000" stroke-opacity="{0.32 if small else 0.2}" '
+            f'stroke-width="{f(256 / size)}" stroke-linejoin="round"')
+    return svg('\n'.join(defs), f'<path d="{page}" fill="url(#page)" {edge}/>\n'
+               f'<path d="{flap}" fill="url(#flap)" {edge}/>\n{icon_body}')
+
+
+# Windows' Start menu tiles, as Chromium draws its own: the icon centred on a transparent square,
+# which Windows puts on the tile's colour (#5F6368, Chromium's VisualElementsManifest). Logo.png is
+# the 150 px tile at 400%; SmallLogo.png the 70 and 44 px ones, where the icon is 30 to 47 px.
+TILES = (('win/Logo.png', 600, 220, False), ('win/SmallLogo.png', 176, 118, True))
+
+
+def tile_logo(canvas, size, small):
+    offset = (canvas - size) / 2
+    return svg(*placed_icon(offset, offset, size, small), size=canvas, view=canvas)
 
 
 def svg(defs, body, size=256, view=256):
@@ -254,11 +303,24 @@ def color_icon():
                        petal_commands(C, C, s))
 
 
-# Which drawing each app icon size gets. Chromium's resources take all but 22, which is only for
-# the dev package's icon theme (scripts/pack): a 22 px panel would otherwise scale another size.
-# 32 is the small drawing too: it is also the 16 px icon of a 200% screen.
-SMALL_SIZES = (16, 22, 24, 32)
+# The largest size that gets the small drawing: the 24 px taskbar of a 150% screen is 36, and 32 is
+# also the 16 px icon of a 200% screen.
+SMALL_MAX = 40
+# Chromium's resources take all but 22, which is only for the Linux icon theme (scripts/pack and
+# zelium-linux): a 22 px panel would otherwise scale another size.
 SIZES = (16, 22, 24, 32, 48, 64, 128, 256)
+# Windows' .ico: the sizes Windows asks for at 100% to 250% scaling (Microsoft's list), and 128.
+ICO_SIZES = (16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72, 80, 96, 128, 256)
+
+
+def ico(images):
+    """An .ico of (size, PNG) pairs: PNG entries, which Windows reads in every size since Vista."""
+    out = [struct.pack('<HHH', 0, 1, len(images))]
+    offset = 6 + 16 * len(images)
+    for size, png in images:
+        out.append(struct.pack('<BBBBHHII', size % 256, size % 256, 0, 0, 1, 32, len(png), offset))
+        offset += len(png)
+    return b''.join(out + [png for _, png in images])
 
 
 def write_sources():
@@ -267,6 +329,7 @@ def write_sources():
     files = {
         'svg/icon.svg': icon(),
         'svg/icon-small.svg': icon(small=True),
+        'svg/document.svg': document(),
         # The mark on WebUI's 24 px grid: cr:chrome-product, the zl:lotus twin in
         # chromium/ui/webui/resources/cr_elements/zelium_icons.ts carries the same path.
         'svg/mark-24.svg': glyph(24, 22, 'currentColor'),
@@ -278,6 +341,8 @@ def write_sources():
         'icon/product_logo.icon': mono_icon(),
         'icon/product_logo_color.icon': color_icon(),
     }
+    for name, canvas, size, small in TILES:
+        files[f'svg/tile-{Path(name).stem}.svg'] = tile_logo(canvas, size, small)
     for name, text in files.items():
         (HERE / name).write_text(text, encoding='utf-8')
 
@@ -290,13 +355,33 @@ def render(source, out, size, fonts=None):
     subprocess.run(cmd + [str(HERE / source), str(HERE / out)], check=True)
 
 
+def write_ico(out, drawing):
+    """An .ico of ICO_SIZES, each rendered from the SVG drawing(size) returns."""
+    with tempfile.TemporaryDirectory() as tmp:
+        images = []
+        for size in ICO_SIZES:
+            source, png = Path(tmp) / f'{size}.svg', Path(tmp) / f'{size}.png'
+            source.write_text(drawing(size), encoding='utf-8')
+            render(source, png, size)
+            images.append((size, png.read_bytes()))
+    (HERE / out).write_bytes(ico(images))
+
+
+def icon_drawing(size):
+    return 'svg/icon-small.svg' if size <= SMALL_MAX else 'svg/icon.svg'
+
+
 def write_pngs(fonts):
     if not shutil.which('resvg'):
         raise SystemExit('gen.py: resvg is not on PATH; run in `nix shell nixpkgs#resvg`')
     (HERE / 'png').mkdir(exist_ok=True)
+    (HERE / 'win').mkdir(exist_ok=True)
     for size in SIZES:
-        source = 'svg/icon-small.svg' if size in SMALL_SIZES else 'svg/icon.svg'
-        render(source, f'png/product_logo_{size}.png', size)
+        render(icon_drawing(size), f'png/product_logo_{size}.png', size)
+    write_ico('win/app.ico', lambda size: icon(small=size <= SMALL_MAX))
+    write_ico('win/document.ico', document)
+    for name, canvas, _, _ in TILES:
+        render(f'svg/tile-{Path(name).stem}.svg', name, canvas)
     render('svg/mono-22.svg', 'png/product_logo_22_mono.png', 22)
     render('svg/favicon-16.svg', 'png/favicon_ntp_16.png', 16)
     render('svg/favicon-32.svg', 'png/favicon_ntp_32.png', 32)
@@ -305,6 +390,11 @@ def write_pngs(fonts):
     render('svg/wordmark.svg', 'png/product_logo_200.png', 64, fonts)
     render('svg/wordmark-white.svg', 'png/product_logo_white.png', 32, fonts)
     render('svg/wordmark-white.svg', 'png/product_logo_white_200.png', 64, fonts)
+    # The name logo of the payment request dialog's header, 22 px tall.
+    render('svg/wordmark.svg', 'png/product_logo_name_22.png', 22, fonts)
+    render('svg/wordmark.svg', 'png/product_logo_name_22_200.png', 44, fonts)
+    render('svg/wordmark-white.svg', 'png/product_logo_name_22_white.png', 22, fonts)
+    render('svg/wordmark-white.svg', 'png/product_logo_name_22_white_200.png', 44, fonts)
 
 
 def main():
