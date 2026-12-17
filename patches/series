@@ -17,3 +17,4 @@ zelium/theme.patch
 zelium/tab-cycling.patch
 zelium/leveldb-cache-oversized.patch
 zelium/extension-memory-reducer.patch
+zelium/surface-sync.patch

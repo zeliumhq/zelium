@@ -1,0 +1,17 @@
+diff --git a/components/viz/common/switches.cc b/components/viz/common/switches.cc
+index 388d577..9a0c23f 100644
+--- a/components/viz/common/switches.cc
++++ b/components/viz/common/switches.cc
+@@ -75,8 +75,11 @@ std::optional<uint32_t> GetDeadlineToSynchronizeSurfaces() {
+   std::string deadline_to_synchronize_surfaces_string =
+       command_line->GetSwitchValueASCII(
+           switches::kDeadlineToSynchronizeSurfaces);
++  // zelium: the browser's frames never wait for a page's frame. A tab shown
++  // before its renderer has drawn, such as an unloaded one, held every
++  // animation of the window for the whole default deadline of four frames.
+   if (deadline_to_synchronize_surfaces_string.empty())
+-    return viz::kDefaultActivationDeadlineInFrames;
++    return 0u;
+ 
+   uint32_t activation_deadline_in_frames;
+   if (!base::StringToUint(deadline_to_synchronize_surfaces_string,
