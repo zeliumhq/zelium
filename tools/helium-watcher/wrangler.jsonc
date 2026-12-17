@@ -1,0 +1,39 @@
+// The Helium release watcher. Deployed by .github/workflows/helium-watcher.yml; see README.md.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "zelium-helium-watcher",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-28",
+
+  // Nothing reachable from outside: no workers.dev address, no preview URLs, no routes.
+  "workers_dev": false,
+  "preview_urls": false,
+
+  "triggers": {
+    "crons": ["* * * * *"]
+  },
+
+  "vars": {
+    // "true" dispatches the warm-ups and notifies T3. "false" only logs what it would do.
+    "ARMED": "false"
+  },
+
+  "kv_namespaces": [
+    {
+      "binding": "STATE",
+      // The deploy workflow finds (or creates) the namespace titled zelium-helium-watcher and
+      // puts its id here.
+      "id": "__KV_NAMESPACE_ID__"
+    }
+  ],
+
+  "version_metadata": {
+    "binding": "VERSION"
+  },
+
+  "observability": {
+    "enabled": true
+  }
+
+  // Secrets, set by the deploy workflow: GH_TOKEN, T3_WEBHOOK_URL, T3_WEBHOOK_SECRET.
+}
