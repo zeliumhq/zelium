@@ -15,6 +15,8 @@
   "IDS_SETTINGS_ZELIUM_TOOLBAR_ON_TOP_DESCRIPTION": "Navigatie, het adresveld en extensies staan in een balk boven in het venster, en in de zijbalk staan alleen tabbladen.",
   "IDS_SETTINGS_ZELIUM_POWERBAR_COMPACT": "Compact veld voor nieuw tabblad",
   "IDS_SETTINGS_ZELIUM_POWERBAR_COMPACT_DESCRIPTION": "Het veld voor een nieuw tabblad alleen openen, zonder je meest bezochte sites eronder.",
+  "IDS_SETTINGS_ZELIUM_POWERBAR_CLASSIC": "Klassiek veld voor nieuw tabblad",
+  "IDS_SETTINGS_ZELIUM_POWERBAR_CLASSIC_DESCRIPTION": "Het oudere, compactere veld voor een nieuw tabblad gebruiken, met een zoekpictogram in het veld en adressen in de regel.",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_TABS": "Niet-geladen tabbladen dimmen",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_TABS_DESCRIPTION": "Het pictogram van een tabblad dat niet geladen is vervaagd en grijs tonen.",
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT": "Hoogte van tabbladen",

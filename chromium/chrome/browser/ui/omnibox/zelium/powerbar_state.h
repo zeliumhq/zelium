@@ -21,12 +21,18 @@ namespace zelium {
 // components/omnibox/browser/zelium_most_visited_sites.h, by this name.
 inline constexpr char kPowerbarCompactPref[] = "zelium.powerbar_compact";
 
+// A boolean pref: the powerbar has its classic look (a wider, squarer card
+// with a magnifier in the field and each site's address inline before its
+// title) instead of the default one. Read as the powerbar opens.
+inline constexpr char kPowerbarClassicPref[] = "zelium.powerbar_classic";
+
 // The suggestions under the powerbar's field have more room than those of a
 // field in the toolbar: a row's height, how far a row is from the card's
 // sides, and what is left under the last row. Functions, not constants, so
 // that a new value rebuilds powerbar_state.cc alone, not the omnibox's views.
-// A row asks IsInPowerbarCard() for itself whether they are its own.
-int GetPowerbarRowHeight();
+// A row asks IsInPowerbarCard() for itself whether they are its own, and
+// passes itself where the classic look and the default one differ.
+int GetPowerbarRowHeight(const views::View& row);
 int GetPowerbarRowSideInset();
 int GetPowerbarRowsBottomPadding();
 
@@ -39,6 +45,10 @@ int GetPowerbarRowsBottomPadding();
 // chrome/browser/ui/views/frame/zelium/powerbar.h, which has its
 // documentation; defined with the powerbar's views code (powerbar_rows.cc).
 bool IsInPowerbarCard(const views::View& view);
+
+// Whether `view` is in a powerbar's card that has the classic look
+// (kPowerbarClassicPref). Also a copy of a declaration in powerbar.h.
+bool IsInClassicPowerbarCard(const views::View& view);
 
 // Says that `location_bar` is in a powerbar now, or no longer. One field at
 // a time: a powerbar closes when its field loses the focus. The window that

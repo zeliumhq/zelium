@@ -32,6 +32,7 @@ inline void AllowlistSettingsPrefs(
   allowlist[kTopBarHidePref] = PrefType::kNumber;
   allowlist[kWindowControlsPref] = PrefType::kBoolean;
   allowlist[kPowerbarCompactPref] = PrefType::kBoolean;
+  allowlist[kPowerbarClassicPref] = PrefType::kBoolean;
   allowlist[kDimUnloadedTabsPref] = PrefType::kBoolean;
   allowlist[kDimUnloadedEssentialsPref] = PrefType::kBoolean;
   allowlist[kTabRowStylePref] = PrefType::kNumber;

@@ -1,7 +1,10 @@
 # Powerbar
 
 Patch `powerbar`, code in `chrome/browser/ui/views/frame/zelium/powerbar.{h,cc}` and, internal to
-it, `powerbar_panel.{h,cc}` and `powerbar_rows.{h,cc}` (see "The code").
+it, `powerbar_panel.{h,cc}`, `powerbar_rows.{h,cc}` and `powerbar_row_look.cc` (see "The code").
+It has two looks: Aster's command bar, the default since 2026-12-17, and the classic one before it,
+which "Classic powerbar" brings back (see "Two looks"). What this file says of sizes, radii and
+the shadow is the classic look's unless "Two looks" says otherwise.
 
 The new tab command (Ctrl+T, the app menu) and the new tab button don't open a tab. They open the
 address field in a panel in the middle of the window, empty. What is typed and accepted there
@@ -104,6 +107,82 @@ accept path.
 - A toolbar that moves between the strip and the top of the window closes the powerbar first
   (`UpdateSidebarToolbar()`): the field goes with the toolbar.
 
+## Two looks
+
+The user picked Aster's command bar for the powerbar (2026-12-17, with a screenshot of it and the
+mockup `design/powerbar.html`): a narrower, rounder card with a hairline, larger text alone in the
+field, and a site's title with its host at the row's far end. That is the default look. "Classic
+powerbar" (Settings → Appearance → Layout, right under "Compact powerbar", pref
+`zelium.powerbar_classic`, off by default) keeps the look before it, unchanged. The pref is read
+as the powerbar opens (`PowerbarPanel::SetClassic()` in `Powerbar::Show()`); a change shows at the
+next opening. Each view of the card asks for itself which look it is in
+(`IsInClassicPowerbarCard()`, `HasPowerbarFieldLook()`, `HasPowerbarRowLook()`), as it asks
+whether it is in a card at all, so a toolbar's suggestions are Chromium's in both.
+
+| | Default (Aster) | Classic |
+| --- | --- | --- |
+| Card | 560 DIP wide, radius 20, 1 DIP hairline in the menus' border colour (`ui::kColorMenuBorder`) on the screen's pixels as a menu's card is (`PowerbarPanel::PaintCard()`) | 640 DIP wide, radius 12, no outline |
+| Shadow, in CSS | light `0 14px 48px #00000022, 0 2px 8px #0000000d`; on a dark card `0 20px 64px #00000073, 0 4px 16px #00000038` | `0 24px 80px` at 30% and `0 4px 16px` at 10% under the bubble shadow |
+| Field | the top 58 DIP of the card, 1 DIP inside the hairline, text 20 DIP (`GetPowerbarFieldFont()`), nothing before it but a keyword's chip, text 18 DIP from the card's edges (`FitPowerbarFieldLayout()`) | 48 DIP inset in the card, the toolbar field's text and magnifier, 4 DIP further from its ends |
+| Rows | 36 DIP and 2 above each, 8 from the card's sides and below the last, highlight radius 12 (concentric with the card) | 38 DIP and 2 above each, the same insets, radius 8 |
+| A site's row | icon 10 DIP into the highlight, title 10 after it at medium weight, the host dimmed at the far end 10 from the highlight's end, at least 16 after the title | the address, a dash and the title, as a toolbar's row |
+| Switch to this tab | at a site's row's far end, in place of the host, while the row is hovered or selected: a chip of text, 22 DIP high, 12 DIP medium, radius 6, a neutral border and no icon | always at the row's far end, Chromium's button with its icon |
+
+- The empty card is 58 + 5 × 38 + 8 = 256 DIP high, in the middle of the window as the classic one
+  is. "Compact powerbar" shows the field alone in either look.
+- The field: `LocationBarView::Update()`, which the powerbar calls as it takes the field and as it
+  gives it back, sets the field's font, `Layout()` hides the location icon in the default look and
+  lays out the text and anything beside it in a band of 32 DIP in the middle of the field
+  (`FitPowerbarFieldLayout()`), and `RefreshBackground()` gives the field a background in the
+  card's colour with the card's radius at the top (`GetPowerbarFieldTopRadius()`), which stays
+  inside the card's corners, where the field's own radius of 8 would have crossed them.
+  `Update()` refreshes the background as the font changes with the look, on the way in and out,
+  besides the refresh of its own a moment later: the field back in its toolbar never keeps the
+  card's corners. Its focus ring is off in the powerbar (`IsInPowerbar()` in its predicate). A
+  background it needs: the labels in the field (a keyword's chip, inline autocompletion) draw
+  subpixel text and check that it is over something opaque; without one the keyword's chip hit
+  that check in the first build (`Label::PaintText()`, a DCHECK of the development build). A
+  keyword's chip keeps the toolbar's font; the text follows it as in a toolbar. The placeholder
+  is "Search with <engine>", dimmed (`kColorOmniboxForegroundDisabled`), in both looks.
+- A row's texts (`SetPowerbarRowTexts()`, after `OmniboxMatchCellView::OnMatchUpdate()` set
+  Chromium's): a site's row (not a search, a calculation, an answer, a tip, the toolbelt, a
+  keyword's mode, a pedal or a history cluster) shows the title, then the site at the far end,
+  dimmed, not in the URL's blue: the host without "www.", with the port, and with the scheme if it
+  isn't http's (`chrome://settings`), nothing for an address without a host (`file:///x`). The
+  host is always the one the match goes to (`GetPowerbarRowHost()`, `powerbar_row_host.cc`): the
+  address as the match shows it lends only its spelling of that host, an internationalised one in
+  its own letters where url_formatter's spoof checks allowed them, and only if that spelling
+  comes out as the same host. The first version read the host out of the shown address alone and
+  took `evil.com/r?u=https://bank.com` for `bank.com`; the unit test
+  (`powerbar_row_host_unittest.cc`) keeps that case and the others. A row without a title (a
+  typed address) shows the address as its title and nothing at the end. The title gives way
+  first, down to half of the row (`LayoutPowerbarRow()`). A screen reader reads the match as
+  upstream does. No row bolds what matches what was typed. The texts are set with one more
+  classification, at the text's end, which styles nothing: `OmniboxTextView` skips a restyle when
+  the text and classifications are those it has, and this way the next text Chromium sets, in a
+  toolbar too, is never taken for the powerbar's. The title's weight is set as the text is styled
+  (`StylePowerbarRowText()`), which a row that stops being a site's, or a title, goes back from.
+- A site's row keeps its far end for the host while it is at rest: the buttons (switch to tab)
+  show only while it is hovered or selected, and the host hides then (`UpdatePowerbarRowEnd()`).
+  Enter on the row still opens the site in a new tab; a click on the button, or Tab to it and
+  Enter, switches to the tab. No place is kept for the remove button while it is hidden: the host
+  is there. The row of buttons it hides is shown again as Chromium has it as soon as the row is
+  no site's, or out of the default look.
+- The buttons at a row's end, the switch to a tab and a keyword's or an action's button alike, are
+  chips of text as in the mockup (`StylePowerbarRowButton()`; `TintPowerbarRowButton()` as it
+  paints): no icon, 12 DIP medium, radius 6, filled with the card's colour and a neutral border
+  instead of Chromium's tinted one; on a dark card both are white at 8 and 12 % over what is
+  under the chip, so the chip stays a step lighter than a selected or hovered row (a fixed blend
+  over the card's colour came out as dark as the selected row and the chip vanished, 2026-12-17).
+  A theme of high contrast or forced colours keeps Chromium's fill and border. A button takes its
+  look as its theme changes, which it does when it first comes into a window, and as its row's
+  match is set or the row is hovered (`UpdatePowerbarRowEnd()`): rows that move between the card
+  and a toolbar's popup, or a card that is classic at its next opening, have no theme change, as
+  the window's theme is the same. A button that leaves the default look gets Chromium's text
+  style, radius, highlight shape and icon back.
+- The look's numbers are in `powerbar_row_look.cc` and `powerbar_panel.cc`, not in Chromium's
+  files, which call them through `hooks/omnibox_rows_hooks.h`.
+
 ## Sites under the empty field
 
 Patch `powerbar` (the `powerbar-sites` patch until 2026-12-14). The user asked for it with a Zen
@@ -154,11 +233,12 @@ Patch `powerbar` (the `powerbar-air` patch until 2026-12-14). The user called th
 the list slop (2026-12-10): no
 animation of the suggestions, too little padding, too wide.
 
-- The rows of the powerbar's suggestions are 38 DIP high (28 in a toolbar's), 8 DIP from the
-  card's sides (4) and have 8 DIP under the last one (4): `GetPowerbarRowHeight()`,
-  `GetPowerbarRowSideInset()`, `GetPowerbarRowsBottomPadding()` in `powerbar_state.cc`, asked by
+- The rows of the powerbar's suggestions are 38 DIP high in the classic look (36 in the default
+  one, see "Two looks"; 28 in a toolbar's), 8 DIP from the card's sides (4) and have 8 DIP under
+  the last one (4): `GetPowerbarRowHeight()`, `GetPowerbarRowSideInset()`,
+  `GetPowerbarRowsBottomPadding()` in `powerbar_state.cc`, asked by
   `OmniboxMatchCellView::CalculatePreferredSize()`, `OmniboxRowView::GetInsets()`, the button
-  row's layout (`ReservePowerbarRowButton()`), `FlexPowerbarRowText()` and
+  row's layout (`UpdatePowerbarRowEnd()`), `FlexPowerbarRowText()` and
   `OmniboxPopupViewViews::GetTargetBounds()`. Each row asks for itself whether it is in a
   powerbar's card (`IsInPowerbarCard(*this)`, its parents up to the panel). Until 2026-12-14 they
   asked whether any field was in a powerbar (`HasPowerbarField()`, one answer for the process),
@@ -321,9 +401,12 @@ measured.
   rows' place, the shadow, the fades, `FadeOutCopy()`), `PowerbarPlaceholder` and
   `RefreshLayerClip()`. It knows nothing of the field's focus or of tabs.
 - `powerbar_rows.cc`: `PowerbarRows`, the rows in the card and the card's height for them, with
-  `ArePowerbarRows()`, `IsInPowerbarCard()` and the popup's tag (`OnPowerbarRowsCreated()`).
-  Each change of the rows answers what the powerbar is to do: nothing, take the new height, or
-  settle a task later.
+  `ArePowerbarRows()`, `IsInPowerbarCard()`, `IsInClassicPowerbarCard()` and the popup's tag
+  (`OnPowerbarRowsCreated()`). Each change of the rows answers what the powerbar is to do:
+  nothing, take the new height, or settle a task later.
+- `powerbar_row_look.cc`: the default look's rows (see "Two looks"), each function for one of the
+  omnibox's row views, which keep Chromium's values elsewhere. `powerbar_row_host.cc`: the host a
+  site's row shows, with its unit test.
 - The powerbar's state is two enums, not loose flags: `Powerbar::Phase` (`kClosed`, `kRevealing`
   while the panel waits unseen for the sites, `kOpen`) and `PowerbarRows::State` (`kNone`,
   `kInCard`, `kClosedPendingSettle` while closed rows wait for the next task). Whatever is to be
@@ -403,11 +486,13 @@ window, incognito, closing the window while it is open, RTL, dark theme, an IME,
 ## Not done
 
 - No setting that turns the powerbar itself off, so that Ctrl+T opens a tab; Zen has one.
-- The sites are rows of the suggestions popup as Chromium draws them: a favicon, the title and
-  the address, with more room (see above). Zen's rows have the title alone.
+- In the classic look the sites are rows of the suggestions popup as Chromium draws them: a
+  favicon, the title and the address, with more room (see above). Zen's rows have the title
+  alone; the default look's have the title and the host (see "Two looks").
 - A site can't be removed from the list (upstream has `BlockURL()` for the new tab page's
   tiles; nothing in the popup calls it).
-- The text is the toolbar field's size; Zen's is larger.
+- The classic look's text is the toolbar field's size; Zen's is larger. The default look's is
+  20 DIP.
 - The placeholder in the toolbar copies the field's size, flex rule and margins when the
   powerbar opens; a setting that changes them while it is open shows at the next opening.
 - A window that stops being the active one closes the powerbar and drops what was typed (the

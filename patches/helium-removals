@@ -130,6 +130,12 @@ zelium/frame.patch chrome/browser/ui/views/toolbar/toolbar_view.cc
     controller->RequestCollapse(!controller->IsCollapsed());
 zelium/powerbar.patch chrome/browser/ui/views/frame/browser_view.cc
     if (omnibox_focused) {
+zelium/powerbar.patch chrome/browser/ui/views/omnibox/omnibox_match_cell_view.cc
+    kImageBoundsWidth / 2;
+    return GetLocationBarIconX() - 3 + kUniformRowHeightIconSize / 2 -
+    return GetLocationBarTextX() - 1;
+zelium/powerbar.patch chrome/browser/ui/views/omnibox/omnibox_result_view.cc
+    kIPHBackgroundBorderRadius);
 zelium/powerbar.patch chrome/browser/ui/views/omnibox/omnibox_suggestion_button_row_view.cc
     const bool center_vertically = IsSpaciousUiDensity();
 zelium/powerbar.patch chrome/browser/ui/views/toolbar/toolbar_view.cc

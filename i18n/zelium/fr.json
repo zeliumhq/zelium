@@ -15,6 +15,8 @@
   "IDS_SETTINGS_ZELIUM_TOOLBAR_ON_TOP_DESCRIPTION": "Placer la navigation, le champ d'adresse et les extensions dans une barre en haut de la fenêtre, et seulement les onglets dans la barre latérale.",
   "IDS_SETTINGS_ZELIUM_POWERBAR_COMPACT": "Champ de nouvel onglet compact",
   "IDS_SETTINGS_ZELIUM_POWERBAR_COMPACT_DESCRIPTION": "Ouvrir le champ de nouvel onglet seul, sans les sites les plus visités en dessous.",
+  "IDS_SETTINGS_ZELIUM_POWERBAR_CLASSIC": "Champ de nouvel onglet classique",
+  "IDS_SETTINGS_ZELIUM_POWERBAR_CLASSIC_DESCRIPTION": "Utiliser l'ancien champ de nouvel onglet, plus dense, avec une icône de recherche dans le champ et les adresses en ligne.",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_TABS": "Estomper les onglets non chargés",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_TABS_DESCRIPTION": "Afficher l'icône d'un onglet non chargé pâle et grisée.",
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT": "Hauteur des onglets",

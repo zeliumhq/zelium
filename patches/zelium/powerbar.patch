@@ -208,7 +208,7 @@ index 95bb4d1..e3d39bb 100644
    base::WeakPtrFactory<ExtensionDebuggerWarningView> weak_factory_{this};
  };
 diff --git a/chrome/browser/ui/views/location_bar/location_bar_view.cc b/chrome/browser/ui/views/location_bar/location_bar_view.cc
-index 1b00fdb..20a2c55 100644
+index 1b00fdb..3d716f6 100644
 --- a/chrome/browser/ui/views/location_bar/location_bar_view.cc
 +++ b/chrome/browser/ui/views/location_bar/location_bar_view.cc
 @@ -285,9 +285,11 @@ LocationBarView::LocationBarView(BrowserWindowInterface* browser,
@@ -224,7 +224,7 @@ index 1b00fdb..20a2c55 100644
          }));
      views::FocusRing::Get(this)->SetOutsetFocusRingDisabled(true);
  
-@@ -885,8 +887,11 @@ void LocationBarView::Layout(PassKey) {
+@@ -885,11 +887,21 @@ void LocationBarView::Layout(PassKey) {
  
    // The padding between the left edges of the location bar and the LHS icon,
    // e.g. the page info icon, the google G icon, the selected suggestion icon.
@@ -238,12 +238,44 @@ index 1b00fdb..20a2c55 100644
    // The padding between the LHS icon and the text.
    int text_left = GetLayoutConstant(
        LayoutConstant::kLocationBarLeadingDecorationInnerPadding);
-@@ -930,8 +935,10 @@ void LocationBarView::Layout(PassKey) {
++  // zelium: and the padding between the text and the RHS icons, and above and
++  // below them all (`vertical_padding` below), fitted to the powerbar with
++  // `text_left` before the decorations are laid out.
++  int text_right = GetLayoutConstant(
++      LayoutConstant::kLocationBarTrailingDecorationInnerPadding);
++  int powerbar_vertical_padding = GetLayoutConstant(
++      LayoutConstant::kLocationBarPageInfoIconVerticalPadding);
+ 
+   // Apply indentation to align the omnibox input icon and the text with those
+   // of the suggestions in the popup. However, there are two exceptions where
+@@ -916,22 +928,27 @@ void LocationBarView::Layout(PassKey) {
+         GetLayoutConstant(LayoutConstant::kLocationBarKeywordInputTextIndent);
+   }
+ 
++  // zelium: see FitPowerbarFieldLayout().
++  zelium::FitPowerbarFieldLayout(
++      *this,
++      ShouldShowKeywordBubble() || permission_dashboard_view_->GetVisible(),
++      text_left, text_right, powerbar_vertical_padding);
++
+   LocationBarLayout leading_decorations(LocationBarLayout::Position::kLeftEdge,
+                                         text_left);
+   LocationBarLayout trailing_decorations(
+-      LocationBarLayout::Position::kRightEdge,
+-      GetLayoutConstant(
+-          LayoutConstant::kLocationBarTrailingDecorationInnerPadding));
++      LocationBarLayout::Position::kRightEdge, text_right);
+ 
+   const std::u16string keyword(GetOmniboxController()->edit_model()->keyword());
+   // In some cases (e.g. fullscreen mode) we may have 0 height.  We still want
+   // to position our child views in this case, because other things may be
+   // positioned relative to them (e.g. the "bookmark added" bubble if the user
    // hits ctrl-d).
-   const int vertical_padding = GetLayoutConstant(
-       LayoutConstant::kLocationBarPageInfoIconVerticalPadding);
+-  const int vertical_padding = GetLayoutConstant(
+-      LayoutConstant::kLocationBarPageInfoIconVerticalPadding);
 -  const int trailing_decorations_edge_padding = GetLayoutConstant(
 -      LayoutConstant::kLocationBarTrailingDecorationEdgePadding);
++  const int vertical_padding = powerbar_vertical_padding;
 +  const int trailing_decorations_edge_padding =
 +      GetLayoutConstant(
 +          LayoutConstant::kLocationBarTrailingDecorationEdgePadding) +
@@ -251,7 +283,18 @@ index 1b00fdb..20a2c55 100644
  
    const int location_height = std::max(height() - (vertical_padding * 2), 0);
    // The largest fraction of the omnibox that can be taken by the EV or search
-@@ -1177,6 +1184,14 @@ bool LocationBarView::HasSecurityStateChanged() {
+@@ -963,6 +980,10 @@ void LocationBarView::Layout(PassKey) {
+         vertical_padding, location_height, false, kLeadingDecorationMaxFraction,
+         leading_intra_padding, icon_left, selected_keyword_view_);
+     selected_keyword_view_->SetKeyword(keyword);
++  } else if (zelium::HasPowerbarFieldLook(*this)) {
++    // zelium: nothing before the text in the powerbar's default look, see
++    // HasPowerbarFieldLook().
++    location_icon_view_->SetVisible(false);
+   } else if (zelium::GetAddressIcons(*this) !=
+              zelium::AddressIcons::kAsInChromium) {
+     // zelium: the site's icon at the field's end, the first trailing one. Not
+@@ -1177,6 +1198,33 @@ bool LocationBarView::HasSecurityStateChanged() {
  void LocationBarView::Update(WebContents* contents) {
    TRACE_EVENT("omnibox", "LocationBarView::Update");
    loading_progress_view_->SetWebContents(GetWebContents());
@@ -263,10 +306,29 @@ index 1b00fdb..20a2c55 100644
 +    extension_debugger_warning_view_->SetSuppressed(
 +        zelium::IsInPowerbar(*this));
 +  }
++  // zelium: and the text is as large as GetPowerbarFieldFont() says for where
++  // the field is. The look changes with the size, and the background with
++  // the look, at once: a field back in its toolbar never keeps the card's
++  // corners (HasPowerbarFieldLook()), whatever comes of the update below.
++  {
++    const gfx::FontList font_list = zelium::GetPowerbarFieldFont(
++        *this, views::TypographyProvider::Get().GetFont(
++                   CONTEXT_OMNIBOX_PRIMARY, views::style::STYLE_PRIMARY));
++    if (omnibox_view_->GetFontList().GetFontSize() !=
++        font_list.GetFontSize()) {
++      omnibox_view_->SetFontList(font_list);
++      ime_inline_autocomplete_view_->SetFontList(font_list);
++      omnibox_additional_text_view_->SetFontList(font_list);
++      PreferredSizeChanged();
++      if (IsInitialized()) {
++        RefreshBackground();
++      }
++    }
++  }
  
    const bool skip_redundant_updates = base::FeatureList::IsEnabled(
        omnibox::kOmniboxSkipRedundantLocationBarUpdates);
-@@ -1244,7 +1259,9 @@ bool LocationBarView::ShouldCloseOmniboxPopup(ui::MouseEvent* event) {
+@@ -1244,7 +1292,9 @@ bool LocationBarView::ShouldCloseOmniboxPopup(ui::MouseEvent* event) {
  
    auto* const view = static_cast<views::View*>(event->target());
    CHECK(view);
@@ -277,7 +339,7 @@ index 1b00fdb..20a2c55 100644
  }
  
  ChipController* LocationBarView::GetChipController() {
-@@ -1510,6 +1527,13 @@ bool LocationBarView::ShouldHidePageActionIcons() const {
+@@ -1510,6 +1560,13 @@ bool LocationBarView::ShouldHidePageActionIcons() const {
      return false;
    }
  
@@ -291,7 +353,7 @@ index 1b00fdb..20a2c55 100644
    // When the user is typing in the omnibox, the page action icons are no longer
    // associated with the current omnibox text, so hide them.
    if (GetOmniboxController()->edit_model()->user_input_in_progress()) {
-@@ -1650,6 +1674,13 @@ void LocationBarView::RefreshBackground() {
+@@ -1651,6 +1708,13 @@ void LocationBarView::RefreshBackground() {
      // applied.
      border_color = color_provider->GetColor(kColorLocationBarBorderOnMismatch);
    }
@@ -305,7 +367,21 @@ index 1b00fdb..20a2c55 100644
  
    if (is_popup_mode_) {
      SetBackground(views::CreateSolidBackground(background_color_));
-@@ -1846,6 +1877,14 @@ void LocationBarView::UpdateContentSettingsIcons() {
+@@ -1660,6 +1724,13 @@ void LocationBarView::RefreshBackground() {
+         /*blend_mode=*/SkBlendMode::kSrcOver,
+         /*antialias=*/true, /*should_border_scale=*/true));
+   }
++  // zelium: in the powerbar's default look the field spans the card's top,
++  // see GetPowerbarFieldTopRadius().
++  if (zelium::HasPowerbarFieldLook(*this)) {
++    SetBackground(views::CreateRoundedRectBackground(
++        background_color_, zelium::GetPowerbarFieldTopRadius(*this),
++        /*bottom_radius=*/0));
++  }
+ 
+   // The location bar already paints the background behind the text field.
+   omnibox_view_->SetBackgroundColor(SK_ColorTRANSPARENT);
+@@ -1846,6 +1917,14 @@ void LocationBarView::UpdateContentSettingsIcons() {
  }
  
  void LocationBarView::SaveStateToContents(WebContents* contents) {
@@ -320,7 +396,7 @@ index 1b00fdb..20a2c55 100644
    if (is_full_webui_omnibox_) {
      omnibox_popup_view_->SaveStateToTab(contents);
    } else {
-@@ -2435,6 +2474,8 @@ void LocationBarView::OpenOmniboxPopup(bool query_zps) {
+@@ -2435,6 +2514,8 @@ void LocationBarView::OpenOmniboxPopup(bool query_zps) {
  }
  
  void LocationBarView::OnOmniboxBlurred() {
@@ -350,18 +426,48 @@ index db7124d..ae2e70c 100644
  
  void LocationIconView::OnIconFetched(const gfx::Image& image) {
 diff --git a/chrome/browser/ui/views/omnibox/omnibox_match_cell_view.cc b/chrome/browser/ui/views/omnibox/omnibox_match_cell_view.cc
-index 82e9a73..4a79e2a 100644
+index 82e9a73..b8b7c4a 100644
 --- a/chrome/browser/ui/views/omnibox/omnibox_match_cell_view.cc
 +++ b/chrome/browser/ui/views/omnibox/omnibox_match_cell_view.cc
-@@ -10,6 +10,7 @@
+@@ -10,7 +10,9 @@
  #include "chrome/browser/ui/color/chrome_color_id.h"
  #include "chrome/browser/ui/layout_constants.h"
  #include "chrome/browser/ui/omnibox/omnibox_theme.h"
 +#include "chrome/browser/ui/omnibox/zelium/powerbar_state.h"
  #include "chrome/browser/ui/views/chrome_typography.h"
++#include "chrome/browser/ui/views/frame/zelium/hooks/omnibox_rows_hooks.h"
  #include "chrome/browser/ui/views/omnibox/omnibox_popup_view_views.h"
  #include "chrome/browser/ui/views/omnibox/omnibox_text_view.h"
-@@ -552,6 +553,12 @@ gfx::Size OmniboxMatchCellView::CalculatePreferredSize(
+ #include "chrome/grit/generated_resources.h"
+@@ -336,6 +338,8 @@ void OmniboxMatchCellView::OnMatchUpdate(const OmniboxResultView* result_view,
+     description_view_->SetTextWithStyling(match.description,
+                                           match.description_class);
+   }
++  // zelium: see SetPowerbarRowTexts().
++  zelium::SetPowerbarRowTexts(*this, match);
+ }
+ 
+ void OmniboxMatchCellView::OnSecondaryTextVisibilityChanged() {
+@@ -408,7 +412,8 @@ gfx::Insets OmniboxMatchCellView::GetInsets() const {
+           ? kToolbeltTextInsetRight
+       : layout_style_ == LayoutStyle::IPH_SUGGESTION
+           ? OmniboxMatchCellView::kMarginLeft + kIphTextIndent
+-          : kMarginRight;
++          // zelium: see GetPowerbarRowEndInset().
++          : zelium::GetPowerbarRowEndInset(*this, kMarginRight);
+   return gfx::Insets::TLBR(vertical_margin, OmniboxMatchCellView::kMarginLeft,
+                            vertical_margin, right_margin);
+ }
+@@ -494,6 +499,8 @@ void OmniboxMatchCellView::Layout(PassKey) {
+     description_view_->SetSize(gfx::Size());
+   }
+   iph_link_view_->SetBounds(x, y, iph_link_width, row_height);
++  // zelium: see LayoutPowerbarRow().
++  zelium::LayoutPowerbarRow(*this);
+ }
+ 
+ gfx::Size OmniboxMatchCellView::CalculatePreferredSize(
+@@ -552,6 +559,12 @@ gfx::Size OmniboxMatchCellView::CalculatePreferredSize(
      // The height for traditional 1-line matches.
      height = GetRowHeight();
    }
@@ -369,11 +475,30 @@ index 82e9a73..4a79e2a 100644
 +  // docs/powerbar.md. Not an answer's, which is as high as its text.
 +  if (layout_style_ != LayoutStyle::HISTORY_EMBEDDING_ANSWER &&
 +      zelium::IsInPowerbarCard(*this)) {
-+    height += zelium::GetPowerbarRowHeight() - GetRowHeight();
++    height += zelium::GetPowerbarRowHeight(*this) - GetRowHeight();
 +  }
  
    return gfx::Size(width, height);
  }
+@@ -579,12 +592,15 @@ int OmniboxMatchCellView::GetImageIndent() const {
+   // b) Entities, answers, and icons continue to be center-aligned.
+   // c) Regardless of the state of those other features and their widths.
+   // This applies to both touch-UI and non-touch-UI.
+-  return GetLocationBarIconX() - 3 + kUniformRowHeightIconSize / 2 -
+-         kImageBoundsWidth / 2;
++  // zelium: see GetPowerbarRowImageIndent().
++  return zelium::GetPowerbarRowImageIndent(
++      *this, GetLocationBarIconX() - 3 + kUniformRowHeightIconSize / 2 -
++                 kImageBoundsWidth / 2);
+ }
+ 
+ int OmniboxMatchCellView::GetTextIndent() const {
+-  return GetLocationBarTextX() - 1;
++  // zelium: see GetPowerbarRowTextIndent().
++  return zelium::GetPowerbarRowTextIndent(*this, GetLocationBarTextX() - 1);
+ }
+ 
+ void OmniboxMatchCellView::SetTailSuggestCommonPrefixWidth(
 diff --git a/chrome/browser/ui/views/omnibox/omnibox_popup_view_views.cc b/chrome/browser/ui/views/omnibox/omnibox_popup_view_views.cc
 index b440b02..7724033 100644
 --- a/chrome/browser/ui/views/omnibox/omnibox_popup_view_views.cc
@@ -473,7 +598,7 @@ index b440b02..7724033 100644
      // Popup is now expanded and first item will be selected.
      UpdateAccessibleStates();
 diff --git a/chrome/browser/ui/views/omnibox/omnibox_result_view.cc b/chrome/browser/ui/views/omnibox/omnibox_result_view.cc
-index 0570f8c..93e4268 100644
+index 0570f8c..899cb09 100644
 --- a/chrome/browser/ui/views/omnibox/omnibox_result_view.cc
 +++ b/chrome/browser/ui/views/omnibox/omnibox_result_view.cc
 @@ -25,6 +25,7 @@
@@ -484,7 +609,19 @@ index 0570f8c..93e4268 100644
  #include "chrome/grit/generated_resources.h"
  #include "components/omnibox/browser/autocomplete_match_type.h"
  #include "components/omnibox/browser/omnibox.mojom-shared.h"
-@@ -371,6 +372,8 @@ void OmniboxResultView::SetMatch(const AutocompleteMatch& match) {
+@@ -346,9 +347,10 @@ std::unique_ptr<views::Background> OmniboxResultView::GetPopupCellBackground(
+         /*for_border_thickness=*/0);
+   }
+ 
++  // zelium: see GetPowerbarRowRadius().
+   return views::CreateRoundedRectBackground(
+       GetOmniboxBackgroundColorId(part_state),
+-          kIPHBackgroundBorderRadius);
++      zelium::GetPowerbarRowRadius(*view, kIPHBackgroundBorderRadius));
+ }
+ 
+ void OmniboxResultView::SetMatch(const AutocompleteMatch& match) {
+@@ -371,6 +373,8 @@ void OmniboxResultView::SetMatch(const AutocompleteMatch& match) {
                : views::MinimumFlexSizeRule::kScaleToMinimum,
            views::MaximumFlexSizeRule::kPreferred)
            .WithOrder(2));
@@ -493,13 +630,25 @@ index 0570f8c..93e4268 100644
  
    suggestion_view_->OnMatchUpdate(this, match_);
    UpdateDividerLineVisibility();
-@@ -747,6 +750,9 @@ void OmniboxResultView::UpdateRemoveSuggestionVisibility() {
+@@ -390,6 +394,10 @@ void OmniboxResultView::SetMatch(const AutocompleteMatch& match) {
+   }
+ 
+   button_row_->UpdateFromModel();
++  // zelium: see UpdatePowerbarRowEnd().
++  zelium::UpdatePowerbarRowEnd(*suggestion_view_, *button_row_,
++                               *remove_suggestion_button_,
++                               GetMatchSelected() || IsMouseHovered());
+ 
+   if (match_.type == omnibox::AutocompleteMatchType::kHistoryEmbeddingsAnswer) {
+     if (!local_answer_header_) {
+@@ -747,6 +755,10 @@ void OmniboxResultView::UpdateRemoveSuggestionVisibility() {
        (GetMatchSelected() || IsMouseHovered());
  
    remove_suggestion_button_->SetVisible(new_visibility);
-+  // zelium: see ReservePowerbarRowButton().
-+  zelium::ReservePowerbarRowButton(*button_row_, *remove_suggestion_button_,
-+                                   new_visibility);
++  // zelium: see UpdatePowerbarRowEnd().
++  zelium::UpdatePowerbarRowEnd(*suggestion_view_, *button_row_,
++                               *remove_suggestion_button_,
++                               GetMatchSelected() || IsMouseHovered());
  
    if (old_visibility != new_visibility) {
      InvalidateLayout();
@@ -528,18 +677,21 @@ index 880b331..7c2b79f 100644
  }
  
 diff --git a/chrome/browser/ui/views/omnibox/omnibox_suggestion_button_row_view.cc b/chrome/browser/ui/views/omnibox/omnibox_suggestion_button_row_view.cc
-index 0bec872..0e4cddb 100644
+index 0bec872..910d50b 100644
 --- a/chrome/browser/ui/views/omnibox/omnibox_suggestion_button_row_view.cc
 +++ b/chrome/browser/ui/views/omnibox/omnibox_suggestion_button_row_view.cc
-@@ -13,6 +13,7 @@
+@@ -13,8 +13,10 @@
  #include "chrome/browser/ui/omnibox/omnibox_controller.h"
  #include "chrome/browser/ui/omnibox/omnibox_edit_model.h"
  #include "chrome/browser/ui/omnibox/omnibox_theme.h"
 +#include "chrome/browser/ui/omnibox/zelium/powerbar_state.h"
  #include "chrome/browser/ui/views/chrome_layout_provider.h"
  #include "chrome/browser/ui/views/chrome_typography.h"
++#include "chrome/browser/ui/views/frame/zelium/hooks/omnibox_rows_hooks.h"
  #include "chrome/browser/ui/views/location_bar/location_bar_util.h"
-@@ -192,7 +193,9 @@ class OmniboxSuggestionButtonRowLayout : public views::LayoutManager {
+ #include "chrome/browser/ui/views/location_bar/selected_keyword_view.h"
+ #include "chrome/browser/ui/views/omnibox/omnibox_match_cell_view.h"
+@@ -192,7 +194,9 @@ class OmniboxSuggestionButtonRowLayout : public views::LayoutManager {
  
      // Spacious density centers the buttons vertically, since the row is
      // taller than the buttons.
@@ -550,6 +702,50 @@ index 0bec872..0e4cddb 100644
      const int y = row_insets_.top() + button_insets_.top();
      int current_x = row_insets_.left();
      bool allow_expansion = true;
+@@ -378,16 +382,20 @@ class OmniboxSuggestionRowButton : public views::MdTextButton {
+         /*ripple_color_id=*/
+         selected ? kColorOmniboxResultsButtonInkDropSelectedRowSelected
+                  : kColorOmniboxResultsButtonInkDropSelectedRowHovered);
++    // zelium: see StylePowerbarRowButton().
++    zelium::StylePowerbarRowButton(*this);
+ 
+     views::FocusRing::Get(this)->SchedulePaint();
+   }
+ 
+   void UpdateBackgroundColor() override {
+     const auto* const color_provider = GetColorProvider();
+-    const SkColor stroke_color =
++    SkColor stroke_color =
+         color_provider->GetColor(kColorOmniboxResultsButtonBorder);
+-    const SkColor fill_color =
++    SkColor fill_color =
+         color_provider->GetColor(GetOmniboxBackgroundColorId(theme_state_));
++    // zelium: see TintPowerbarRowButton().
++    zelium::TintPowerbarRowButton(*this, fill_color, stroke_color);
+     SetBackground(CreateBackgroundFromPainter(
+         views::Painter::CreateRoundRectWith1PxBorderPainter(
+             fill_color, stroke_color, GetCornerRadii(), SkBlendMode::kSrcOver,
+diff --git a/chrome/browser/ui/views/omnibox/omnibox_text_view.cc b/chrome/browser/ui/views/omnibox/omnibox_text_view.cc
+index f896b2d..1c620dd 100644
+--- a/chrome/browser/ui/views/omnibox/omnibox_text_view.cc
++++ b/chrome/browser/ui/views/omnibox/omnibox_text_view.cc
+@@ -16,6 +16,7 @@
+ #include "chrome/browser/ui/color/chrome_color_id.h"
+ #include "chrome/browser/ui/omnibox/omnibox_theme.h"
+ #include "chrome/browser/ui/views/chrome_typography.h"
++#include "chrome/browser/ui/views/frame/zelium/hooks/omnibox_rows_hooks.h"
+ #include "ui/base/metadata/metadata_impl_macros.h"
+ #include "ui/base/resource/resource_bundle.h"
+ #include "ui/color/color_provider.h"
+@@ -160,6 +161,8 @@ void OmniboxTextView::ReapplyStyling() {
+   if (!cached_classifications_) {
+     return;
+   }
++  // zelium: see StylePowerbarRowText().
++  zelium::StylePowerbarRowText(*this, *render_text_);
+ 
+   const size_t text_length = GetText().length();
+   for (size_t i = 0; i < cached_classifications_->size(); ++i) {
 diff --git a/chrome/browser/ui/views/omnibox/omnibox_view_views.cc b/chrome/browser/ui/views/omnibox/omnibox_view_views.cc
 index 366a417..0f85262 100644
 --- a/chrome/browser/ui/views/omnibox/omnibox_view_views.cc

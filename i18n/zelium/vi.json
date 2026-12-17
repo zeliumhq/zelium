@@ -15,6 +15,8 @@
   "IDS_SETTINGS_ZELIUM_TOOLBAR_ON_TOP_DESCRIPTION": "Đặt các nút điều hướng, trường địa chỉ và tiện ích trên một thanh ở đầu cửa sổ, còn thanh bên chỉ chứa các thẻ.",
   "IDS_SETTINGS_ZELIUM_POWERBAR_COMPACT": "Trường thẻ mới thu gọn",
   "IDS_SETTINGS_ZELIUM_POWERBAR_COMPACT_DESCRIPTION": "Chỉ mở trường thẻ mới, không hiển thị các trang web bạn truy cập nhiều nhất bên dưới.",
+  "IDS_SETTINGS_ZELIUM_POWERBAR_CLASSIC": "Trường thẻ mới cổ điển",
+  "IDS_SETTINGS_ZELIUM_POWERBAR_CLASSIC_DESCRIPTION": "Dùng trường thẻ mới cũ, dày đặc hơn, có biểu tượng tìm kiếm trong trường và địa chỉ trên cùng dòng.",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_TABS": "Làm mờ thẻ chưa tải",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_TABS_DESCRIPTION": "Hiển thị biểu tượng của thẻ chưa tải ở dạng mờ và xám.",
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT": "Chiều cao thẻ",

@@ -15,6 +15,8 @@
   "IDS_SETTINGS_ZELIUM_TOOLBAR_ON_TOP_DESCRIPTION": "Muestra la navegación, el campo de dirección y las extensiones en una barra en la parte superior de la ventana, y solo las pestañas en la barra lateral.",
   "IDS_SETTINGS_ZELIUM_POWERBAR_COMPACT": "Campo de pestaña nueva compacto",
   "IDS_SETTINGS_ZELIUM_POWERBAR_COMPACT_DESCRIPTION": "Abre el campo de pestaña nueva solo, sin los sitios que más visitas debajo.",
+  "IDS_SETTINGS_ZELIUM_POWERBAR_CLASSIC": "Campo de pestaña nueva clásico",
+  "IDS_SETTINGS_ZELIUM_POWERBAR_CLASSIC_DESCRIPTION": "Usa el campo de pestaña nueva anterior, más denso, con un icono de búsqueda en el campo y las direcciones en línea.",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_TABS": "Atenuar pestañas no cargadas",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_TABS_DESCRIPTION": "Muestra el icono de una pestaña no cargada pálido y en gris.",
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT": "Altura de las pestañas",

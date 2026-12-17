@@ -13,6 +13,7 @@
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/frame/zelium/hooks/common_hooks.h"
 #include "chrome/browser/ui/views/frame/zelium/hooks/omnibox_popup_view_views_hooks.h"
+#include "chrome/browser/ui/views/frame/zelium/hooks/omnibox_rows_hooks.h"
 #include "chrome/browser/ui/views/location_bar/location_bar_view.h"
 #include "chrome/browser/ui/views/omnibox/rounded_omnibox_results_frame.h"
 #include "ui/gfx/geometry/insets.h"
@@ -24,7 +25,8 @@
 
 // Everything of zelium's that omnibox_popup_view_views.cc and
 // omnibox_result_view.cc call. They include this header alone, so a patch that
-// adds a call there adds no include.
+// adds a call there adds no include. The rows' views call the powerbar's
+// functions of omnibox_rows_hooks.h.
 
 namespace zelium {
 
@@ -69,19 +71,25 @@ inline void FitPopupToSidebarField(const LocationBarView& location_bar,
 // Fits the suggestions popup to its address field. `popup_height` and
 // `content_rect` come in as OmniboxPopupViewViews::GetTargetBounds() computes
 // them for a field in a toolbar, the shadow left out. In the powerbar the rows
-// have more room under the last one; they are in its card, which takes only
-// the height (OnPowerbarPopupBounds()). Then the field may be in the vertical
-// tab strip, see FitPopupToSidebarField().
+// start where the card has them (GetPowerbarRowsTop()) and have more room
+// under the last one; they are in its card, which takes only the height
+// (OnPowerbarPopupBounds()). Elsewhere the field may be in the vertical tab
+// strip, see FitPopupToSidebarField().
 inline void FitPopupToField(const LocationBarView& location_bar,
                             int& popup_height,
                             gfx::Rect& content_rect) {
   if (IsInPowerbar(location_bar)) {
-    // Chromium adds 4 under the last row, and nothing without rows.
-    if (popup_height !=
-        RoundedOmniboxResultsFrame::GetNonResultSectionHeight()) {
-      popup_height += GetPowerbarRowsBottomPadding() - 4;
-    }
+    // Chromium has the rows under the part of the popup the field is in, and
+    // adds 4 under the last one, nothing without rows.
+    const int field_part =
+        RoundedOmniboxResultsFrame::GetNonResultSectionHeight();
+    const int rows_height =
+        popup_height == field_part
+            ? 0
+            : popup_height - field_part - 4 + GetPowerbarRowsBottomPadding();
+    popup_height = GetPowerbarRowsTop(location_bar) + rows_height;
     content_rect.set_height(popup_height);
+    return;
   }
   FitPopupToSidebarField(location_bar, popup_height, content_rect);
 }
@@ -112,23 +120,6 @@ inline void FlexPowerbarRowText(views::View& text_view, bool toolbelt) {
                    : views::MinimumFlexSizeRule::kScaleToMinimum,
           views::MaximumFlexSizeRule::kUnbounded)
           .WithOrder(2));
-}
-
-// For OmniboxResultView::UpdateRemoveSuggestionVisibility(). A row of the
-// powerbar keeps the place of its remove `button` free while the button is
-// hidden, as a margin of `button_row`, so what is at the row's far end doesn't
-// step aside for it. Elsewhere the margin is 0.
-inline void ReservePowerbarRowButton(views::View& button_row,
-                                     const views::View& button,
-                                     bool button_visible) {
-  button_row.SetProperty(
-      views::kMarginsKey,
-      gfx::Insets::TLBR(
-          0, 0, 0,
-          IsInPowerbarCard(button_row) && !button_visible
-              ? button.GetPreferredSize().width() +
-                    button.GetProperty(views::kMarginsKey)->width()
-              : 0));
 }
 
 }  // namespace zelium

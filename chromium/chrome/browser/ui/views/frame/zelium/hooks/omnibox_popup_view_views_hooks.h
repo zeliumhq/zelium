@@ -28,6 +28,7 @@ bool HoldPowerbarRows(LocationBarView& location_bar, views::View& rows);
 bool ArePowerbarRows(const views::View& rows);
 void ShowPowerbarRows(LocationBarView& location_bar);
 void ReleasePowerbarRows(LocationBarView& location_bar, views::View& rows);
+int GetPowerbarRowsTop(const LocationBarView& location_bar);
 
 // powerbar_rows.h
 void OnPowerbarRowsCreated(LocationBarView* location_bar,

@@ -9,6 +9,10 @@
 
 class LocationBarView;
 
+namespace gfx {
+class FontList;
+}  // namespace gfx
+
 namespace views {
 class View;
 }  // namespace views
@@ -30,6 +34,15 @@ void OnPowerbarAddressBlurred(LocationBarView& location_bar);
 void ClosePowerbarOf(LocationBarView& location_bar);
 bool IsInPowerbarCard(const views::View& view);
 int GetPowerbarFieldPadding(const LocationBarView& location_bar);
+bool HasPowerbarFieldLook(const LocationBarView& location_bar);
+float GetPowerbarFieldTopRadius(const LocationBarView& location_bar);
+gfx::FontList GetPowerbarFieldFont(const LocationBarView& location_bar,
+                                   const gfx::FontList& font_list);
+void FitPowerbarFieldLayout(const LocationBarView& location_bar,
+                            bool leading_decoration,
+                            int& text_left,
+                            int& text_right,
+                            int& vertical_padding);
 
 }  // namespace zelium
 

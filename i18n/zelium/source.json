@@ -15,6 +15,8 @@
   "IDS_SETTINGS_ZELIUM_TOOLBAR_ON_TOP_DESCRIPTION": "Keep navigation, the address field and extensions in a bar across the top of the window, and only tabs in the sidebar.",
   "IDS_SETTINGS_ZELIUM_POWERBAR_COMPACT": "Compact powerbar",
   "IDS_SETTINGS_ZELIUM_POWERBAR_COMPACT_DESCRIPTION": "Open the new tab field alone, without the sites you visit most under it.",
+  "IDS_SETTINGS_ZELIUM_POWERBAR_CLASSIC": "Classic powerbar",
+  "IDS_SETTINGS_ZELIUM_POWERBAR_CLASSIC_DESCRIPTION": "Use the older, denser powerbar with a search icon in the field and inline addresses.",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_TABS": "Dim unloaded tabs",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_TABS_DESCRIPTION": "Show the icon of a tab that isn't loaded faded and grey.",
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT": "Tab height",

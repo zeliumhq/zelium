@@ -24,6 +24,7 @@ class Canvas;
 }  // namespace gfx
 
 namespace ui {
+class ColorProvider;
 class LayerTreeOwner;
 }  // namespace ui
 
@@ -74,14 +75,35 @@ class PowerbarPanel : public views::View, public views::ViewObserver {
   METADATA_HEADER(PowerbarPanel, views::View)
 
  public:
-  // What is in the field is this much further from the field's ends than in
-  // a toolbar, as the rows under it are from the card's sides.
-  static constexpr int kFieldPadding = 4;
+  // The default look: the field's text starts this far from the card's
+  // edge, where the rows' icons start (the rows' side inset and the row's
+  // own padding, powerbar_state.h), and ends as far from the other edge.
+  static constexpr int kTextInset = 18;
 
   PowerbarPanel();
   PowerbarPanel(const PowerbarPanel&) = delete;
   PowerbarPanel& operator=(const PowerbarPanel&) = delete;
   ~PowerbarPanel() override;
+
+  // The classic look (kPowerbarClassicPref) or the default one, for the
+  // next opening. Set while the panel is closed.
+  void SetClassic(bool classic);
+  bool classic() const { return classic_; }
+
+  // What is in the field is this much further from the field's ends than in
+  // a toolbar: in the classic look as far as the rows under it are from the
+  // card's sides, in the default one to kTextInset from the card's edge.
+  int GetFieldPadding() const;
+
+  // The field's place in the default look, in the panel's coordinates, see
+  // PlaceField(); the classic look's is the field's bounds.
+  gfx::Rect GetFieldBounds() const;
+
+  // How far below the card's top the suggestions' rows start.
+  int GetRowsTop() const;
+
+  // The radius of the card's corners.
+  int GetRadius() const;
 
   // Puts the panel in the middle of a browser view with `window` as its
   // local bounds, as high as the field with the suggestions under it,
@@ -141,10 +163,18 @@ class PowerbarPanel : public views::View, public views::ViewObserver {
   // The panel a little smaller about the middle of the field's card.
   gfx::Transform GetAwayTransform() const;
 
+  // The height of the part of the card the field is in.
+  int GetFieldZoneHeight() const;
+
+  // Paints the default look's card: the fill with its shadows and a hairline
+  // just inside the edge, on the screen's pixels as a menu's card is.
+  void PaintCard(gfx::Canvas* canvas, const ui::ColorProvider& colors) const;
+
   // The copy of FadeOutCopy() faded. Not within the animation of its own
   // layer.
   void OnCopyFaded();
 
+  bool classic_ = false;
   views::ViewTracker rows_;
   base::ScopedObservation<views::View, views::ViewObserver> rows_observation_{
       this};

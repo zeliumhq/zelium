@@ -15,6 +15,8 @@
   "IDS_SETTINGS_ZELIUM_TOOLBAR_ON_TOP_DESCRIPTION": "Gezinme, adres alanı ve uzantılar pencerenin üstündeki bir çubukta durur, kenar çubuğunda yalnızca sekmeler kalır.",
   "IDS_SETTINGS_ZELIUM_POWERBAR_COMPACT": "Kompakt yeni sekme alanı",
   "IDS_SETTINGS_ZELIUM_POWERBAR_COMPACT_DESCRIPTION": "Yeni sekme alanını altında en çok ziyaret ettiğiniz siteler olmadan, tek başına aç.",
+  "IDS_SETTINGS_ZELIUM_POWERBAR_CLASSIC": "Klasik yeni sekme alanı",
+  "IDS_SETTINGS_ZELIUM_POWERBAR_CLASSIC_DESCRIPTION": "Alanda arama simgesi ve satır içinde adreslerle eski, daha sık yeni sekme alanını kullan.",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_TABS": "Yüklenmemiş sekmeleri soluklaştır",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_TABS_DESCRIPTION": "Yüklenmemiş bir sekmenin simgesini soluk ve gri göster.",
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT": "Sekme yüksekliği",

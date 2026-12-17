@@ -15,6 +15,8 @@
   "IDS_SETTINGS_ZELIUM_TOOLBAR_ON_TOP_DESCRIPTION": "Navigation, Adressfeld und Erweiterungen in einer Leiste am oberen Fensterrand, in der Seitenleiste nur Tabs.",
   "IDS_SETTINGS_ZELIUM_POWERBAR_COMPACT": "Kompaktes Feld für neue Tabs",
   "IDS_SETTINGS_ZELIUM_POWERBAR_COMPACT_DESCRIPTION": "Das Feld für neue Tabs ohne die Liste der meistbesuchten Websites darunter öffnen.",
+  "IDS_SETTINGS_ZELIUM_POWERBAR_CLASSIC": "Klassisches Feld für neue Tabs",
+  "IDS_SETTINGS_ZELIUM_POWERBAR_CLASSIC_DESCRIPTION": "Das ältere, dichtere Feld für neue Tabs verwenden, mit Suchsymbol im Feld und Adressen in der Zeile.",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_TABS": "Nicht geladene Tabs abblenden",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_TABS_DESCRIPTION": "Das Symbol eines nicht geladenen Tabs blass und grau anzeigen.",
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT": "Tabhöhe",

@@ -58,6 +58,12 @@
   <message name="IDS_SETTINGS_ZELIUM_POWERBAR_COMPACT_DESCRIPTION" desc="Description for the toggle that makes the powerbar open without the list of frequently visited sites.">
     Open the new tab field alone, without the sites you visit most under it.
   </message>
+  <message name="IDS_SETTINGS_ZELIUM_POWERBAR_CLASSIC" desc="Label for the toggle that gives the powerbar (the address field that opens in the middle of the window for a new tab) its older look: a wider, denser card with a search icon in the field and each site's address shown inline before its title.">
+    Classic powerbar
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_POWERBAR_CLASSIC_DESCRIPTION" desc="Description for the toggle that gives the powerbar its older, denser look.">
+    Use the older, denser powerbar with a search icon in the field and inline addresses.
+  </message>
   <message name="IDS_SETTINGS_ZELIUM_DIM_UNLOADED_TABS" desc="Label for the toggle that makes the icon of a tab that is not loaded (it was put to sleep, or restored and not opened yet) look faded and grey.">
     Dim unloaded tabs
   </message>

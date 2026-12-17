@@ -162,6 +162,11 @@ export function getHtml(this: ZeliumLayoutPageElement) {
       label="$i18n{zeliumPowerbarCompact}"
       sub-label="$i18n{zeliumPowerbarCompactDescription}">
   </settings-toggle-button>
+  <settings-toggle-button class="hr"
+      pref-key="zelium.powerbar_classic"
+      label="$i18n{zeliumPowerbarClassic}"
+      sub-label="$i18n{zeliumPowerbarClassicDescription}">
+  </settings-toggle-button>
 </settings-section>
 
 <settings-section page-title="$i18n{zeliumGroupWindow}">

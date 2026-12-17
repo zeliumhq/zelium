@@ -15,6 +15,8 @@
   "IDS_SETTINGS_ZELIUM_TOOLBAR_ON_TOP_DESCRIPTION": "Навигация, адресная строка и расширения находятся на панели вдоль верхнего края окна, а в боковой панели остаются только вкладки.",
   "IDS_SETTINGS_ZELIUM_POWERBAR_COMPACT": "Компактное поле новой вкладки",
   "IDS_SETTINGS_ZELIUM_POWERBAR_COMPACT_DESCRIPTION": "Открывать поле новой вкладки без списка часто посещаемых сайтов под ним.",
+  "IDS_SETTINGS_ZELIUM_POWERBAR_CLASSIC": "Классическое поле новой вкладки",
+  "IDS_SETTINGS_ZELIUM_POWERBAR_CLASSIC_DESCRIPTION": "Прежнее, более плотное поле новой вкладки: значок поиска в поле и адреса в строке с названием.",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_TABS": "Приглушать незагруженные вкладки",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_TABS_DESCRIPTION": "Показывать значок незагруженной вкладки бледным и серым.",
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT": "Высота вкладок",

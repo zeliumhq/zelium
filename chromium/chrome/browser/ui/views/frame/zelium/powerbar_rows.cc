@@ -128,13 +128,26 @@ bool ArePowerbarRows(const views::View& rows) {
   return rows.GetProperty(kPowerbarRowsKey);
 }
 
-bool IsInPowerbarCard(const views::View& view) {
+namespace {
+
+const PowerbarPanel* GetCard(const views::View& view) {
   for (const views::View* v = &view; v; v = v->parent()) {
-    if (views::IsViewClass<PowerbarPanel>(v)) {
-      return true;
+    if (const auto* const panel = views::AsViewClass<PowerbarPanel>(v)) {
+      return panel;
     }
   }
-  return false;
+  return nullptr;
+}
+
+}  // namespace
+
+bool IsInPowerbarCard(const views::View& view) {
+  return GetCard(view) != nullptr;
+}
+
+bool IsInClassicPowerbarCard(const views::View& view) {
+  const PowerbarPanel* const panel = GetCard(view);
+  return panel && panel->classic();
 }
 
 }  // namespace zelium

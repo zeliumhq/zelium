@@ -28,6 +28,7 @@ zelium_frame_headers = [
   "zelium/hooks/multi_contents_background_view_hooks.h",
   "zelium/hooks/multi_contents_view_hooks.h",
   "zelium/hooks/omnibox_popup_view_views_hooks.h",
+  "zelium/hooks/omnibox_rows_hooks.h",
   "zelium/hooks/omnibox_view_views_hooks.h",
   "zelium/hooks/opaque_browser_frame_view_hooks.h",
   "zelium/hooks/tab_view_vertical_layout_hooks.h",
@@ -65,6 +66,9 @@ zelium_frame_sources = [
   "zelium/powerbar.cc",
   "zelium/powerbar_panel.cc",
   "zelium/powerbar_panel.h",
+  "zelium/powerbar_row_host.cc",
+  "zelium/powerbar_row_host.h",
+  "zelium/powerbar_row_look.cc",
   "zelium/powerbar_rows.cc",
   "zelium/powerbar_rows.h",
   "zelium/sidebar_animations.cc",
@@ -99,6 +103,7 @@ zelium_frame_sources = [
 
 # Sources of :unit_tests.
 zelium_frame_unit_tests = [
+  "zelium/powerbar_row_host_unittest.cc",
   "zelium/sidebar_toolbar_drop_unittest.cc",
   "zelium/top_edge_reveal_policy_unittest.cc",
 ]

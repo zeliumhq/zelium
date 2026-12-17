@@ -56,6 +56,7 @@ inline void RegisterTabStripPrefs(user_prefs::PrefRegistrySyncable* registry) {
   registry->RegisterBooleanPref(kCenteredAddressBarPref, true);
   // See docs/powerbar.md.
   registry->RegisterBooleanPref(kPowerbarCompactPref, false);
+  registry->RegisterBooleanPref(kPowerbarClassicPref, false);
   // See unloaded_tabs_prefs.h.
   registry->RegisterBooleanPref(kDimUnloadedTabsPref, true);
   registry->RegisterBooleanPref(kDimUnloadedEssentialsPref, true);

@@ -15,6 +15,8 @@
   "IDS_SETTINGS_ZELIUM_TOOLBAR_ON_TOP_DESCRIPTION": "탐색, 주소 입력란, 확장 프로그램을 창 상단의 막대에 두고 사이드바에는 탭만 표시합니다.",
   "IDS_SETTINGS_ZELIUM_POWERBAR_COMPACT": "간단한 새 탭 입력란",
   "IDS_SETTINGS_ZELIUM_POWERBAR_COMPACT_DESCRIPTION": "자주 방문하는 사이트 없이 새 탭 입력란만 엽니다.",
+  "IDS_SETTINGS_ZELIUM_POWERBAR_CLASSIC": "기존 새 탭 입력란",
+  "IDS_SETTINGS_ZELIUM_POWERBAR_CLASSIC_DESCRIPTION": "입력란에 검색 아이콘이 있고 주소가 줄 안에 표시되는 이전의 더 촘촘한 새 탭 입력란을 사용합니다.",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_TABS": "로드되지 않은 탭 흐리게 표시",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_TABS_DESCRIPTION": "로드되지 않은 탭의 아이콘을 흐린 회색으로 표시합니다.",
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT": "탭 높이",

@@ -4,6 +4,7 @@
 
 #include "chrome/browser/ui/views/frame/zelium/powerbar.h"
 
+#include <algorithm>
 #include <memory>
 #include <optional>
 #include <string>
@@ -44,6 +45,7 @@
 #include "ui/events/event_observer.h"
 #include "ui/events/keycodes/keyboard_codes.h"
 #include "ui/events/types/event_type.h"
+#include "ui/gfx/font_list.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/views/event_monitor.h"
 #include "ui/views/focus/focus_manager.h"
@@ -72,6 +74,12 @@ namespace {
 // once from a window's second powerbar on; the first one asks the history
 // service, and the panel waits for that this long at most.
 constexpr base::TimeDelta kSitesWait = base::Milliseconds(80);
+
+// The default look's field text, Aster's: it stands alone in the field. The
+// text, and a keyword's chip before it, are in a band this high in the middle
+// of the field.
+constexpr int kFieldFontSize = 20;
+constexpr int kFieldTextBandHeight = 32;
 
 // Whether the focus is in `location_bar`.
 bool IsFocusIn(const LocationBarView& location_bar) {
@@ -286,6 +294,9 @@ class Powerbar : public views::ViewObserver,
       SetBrowserOverlayRole(*panel, BrowserOverlayRole::kPowerbar);
       panel_.SetView(panel);
     }
+    // The look is the one set as it opens; a change shows at the next
+    // opening.
+    panel->SetClassic(IsClassic());
     RestackBrowserOverlays(*browser_view_);
     phase_ = Phase::kRevealing;
     lease_ = std::make_unique<PowerbarFieldLease>(
@@ -485,6 +496,11 @@ class Powerbar : public views::ViewObserver,
   bool IsCompact() const {
     return browser_view_->GetProfile()->GetPrefs()->GetBoolean(
         kPowerbarCompactPref);
+  }
+
+  bool IsClassic() const {
+    return browser_view_->GetProfile()->GetPrefs()->GetBoolean(
+        kPowerbarClassicPref);
   }
 
   bool IsFieldFocused() const {
@@ -762,8 +778,57 @@ bool IsInPowerbar(const LocationBarView& location_bar) {
   return views::IsViewClass<PowerbarPanel>(location_bar.parent());
 }
 
+bool HasPowerbarFieldLook(const LocationBarView& location_bar) {
+  const PowerbarPanel* const panel =
+      views::AsViewClass<PowerbarPanel>(location_bar.parent());
+  return panel && !panel->classic();
+}
+
+gfx::FontList GetPowerbarFieldFont(const LocationBarView& location_bar,
+                                   const gfx::FontList& font_list) {
+  if (!HasPowerbarFieldLook(location_bar)) {
+    return font_list;
+  }
+  return font_list.DeriveWithSizeDelta(kFieldFontSize -
+                                       font_list.GetFontSize());
+}
+
+float GetPowerbarFieldTopRadius(const LocationBarView& location_bar) {
+  const PowerbarPanel* const panel =
+      views::AsViewClass<PowerbarPanel>(location_bar.parent());
+  return panel ? panel->GetRadius() : 0;
+}
+
 int GetPowerbarFieldPadding(const LocationBarView& location_bar) {
-  return IsInPowerbar(location_bar) ? PowerbarPanel::kFieldPadding : 0;
+  const PowerbarPanel* const panel =
+      views::AsViewClass<PowerbarPanel>(location_bar.parent());
+  return panel ? panel->GetFieldPadding() : 0;
+}
+
+void FitPowerbarFieldLayout(const LocationBarView& location_bar,
+                            bool leading_decoration,
+                            int& text_left,
+                            int& text_right,
+                            int& vertical_padding) {
+  if (!HasPowerbarFieldLook(location_bar)) {
+    return;
+  }
+  const gfx::Rect card =
+      views::AsViewClass<PowerbarPanel>(location_bar.parent())
+          ->GetPanelBounds();
+  if (!leading_decoration) {
+    text_left = PowerbarPanel::kTextInset - (location_bar.x() - card.x());
+  }
+  text_right =
+      PowerbarPanel::kTextInset - (card.right() - location_bar.bounds().right());
+  vertical_padding =
+      std::max(0, (location_bar.height() - kFieldTextBandHeight) / 2);
+}
+
+int GetPowerbarRowsTop(const LocationBarView& location_bar) {
+  const PowerbarPanel* const panel =
+      views::AsViewClass<PowerbarPanel>(location_bar.parent());
+  return panel ? panel->GetRowsTop() : 0;
 }
 
 views::View* GetPowerbarPlaceholder(const views::View& parent) {

@@ -15,6 +15,8 @@
   "IDS_SETTINGS_ZELIUM_TOOLBAR_ON_TOP_DESCRIPTION": "Mostra navigazione, campo dell'indirizzo ed estensioni in una barra nella parte superiore della finestra e solo le schede nella barra laterale.",
   "IDS_SETTINGS_ZELIUM_POWERBAR_COMPACT": "Campo della nuova scheda compatto",
   "IDS_SETTINGS_ZELIUM_POWERBAR_COMPACT_DESCRIPTION": "Apri il campo della nuova scheda da solo, senza i siti che visiti di più sotto.",
+  "IDS_SETTINGS_ZELIUM_POWERBAR_CLASSIC": "Campo della nuova scheda classico",
+  "IDS_SETTINGS_ZELIUM_POWERBAR_CLASSIC_DESCRIPTION": "Usa il campo della nuova scheda precedente, più compatto, con un'icona di ricerca nel campo e gli indirizzi in linea.",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_TABS": "Attenua le schede non caricate",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_TABS_DESCRIPTION": "Mostra l'icona di una scheda non caricata sbiadita e grigia.",
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT": "Altezza delle schede",

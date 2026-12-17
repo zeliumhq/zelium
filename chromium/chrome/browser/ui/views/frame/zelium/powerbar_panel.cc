@@ -5,19 +5,24 @@
 #include "chrome/browser/ui/views/frame/zelium/powerbar_panel.h"
 
 #include <algorithm>
+#include <cmath>
 #include <iterator>
 #include <utility>
 
 #include "base/functional/bind.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/time/time.h"
+#include "cc/paint/paint_canvas.h"
 #include "cc/paint/paint_flags.h"
 #include "chrome/browser/ui/color/chrome_color_id.h"
+#include "chrome/browser/ui/layout_constants.h"
 #include "chrome/browser/ui/omnibox/zelium/powerbar_state.h"
 #include "chrome/browser/ui/views/frame/zelium/sidebar_surface.h"
 #include "chrome/browser/ui/views/location_bar/location_bar_view.h"
 #include "chrome/browser/ui/views/omnibox/rounded_omnibox_results_frame.h"
 #include "third_party/skia/include/core/SkColor.h"
+#include "third_party/skia/include/core/SkM44.h"
+#include "third_party/skia/include/core/SkRRect.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/color/color_id.h"
 #include "ui/color/color_provider.h"
@@ -27,11 +32,16 @@
 #include "ui/gfx/animation/animation.h"
 #include "ui/gfx/animation/tween.h"
 #include "ui/gfx/canvas.h"
+#include "ui/gfx/color_utils.h"
 #include "ui/gfx/geometry/insets.h"
 #include "ui/gfx/geometry/point.h"
+#include "ui/gfx/geometry/rect_conversions.h"
+#include "ui/gfx/geometry/rect_f.h"
+#include "ui/gfx/geometry/skia_conversions.h"
 #include "ui/gfx/geometry/transform_util.h"
 #include "ui/gfx/geometry/vector2d.h"
 #include "ui/gfx/shadow_value.h"
+#include "ui/gfx/scoped_canvas.h"
 #include "ui/gfx/skia_paint_util.h"
 #include "ui/views/animation/animation_builder.h"
 #include "ui/views/layout/flex_layout_types.h"
@@ -42,20 +52,29 @@ namespace zelium {
 
 namespace {
 
-// A fifth narrower than Zen's 800, which the user found too wide
-// (2026-12-10), or as wide as the window lets it be.
-constexpr int kWidth = 640;
+// The default look's card is as wide as Aster's command bar, which the user
+// picked for it (2026-12-17); the classic one is a fifth narrower than Zen's
+// 800, which the user found too wide (2026-12-10). Either is as wide as the
+// window lets it be.
+constexpr int kWidth = 560;
+constexpr int kClassicWidth = 640;
 constexpr int kWindowMargin = 24;
-// Taller than the field is in a toolbar: it stands alone here.
-constexpr int kFieldHeight = 48;
+// Taller than the field is in a toolbar: it stands alone here. In the
+// classic look the field is inset in its part of the card
+// (GetPanelInsets()); in the default one it is the whole of that part, whose
+// text is larger (GetPowerbarFieldFont()) and has room above and below it.
+constexpr int kClassicFieldHeight = 48;
+constexpr int kFieldZoneHeight = 58;
+// The default look's field keeps clear of the card's hairline.
+constexpr int kFieldInset = 1;
 // The sites listed under the empty field, and what they take: a row with the
 // 2 DIP above it (OmniboxRowView::GetInsets()), and the room under the last
 // one. The panel with them is in the middle of the window, which puts the
 // field a little above it; a compact powerbar, which lists nothing, has its
 // field in the same place.
 constexpr int kSiteRows = 5;
-int GetSitesHeight() {
-  return kSiteRows * (GetPowerbarRowHeight() + 2) +
+int GetSitesHeight(const views::View& panel) {
+  return kSiteRows * (GetPowerbarRowHeight(panel) + 2) +
          GetPowerbarRowsBottomPadding();
 }
 // The panel's top edge is never closer than this to the window's. It stays
@@ -67,10 +86,10 @@ constexpr int kMinTop = 56;
 constexpr base::TimeDelta kShowTime = base::Milliseconds(100);
 constexpr base::TimeDelta kHideTime = base::Milliseconds(80);
 constexpr float kAwayScale = 0.96f;
-// The panel's shadow is wide and soft, as under Zen's: the panel is alone in
-// the middle of the page and has to stand off any page. A close one keeps
-// its edge on a light page. In CSS: 0 24px 80px and 0 4px 16px. The room is
-// what the wide one takes below the panel.
+// The classic panel's shadow is wide and soft, as under Zen's: the panel is
+// alone in the middle of the page and has to stand off any page. A close one
+// keeps its edge on a light page. In CSS: 0 24px 80px and 0 4px 16px. The
+// room is what the wide one takes below the panel, the most any look takes.
 constexpr int kShadowOffset = 24;
 constexpr int kShadowBlur = 160;
 constexpr SkAlpha kShadowAlpha = 0x4D;
@@ -79,6 +98,29 @@ constexpr int kEdgeShadowBlur = 32;
 constexpr SkAlpha kEdgeShadowAlpha = 0x1A;
 constexpr int kShadowRoom = kShadowOffset + kShadowBlur / 2 + 8;
 constexpr SkAlpha kPlaceholderAlpha = 0x66;
+
+// The default look's shadows: a soft one that lifts the card off the page and
+// a tight one that gives its edge a contact line, lighter than the classic
+// look's now that the hairline draws the edge. A dark card takes darker ones,
+// which a dark page needs to show them at all. In CSS, light:
+// 0 14px 48px #00000022, 0 2px 8px #0000000d; dark: 0 20px 64px #00000073,
+// 0 4px 16px #00000038. gfx::ShadowValue's blur is twice CSS's.
+struct CardShadows {
+  gfx::ShadowValue ambient;
+  gfx::ShadowValue contact;
+};
+CardShadows GetCardShadows(bool dark) {
+  if (dark) {
+    return {gfx::ShadowValue(gfx::Vector2d(0, 20), 128,
+                             SkColorSetA(SK_ColorBLACK, 0x73)),
+            gfx::ShadowValue(gfx::Vector2d(0, 4), 32,
+                             SkColorSetA(SK_ColorBLACK, 0x38))};
+  }
+  return {gfx::ShadowValue(gfx::Vector2d(0, 14), 96,
+                           SkColorSetA(SK_ColorBLACK, 0x22)),
+          gfx::ShadowValue(gfx::Vector2d(0, 2), 16,
+                           SkColorSetA(SK_ColorBLACK, 0x0D))};
+}
 
 // The panel reaches as far around the address field as the suggestions' popup
 // does around a field in a toolbar (RoundedOmniboxResultsFrame).
@@ -89,11 +131,13 @@ gfx::Insets GetPanelInsets() {
   return insets;
 }
 
-// The radius RoundedOmniboxResultsFrame rounds the suggestions' popup to (a
-// number in its constructor; its border's token gives a larger one that isn't
-// seen). The empty panel has the corners it has with suggestions in it.
-int GetPanelRadius() {
-  return 12;
+// The classic look's radius is the one RoundedOmniboxResultsFrame rounds the
+// suggestions' popup to (a number in its constructor; its border's token
+// gives a larger one that isn't seen): the empty panel has the corners it has
+// with suggestions in it. The default look's is Aster's, which the rows'
+// highlights follow (GetPowerbarRowRadius()).
+int GetPanelRadius(bool classic) {
+  return classic ? 12 : 20;
 }
 
 }  // namespace
@@ -183,14 +227,56 @@ PowerbarPanel::PowerbarPanel() {
 
 PowerbarPanel::~PowerbarPanel() = default;
 
+void PowerbarPanel::SetClassic(bool classic) {
+  if (classic_ == classic) {
+    return;
+  }
+  classic_ = classic;
+  SchedulePaint();
+}
+
+int PowerbarPanel::GetFieldPadding() const {
+  return classic_ ? 4
+                  : kTextInset - kFieldInset -
+                        GetLayoutConstant(
+                            LayoutConstant::kLocationBarLeadingDecorationEdgePadding);
+}
+
+gfx::Rect PowerbarPanel::GetFieldBounds() const {
+  gfx::Rect field = GetFieldPanelBounds();
+  if (classic_) {
+    field.Inset(GetPanelInsets());
+  } else {
+    field.Inset(kFieldInset);
+  }
+  return field;
+}
+
+int PowerbarPanel::GetRowsTop() const {
+  // Classic: right under the field, where RoundedOmniboxResultsFrame puts
+  // them.
+  return classic_ ? GetPanelInsets().top() + kClassicFieldHeight
+                  : kFieldZoneHeight;
+}
+
+int PowerbarPanel::GetRadius() const {
+  return GetPanelRadius(classic_);
+}
+
+int PowerbarPanel::GetFieldZoneHeight() const {
+  return classic_ ? kClassicFieldHeight + GetPanelInsets().height()
+                  : kFieldZoneHeight;
+}
+
 void PowerbarPanel::SetBoundsInWindow(const gfx::Rect& window,
                                       int popup_height) {
   const int width =
-      std::max(std::min(kWidth, window.width() - 2 * kWindowMargin),
-               std::min(window.width(), 4 * kFieldHeight));
-  const int height = kFieldHeight + GetPanelInsets().height();
+      std::max(std::min(classic_ ? kClassicWidth : kWidth,
+                        window.width() - 2 * kWindowMargin),
+               std::min(window.width(), 4 * kClassicFieldHeight));
+  const int height = GetFieldZoneHeight();
   // Where the panel with its sites is in the middle of the window.
-  const int height_with_sites = height + GetSitesHeight();
+  const int height_with_sites = height + GetSitesHeight(*this);
   const int y = std::clamp((window.height() - height_with_sites) / 2, kMinTop,
                            std::max(kMinTop, window.height() - height));
   // The suggestions' rows are in the panel under the field, which is as high
@@ -213,26 +299,23 @@ gfx::Rect PowerbarPanel::GetPanelBounds() const {
 
 gfx::Rect PowerbarPanel::GetFieldPanelBounds() const {
   gfx::Rect field_panel = GetPanelBounds();
-  field_panel.set_height(std::min(field_panel.height(),
-                                  kFieldHeight + GetPanelInsets().height()));
+  field_panel.set_height(
+      std::min(field_panel.height(), GetFieldZoneHeight()));
   return field_panel;
 }
 
 void PowerbarPanel::PlaceField() {
-  gfx::Rect field = GetFieldPanelBounds();
-  field.Inset(GetPanelInsets());
+  const gfx::Rect field = GetFieldBounds();
   views::View* const rows = rows_.view();
   for (views::View* const child : children()) {
     if (child != rows) {
       child->SetBoundsRect(field);
     }
   }
-  // Where RoundedOmniboxResultsFrame puts them: right under the field, as
-  // wide as the card, with the room under the last one.
+  // Under the field, as wide as the card, with the room under the last one.
   if (rows) {
     gfx::Rect rows_bounds = GetPanelBounds();
-    rows_bounds.Inset(
-        gfx::Insets::TLBR(field.bottom() - rows_bounds.y(), 0, 0, 0));
+    rows_bounds.Inset(gfx::Insets::TLBR(GetRowsTop(), 0, 0, 0));
     rows->SetBoundsRect(rows_bounds);
   }
 }
@@ -333,6 +416,10 @@ void PowerbarPanel::OnPaint(gfx::Canvas* canvas) {
   if (!color_provider) {
     return;
   }
+  if (!classic_) {
+    PaintCard(canvas, *color_provider);
+    return;
+  }
   cc::PaintFlags flags;
   flags.setAntiAlias(true);
   flags.setColor(color_provider->GetColor(kColorOmniboxResultsBackground));
@@ -352,7 +439,52 @@ void PowerbarPanel::OnPaint(gfx::Canvas* canvas) {
                         popup_shadow, popup_shadow),
                     std::back_inserter(shadows));
   flags.setLooper(gfx::CreateShadowDrawLooper(shadows));
-  canvas->DrawRoundRect(GetPanelBounds(), GetPanelRadius(), flags);
+  canvas->DrawRoundRect(GetPanelBounds(), GetPanelRadius(/*classic=*/true),
+                        flags);
+}
+
+void PowerbarPanel::PaintCard(gfx::Canvas* canvas,
+                              const ui::ColorProvider& colors) const {
+  const SkColor fill = colors.GetColor(kColorOmniboxResultsBackground);
+  const CardShadows card_shadows = GetCardShadows(color_utils::IsDark(fill));
+
+  // In pixels, with the card's edges on whole pixels and the hairline a
+  // whole number of them, as views' MenuCardBackground draws a menu's card
+  // (patch tab-ux): sharp at a fractional scale too. The canvas may stretch
+  // the view a little to put its edges on pixels, so the scale comes from its
+  // matrix.
+  gfx::ScopedCanvas scoped_canvas(canvas);
+  const SkM44 matrix = canvas->sk_canvas()->getLocalToDevice();
+  const float scale_x = std::abs(matrix.rc(0, 0));
+  const float scale_y = std::abs(matrix.rc(1, 1));
+  const float scale = std::min(scale_x, scale_y);
+  canvas->sk_canvas()->scale(1 / scale_x, 1 / scale_y);
+  gfx::RectF bounds(gfx::ToRoundedRect(
+      gfx::ScaleRect(gfx::RectF(GetPanelBounds()), scale_x, scale_y)));
+  float radius = GetPanelRadius(/*classic=*/false) * scale;
+
+  cc::PaintFlags flags;
+  flags.setAntiAlias(true);
+  flags.setStyle(cc::PaintFlags::kFill_Style);
+  flags.setColor(fill);
+  flags.setLooper(gfx::CreateShadowDrawLooper(
+      {card_shadows.ambient.Scale(scale), card_shadows.contact.Scale(scale)}));
+  canvas->sk_canvas()->drawRRect(SkRRect::MakeRectXY(gfx::RectFToSkRect(bounds),
+                                                     radius, radius),
+                                 flags);
+
+  // The hairline in a menu's border colour, just inside the edge, over the
+  // fill: the card's edge on a page of its own colour.
+  const float hairline = std::max(std::ceil(scale - 0.5f), 1.f);
+  bounds.Inset(hairline / 2);
+  radius = std::max(radius - hairline / 2, 0.f);
+  flags.setLooper(nullptr);
+  flags.setStyle(cc::PaintFlags::kStroke_Style);
+  flags.setStrokeWidth(hairline);
+  flags.setColor(colors.GetColor(ui::kColorMenuBorder));
+  canvas->sk_canvas()->drawRRect(SkRRect::MakeRectXY(gfx::RectFToSkRect(bounds),
+                                                     radius, radius),
+                                 flags);
 }
 
 void PowerbarPanel::OnThemeChanged() {

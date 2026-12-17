@@ -15,6 +15,8 @@
   "IDS_SETTINGS_ZELIUM_TOOLBAR_ON_TOP_DESCRIPTION": "ナビゲーション、アドレス欄、拡張機能をウィンドウ上部のバーに置き、サイドバーにはタブだけを表示します。",
   "IDS_SETTINGS_ZELIUM_POWERBAR_COMPACT": "コンパクトな新しいタブ欄",
   "IDS_SETTINGS_ZELIUM_POWERBAR_COMPACT_DESCRIPTION": "新しいタブ欄だけを開き、その下によくアクセスするサイトを表示しません。",
+  "IDS_SETTINGS_ZELIUM_POWERBAR_CLASSIC": "従来の新しいタブ欄",
+  "IDS_SETTINGS_ZELIUM_POWERBAR_CLASSIC_DESCRIPTION": "以前の密度の高い新しいタブ欄を使い、欄に検索アイコンを、行内にアドレスを表示します。",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_TABS": "未読み込みのタブを薄く表示",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_TABS_DESCRIPTION": "読み込まれていないタブのアイコンを薄いグレーで表示します。",
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT": "タブの高さ",

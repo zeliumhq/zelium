@@ -15,6 +15,8 @@
   "IDS_SETTINGS_ZELIUM_TOOLBAR_ON_TOP_DESCRIPTION": "Nawigacja, pole adresu i rozszerzenia są na pasku u góry okna, a na pasku bocznym zostają tylko karty.",
   "IDS_SETTINGS_ZELIUM_POWERBAR_COMPACT": "Kompaktowe pole nowej karty",
   "IDS_SETTINGS_ZELIUM_POWERBAR_COMPACT_DESCRIPTION": "Otwieraj samo pole nowej karty, bez najczęściej odwiedzanych stron pod nim.",
+  "IDS_SETTINGS_ZELIUM_POWERBAR_CLASSIC": "Klasyczne pole nowej karty",
+  "IDS_SETTINGS_ZELIUM_POWERBAR_CLASSIC_DESCRIPTION": "Używaj starszego, gęstszego pola nowej karty z ikoną wyszukiwania w polu i adresami w wierszu.",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_TABS": "Przyciemniaj niezaładowane karty",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_TABS_DESCRIPTION": "Pokazuj ikonę niezaładowanej karty jako wyblakłą i szarą.",
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT": "Wysokość kart",
