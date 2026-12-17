@@ -49,10 +49,15 @@ namespace zelium {
 // with rounder corners and a shadow, when Helium's rounded frame is on. The
 // tab strip in the toolbar and the horizontal layouts keep Helium's look.
 
-// The page card's distance from the window's edges, the sidebar's edge inset
-// (sidebar_metrics.h). Its corner radius follows the window's
-// (GetPageCardRadius()).
-inline constexpr int kPageCardInset = kSidebarEdgeInset;
+// The page card's distance from the window's edges, and, with the strip's own
+// padding, from the content of a docked strip beside it
+// (UpdatePageInsetsBesideStrip()): the room a rounded frame shows around the
+// page. 1 DIP less than the sidebar's edge inset (sidebar_metrics.h), which
+// keeps the strip's content from the window's edge: the user asked for a
+// thinner frame on 2026-12-17 ("давай, в принципе, сделаем этот бордер
+// меньше на 1 пиксель, который rounded frame"). Its corner radius follows
+// the window's (GetPageCardRadius()).
+inline constexpr int kPageCardInset = kSidebarEdgeInset - 1;
 
 // kPageCardInset, for Chromium's files: a new value then rebuilds this
 // feature's files alone, see hooks/common_hooks.h.
@@ -162,8 +167,7 @@ gfx::Insets GetPageInsetsBesideStrip(const MultiContentsView& contents);
 
 // The room the vertical tab strip `view` is in keeps between its content and
 // the window's edge beside it, on top of the strip's own padding, so the
-// content is kSidebarEdgeInset (the page card's inset) from that edge. 0
-// without the surface.
+// content is kSidebarEdgeInset from that edge. 0 without the surface.
 int GetStripRoomAtWindowEdge(const views::View& view);
 
 // The same room on the strip's other side, towards the page. As much for a

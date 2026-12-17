@@ -94,10 +94,16 @@ was left to hide the top.
     and the split's inset with it. The top container gets a layer and goes above the page among
     the browser view's children, under the find bar (`BrowserViewParts::PlaceTopContainer()`),
     so it is also above the page's web contents, whose native window stacks in that order.
-  - Below the bar a view paints the page card's top as it is under the toolbar: the surface in
-    its corners, rounded with the card's radius, its outline and its shadow (`TopBarCardTops`,
-    `PaintPageCardTops()` in `sidebar_surface.cc`). Not over a floating sidebar, which moves down
-    under the open bar as before.
+  - The page card keeps its place and its own rounded top, and the bar slides over it. Until
+    2026-12-17 a view under the bar's lower edge (`TopBarCardTops`) painted the card's top there,
+    rounded, with its outline and its shadow, so the card's corners came down with the bar. The
+    user found that ugly ("чтобы этот rounded corner не двигался вместе с топ-баром, а чтоб
+    топ-бар на него наезжал"), and the view is gone. A floating sidebar still moves down under
+    the open bar.
+  - The card is as far from the window's top as from its sides: Helium's 4 DIP strip of the top
+    container above the page (`AdjustTopContainerForZenMode()`, Linux only) is not kept under this
+    bar, and the page starts at the top container's top. With the strip a maximized window had
+    12 DIP above the card and 8 at the sides (the user's screenshot, 2026-12-17).
   - The window buttons are in the room the toolbar leaves at its end, a child of the top
     container (`WindowControlsBar::SetOnTopBar()`), on the toolbar's background, and the frame's
     own stay hidden. They are as tall as the toolbar and as wide as the room allows, up to their
@@ -246,7 +252,8 @@ How it is done:
   bar to keep.
 - Helium keeps a 4 DIP strip of the top container above the page while its toolbar is hidden
   (`AdjustTopContainerForZenMode()`). With the toolbar in the tab strip there is nothing it stands
-  for, and it made the page jump when the pointer reached the top edge; it is gone there.
+  for, and it made the page jump when the pointer reached the top edge; it is gone there, and
+  under the top bar that slides over the page (above).
 - `BrowserView::GetClientAreaTop()` is 0 with the toolbar in the strip. It was the toolbar's top,
   which in a floating strip is below the window's edge: the top pixels of the window buttons in
   the bar moved the window in place of pressing the button. For the same reason
@@ -275,7 +282,7 @@ How it is done:
   while the card is all outside it.
 - The shadow's clip is its own. The layer in the strip's region is a clip layer as large as the
   browser view, which masks to its bounds, with the shadow's layer in it: on Wayland the widget
-  reaches past the window's edge, into the room for the window's own shadow, and the card is 8 DIP
+  reaches past the window's edge, into the room for the window's own shadow, and the card is 7 DIP
   from that edge while the shadow reaches 24. But a view that clips its layer to its visible
   bounds, which the floating strip does, gives that clip rect, in its own coordinates, to every
   layer in its regions (`View::UpdateLayerClipForVisibleBounds()`), and takes it away when the

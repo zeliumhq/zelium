@@ -323,10 +323,8 @@ void BrowserViewParts::PlaceTopContainer() {
     // then.
     top_container->DestroyLayer();
   }
-  // Over the page and the floating sidebar, under the find bar, with the
-  // view that rounds the page card's top right above it; otherwise where
-  // BrowserView put it. See browser_overlays.h.
-  UpdateTopBarCardTops(view, top_bar_hidden_);
+  // Over the page and the floating sidebar, under the find bar; otherwise
+  // where BrowserView put it. See browser_overlays.h.
   RestackOverlays();
   view.InvalidateLayout();
 }
@@ -342,8 +340,6 @@ void BrowserViewParts::RestackOverlays() {
       GetOverlays(view, BrowserOverlayRole::kWindowControlsOverPage);
   const std::vector<views::View*> controls_in_strip =
       GetOverlays(view, BrowserOverlayRole::kWindowControlsInStrip);
-  const std::vector<views::View*> card_tops =
-      GetOverlays(view, BrowserOverlayRole::kTopBarCardTops);
   const std::vector<views::View*> powerbars =
       GetOverlays(view, BrowserOverlayRole::kPowerbar);
   const std::vector<views::View*> tab_cycle_previews =
@@ -385,10 +381,6 @@ void BrowserViewParts::RestackOverlays() {
   }
   if (top_over_page) {
     place_below_find_bar(top);
-    // Right above it, in their order.
-    for (views::View* const child : base::Reversed(card_tops)) {
-      PlaceRightAbove(view, child, top);
-    }
   }
   for (views::View* const child : powerbars) {
     place_below_find_bar(child);
@@ -429,7 +421,6 @@ void BrowserViewParts::RestackOverlays() {
     }
   }
   if (top_over_page) {
-    check_next_to(card_tops, top, /*below=*/false);
     if (strip) {
       DCHECK_GT(index(top), index(strip));
     }
@@ -449,7 +440,7 @@ void BrowserViewParts::RestackOverlays() {
   // The powerbar is over every other overlay.
   for (const views::View* const powerbar : powerbars) {
     for (const auto* const others :
-         {&controls_over_page, &controls_in_strip, &card_tops}) {
+         {&controls_over_page, &controls_in_strip}) {
       for (const views::View* const child : *others) {
         DCHECK_GT(index(powerbar), index(child));
       }

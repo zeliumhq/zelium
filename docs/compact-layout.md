@@ -11,7 +11,7 @@ The work comes in two steps:
 1. The toolbar moves into the strip (`patches/zelium/sidebar-toolbar.patch` and
    `chromium/chrome/browser/ui/views/frame/zelium/{sidebar_toolbar,window_controls}.{h,cc}`).
 2. The strip gets its own tinted surface, the active tab and Essential become white cards, and the
-   page becomes a card with 8 DIP margins, radius 10 and a soft shadow
+   page becomes a card with 8 DIP margins (7 since 2026-12-17), radius 10 and a soft shadow
    (`patches/zelium/frame.patch`, the `sidebar-surface` patch until 2026-12-14,
    `zelium/sidebar_surface.{h,cc}` and
    `chromium/chrome/browser/ui/color/zelium_color_mixer.{h,cc}`).
@@ -35,9 +35,10 @@ from the window's corners while pulling the first row 4 DIP above the address fi
 4 DIP below the tabs, in both densities. The outermost buttons, the address field and the tiles are
 8 DIP from the window's edge at the sides (`kSidebarEdgeInset`): the strip's 6 of padding (8 when
 spacious) and the 2 the strip is in from the window's edge (0 when spacious). The floating card's
-outline is the outermost of those, which leaves 5 and 7 inside it. The toolbar on top and the
-window-controls bar over the page keep the same `GetBarHeight()` (40 / 44 DIP) centered at 6 DIP
-above and below ([`top-bar.md`](top-bar.md)), so everything along the window's top stays level.
+outline is the outermost of those, which leaves 5 and 7 inside it. The window-controls bar over
+the page keeps the same `GetBarHeight()` (40 / 44 DIP) centered at 6 DIP above and below, so
+everything along the window's top stays level. The toolbar on top is 2 DIP lower, 5 DIP above
+and below, since 2026-12-17 ([`top-bar.md`](top-bar.md)): nothing is beside it.
 
 The vertical room went back and forth. The user counted 4 at the top and the bottom on 2026-12-10
 and asked for the 5 of the sides; on 2026-12-13 the window had 8 at the sides and 6 at the top and
@@ -242,7 +243,7 @@ it moved ("иногда оно непонятно почему просто ос
   the buttons in the window's corner and its top edge doesn't open the bar; with the sidebar on
   the right the buttons stay in its first row. Buttons on the left are covered by the unit tests
   only (`TopEdgeRevealPolicyTest`, both sides).
-- Over a page card (the rounded frame) the row takes in the 8 DIP room the card keeps from the
+- Over a page card (the rounded frame) the row takes in the 7 DIP room the card keeps from the
   window's edge, so what shows of the card starts right under the row, 40 DIP down (44 with
   spacious density). Below the row the bar paints the top of the card as it is with the bar
   closed: the surface in its corners, rounded with the card's radius, the card's outline, and
@@ -281,7 +282,7 @@ it moved ("иногда оно непонятно почему просто ос
   `WindowButtonOrderProvider`. Each takes the bar's full height and 40 DIP of its width, so the
   last one reaches into the window's corner. Over a rounded page card in a restored window (when
   `!IsMaximized()` and `GetCardsUnder().has_value()`), the button at the window's edge is wider by
-  the 8 DIP (`kSidebarEdgeInset`) the page card keeps from it, so its icon is 28 DIP from the edge,
+  the 7 DIP (`kPageCardInset`) the page card keeps from it, so its icon is 27 DIP from the edge,
   not 20, in line with the card's side; in maximized windows or without a rounded card under the
   bar (`rounded_frame = false` or bookmarks bar above the page) `edge_room` is 0. Border and
   highlight insets convert physical side to logical leading (`on_left != IsRTL()`) so RTL windows
@@ -391,23 +392,26 @@ recoloured view by view; a theme's images don't show there.
   there. Essentials tiles use `zelium::PaintSidebarCard()` at their full height, level with the
   plates beside them; the tile's clip cuts the shadow off and the edge stays.
 - The page card needs Helium's "rounded frame" setting; without it the page fills its area as
-  before. `MultiContentsView` insets a single page by 8 DIP (0 on a side with chrome attached: a
+  before. `MultiContentsView` insets a single page by 7 DIP (0 on a side with chrome attached: a
   side panel, the bookmarks bar, an infobar), `ContentsContainerView` gives it radius 10
   and the outline, and `MultiContentsBackgroundView` paints the surface and the shadow under it.
   In a split, both panes are such cards: `MultiContentsView` scales the insets the layout gives it
-  from Helium's 3 DIP to 8, so the ones it animates still move smoothly, and the panes get the
+  from Helium's 3 DIP to 7, so the ones it animates still move smoothly, and the panes get the
   radius and the shadow. They keep Helium's outline, which marks the active pane. With nothing
   attached above the panes they get the top inset the layout leaves out because it counts on the
   toolbar there.
-- Beside the strip the page, or a pane, keeps 2 DIP: with the strip's 6 DIP of padding the cards
-  in the strip are 8 DIP from it, as the page is from the window's edges. The browser's layout
+- Beside the strip the page, or a pane, keeps 1 DIP: with the strip's 6 DIP of padding the cards
+  in the strip are 7 DIP from it, as the page is from the window's edges (`kPageCardInset`). Until
+  2026-12-17 both were 8 DIP; the user asked for a rounded frame 1 px thinner ("давай, в
+  принципе, сделаем этот бордер меньше на 1 пиксель, который rounded frame"), and the strip's
+  content kept its 8 DIP from the window's edge (`kSidebarEdgeInset`, the 8/4 above). The browser's layout
   sets that room on `MultiContentsView` (`UpdatePageInsetsBesideStrip()`), because it alone knows
   when a side panel on the strip's side comes between them and takes the room away; the view is
   laid out again when the value changed. The room is outside the split drop target, which keeps
   it too.
-- The strip keeps the same 2 DIP between its content and the window's edge
+- The strip keeps 2 DIP between its content and the window's edge
   (`GetStripRoomAtWindowEdge()`): the address field, the tiles, the tab rows and the foot are
-  8 DIP from the window's edge and 8 DIP from the page. Beside a page with no card of its own,
+  8 DIP from the window's edge and 7 DIP from the page. Beside a page with no card of its own,
   the rounded frame off and no split, the page is right at the strip's edge and keeps no room, so
   the strip keeps it on that side too (`GetStripRoomAtPageSide()`); until 2026-12-13 it didn't,
   and the content there was 6 DIP from the page. `UpdatePageInsetsBesideStrip()` notes whether

@@ -340,7 +340,7 @@ int GetStripRoomAtWindowEdge(const views::View& view) {
     return 0;
   }
   return std::max(
-      0, kPageCardInset -
+      0, kSidebarEdgeInset -
              GetLayoutConstant(
                  LayoutConstant::kVerticalTabStripHorizontalPadding));
 }
@@ -366,11 +366,18 @@ void UpdatePageInsetsBesideStrip(MultiContentsView& contents,
                                  bool side_panel_leading,
                                  double side_panel_reveal) {
   UpdatePageKeepsStripRoom(contents);
-  const int room = GetStripRoomAtWindowEdge(contents);
+  // Without the surface there is no room to go from.
+  const bool surface = UsesSidebarSurface(contents);
+  // With the strip's own padding, the page card's inset.
+  const int room =
+      surface ? std::max(0, kPageCardInset -
+                                GetLayoutConstant(
+                                    LayoutConstant::
+                                        kVerticalTabStripHorizontalPadding))
+              : 0;
   // Where no strip is attached MultiContentsView keeps the page card's inset
-  // itself (GetPageCardInsets() of kSplitViewContentInset). Without the
-  // surface there is no room to go from.
-  const int unattached = room > 0 ? kPageCardInset : 0;
+  // itself (GetPageCardInsets() of kSplitViewContentInset).
+  const int unattached = surface ? kPageCardInset : 0;
   // Without a side panel the reveal is 0 and its side doesn't matter.
   const auto room_on = [&](double strip_on_side, bool side_panel_on_side) {
     if (strip_on_side <= 0.0) {

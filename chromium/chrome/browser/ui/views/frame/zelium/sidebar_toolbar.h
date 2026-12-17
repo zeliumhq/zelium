@@ -141,9 +141,9 @@ int GetSidebarFootReservedHeight(const views::View& region);
 // layout and the Fitts' law margins of its buttons at the window's edges
 // (ToolbarButton::SetLeadingMargin(), AppMenuButton's trailing one), which
 // have to be as wide as it for a button to reach the edge. The toolbar on top
-// beside the sidebar surface is a bar of GetBarHeight(): kSidebarEdgeInset at
-// its ends, as the sidebar's rows have, and kBarVerticalPadding above and
-// below. Helium's TOOLBAR_INTERIOR_MARGIN otherwise: its toolbar with
+// beside the sidebar surface has kSidebarEdgeInset at its ends, as the
+// sidebar's rows have, and kTopBarVerticalPadding above and below: 2 DIP less
+// tall than GetBarHeight(). Helium's TOOLBAR_INTERIOR_MARGIN otherwise: its toolbar with
 // horizontal tabs, a window without the surface, and outside a browser
 // window's toolbar. The toolbar in the strip lays itself out
 // (PrepareSidebarToolbarLayout()) and gets Helium's margin here too.

@@ -7,24 +7,17 @@
 
 class BrowserView;
 
-namespace gfx {
-class Rect;
-}  // namespace gfx
-
-namespace views {
-class View;
-}  // namespace views
-
 // zelium: "Hide the top bar" (kTopBarHidePref, see sidebar_hide.h) hides
 // the toolbar on top, always or in compact mode, and the window's top edge
-// brings it back. The bar slides down over the page, which stays where it is with
-// the bar hidden, as the bar with the window buttons of "Only sidebar" slides
-// over the page (window_controls.h). For that the top container has a layer
+// brings it back. The bar slides down over the page, which stays where it is
+// with the bar hidden, as the bar with the window buttons of "Only sidebar"
+// slides over the page (window_controls.h). For that the top container has a layer
 // and is above the page and the floating sidebar, under the find bar
-// (BrowserViewParts::PlaceTopContainer()). Under the bar's lower edge a view
-// of its own paints the top of the page card that shows there: rounded, with
-// its outline and its shadow, as the card looks under a toolbar that keeps
-// its room. It takes no events: the page under it does. The window buttons
+// (BrowserViewParts::PlaceTopContainer()). The page card keeps its place, its
+// rounded top as far from the window's top as its sides are from the sides,
+// and the bar slides over it: the card's corners don't move with the bar (the
+// user, 2026-12-17: "чтобы этот rounded corner не двигался вместе с
+// топ-баром, а чтоб топ-бар на него наезжал"). The window buttons
 // are zelium's, in the room the toolbar leaves them, and slide with it
 // (GetWindowControlsOnTopBarLayout() in window_controls.h); the frame's are
 // not shown. Like that bar, the top bar lies over the page's column alone,
@@ -36,26 +29,10 @@ class View;
 // docs/frameless.md.
 namespace zelium {
 
-// Whether the top bar of `browser_view` slides over the page: it hides with
-// the sidebar (IsTopBarHidden()) and the toolbar is in the top container,
-// not in the sidebar. False for null.
+// Whether the top bar of `browser_view` slides over the page: it hides
+// (IsTopBarHidden()) and the toolbar is in the top container, not in the
+// sidebar. False for null.
 bool IsTopBarOverPage(const BrowserView* browser_view);
-
-// Adds the view that paints the page card's top under the top bar, right
-// above the top container among the browser view's children
-// (BrowserOverlayRole::kTopBarCardTops, see browser_overlays.h), or takes it
-// away when `over_page` is false. For BrowserViewParts::PlaceTopContainer().
-void UpdateTopBarCardTops(BrowserView& browser_view, bool over_page);
-
-// The view that paints the page card's top under the top bar of
-// `browser_view`, and in `bounds` its place in the browser view below the bar
-// at `top_bar`; null when there is none. `strip_bounds` is the place of the
-// sidebar that floats over the page, empty without one: the sidebar is under
-// the bar too, and nothing is painted over it. For the browser's layout.
-views::View* GetTopBarCardTops(BrowserView* browser_view,
-                               const gfx::Rect& top_bar,
-                               const gfx::Rect& strip_bounds,
-                               gfx::Rect& bounds);
 
 }  // namespace zelium
 

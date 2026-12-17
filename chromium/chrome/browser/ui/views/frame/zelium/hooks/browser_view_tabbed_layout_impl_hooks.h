@@ -36,6 +36,7 @@ bool GetSidebarCardMorph(const BrowserView* browser_view,
                          gfx::Rect& card_bounds);
 
 // sidebar_surface.h
+int GetPageCardInset();
 int GetFloatingSidebarCornerRadius(const BrowserView* browser_view);
 void UpdatePageInsetsBesideStrip(MultiContentsView& contents,
                                  double strip_leading,
@@ -45,10 +46,6 @@ void UpdatePageInsetsBesideStrip(MultiContentsView& contents,
 
 // top_bar_over_page.h
 bool IsTopBarOverPage(const BrowserView* browser_view);
-views::View* GetTopBarCardTops(BrowserView* browser_view,
-                               const gfx::Rect& top_bar,
-                               const gfx::Rect& strip_bounds,
-                               gfx::Rect& bounds);
 
 // window_controls.h
 std::optional<WindowControlsBarLayout> GetWindowControlsBarLayout(

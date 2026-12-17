@@ -52,8 +52,8 @@ and "Toggle compact mode" flip it, all through `chrome::ToggleCollapseVerticalTa
 for two other settings ("What compact mode hides", below); by default it hides the sidebar alone.
 
 A hidden strip has no width in the window. The page, the bookmarks bar and a bar on top span the
-window. The strip is still there: it floats over the page as a card, 8 DIP from the window's
-edges, with the shadow of compact mode's card, and slides in from its edge of the window in
+window. The strip is still there: it floats over the page as a card, as far from the window's
+edges as the page card (7 DIP; Helium's 8 without the rounded frame), with the shadow of compact mode's card, and slides in from its edge of the window in
 200 ms.
 
 | What | Brings the hidden strip |
@@ -106,8 +106,8 @@ sidebar is the same strip without the rest of zen mode. So there is no second me
 - The browser's layout floats the strip when zen mode does or the sidebar is hidden
   (`GetZenModeLayoutState()`), which gives the card its bounds, its style and its shadow, keeps
   the page from making room for it and puts it under a bar on top. With the toolbar in the strip
-  and zen mode off the card is 8 DIP from the top too: Helium's smaller distance is for a card
-  under a toolbar.
+  and zen mode off the card is as far from the top as from the sides: Helium's smaller distance
+  is for a card under a toolbar.
 - Hiding and putting back slide, as a side panel does (`ACCEL_45_DECEL_88`, matching
   `SidePanelAnimations` under `kContinuousFrameResize`, driven at the compositor's frame rate via
   `BrowserAnimationController` and `zelium::ZeliumSidebarAnimations` instead of a bare 60 Hz
@@ -125,7 +125,7 @@ sidebar is the same strip without the rest of zen mode. So there is no second me
   `top_container_separator`). Hiding, the docked strip slides out of the window's edge (clipped to
   `BrowserView` via `VerticalTabStripRegionView`'s permanent `SetClipLayerToVisibleBounds(true)` so
   nothing leaks into KDE/CSD shadow bands), the page inset beside the strip eases continuously from
-  2 DIP to 8 DIP (`UpdatePageInsetsBesideStrip()`), and once out a posted `UpdateSidebarHidden()`
+  1 DIP to 7 DIP (`UpdatePageInsetsBesideStrip()`), and once out a posted `UpdateSidebarHidden()`
   marks the sidebar hidden while suppressing immediate re-reveal under the pointer that clicked the
   toggle button until the pointer leaves the former strip area or the window. Putting back from a
   revealed floating card morphs bounds, corner radius, shadow opacity, page-side inset, and top

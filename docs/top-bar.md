@@ -66,11 +66,14 @@ setting of its own beside the one that centers the address inside the field.
 The bar is laid out as the sidebar's rows are: its outermost controls, the strip's toggle at one
 end and the app menu at the other, are `kSidebarEdgeInset` (8 DIP) from the window's edges, in
 line with the address field, the tabs and the foot of the strip below, and its controls have
-`kBarVerticalPadding` (6 DIP) above and below them. With 28 DIP buttons and address field it is
-40 DIP tall, 44 with spacious density (32 DIP controls), `GetBarHeight()` in
-`sidebar_metrics.h`. Every bar of the window has that height: this one, the strip's first row and
-its foot, the foot of the dots and the plus with this bar on top, and both bars with the window
-buttons, in the strip and over the page ([`compact-layout.md`](compact-layout.md)). Helium's
+`kTopBarVerticalPadding` (5 DIP) above and below them. With 28 DIP buttons and address field it is
+38 DIP tall, 42 with spacious density (32 DIP controls). Every other bar of the window is 2 DIP
+taller, `GetBarHeight()` in `sidebar_metrics.h`, with 6 DIP above and below: the strip's first row
+and its foot, the foot of the dots and the plus with this bar on top, and both bars with the window
+buttons, in the strip and over the page ([`compact-layout.md`](compact-layout.md)). This bar was
+40 DIP too until 2026-12-17, when the user asked for it 2 DIP lower ("давай сделаем топ-бар на 2
+пикселя вертикально меньше, то есть уберём паддинг. 1рх сверху 1рх снизу"). Nothing has to be
+level with it: the strip starts under it. The window buttons on it take its height. Helium's
 toolbar keeps its own margins, 6 at the ends and 3 or 4 above and below (34 or 40 DIP), wherever
 it is not beside the sidebar.
 
@@ -109,8 +112,8 @@ tabs alone, and Ctrl+T opens the powerbar with the field's place in the bar kept
 
 The floating card under a bar that keeps its room (the toolbar on top or the bookmarks bar
 outside zen mode, "Always show the top bar" in it) starts where the page card does, right under
-the bar, when the page has the rounded frame: level with it, as both are 8 DIP from the window's
-other edges (`vertical_tab_strip_top_padding_under_bar` in `GetZenModeLayoutState()`). It hung
+the bar, when the page has the rounded frame: level with it, as both are 7 DIP from the window's
+other edges (`kPageCardInset`; the floating card takes it as its padding since 2026-12-17) (`vertical_tab_strip_top_padding_under_bar` in `GetZenModeLayoutState()`). It hung
 6 DIP lower, Helium's frame radius less its base padding, which is room for a page without a
 card (the user, 2026-12-12, "чтоб оно заподлицо прилегало по вертикали"). Without the rounded
 frame it keeps that room. A bar that comes and goes in zen mode doesn't change it: the card

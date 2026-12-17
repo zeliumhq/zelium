@@ -107,6 +107,7 @@ zelium/frame.patch chrome/browser/ui/views/frame/layout/browser_view_tabbed_layo
     delegate(), layout_data_->tab_strip_type == TabStripType::kVertical);
     delegate(), layout_data_->tab_strip_type == TabStripType::kVertical);
     if (delegate.IsZenModeTopChromePinned()) {
+    if (zen.enabled) {
     state.floating_vertical_tab_strip = state.enabled &&
     std::clamp(1.0f - zen.top_chrome_ratio, 0.0f,
     top_offset = ScaleExtent(top_offset, zen.top_chrome_ratio);

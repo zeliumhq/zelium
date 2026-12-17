@@ -485,7 +485,8 @@ class WindowControlsBar : public views::View,
   // Helium's rounded frame off, nor under a bookmarks bar or an infobar
   // above the page.
   std::optional<PageCards> GetCardsUnder() const {
-    // On the top bar its own view rounds them (top_bar_over_page.h).
+    // The top bar slides over the cards, which keep their own tops
+    // (top_bar_over_page.h).
     const views::View* const browser_view = on_top_bar_ ? nullptr : parent();
     std::optional<PageCards> cards =
         browser_view ? find_page_cards_.Run() : std::nullopt;
@@ -543,7 +544,7 @@ class WindowControlsBar : public views::View,
     const views::Widget* const widget = GetWidget();
     return widget && !widget->IsMaximized() && ReachesWindowEdge(*this) &&
                    GetCardsUnder().has_value()
-               ? kSidebarEdgeInset
+               ? kPageCardInset
                : 0;
   }
 

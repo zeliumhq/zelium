@@ -258,7 +258,7 @@ gfx::Insets GetToolbarInteriorMargin(const views::View& view) {
       !UsesSidebarSurface(browser_view)) {
     return helium;
   }
-  return gfx::Insets::VH(kBarVerticalPadding, kSidebarEdgeInset);
+  return gfx::Insets::VH(kTopBarVerticalPadding, kSidebarEdgeInset);
 }
 
 gfx::Insets PrepareSidebarToolbarLayout(ToolbarView& toolbar,
