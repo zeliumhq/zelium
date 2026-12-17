@@ -1,0 +1,363 @@
+diff --git a/ui/ozone/platform/wayland/BUILD.gn b/ui/ozone/platform/wayland/BUILD.gn
+--- a/ui/ozone/platform/wayland/BUILD.gn
++++ b/ui/ozone/platform/wayland/BUILD.gn
+@@ -212,6 +212,8 @@ source_set("wayland") {
+     "host/xdg_surface.h",
+     "host/xdg_toplevel.cc",
+     "host/xdg_toplevel.h",
++    "host/zelium_background_effect_manager.cc",
++    "host/zelium_background_effect_manager.h",
+     "host/zwp_idle_inhibit_manager.cc",
+     "host/zwp_idle_inhibit_manager.h",
+     "host/zwp_primary_selection_device.cc",
+@@ -259,6 +261,7 @@ source_set("wayland") {
+     "//third_party/wayland-protocols:color_management_protocol",
+     "//third_party/wayland-protocols:content_type_protocol",
+     "//third_party/wayland-protocols:cursor_shape_protocol",
++    "//third_party/wayland-protocols:ext_background_effect_protocol",
+     "//third_party/wayland-protocols:extended_drag",
+     "//third_party/wayland-protocols:fractional_scale_protocol",
+     "//third_party/wayland-protocols:gtk_primary_selection_protocol",
+diff --git a/ui/ozone/platform/wayland/common/wayland_object.cc b/ui/ozone/platform/wayland/common/wayland_object.cc
+--- a/ui/ozone/platform/wayland/common/wayland_object.cc
++++ b/ui/ozone/platform/wayland/common/wayland_object.cc
+@@ -9,6 +9,7 @@
+ #include <color-management-v1-client-protocol.h>
+ #include <content-type-v1-client-protocol.h>
+ #include <cursor-shape-v1-client-protocol.h>
++#include <ext-background-effect-v1-client-protocol.h>
+ #include <ext-idle-notify-v1-client-protocol.h>
+ #include <extended-drag-unstable-v1-client-protocol.h>
+ #include <fractional-scale-v1-client-protocol.h>
+@@ -150,6 +151,8 @@ void (*ObjectTraits<wl_proxy>::deleter)(void*) = &wl_proxy_wrapper_destroy;
+   IMPLEMENT_WAYLAND_OBJECT_TRAITS_WITH_DELETER(TYPE, TYPE##_destroy)
+ 
+ // For convenience, keep aphabetical order in this list.
++IMPLEMENT_WAYLAND_OBJECT_TRAITS(ext_background_effect_manager_v1)
++IMPLEMENT_WAYLAND_OBJECT_TRAITS(ext_background_effect_surface_v1)
+ IMPLEMENT_WAYLAND_OBJECT_TRAITS(ext_idle_notifier_v1)
+ IMPLEMENT_WAYLAND_OBJECT_TRAITS(ext_idle_notification_v1)
+ IMPLEMENT_WAYLAND_OBJECT_TRAITS(gtk_primary_selection_device)
+diff --git a/ui/ozone/platform/wayland/common/wayland_object.h b/ui/ozone/platform/wayland/common/wayland_object.h
+--- a/ui/ozone/platform/wayland/common/wayland_object.h
++++ b/ui/ozone/platform/wayland/common/wayland_object.h
+@@ -103,6 +103,8 @@ bool CanBind(const std::string& interface,
+   }  // namespace wl
+ 
+ // For convenience, keep aphabetical order in this list.
++DECLARE_WAYLAND_OBJECT_TRAITS(ext_background_effect_manager_v1)
++DECLARE_WAYLAND_OBJECT_TRAITS(ext_background_effect_surface_v1)
+ DECLARE_WAYLAND_OBJECT_TRAITS(ext_idle_notifier_v1)
+ DECLARE_WAYLAND_OBJECT_TRAITS(ext_idle_notification_v1)
+ DECLARE_WAYLAND_OBJECT_TRAITS(gtk_primary_selection_device)
+diff --git a/ui/ozone/platform/wayland/host/wayland_connection.cc b/ui/ozone/platform/wayland/host/wayland_connection.cc
+--- a/ui/ozone/platform/wayland/host/wayland_connection.cc
++++ b/ui/ozone/platform/wayland/host/wayland_connection.cc
+@@ -67,6 +67,7 @@
+ #include "ui/ozone/platform/wayland/host/xdg_activation.h"
+ #include "ui/ozone/platform/wayland/host/xdg_foreign_wrapper.h"
+ #include "ui/ozone/platform/wayland/host/xdg_session_manager.h"
++#include "ui/ozone/platform/wayland/host/zelium_background_effect_manager.h"
+ #include "ui/ozone/platform/wayland/host/zwp_idle_inhibit_manager.h"
+ #include "ui/ozone/platform/wayland/host/zwp_primary_selection_device_manager.h"
+ #include "ui/ozone/platform/wayland/host/zwp_text_input_v1.h"
+@@ -200,6 +201,9 @@ bool WaylandConnection::Initialize(bool use_threaded_polling) {
+                               &XdgForeignWrapper::Instantiate);
+   RegisterGlobalObjectFactory(XdgSessionManager::kInterfaceName,
+                               &XdgSessionManager::Instantiate);
++  // zelium: the compositor's blur behind a surface, see docs/glass.md.
++  RegisterGlobalObjectFactory(ZeliumBackgroundEffectManager::kInterfaceName,
++                              &ZeliumBackgroundEffectManager::Instantiate);
+   RegisterGlobalObjectFactory(ZwpIdleInhibitManager::kInterfaceName,
+                               &ZwpIdleInhibitManager::Instantiate);
+   RegisterGlobalObjectFactory(ZwpPrimarySelectionDeviceManager::kInterfaceName,
+diff --git a/ui/ozone/platform/wayland/host/wayland_connection.h b/ui/ozone/platform/wayland/host/wayland_connection.h
+--- a/ui/ozone/platform/wayland/host/wayland_connection.h
++++ b/ui/ozone/platform/wayland/host/wayland_connection.h
+@@ -67,6 +67,7 @@ class WaylandZwpRelativePointerManager;
+ class XdgActivation;
+ class XdgForeignWrapper;
+ class XdgSessionManager;
++class ZeliumBackgroundEffectManager;
+ class ZwpIdleInhibitManager;
+ class ZwpPrimarySelectionDeviceManager;
+ class ZwpTextInputV1;
+@@ -207,6 +208,12 @@ class WaylandConnection {
+ 
+   OrgKdeKwinIdle* org_kde_kwin_idle() { return org_kde_kwin_idle_.get(); }
+ 
++  // zelium: ext_background_effect_manager_v1, the compositor's blur behind a
++  // surface; null where the compositor has none. See docs/glass.md.
++  ZeliumBackgroundEffectManager* zelium_background_effect_manager() const {
++    return zelium_background_effect_manager_.get();
++  }
++
+   ZwpPrimarySelectionDeviceManager* zwp_primary_selection_device_manager()
+       const {
+     return zwp_primary_selection_device_manager_.get();
+@@ -342,6 +349,7 @@ class WaylandConnection {
+   friend class XdgActivation;
+   friend class XdgForeignWrapper;
+   friend class XdgSessionManager;
++  friend class ZeliumBackgroundEffectManager;
+   friend class ZwpIdleInhibitManager;
+   friend class ZwpPrimarySelectionDeviceManager;
+ 
+@@ -469,6 +477,9 @@ class WaylandConnection {
+   std::unique_ptr<ExtIdleNotifier> ext_idle_notifier_;
+   std::unique_ptr<OverlayPrioritizer> overlay_prioritizer_;
+   std::unique_ptr<SinglePixelBuffer> single_pixel_buffer_;
++  // zelium: see zelium_background_effect_manager().
++  std::unique_ptr<ZeliumBackgroundEffectManager>
++      zelium_background_effect_manager_;
+ 
+   // Clipboard-related objects. |clipboard_| must be declared after all
+   // DeviceManager instances it depends on, otherwise tests may crash with
+diff --git a/ui/ozone/platform/wayland/host/wayland_surface.cc b/ui/ozone/platform/wayland/host/wayland_surface.cc
+--- a/ui/ozone/platform/wayland/host/wayland_surface.cc
++++ b/ui/ozone/platform/wayland/host/wayland_surface.cc
+@@ -6,6 +6,7 @@
+ 
+ #include <alpha-compositing-unstable-v1-client-protocol.h>
+ #include <content-type-v1-client-protocol.h>
++#include <ext-background-effect-v1-client-protocol.h>
+ #include <fractional-scale-v1-client-protocol.h>
+ #include <linux-drm-syncobj-v1-client-protocol.h>
+ #include <overlay-prioritizer-client-protocol.h>
+@@ -45,6 +46,7 @@
+ #include "ui/ozone/platform/wayland/host/wayland_window.h"
+ #include "ui/ozone/platform/wayland/host/wayland_wp_color_management_surface.h"
+ #include "ui/ozone/platform/wayland/host/wayland_wp_color_manager.h"
++#include "ui/ozone/platform/wayland/host/zelium_background_effect_manager.h"
+ 
+ namespace ui {
+ 
+@@ -358,6 +360,52 @@ void WaylandSurface::set_input_region(
+   }
+ }
+ 
++void WaylandSurface::set_background_blur_region(
++    std::optional<std::vector<gfx::Rect>> region_px) {
++  pending_state_.background_blur_region_px.clear();
++  if (!root_window_) {
++    return;
++  }
++  if (region_px) {
++    pending_state_.background_blur_region_px = *region_px;
++  }
++  if (apply_state_immediately_) {
++    state_.background_blur_region_px =
++        pending_state_.background_blur_region_px;
++    ApplyBackgroundBlurRegion(pending_state_);
++  }
++}
++
++bool WaylandSurface::ApplyBackgroundBlurRegion(const State& state) {
++  if (state.background_blur_region_px.empty()) {
++    if (!background_effect_) {
++      return false;
++    }
++    // A null region takes the effect away; the object stays for the next.
++    ext_background_effect_surface_v1_set_blur_region(background_effect_.get(),
++                                                     nullptr);
++    return true;
++  }
++  if (!background_effect_) {
++    ZeliumBackgroundEffectManager* const manager =
++        connection_->zelium_background_effect_manager();
++    if (!manager) {
++      return false;
++    }
++    background_effect_ = manager->GetBackgroundEffect(surface_.get());
++    if (!background_effect_) {
++      LOG(ERROR) << "Failed to create ext_background_effect_surface_v1";
++      return false;
++    }
++  }
++  ext_background_effect_surface_v1_set_blur_region(
++      background_effect_.get(),
++      CreateAndAddRegion(state.background_blur_region_px,
++                         GetWaylandScale(state))
++          .get());
++  return true;
++}
++
+ float WaylandSurface::GetWaylandScale(const State& state) {
+   return use_viewporter_surface_scaling_
+              ? state.buffer_scale_float
+@@ -615,6 +663,15 @@ std::optional<bool> WaylandSurface::ApplyPendingState() {
+     needs_commit = true;
+   }
+ 
++  // zelium: the compositor's blur behind the surface, which goes by the
++  // surface's coordinates as the opaque region does.
++  if (pending_state_.background_blur_region_px !=
++          state_.background_blur_region_px ||
++      (!pending_state_.background_blur_region_px.empty() &&
++       GetWaylandScale(pending_state_) != GetWaylandScale(state_))) {
++    needs_commit |= ApplyBackgroundBlurRegion(pending_state_);
++  }
++
+   if (content_type_ &&
+       (pending_state_.contains_video != state_.contains_video)) {
+     wp_content_type_v1_set_content_type(content_type_.get(),
+@@ -837,6 +894,8 @@ WaylandSurface::State& WaylandSurface::State::operator=(
+   damage_px = other.damage_px;
+   opaque_region_px = other.opaque_region_px;
+   input_region_px = other.input_region_px;
++  // zelium: see set_background_blur_region().
++  background_blur_region_px = other.background_blur_region_px;
+   color_space = other.color_space;
+   hdr_metadata = other.hdr_metadata;
+   buffer_id = other.buffer_id;
+diff --git a/ui/ozone/platform/wayland/host/wayland_surface.h b/ui/ozone/platform/wayland/host/wayland_surface.h
+--- a/ui/ozone/platform/wayland/host/wayland_surface.h
++++ b/ui/ozone/platform/wayland/host/wayland_surface.h
+@@ -136,6 +136,15 @@ class WaylandSurface {
+   // reset to cover the entire wl_surface.
+   void set_input_region(std::optional<std::vector<gfx::Rect>> region_px);
+ 
++  // zelium: sets the region of this surface behind which the compositor
++  // blurs, in physical pixels like set_opaque_region(), through
++  // ext_background_effect_surface_v1. Nothing or no rects takes the blur
++  // away. Applied with the pending state, as the opaque region is. Does
++  // nothing where the compositor has no ext_background_effect_manager_v1.
++  // See docs/glass.md.
++  void set_background_blur_region(
++      std::optional<std::vector<gfx::Rect>> region_px);
++
+   // Set the crop uv of the attached wl_buffer.
+   // Unlike wp_viewport.set_source, this crops the buffer prior to
+   // |buffer_transform| being applied to the buffer, it will be transformed s.t.
+@@ -260,6 +269,8 @@ class WaylandSurface {
+     std::vector<gfx::Rect> damage_px;
+     std::vector<gfx::Rect> opaque_region_px;
+     std::vector<gfx::Rect> input_region_px;
++    // zelium: see set_background_blur_region().
++    std::vector<gfx::Rect> background_blur_region_px;
+ 
+     // The current color space and HDR metadata of the surface.
+     gfx::ColorSpace color_space;
+@@ -345,6 +356,10 @@ class WaylandSurface {
+       const std::vector<gfx::Rect>& region_px,
+       float buffer_scale);
+ 
++  // zelium: sends the blur region of `state` (set_background_blur_region()).
++  // Returns whether that needs a commit.
++  bool ApplyBackgroundBlurRegion(const State& state);
++
+   // wl_surface states that are stored in Wayland client. It moves to |state_|
+   // on ApplyPendingState().
+   State pending_state_;
+@@ -363,6 +378,10 @@ class WaylandSurface {
+   std::unique_ptr<WaylandSyncobjAcquireTimeline> acquire_timeline_;
+   wl::Object<overlay_prioritized_surface> overlay_priority_surface_;
+   wl::Object<wp_content_type_v1> content_type_;
++  // zelium: created with the first blur region (set_background_blur_region())
++  // and kept. Declared after `surface_`, so it is destroyed before it: its
++  // requests are protocol errors once the surface is gone.
++  wl::Object<ext_background_effect_surface_v1> background_effect_;
+   wl::Object<wp_fractional_scale_v1> fractional_scale_;
+   std::unique_ptr<WaylandWpColorManagementSurface> wp_color_management_surface_;
+   ExplicitReleaseCallback next_explicit_release_request_;
+diff --git a/ui/ozone/platform/wayland/host/wayland_toplevel_window.cc b/ui/ozone/platform/wayland/host/wayland_toplevel_window.cc
+--- a/ui/ozone/platform/wayland/host/wayland_toplevel_window.cc
++++ b/ui/ozone/platform/wayland/host/wayland_toplevel_window.cc
+@@ -6,8 +6,10 @@
+ 
+ #include <algorithm>
+ #include <string>
++#include <utility>
+ #include <vector>
+ 
++#include "base/environment.h"
+ #include "base/logging.h"
+ #include "base/nix/xdg_util.h"
+ #include "base/numerics/safe_conversions.h"
+@@ -40,6 +42,7 @@
+ #include "ui/ozone/platform/wayland/host/xdg_session.h"
+ #include "ui/ozone/platform/wayland/host/xdg_surface.h"
+ #include "ui/ozone/platform/wayland/host/xdg_toplevel.h"
++#include "ui/ozone/platform/wayland/host/zelium_background_effect_manager.h"
+ #include "ui/platform_window/common/platform_window_defaults.h"
+ #include "ui/platform_window/extensions/wayland_extension.h"
+ #include "ui/platform_window/platform_window_delegate.h"
+@@ -514,6 +517,25 @@ void WaylandToplevelWindow::SetInputRegion(
+   root_surface()->set_input_region(region_px);
+ }
+ 
++// zelium: the compositor's blur behind the window, see docs/glass.md.
++bool WaylandToplevelWindow::SupportsBackgroundBlur() const {
++  if (const ZeliumBackgroundEffectManager* const manager =
++          connection()->zelium_background_effect_manager();
++      manager && manager->SupportsBlur()) {
++    return true;
++  }
++  // Hyprland blurs every translucent window by its own configuration
++  // (decoration:blur), without a request.
++  static const bool hyprland =
++      base::Environment::Create()->HasVar("HYPRLAND_INSTANCE_SIGNATURE");
++  return hyprland;
++}
++
++void WaylandToplevelWindow::SetBackgroundBlurRegion(
++    std::optional<std::vector<gfx::Rect>> region_px) {
++  root_surface()->set_background_blur_region(std::move(region_px));
++}
++
+ void WaylandToplevelWindow::UpdateWindowScale(bool update_bounds) {
+   auto old_scale = applied_state().window_scale;
+   WaylandWindow::UpdateWindowScale(update_bounds);
+@@ -822,6 +844,8 @@ bool WaylandToplevelWindow::OnInitialize(
+     pending_configure_activation_token_ = properties.startup_id;
+   }
+   SetWaylandToplevelExtension(this, this);
++  // zelium: see docs/glass.md.
++  SetZeliumBackgroundBlurExtension(this, this);
+   SetWmMoveLoopHandler(this, static_cast<WmMoveLoopHandler*>(this));
+   SetWorkspaceExtension(this, static_cast<WorkspaceExtension*>(this));
+   SetWorkspaceExtensionDelegate(properties.workspace_extension_delegate);
+diff --git a/ui/ozone/platform/wayland/host/wayland_toplevel_window.h b/ui/ozone/platform/wayland/host/wayland_toplevel_window.h
+--- a/ui/ozone/platform/wayland/host/wayland_toplevel_window.h
++++ b/ui/ozone/platform/wayland/host/wayland_toplevel_window.h
+@@ -25,6 +25,7 @@
+ #include "ui/platform_window/extensions/wayland_extension.h"
+ #include "ui/platform_window/extensions/workspace_extension.h"
+ #include "ui/platform_window/extensions/workspace_extension_delegate.h"
++#include "ui/platform_window/extensions/zelium_background_blur_extension.h"
+ #include "ui/platform_window/wm/wm_move_loop_handler.h"
+ #include "ui/platform_window/wm/wm_move_resize_handler.h"
+ 
+@@ -43,6 +44,8 @@ class WaylandToplevelWindow : public WaylandWindow,
+                               public WaylandToplevelExtension,
+                               public WorkspaceExtension,
+                               public SystemModalExtension,
++                              // zelium: see docs/glass.md.
++                              public ZeliumBackgroundBlurExtension,
+                               public XdgSession::Observer {
+  public:
+   WaylandToplevelWindow(PlatformWindowDelegate* delegate,
+@@ -151,6 +154,11 @@ class WaylandToplevelWindow : public WaylandWindow,
+   // SystemModalExtension:
+   void SetSystemModal(bool modal) override;
+ 
++  // ZeliumBackgroundBlurExtension:
++  bool SupportsBackgroundBlur() const override;
++  void SetBackgroundBlurRegion(
++      std::optional<std::vector<gfx::Rect>> region_px) override;
++
+   void DumpState(std::ostream& out) const override;
+ 
+   // XdgSession::Observer:
+diff --git a/ui/platform_window/BUILD.gn b/ui/platform_window/BUILD.gn
+--- a/ui/platform_window/BUILD.gn
++++ b/ui/platform_window/BUILD.gn
+@@ -53,6 +53,8 @@ component("platform_window") {
+       "extensions/x11_extension.cc",
+       "extensions/x11_extension.h",
+       "extensions/x11_extension_delegate.h",
++      "extensions/zelium_background_blur_extension.cc",
++      "extensions/zelium_background_blur_extension.h",
+     ]
+     deps += [ "//ui/base/dragdrop/mojom:mojom_headers" ]
+   }
