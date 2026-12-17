@@ -29,6 +29,9 @@ commands:
   stop           ask a running serve (via its control file) to save and exit
   push-manifest  upload a signed action-cache manifest to the upstream cache
   pull-manifest  download the action-cache manifest of a slot from upstream
+  push-file      upload a file CI keeps between builds (signed apart) to the upstream cache
+  pull-file      download a slot's file from upstream
+  stat-file      print the digest of a slot's file upstream, without downloading it
   inspect        check a manifest (format, slot, every action result) before attesting it
 
 run "reapi-trust-proxy <command> -h" for the flags of a command.
@@ -73,6 +76,12 @@ func run(args []string, stdout io.Writer) int {
 		return cmdPushManifest(args, stdout)
 	case "pull-manifest":
 		return cmdPullManifest(args, stdout)
+	case "push-file":
+		return cmdPushFile(args, stdout)
+	case "pull-file":
+		return cmdPullFile(args, stdout)
+	case "stat-file":
+		return cmdStatFile(args, stdout)
 	case "inspect":
 		return cmdInspect(args, stdout)
 	case "-h", "-help", "--help", "help":

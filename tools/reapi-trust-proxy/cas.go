@@ -30,11 +30,12 @@ const maxDirectorySize = 16 << 20
 // -allow-write: a read-only job must not put anything into the shared cache.
 var errWritesDisabled = status.Error(codes.PermissionDenied, "CAS writes are disabled (serve -allow-write)")
 
-// checkInstance keeps siso away from the instance that push-manifest and
-// pull-manifest reserve for the manifest pointers.
+// checkInstance keeps siso away from the instances that push-manifest,
+// pull-manifest, push-file and pull-file reserve for their pointers: every
+// name that starts with reservedInstancePrefix.
 func checkInstance(instance string) error {
-	if instance == manifestInstance || strings.HasPrefix(instance, manifestInstance+"/") {
-		return status.Errorf(codes.InvalidArgument, "instance %q is reserved", manifestInstance)
+	if strings.HasPrefix(instance, reservedInstancePrefix) {
+		return status.Errorf(codes.InvalidArgument, "instance %q is reserved", instance)
 	}
 	return nil
 }

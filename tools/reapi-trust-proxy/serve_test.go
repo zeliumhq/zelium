@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -205,4 +206,91 @@ func TestPushPullManifest(t *testing.T) {
 	if !ok {
 		t.Error("pointer not stored under the reserved instance")
 	}
+}
+
+// push-file / pull-file: any bytes, bigger than the in-memory limit (so they
+// go through a spool file), under pointers of their own.
+func TestPushPullFile(t *testing.T) {
+	p := newPKI(t)
+	f := startFakeUpstream(t, p, true)
+	dir := t.TempDir()
+	in, out := filepath.Join(dir, "thinlto.tar.zst"), filepath.Join(dir, "pulled", "thinlto.tar.zst")
+	os.Mkdir(filepath.Dir(out), 0o755)
+	data := make([]byte, inMemoryMax+12345)
+	for i := range data {
+		data[i] = byte(i*7 + i>>9)
+	}
+	if err := os.WriteFile(in, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	up := []string{"-upstream", f.addr, "-upstream-ca", p.ca, "-upstream-cert", p.cert, "-upstream-key", p.key}
+	var stdout bytes.Buffer
+	cli := func(args ...string) int { stdout.Reset(); return run(args, &stdout) }
+	const slot = "linux-x64-official.thinlto"
+
+	if code := cli(append([]string{"pull-file", "-slot", slot, "-out", out}, up...)...); code != exitMissing {
+		t.Errorf("pull of an empty slot: exit %d, want %d", code, exitMissing)
+	}
+	if code := cli(append([]string{"pull-file", "-slot", slot, "-out", out, "-allow-missing"}, up...)...); code != exitOK || !strings.HasPrefix(stdout.String(), "missing") {
+		t.Errorf("pull -allow-missing of an empty slot: exit %d, %q", code, stdout.String())
+	}
+	if code := cli(append([]string{"stat-file", "-slot", slot}, up...)...); code != exitMissing {
+		t.Errorf("stat of an empty slot: exit %d, want %d", code, exitMissing)
+	}
+	if code := cli(append([]string{"stat-file", "-slot", slot, "-allow-missing"}, up...)...); code != exitOK || stdout.String() != "missing slot="+slot+"\n" {
+		t.Errorf("stat -allow-missing of an empty slot: exit %d, %q", code, stdout.String())
+	}
+	if code := cli(append([]string{"stat-file", "-slot", slot, "extra"}, up...)...); code != exitUsage {
+		t.Errorf("stat with an extra argument: exit %d, want %d", code, exitUsage)
+	}
+	if code := cli(append([]string{"push-file", "-slot", "bad/slot", "-in", in}, up...)...); code != exitUsage {
+		t.Errorf("push to an invalid slot: exit %d, want %d", code, exitUsage)
+	}
+	if code := cli(append([]string{"push-file", "-slot", slot, "-in", in}, up...)...); code != exitOK {
+		t.Fatalf("push: exit %d", code)
+	}
+	if want := "sha256=" + digestOf(data).Hash; !strings.Contains(stdout.String(), want) {
+		t.Errorf("push output %q lacks %s", stdout.String(), want)
+	}
+	if code := cli(append([]string{"pull-file", "-slot", slot, "-out", out}, up...)...); code != exitOK {
+		t.Fatalf("pull: exit %d", code)
+	}
+	if got, _ := os.ReadFile(out); !bytes.Equal(got, data) {
+		t.Fatal("pulled file differs from the pushed one")
+	}
+	if leftovers, _ := filepath.Glob(filepath.Join(filepath.Dir(out), "reapi-trust-proxy-*")); len(leftovers) > 0 {
+		t.Errorf("spool files left next to -out: %v", leftovers)
+	}
+	want := fmt.Sprintf("present slot=%s size=%d sha256=%s\n", slot, len(data), digestOf(data).Hash)
+	if code := cli(append([]string{"stat-file", "-slot", slot}, up...)...); code != exitOK || stdout.String() != want {
+		t.Errorf("stat: exit %d, %q, want %q", code, stdout.String(), want)
+	}
+
+	// Files and manifests never stand in for each other.
+	if code := cli(append([]string{"pull-manifest", "-slot", slot, "-out", filepath.Join(dir, "m.zst")}, up...)...); code != exitMissing {
+		t.Errorf("pull-manifest of a slot that only has a file: exit %d, want %d", code, exitMissing)
+	}
+	f.mu.Lock()
+	_, ok := f.ac[acMapKey(fileInstance, fileStore.pointer(slot))]
+	f.mu.Unlock()
+	if !ok {
+		t.Error("pointer not stored under the file instance")
+	}
+
+	if code := cli(append([]string{"pull-file", "-slot", slot, "-out", out, "-max-size", "1000"}, up...)...); code != exitFailure {
+		t.Errorf("pull over -max-size: exit %d, want %d", code, exitFailure)
+	}
+	if _, err := os.Stat(out); !os.IsNotExist(err) {
+		t.Error("a refused pull left the older -out behind")
+	}
+
+	// Upstream swaps the bytes: pull must fail and leave no file.
+	f.setTamper(flipFirstByte)
+	if code := cli(append([]string{"pull-file", "-slot", slot, "-out", out}, up...)...); code != exitFailure {
+		t.Errorf("pull of a tampered file: exit %d, want %d", code, exitFailure)
+	}
+	if _, err := os.Stat(out); !os.IsNotExist(err) {
+		t.Error("tampered file was written to -out")
+	}
+	f.setTamper(nil)
 }

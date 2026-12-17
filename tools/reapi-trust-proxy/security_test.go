@@ -308,7 +308,7 @@ func TestServeRejectsManifestInstance(t *testing.T) {
 	r := startProxy(t, serveConfig{upstream: upstreamFor(f, p), allowWrite: true})
 	ctx := context.Background()
 	d := f.put([]byte("blob"))
-	for _, inst := range []string{manifestInstance, manifestInstance + "/sub"} {
+	for _, inst := range []string{manifestInstance, manifestInstance + "/sub", fileInstance, "__zelium_other"} {
 		for name, call := range map[string]func() error{
 			"GetCapabilities": func() error {
 				_, err := rpb.NewCapabilitiesClient(r.conn).GetCapabilities(ctx, &rpb.GetCapabilitiesRequest{InstanceName: inst})
