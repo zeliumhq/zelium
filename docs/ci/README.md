@@ -21,7 +21,7 @@ Helium's own Linux or Windows build.
 flowchart LR
     helium[New Helium release] --> watcher[Release watcher]
     watcher --> warm[Cache warm-up<br/>parallel compile jobs]
-    watcher --> port[zelium moved to<br/>the new Helium]
+    watcher -. optional webhook .-> port[zelium moved to<br/>the new Helium]
     warm --> cache[(Remote cache)]
     port --> build[Release build]
     cache --> build
@@ -33,9 +33,13 @@ flowchart LR
 2. The warm-up compiles the new Helium in many jobs at once and stores the results in the cache.
 3. zelium's patches are moved to the new Helium.
 4. The release build runs on GitHub's own runners, takes nearly all of its compiles from the
-   cache, and packages the result ([builds.md](builds.md)).
+   cache, and packages the result ([builds.md](builds.md)). A smoke test starts every package
+   before anything is published.
 5. The cache server is not trusted: every result is checked, and only results that a `main` build
    of zelium-linux or zelium-windows signed are used ([cache.md](cache.md)).
+
+Use [helium-update.md](helium-update.md) for steps 3 and 4. In warm-only mode the watcher
+stops after dispatching the two warm-ups. Final releases are manual.
 
 ## Where things stand (December 2026)
 
@@ -43,9 +47,11 @@ flowchart LR
 |---|---|
 | Linux release build with the shared cache | works |
 | Linux cache warm-up | works; first run 2026-12-17 |
-| Linux link cache (ThinLTO) with its automatic check | added 2026-12-17, first builds running |
-| Windows release build | being brought up; no Windows release yet |
-| Windows warm-up and link cache | written, not run yet |
-| Release watcher | deployed, switched off |
-| Moving to a new Helium and pre-releasing on its own | planned |
+| Linux link cache (ThinLTO) with its automatic check | development builds only, fresh link for release |
+| Windows release build | x64 installer and portable packages built |
+| Windows warm-up | first run 2026-12-17 (Helium 0.23.3.1) |
+| Windows link cache (ThinLTO) | development builds only, fresh link for release |
+| Smoke test before every release (Linux, Windows) | added 2026-12-18 |
+| Release watcher | warm-only, every 10 minutes |
+| Moving to a new Helium and pre-releasing on its own | webhook off ([playbook](helium-update.md)) |
 | macOS | not started |
