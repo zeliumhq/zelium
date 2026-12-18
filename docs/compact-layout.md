@@ -1,8 +1,8 @@
 # Compact layout
 
-zelium has no toolbar across the top of the window. The app menu, navigation and the address field
-sit at the top of the vertical tab strip, extensions and profile at its foot, and the page takes
-the full height of the window. The window buttons are in the window's corner: in the strip when it
+zelium has no toolbar across the top of the window. The app menu, profile, navigation and the
+address field sit at the top of the vertical tab strip, extensions and workspaces at its foot, and
+the page takes the full height of the window. The window buttons are in the window's corner: in the strip when it
 is on their side, else in a bar that opens above the page. The mockup is
 [`design/compact-layout.html`](../design/compact-layout.html).
 
@@ -20,11 +20,11 @@ The work comes in two steps:
 
 | Part | Height | Contents |
 | --- | --- | --- |
-| First row | 40, 44 with spacious density (`GetBarHeight()`) | app menu and the sidebar button (hides the sidebar) at the window's edge, back, forward and reload at the other end (mirrored with the strip on the right; the window buttons come before the app menu when they are in the strip) |
+| First row | 40, 44 with spacious density (`GetBarHeight()`) | app menu, the sidebar button (hides the sidebar) and the profile at the window's edge, back, forward and reload at the other end (mirrored with the strip on the right; the window buttons come before the app menu when they are in the strip) |
 | Address | 32, or the location bar's own height when that is more (touch UI) | the location bar, inset by the strip's side padding |
 | Gap | 8 | the Essentials grid, when it has tiles, puts its own 6 DIP inset into the gap: the tiles are 8 DIP below the field, not 14, and 8 DIP above the tabs (`kEssentialsTabsGap`) |
 | Essentials and tabs | the rest | as before |
-| Foot | 40, 44 with spacious density (`GetBarHeight()`), at the bottom edge | downloads, extensions, pinned actions from the left; profile at the right; whatever the user drags into its middle, which is empty by default ([`toolbar-zones.md`](toolbar-zones.md)) |
+| Foot | 40, 44 with spacious density (`GetBarHeight()`), at the bottom edge | downloads, extensions, pinned actions from the left; the workspaces' dots in its middle; the workspaces' plus at the right ([`toolbar-zones.md`](toolbar-zones.md)) |
 
 The first row and the foot are bars (`sidebar_metrics.h`): a toolbar button's height,
 `kToolbarButtonHeight` (28 DIP, 32 with spacious density), plus 12 DIP, `GetBarHeight()` (40 DIP,
@@ -91,7 +91,8 @@ In the strip:
 - The first row is the one of Zen, which the user asked for with a screenshot (2026-12-10): the
   app menu and the collapse button at the window's edge, back, forward and reload at the other
   end, above the end of the address field. These are now the defaults of the row's two zones,
-  and the user drags any of them elsewhere (docs/toolbar-zones.md); the app menu and the collapse
+  with the profile button after the collapse button since 2026-12-18, and the user drags any of
+  them elsewhere (docs/toolbar-zones.md); the app menu and the collapse
   button were placed by hand at the edge until 2026-12-11. In the top toolbar back and reload
   never give up their place, and the collapse button goes with Chromium's responsive buttons,
   which in a strip too narrow for the row put the three over the collapse button or hid it: in

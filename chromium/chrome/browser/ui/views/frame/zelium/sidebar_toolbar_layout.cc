@@ -352,8 +352,9 @@ void LayoutSidebarToolbar(ToolbarView& toolbar) {
   // The first row: the far zone is as wide as its items, at the row's end
   // away from the window's edge, and the near zone has what is left but the
   // gap between them, its items at the window's edge. The near zone, which
-  // has the app menu and the collapse button unless the user moved them,
-  // keeps the least room its items need first; the far zone's give way.
+  // has the app menu, the collapse button and the profile unless the user
+  // moved them, keeps the least room its items need first; the far zone's
+  // give way.
   const int row_start = edge.on_right ? padding : edge.margin;
   const int row_end =
       std::max(row_start, width - (edge.on_right ? edge.margin : padding));
@@ -377,9 +378,9 @@ void LayoutSidebarToolbar(ToolbarView& toolbar) {
                    0, std::max(0, row_end - row_start - far_room), bar_height);
   }
 
-  // The row above the foot: its items in the middle, the workspaces' dots
-  // and plus unless the user moved them. Where it would be also when it has
-  // nothing to show, so an item dragged there finds it (ResolveSlot()).
+  // The row above the foot: its items in the middle, none unless the user
+  // dragged some there. Where it would be also when it has nothing to show,
+  // so an item dragged there finds it (ResolveSlot()).
   if (SidebarZone* const above_foot = FindZone(toolbar, Zone::kAboveFoot)) {
     above_foot->SetMainAxisAlignment(views::LayoutAlignment::kCenter);
     const int above_width =
@@ -396,8 +397,8 @@ void LayoutSidebarToolbar(ToolbarView& toolbar) {
   // them. The middle's items move towards the end, off the strip's middle,
   // rather than over the start's, and when the three no longer fit, the
   // start's items give way first, down to the least room they take, then the
-  // middle's: the end zone has the profile. Without anything in the middle
-  // the start zone has all the room up to the end zone's gap.
+  // middle's, and the end zone's last. Without anything in the middle the
+  // start zone has all the room up to the end zone's gap.
   const int foot_left = padding;
   const int foot_right = std::max(foot_left, width - padding);
   const int end_width =

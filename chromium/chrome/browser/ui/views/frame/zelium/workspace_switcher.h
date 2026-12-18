@@ -25,11 +25,12 @@ namespace zelium {
 // The workspaces' switcher, as in Zen: a dot, or the workspace's emoji, for
 // each workspace, the one shown on a plate, and a plus button that creates a
 // workspace. With one workspace the dots are hidden. In the toolbar in the
-// strip they are two of its items, in the row above the foot unless the user
-// dragged them elsewhere (docs/toolbar-zones.md); with the toolbar on top
-// they have a foot of their own. The user hides the plus with the Create
-// Space switch of the side panel's toolbar list (kShowWorkspaceCreatePref);
-// the foot of their own hides while neither shows. See docs/workspaces.md.
+// strip they are two of its items, the dots in the foot's middle and the plus
+// at its end unless the user dragged them elsewhere (docs/toolbar-zones.md);
+// with the toolbar on top they have a foot of their own. The user hides the
+// plus with the Create Space switch of the side panel's toolbar list
+// (kShowWorkspaceCreatePref), and the foot of their own hides while neither
+// shows. See docs/workspaces.md.
 
 // The dots of the window whose strip is `model`.
 std::unique_ptr<views::View> CreateWorkspaceSwitcher(TabStripModel* model);

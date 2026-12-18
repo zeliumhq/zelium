@@ -32,14 +32,14 @@ namespace zelium {
 
 // zelium: in a normal browser window with a vertical tab strip, the toolbar
 // leaves the top of the window and spans the whole strip instead. Its
-// first row holds the app menu and the sidebar toggle at the window's edge
-// and back, forward and reload at its other end, the address field sits below
-// them, and the extensions and profile go to the strip's foot. The page then
-// takes the window's full height; for the window buttons see
-// window_controls.h. The buttons are in six zones, two in the first row,
-// three in the foot (its start, its middle and its end) and one in the row
-// above it, which has the workspaces' dots and plus, and the user drags them
-// from one to another, see
+// first row holds the app menu, the sidebar toggle and the profile at the
+// window's edge and back, forward and reload at its other end, the address
+// field sits below them, and the extensions and the workspaces' dots and plus
+// go to the strip's foot. The page then takes the window's full height; for
+// the window buttons see window_controls.h. The buttons are in six zones, two
+// in the first row, three in the foot (its start, its middle and its end) and
+// one in the row above it, empty by default, and the user drags them from one
+// to another, see
 // docs/toolbar-zones.md. The toolbar keeps all its views, so everything that
 // finds the omnibox or anchors a bubble to a toolbar button keeps working;
 // only where they are placed changes. Other window types keep the toolbar on

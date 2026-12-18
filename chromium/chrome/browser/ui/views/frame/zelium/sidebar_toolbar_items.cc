@@ -390,6 +390,13 @@ void OnPinnedButtonJoined(ToolbarView& toolbar,
   }
 }
 
+// The zone of the workspaces' dots or plus while no list of
+// kToolbarZonesPref names them: the dots in the middle of the foot and the
+// plus at its end, so the foot is one row.
+Zone GetWorkspaceSwitcherHome(const views::View* part) {
+  return IsWorkspaceCreateButton(part) ? Zone::kFootEnd : Zone::kFootCenter;
+}
+
 }  // namespace
 
 std::string GetItemId(ToolbarView& toolbar, const views::View* item) {
@@ -519,10 +526,10 @@ bool AdoptItems(ToolbarView& toolbar) {
         items.push_back({child, Zone::kFootStart});
         break;
       case Slot::kAvatar:
-        items.push_back({child, Zone::kFootEnd});
+        items.push_back({child, Zone::kTopNear});
         break;
       case Slot::kSpaces:
-        items.push_back({child, Zone::kAboveFoot});
+        items.push_back({child, GetWorkspaceSwitcherHome(child)});
         break;
       case Slot::kOwn:
         // The place of an item the toolbar has deleted.
@@ -545,7 +552,7 @@ bool AdoptItems(ToolbarView& toolbar) {
     // With the workspaces' dots and plus, which AddZones() just added.
     for (views::View* const child : toolbar.children()) {
       if (IsWorkspaceSwitcherPart(child)) {
-        items.push_back({child, Zone::kAboveFoot});
+        items.push_back({child, GetWorkspaceSwitcherHome(child)});
       }
     }
   }

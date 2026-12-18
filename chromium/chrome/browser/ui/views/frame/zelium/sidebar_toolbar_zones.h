@@ -49,19 +49,19 @@ namespace zelium::sidebar_toolbar_internal {
 // row: the groups stay apart, as navigation from the rest. A few times the
 // spacing of a zone's items, under half a button.
 inline constexpr int kZoneGap = 12;
-// The row above the foot, with the workspaces' dots and plus by default. It
-// takes room only while it has something to show.
+// The row above the foot, empty by default. It takes room only while it has
+// something to show.
 inline constexpr int kAboveFootHeight = 34;
 
 // The toolbar's buttons are in six zones of the strip: the first row has one
 // at each end; the foot has one at each end and one in its middle; the row
 // above the foot has one, its items in the middle. A button is in the zone
 // the user dragged it to (kToolbarZonesPref), or in the one it has by
-// default: the app menu and the collapse button at the first row's end at the
-// window's edge, back, forward and reload at its other end, the profile at
-// the foot's end, the workspaces' dots and plus above the foot, everything
-// else from the foot's start. The foot's middle has nothing by default. See
-// docs/toolbar-zones.md.
+// default: the app menu, the collapse button and the profile at the first
+// row's end at the window's edge, back, forward and reload at its other end,
+// the workspaces' dots in the foot's middle and their plus at the foot's end,
+// everything else from the foot's start. The row above the foot has nothing
+// by default. See docs/toolbar-zones.md.
 enum class Zone {
   // The first row's end at the window's edge. Its list in the pref goes from
   // the edge, whichever side that is.
