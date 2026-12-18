@@ -29,3 +29,4 @@ zelium/glass.patch
 zelium/wayland-blur.patch
 zelium/window-glass.patch
 zelium/menu-glass.patch
+zelium/compositor-priority.patch
