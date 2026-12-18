@@ -10,6 +10,7 @@
 #include <optional>
 #include <utility>
 
+#include "base/command_line.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback.h"
 #include "base/functional/function_ref.h"
@@ -50,6 +51,7 @@
 #include "ui/gfx/shadow_value.h"
 #include "ui/gfx/skia_paint_util.h"
 #include "ui/views/background.h"
+#include "ui/views/controls/menu/zelium_menu_glass.h"
 #include "ui/views/view.h"
 #include "ui/views/view_observer.h"
 #include "ui/views/view_tracker.h"
@@ -494,7 +496,34 @@ DEFINE_OWNED_UI_CLASS_PROPERTY_KEY(FloatingStripGlass, kFloatingStripGlassKey)
 
 }  // namespace
 
+namespace {
+
+// The menus' query (zelium_menu_glass.h): a menu shown from a browser window,
+// or from a dialog or a menu of one, is frosted while that window's profile
+// has glass on and the compositor blurs behind the menu, or the window's
+// glass is forced (kForceWindowGlassSwitch).
+bool MenuWantsGlass(const views::Widget& owner, bool compositor_blurs) {
+  if (!compositor_blurs && !base::CommandLine::ForCurrentProcess()->HasSwitch(
+                               kForceWindowGlassSwitch)) {
+    return false;
+  }
+  for (const views::Widget* widget = &owner; widget;
+       widget = widget->parent()) {
+    if (const BrowserView* const browser_view =
+            BrowserView::GetBrowserViewForNativeWindow(
+                widget->GetNativeWindow())) {
+      const GlassMaterialWatcher* const watcher =
+          browser_view->GetProperty(kGlassMaterialWatcherKey);
+      return watcher && watcher->material().enabled;
+    }
+  }
+  return false;
+}
+
+}  // namespace
+
 void WatchGlassMaterial(BrowserView& browser_view) {
+  views::SetMenuGlassQuery(&MenuWantsGlass);
   if (!browser_view.GetProperty(kGlassMaterialWatcherKey)) {
     browser_view.SetProperty(
         kGlassMaterialWatcherKey,
