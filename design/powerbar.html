@@ -6,7 +6,7 @@
 <title>Powerbar</title>
 <!--
   zelium: the powerbar, redesigned after Aster's command bar. A 560 DIP card with a 20 DIP radius
-  and a hairline, a 58 DIP field with 20 px text and nothing else in it, and 36 DIP rows inset 8
+  and a hairline, a 48 DIP field with 16 px text and nothing else in it, and 36 DIP rows inset 8
   from the card, each a 12 DIP pill (20 - 8, concentric): favicon and title on the left, the bare
   host on the right. An open tab trades its host for a "Switch to tab" chip only while the row is
   hovered or selected. Fills are neutral, the same as Zen's wash today (kZenHoverAlpha and
@@ -144,13 +144,13 @@
     background: var(--pb-bg); border: 1px solid var(--pb-border); box-shadow: var(--pb-shadow);
     color: var(--pb-text);
   }
-  .pb .field { position: relative; height: 58px; padding: 0 18px; }
+  .pb .field { position: relative; height: 48px; padding: 0 18px; }
   .pb input, .pb .mirror {
-    font-size: 20px; font-weight: 400; letter-spacing: -0.015em; color: var(--pb-text);
+    font-size: 16px; font-weight: 400; letter-spacing: -0.01em; color: var(--pb-text);
     caret-color: var(--pb-text);
   }
   .pb input::placeholder { color: var(--pb-ph); opacity: 1; }
-  .pb .caret { top: 17px; height: 24px; background: var(--pb-text); }
+  .pb .caret { top: 14px; height: 20px; background: var(--pb-text); }
   .pb .rows { padding: 0 8px 8px; gap: 2px; }
   .pb .row {
     height: 36px; padding: 0 10px; border-radius: 12px; gap: 10px;
@@ -409,8 +409,8 @@
     // the same distance from the right; the 8 DIP inset around the pills.
     g.innerHTML =
       '<i style="left:18px"></i><i style="right:18px"></i>' +
-      '<div class="band" style="left:0;top:58px;bottom:0;width:8px"></div>' +
-      '<div class="band" style="right:0;top:58px;bottom:0;width:8px"></div>' +
+      '<div class="band" style="left:0;top:48px;bottom:0;width:8px"></div>' +
+      '<div class="band" style="right:0;top:48px;bottom:0;width:8px"></div>' +
       '<div class="band" style="left:8px;right:8px;bottom:0;height:8px"></div>';
     return g;
   }

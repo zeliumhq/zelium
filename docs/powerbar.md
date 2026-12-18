@@ -123,13 +123,19 @@ whether it is in a card at all, so a toolbar's suggestions are Chromium's in bot
 | --- | --- | --- |
 | Card | 560 DIP wide, radius 20, 1 DIP hairline in the menus' border colour (`ui::kColorMenuBorder`) on the screen's pixels as a menu's card is (`PowerbarPanel::PaintCard()`) | 640 DIP wide, radius 12, no outline |
 | Shadow, in CSS | light `0 14px 48px #00000022, 0 2px 8px #0000000d`; on a dark card `0 20px 64px #00000073, 0 4px 16px #00000038` | `0 24px 80px` at 30% and `0 4px 16px` at 10% under the bubble shadow |
-| Field | the top 58 DIP of the card, 1 DIP inside the hairline, text 20 DIP (`GetPowerbarFieldFont()`), nothing before it but a keyword's chip, text 18 DIP from the card's edges (`FitPowerbarFieldLayout()`) | 48 DIP inset in the card, the toolbar field's text and magnifier, 4 DIP further from its ends |
+| Field | the top 48 DIP of the card, 1 DIP inside the hairline, text 16 DIP (`GetPowerbarFieldFont()`), nothing before it but a keyword's chip, text 18 DIP from the card's edges (`FitPowerbarFieldLayout()`) | 48 DIP inset in the card, the toolbar field's text and magnifier, 4 DIP further from its ends |
 | Rows | 36 DIP and 2 above each, 8 from the card's sides and below the last, highlight radius 12 (concentric with the card) | 38 DIP and 2 above each, the same insets, radius 8 |
 | A site's row | icon 10 DIP into the highlight, title 10 after it at medium weight, the host dimmed at the far end 10 from the highlight's end, at least 16 after the title | the address, a dash and the title, as a toolbar's row |
 | Switch to this tab | at a site's row's far end, in place of the host, while the row is hovered or selected: a chip of text, 22 DIP high, 12 DIP medium, radius 6, a neutral border and no icon | always at the row's far end, Chromium's button with its icon |
 
-- The empty card is 58 + 5 × 38 + 8 = 256 DIP high, in the middle of the window as the classic one
+- The empty card is 48 + 5 × 38 + 8 = 246 DIP high, in the middle of the window as the classic one
   is. "Compact powerbar" shows the field alone in either look.
+- The field's text was Aster's 20 DIP in a 58 DIP field at first. Beside the rows' 14 DIP it
+  read as a heading of its own, and the user asked for it smaller (2026-12-18, "тут прям очень
+  огромный текст в поле ввода, сделай поменьше"). Tried headless at 15, 16 and 17: 15 was the
+  rows' size again, 17 still stood apart. 16 is one step above the rows, the step from body text
+  to a dialog's title in Sonora's scale (1.15 times), and the field shrank with it to the classic
+  field's 48 DIP, which keeps the text centred with the same share of room above and below.
 - The field: `LocationBarView::Update()`, which the powerbar calls as it takes the field and as it
   gives it back, sets the field's font, `Layout()` hides the location icon in the default look and
   lays out the text and anything beside it in a band of 32 DIP in the middle of the field
@@ -492,7 +498,7 @@ window, incognito, closing the window while it is open, RTL, dark theme, an IME,
 - A site can't be removed from the list (upstream has `BlockURL()` for the new tab page's
   tiles; nothing in the popup calls it).
 - The classic look's text is the toolbar field's size; Zen's is larger. The default look's is
-  20 DIP.
+  16 DIP.
 - The placeholder in the toolbar copies the field's size, flex rule and margins when the
   powerbar opens; a setting that changes them while it is open shows at the next opening.
 - A window that stops being the active one closes the powerbar and drops what was typed (the
