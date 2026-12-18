@@ -166,7 +166,17 @@ glass that would cover the glass with the surface's colour, so they stay translu
 
 - Tab rows: `PaintSidebarCard()` and `PaintSidebarRow()` take `on_glass` and leave the wash as it
   is: white at 0x2B (dark) or 0xCC (light) for the active row, black or white at 0x12 for hover.
-  The raised tabs' active card is opaque either way.
+  With the depth effect (`zelium.tab_depth`, on by default) the active row is a raised card of
+  `kColorZeliumSidebarCard`, and over glass that card is a pane of glass itself
+  (`GetGlassDepthCardLook()` in `sidebar_surface.cc`, painted with `PaintFrostedSurface()`): the
+  card's colour at 60% over dark glass, lifted by 10% white, and at 70% over light glass, a sheen
+  of 6% and 22%, a rim of 20% and 60% and a hairline of 22% and 6%. The blurred page shows through
+  it, and the rim and the lighter tint still single it out from the glass and from a row under the
+  pointer. Without the lift a vivid page made the dark card look darker than the glass around it.
+  Its shadow over light glass lies around it only. It takes no backdrop of its own: what it lets
+  through is the glass under it, already blurred. Until 2026-12-18 it stayed the opaque card, a
+  solid grey slab on the dark glass. The active Essentials tile and a split's card with the depth
+  effect are the same card.
 - Essentials tiles: `OverSurface()` in `essentials_tile.cc` leaves their plates, wells, flat fills
   and tinted rims translucent over glass.
 - The sidebar's address field: a white wash, 35% over light glass and 8% over dark, more under the

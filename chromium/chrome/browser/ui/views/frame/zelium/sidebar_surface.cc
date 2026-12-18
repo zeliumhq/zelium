@@ -15,6 +15,7 @@
 #include "chrome/browser/ui/views/frame/contents_container_view.h"
 #include "chrome/browser/ui/views/frame/multi_contents_view.h"
 #include "chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h"
+#include "chrome/browser/ui/views/frame/zelium/glass_material.h"
 #include "chrome/browser/ui/views/frame/zelium/sidebar_hide.h"
 #include "chrome/browser/ui/views/frame/zelium/tab_rows.h"
 #include "chrome/browser/ui/views/frame/zelium/window_corners.h"
@@ -113,12 +114,50 @@ SkColor GetRowFillColor(const ui::ColorProvider& color_provider,
   }
 }
 
+// How much white a dark card takes over glass, where the vivid page under
+// it would otherwise make it look darker than the glass around it.
+constexpr SkAlpha kGlassDepthCardLiftDark = 0x1A;
+
+// The active card of the depth effect over frosted glass: a pane of glass
+// itself, the card's colour translucent over the glass with a sheen, a rim of
+// light and a hairline, so the blurred page shows through it. A dark card
+// lets more through than a light one, whose white would otherwise wash out.
+GlassLook GetGlassDepthCardLook(bool dark) {
+  GlassLook look;
+  look.tint_alpha = dark ? 0x99 : 0xB3;
+  look.sheen_alpha = dark ? 0.06f : 0.22f;
+  look.rim_alpha = dark ? 0.20f : 0.60f;
+  look.hairline_alpha = dark ? 0.22f : 0.06f;
+  return look;
+}
+
 // The active card of the depth effect: its fill with a shadow on a light card,
 // then the highlight or the hairline, all with the card's squircle corners.
+// Over glass it is glass too (GetGlassDepthCardLook()), and its shadow lies
+// only around it, so the shadow does not darken the glass seen through it.
 void PaintDepthCard(gfx::Canvas* canvas,
                     const views::SquircleRect& shape,
-                    SkColor fill) {
+                    SkColor fill,
+                    bool on_glass) {
   const bool dark = color_utils::IsDark(fill);
+  if (on_glass) {
+    if (!dark) {
+      gfx::ScopedCanvas scoped_canvas(canvas);
+      canvas->ClipPath(shape.GetPath(), true, SkClipOp::kDifference);
+      cc::PaintFlags shadow_flags;
+      shadow_flags.setAntiAlias(true);
+      shadow_flags.setColor(fill);
+      shadow_flags.setLooper(gfx::CreateShadowDrawLooper(
+          {gfx::ShadowValue(gfx::Vector2d(0, 1), 2, kDepthShadowLight)}));
+      shape.Draw(*canvas, shadow_flags);
+    }
+    const SkColor tint =
+        dark ? color_utils::AlphaBlend(SK_ColorWHITE, fill,
+                                       kGlassDepthCardLiftDark)
+             : fill;
+    PaintFrostedSurface(*canvas, shape, tint, GetGlassDepthCardLook(dark));
+    return;
+  }
   cc::PaintFlags fill_flags;
   fill_flags.setAntiAlias(true);
   fill_flags.setColor(fill);
@@ -513,7 +552,7 @@ void PaintSidebarCard(gfx::Canvas* canvas,
   // tab's clip path (VerticalTabStyleViews::GetPath()) has them.
   const views::SquircleRect squircle(shape);
   if (!UsesFlatTabRows() && state == SidebarRowState::kActive) {
-    PaintDepthCard(canvas, squircle, fill);
+    PaintDepthCard(canvas, squircle, fill, on_glass);
     return;
   }
   cc::PaintFlags flags;
