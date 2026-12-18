@@ -312,7 +312,8 @@ components.
 - The sidebar card clips its layer to what is seen of it as it slides
   (`SetClipLayerToVisibleBounds()`); the backdrop is clipped with it.
 - The card moves on every frame of its slide: only a new size gives it a new backdrop shape
-  (`FloatingStripGlass::OnViewBoundsChanged()`).
+  (`FloatingStripGlass::OnViewBoundsChanged()`). Docking into a window of glass, it takes a new one
+  on every frame, the part of it over the pages (below).
 - Nothing changes visibility in `Layout()`; `RestackBrowserOverlays()` is untouched.
 
 
@@ -419,6 +420,15 @@ follow the corners and no shadow is painted inside the window.
   a window of glass outside the views that are glass of their own.
 - The docked strip has no backdrop of its own: what is behind it is the desktop, blurred by the
   compositor.
+- A sidebar put back from its card stays a floating card until it docks
+  (`GetSidebarCardMorph()`, sidebar-hide.md), and the page makes room under it as it grows. Over
+  that room the card's own backdrop would blur the window's translucent glass and tint it again,
+  nearly opaque, so the desktop showed only once the strip docked, in one frame. While it docks
+  into a window of glass, its layer blurs and its tint covers only the part of the card that still
+  lies over a page card (`GetDockingCardGlass()`, `GetPageCards()`), and its sheen, rim and
+  hairline fade with `GetSidebarCardLook()`. The window's glass shows in the room the page leaves as
+  the page leaves it. The card follows the pages' bounds as well as its own, since the pages are
+  laid out after it.
 - The row of window controls that slides over the page (frameless.md) frosts the page under it as
   the floating sidebar does (`UpdateGlassOverPage()`): its layer blurs the part of the page cards
   under its row, which it tints, with a hairline along the row's lower edge. Beside the cards it
