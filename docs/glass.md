@@ -169,7 +169,11 @@ glass that would cover the glass with the surface's colour, so they stay translu
   and tinted rims translucent over glass.
 - The sidebar's address field: a white wash, 35% over light glass and 8% over dark, more under the
   pointer (`GetGlassFieldWash()`); opaque again while the popup is open. The powerbar's field is
-  transparent over its glass card, as it was the card's colour before. Its fill is taken when the
+  transparent over its glass card, as it was the card's colour before, in both looks: the default
+  look's background with the card's top corners (`HasPowerbarFieldLook()`) takes the same colour.
+  Until 2026-12-18 that one, which came with the Aster look after the glass, stayed opaque: a dark
+  slab over a dark glass card (the user, "павербар с ликвидглассом на темной теме это просто
+  пиздец"). Its fill is taken when the
   field's theme, bounds or focus change; the floating card has the field take it again as it
   starts or stops floating.
 - The powerbar's rows and the preview's items: the row washes, from `GetGlassRowWash()`.
