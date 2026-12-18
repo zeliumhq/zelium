@@ -144,7 +144,7 @@ diff --git a/ui/views/controls/menu/menu_scroll_view_container.cc b/ui/views/con
  #include "ui/views/zelium_squircle.h"
  
  #if BUILDFLAG(IS_CHROMEOS)
-@@ -118,7 +120,16 @@
+@@ -115,7 +117,16 @@ class MenuCardBackground : public Background {
      cc::PaintFlags flags;
      flags.setAntiAlias(true);
      flags.setStyle(cc::PaintFlags::kFill_Style);
@@ -159,10 +159,10 @@ diff --git a/ui/views/controls/menu/menu_scroll_view_container.cc b/ui/views/con
 +                                                     kMenuGlassFillOpacity)));
 +    }
 +    flags.setColor(fill_color);
-     shape.Draw(*canvas->sk_canvas(), flags);
+     canvas->sk_canvas()->drawRRect(SkRRect(gfx::RRectF(bounds, corners)),
+                                    flags);
  
-     const float hairline = std::max(std::ceil(scale - 0.5f), 1.f);
-@@ -772,6 +783,28 @@
+@@ -777,6 +788,30 @@ void MenuScrollViewContainer::OnBoundsChanged(
          any_scroll_button_visible ? 0
                                    : background_rounded_corners_.lower_right());
    }
@@ -181,13 +181,15 @@ diff --git a/ui/views/controls/menu/menu_scroll_view_container.cc b/ui/views/con
 +    return;
 +  }
 +  // The card MenuCardBackground paints, inside the bubble border's shadow.
++  // Its corners are circles in every corner style (docs/squircles.md).
 +  gfx::RectF card(GetLocalBounds());
 +  card.Inset(gfx::InsetsF(GetBorder()->GetInsets()));
 +  gfx::Point origin;
 +  View::ConvertPointToWidget(this, &origin);
 +  card.Offset(origin.x(), origin.y());
-+  SetMenuBlurRegion(*widget,
-+                    SquircleRect(card, background_rounded_corners_).GetPath());
++  SetMenuBlurRegion(
++      *widget,
++      SkPath::RRect(SkRRect(gfx::RRectF(card, background_rounded_corners_))));
  }
  
  void MenuScrollViewContainer::DidScrollToTop() {

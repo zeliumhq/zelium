@@ -288,10 +288,10 @@ comes from the compositor, as the window's glass does:
   (`kMenuGlassFillOpacity`). The hairline, the rows' washes (already translucent) and the text keep
   their colours.
 - `MenuScrollViewContainer` gives the popup's surface the card's outline as its blur region
-  (`views::SetMenuBlurRegion()`): the squircle inside the bubble border's shadow, as the DIP whose
-  middles lie in it, so the shadow and the corners outside the curve stay unblurred. It does so as
-  it joins a widget (a menu shown again at the same size gets no new bounds) and whenever its
-  bounds change.
+  (`views::SetMenuBlurRegion()`): the card's rounded rect inside the bubble border's shadow, as
+  the DIP whose middles lie in it, so the shadow and the corners outside the curve stay
+  unblurred. It does so as it joins a widget (a menu shown again at the same size gets no new
+  bounds) and whenever its bounds change.
 - The surface gets that region only once the menu has faded in. Chromium fades a translucent
   menu's window in over 150 ms and out again (wm's FADE visibility animation), and the compositor
   blurs at full strength from the first frame that carries a region: the protocol has no strength

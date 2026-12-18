@@ -9,6 +9,7 @@
 #include <memory>
 
 #include "third_party/skia/include/core/SkPath.h"
+#include "ui/base/class_property.h"
 #include "ui/color/color_variant.h"
 #include "ui/gfx/geometry/rect_f.h"
 #include "ui/gfx/geometry/rounded_corners_f.h"
@@ -149,6 +150,10 @@ class VIEWS_EXPORT SquircleRect {
   // superellipse parameter it is drawn with, 1 for a circular corner.
   std::array<float, 4> parameters_ = {1.0f, 1.0f, 1.0f, 1.0f};
 };
+
+// Set on a view whose BubbleBorder keeps Chromium's circular corners in every
+// corner style, as a menu's does around its round card (docs/squircles.md).
+VIEWS_EXPORT extern const ui::ClassProperty<bool>* const kCircularCornersKey;
 
 // Draws `rect` with corners of `radius` in the corner style in force, moved
 // in by `inset` (for a stroke, half its width) after its corners were made.

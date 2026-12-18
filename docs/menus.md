@@ -29,7 +29,8 @@ GPUI rounds them to whole pixels. `MenuConfig::InitPlatform()` (`menu_config_lin
   between rows
 - an icon is 14 DIP, 8 DIP in from the row's edge, with 7 DIP to the label
 - a row's hover fill is rounded at 6 DIP, the card's 10 less the 4 DIP the rows stand inside its
-  edge, so the two curves are concentric, as Sonora's `tucked()` radius is
+  edge, so the two curves are concentric, as Sonora's `tucked()` radius is. Both corners are
+  circles in either corner style, as Sonora's are ([squircles](squircles.md#left-round))
 - a separator is a 1 DIP line in the hairline's colour with 3 DIP above it and 4 below, inset
   8 DIP from the row's sides, so it lines up with the icons
 - the ink of a submenu's arrow, a check and a shortcut ends about 9 DIP from the row's edge, as
