@@ -19,3 +19,4 @@ zelium/leveldb-cache-oversized.patch
 zelium/extension-memory-reducer.patch
 zelium/surface-sync.patch
 zelium/frozen-websockets.patch
+zelium/ublock-sorted-files.patch

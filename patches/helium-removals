@@ -209,6 +209,9 @@ zelium/tab-ux.patch chrome/browser/ui/tabs/tab_menu_model.cc
     tab_strip_->IsTabInForeground(tab_strip_->GetIndexOfTab(context_tab_ptr))
     tabs::TabInterface* tab = handle.Get();
     will_mute_tab ? IDS_TAB_CXMENU_SOUND_MUTE_TAB
+zelium/ublock-sorted-files.patch third_party/ublock/generate_file_list.py
+    for filename in filenames:
+    for root, _, filenames in os.walk(ublock_src):
 zelium/webui-design.patch chrome/browser/resources/settings/appearance_page/appearance_behavior_page.html
     label="$i18n{verticalCollapseShortcut}">
 zelium/webui-design.patch chrome/browser/resources/settings/appearance_page/appearance_page_index.html.ts

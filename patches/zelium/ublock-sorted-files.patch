@@ -1,0 +1,19 @@
+diff --git a/third_party/ublock/generate_file_list.py b/third_party/ublock/generate_file_list.py
+--- a/third_party/ublock/generate_file_list.py
++++ b/third_party/ublock/generate_file_list.py
+@@ -30,8 +30,13 @@
+ files = []
+ compressed_assets = ET.Element('grit-part')
+ 
+-for root, _, filenames in os.walk(ublock_src):
+-  for filename in filenames:
++# zelium: in a fixed order. grit numbers these files in the order they are
++# listed, and os.walk lists them in the order the file system keeps them, which
++# differs from one machine to the next: resources.pak and the resource map in
++# the binary then came out different for the same source.
++for root, dirnames, filenames in os.walk(ublock_src):
++  dirnames.sort()
++  for filename in sorted(filenames):
+     path = Path(root) / filename
+     relative = path.relative_to(ublock_src).as_posix()
+     if any(fnmatchcase(relative, pattern) for pattern in EXCLUDED_FILES):
