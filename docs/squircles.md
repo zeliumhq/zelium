@@ -189,21 +189,37 @@ Left alone:
 
 ## The page card
 
-The page is a web contents in a `NativeViewHost`. Its layer clips it with rounded corners, which
-`ui::Layer` only draws as circles. `ApplySquircleMask()` (`zelium_squircle_mask.{h,cc}`) gives the
-layer a mask layer instead: a `ui::LayerTextured` as large as the layer that paints its
+A web contents is in a `NativeViewHost`, whose native view's layer clips it with rounded corners,
+which `ui::Layer` only draws as circles. `ApplySquircleMask()` (`zelium_squircle_mask.{h,cc}`)
+gives the layer a mask layer instead: a `ui::LayerTextured` as large as the layer that paints its
 `SquircleRect` in black, and the layer keeps no rounded corners of its own.
 `NativeViewHostAura::ApplyRoundedCorners()` calls it for every host whose corners are exact (not
-`kNativeViewHostFastRoundedCornersKey`), so the page card, the side panel's web views and the
-omnibox popup's WebUI all get it.
+`kNativeViewHostFastRoundedCornersKey`), so the side panel's web views and the omnibox popup's
+WebUI get it.
 
-- The mask is a property of the host, `views::SquircleMask`. It repaints only when the layer's
-  size, the radii or the corner style change. `SetMaskLayer()` hands it the layer's device scale
-  factor.
-- In the Round style, under 6 DIP and for a pill the mask is destroyed, and the layer gets its
-  circular corners back. `NativeViewDetaching()` destroys it with the native view it was on.
-- `CornerStyleWatcher::Update()` (`corner_style.cc`) sets every host's radii again
-  (`RefreshNativeViewCorners()`), so the page switches between the two styles live.
+The page card's page has no corners of its own: it takes those of `ContentsWebView`'s layer, the
+solid layer of the background that shows where the page has no frame yet, which the page's layer
+is in (`NativeViewHostAura::AttachNativeView()` adds it to the host's layer, a child of the web
+view's). `ContentsWebView::SetBackgroundRadii()` gives that layer a mask through
+`ApplySquircleMaskToOwnLayer()`, which follows the layer as the view is resized, or in the Round
+style circular corners that are not fast rounded corners, and `ContentsContainerView` gives the
+page none. One clip for both: clipped each on its own, each edge pixel of the page let the
+background show through, by up to a quarter where the two covered half of it. Until 2026-12-18
+the background had a fast rounded corner of the card's radius, a circle, which a squircle lies
+inside, under a page with a mask of its own: on glass the page's corners had a white rim (the
+user's screenshot, "что здесь за белая залупа на rounded frame?"), and in the Round style a
+fainter one.
+
+- The mask is a property of the view that owns it (the host, or the web view),
+  `views::SquircleMask`. It repaints only when the layer's size, the radii or the corner style
+  change. `SetMaskLayer()` hands it the layer's device scale factor.
+- In the Round style, under 6 DIP and for a pill the layer gets circular corners of its own
+  instead. `NativeViewDetaching()` destroys a host's mask with the native view it was on.
+- `CornerStyleWatcher::Update()` (`corner_style.cc`) sets every host's radii again and repaints
+  the web view's mask (`RefreshNativeViewCorners()`), so the page switches between the two styles
+  live.
+- The scrim over the page while a tab-modal dialog is open takes the card's shape the same way
+  (`ScrimView::SetRoundedCorners()`).
 
 What is drawn around the page takes the same `SquircleRect(card, radius)`, so no corner shows a
 gap:

@@ -34,8 +34,26 @@ VIEWS_EXPORT gfx::RoundedCornersF ApplySquircleMask(
     ui::Layer& layer,
     const gfx::RoundedCornersF& radii);
 
-// Takes the mask of ApplySquircleMask() off the layer it is on, as `owner`
-// gives the layer up.
+// Gives `view`'s own layer, and with it the layers in it, the corners `radii`
+// in the corner style in force. As ApplySquircleMask(), but the mask, owned
+// by `view`, follows the layer as it is resized; a recreated layer takes it
+// at its next bounds.
+//
+// For one clip round a layer and what is in it, as the page card's
+// background and the page in it take (ContentsWebView::SetBackgroundRadii()):
+// clipped each on its own, each edge pixel of the page lets the background
+// show through, by up to a quarter where the two cover half of it, and the
+// corners of a page over a white background get a bright rim.
+VIEWS_EXPORT void ApplySquircleMaskToOwnLayer(
+    View& view,
+    const gfx::RoundedCornersF& radii);
+
+// Repaints the mask ApplySquircleMaskToOwnLayer() gave `view`, if any, in the
+// corner style in force.
+VIEWS_EXPORT void RefreshSquircleMask(View& view);
+
+// Takes the mask of ApplySquircleMask() or ApplySquircleMaskToOwnLayer() off
+// the layer it is on, as `owner` gives the layer up.
 VIEWS_EXPORT void ClearSquircleMask(View& owner);
 
 }  // namespace views

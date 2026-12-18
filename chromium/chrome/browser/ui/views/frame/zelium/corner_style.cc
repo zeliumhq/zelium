@@ -22,6 +22,7 @@
 #include "ui/views/view_utils.h"
 #include "ui/views/widget/widget.h"
 #include "ui/views/zelium_squircle.h"
+#include "ui/views/zelium_squircle_mask.h"
 
 namespace zelium {
 
@@ -43,7 +44,9 @@ bool ReadUsesSquircles(const PrefService& prefs) {
 // Has the native views in `view`, the pages above all, take their corners
 // again: a squircle corner through a mask, a circular one as their layer's
 // own (views::ApplySquircleMask(), NativeViewHostAura::ApplyRoundedCorners()).
+// A view whose own layer has a mask, the page's background, repaints it.
 void RefreshNativeViewCorners(views::View& view) {
+  views::RefreshSquircleMask(view);
   if (auto* const host = views::AsViewClass<views::NativeViewHost>(&view);
       host && host->native_view()) {
     host->SetNativeViewCornerRadii(host->GetNativeViewCornerRadii());
