@@ -4429,7 +4429,7 @@ index 81d33bf..ae4bc97 100644
    --paper-ripple-opacity: 1;
    color: var(--cr-toggle-unchecked-ripple-color);
    height: var(--cr-toggle-ripple-diameter);
-@@ -208,3 +194,72 @@
+@@ -208,3 +194,75 @@
    right: 50%;
    transform: translate(50%, -50%);
  }
@@ -4491,17 +4491,66 @@ index 81d33bf..ae4bc97 100644
 +  --zl-toggle-dir_: -1;
 +}
 +
-+/* The knob slides only under the pointer or the keyboard's focus, so a switch
-+ * a page shows already on is drawn on at once. */
++/* The knob slides only under the pointer, under the keyboard's focus or when
++ * the user flips the switch from its row (`user-flipped_`, set in
++ * cr_toggle.ts), so a switch a page shows already on is drawn on at once. */
 +:host(:hover) #bar,
-+:host(:focus-visible) #bar {
++:host(:focus-visible) #bar,
++:host([user-flipped_]) #bar {
 +  transition: background-color 120ms;
 +}
 +
 +:host(:hover) #knob,
-+:host(:focus-visible) #knob {
++:host(:focus-visible) #knob,
++:host([user-flipped_]) #knob {
 +  transition: transform 120ms, background-color 120ms;
 +}
+diff --git a/ui/webui/resources/cr_elements/cr_toggle/cr_toggle.ts b/ui/webui/resources/cr_elements/cr_toggle/cr_toggle.ts
+--- a/ui/webui/resources/cr_elements/cr_toggle/cr_toggle.ts
++++ b/ui/webui/resources/cr_elements/cr_toggle/cr_toggle.ts
+@@ -25,6 +25,24 @@
+ 
+ const CrToggleElementBase = CrRippleMixin(CrLitElement);
+ 
++/**
++ * zelium: the last click or key event the user made in this document. A
++ * switch whose state changes while that event is still being dispatched was
++ * flipped by the user, whether on the switch itself or on the row around it.
++ */
++let lastUserInput: Event|null = null;
++for (const type of ['click', 'keydown', 'keyup']) {
++  window.addEventListener(type, (e: Event) => {
++    if (e.isTrusted) {
++      lastUserInput = e;
++    }
++  }, {capture: true, passive: true});
++}
++
++function isUserInputDispatching(): boolean {
++  return !!lastUserInput && lastUserInput.eventPhase !== Event.NONE;
++}
++
+ export interface CrToggleElement {
+   $: {
+     knob: HTMLElement,
+@@ -95,6 +113,17 @@
+     };
+   }
+ 
++  override willUpdate(changedProperties: PropertyValues<this>) {
++    super.willUpdate(changedProperties);
++
++    // zelium: `user-flipped_` lets the knob slide. A state set by the page,
++    // such as a pref that loads after the switch is drawn, jumps into place.
++    if (changedProperties.has('checked')) {
++      this.toggleAttribute(
++          'user-flipped_', this.hasUpdated && isUserInputDispatching());
++    }
++  }
++
+   override firstUpdated() {
+     if (!this.hasAttribute('role')) {
+       this.setAttribute('role', 'switch');
 diff --git a/ui/webui/resources/cr_elements/cr_toolbar/cr_toolbar.css b/ui/webui/resources/cr_elements/cr_toolbar/cr_toolbar.css
 index 6ee0769..bac2f59 100644
 --- a/ui/webui/resources/cr_elements/cr_toolbar/cr_toolbar.css
