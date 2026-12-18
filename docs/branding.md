@@ -50,8 +50,21 @@ The Start menu tiles, `branding/win/Logo.png` (600 px, the 150 px tile at 400%) 
 as large as Chromium's logo is on its own tiles; Windows puts them on Chromium's tile colour,
 #5F6368. The small one is the small drawing: the icon on it is 30 to 47 px.
 
+The installer's welcome and finish pages have a side panel, where NSIS would put its own picture.
+`branding/win/installer/wizard_<scale>.bmp` fills it with the flower without its tile on the
+tile's graphite (#202020 to #0C0C0C, the panel's height), the discs at half the icon's opacity,
+and behind it the six circles again, 2.7 times larger, as faint hairlines (white at 6%) running
+off the panel's edges. The user took it on 2026-12-18 over a light panel with the app icon on
+it, which read as a sticker. The panel is 109 × 193 dialog units, so its size follows the dialog font:
+164 × 314 px at 100%, but 191 × 386 at 125%, a narrower shape. NSIS stretches the picture to the
+panel, so there is one for each scale from 100 to 300%, at the panel's size there as measured in
+the installer under Wine, and zelium-windows' `installer/zelium.nsi` puts the one for the screen's
+scale in place of MUI's. Under Wine each is drawn pixel for pixel; Windows' own dialog font may be
+a pixel off, which the stretch absorbs. They are 24-bit BMPs, which NSIS's pages load.
+
 zelium-windows runs `scripts/apply_branding.py` after helium-windows' resources, as zelium-linux
-does after Helium's.
+does after Helium's; the installer's panels go beside the exe's icon in the tree, where its
+packaging finds them.
 
 ## Files
 

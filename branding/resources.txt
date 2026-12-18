@@ -36,6 +36,17 @@ win/document.ico chrome/app/theme/chromium/win/chromium_pdf.ico
 win/Logo.png chrome/app/theme/chromium/win/tiles/Logo.png
 win/SmallLogo.png chrome/app/theme/chromium/win/tiles/SmallLogo.png
 
+# Windows: the side panel of the installer's welcome and finish pages, one for each scale, which
+# zelium-windows' installer takes from beside the exe's icon. Chromium has none of these.
+win/installer/wizard_100.bmp chrome/app/theme/chromium/win/zelium_wizard_100.bmp
+win/installer/wizard_125.bmp chrome/app/theme/chromium/win/zelium_wizard_125.bmp
+win/installer/wizard_150.bmp chrome/app/theme/chromium/win/zelium_wizard_150.bmp
+win/installer/wizard_175.bmp chrome/app/theme/chromium/win/zelium_wizard_175.bmp
+win/installer/wizard_200.bmp chrome/app/theme/chromium/win/zelium_wizard_200.bmp
+win/installer/wizard_225.bmp chrome/app/theme/chromium/win/zelium_wizard_225.bmp
+win/installer/wizard_250.bmp chrome/app/theme/chromium/win/zelium_wizard_250.bmp
+win/installer/wizard_300.bmp chrome/app/theme/chromium/win/zelium_wizard_300.bmp
+
 # The flat mark: the tray icon, the new tab page's favicon and the vector icons.
 png/product_logo_22_mono.png chrome/app/theme/chromium/product_logo_22_mono.png
 png/favicon_ntp_16.png chrome/app/theme/default_100_percent/common/favicon_ntp.png

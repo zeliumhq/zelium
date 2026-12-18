@@ -7,7 +7,8 @@ opening is cut out of the middle. The app icon puts it on a graphite tile over t
 the six circles, drawn as hairlines; the half of each petal turned from the light is a shade darker.
 Small sizes (up to 40 px) drop the hairlines and the shading and draw the flower larger, on a darker
 tile with a fainter rim, so the tile's edge holds on a panel, light or dark. Windows also gets the
-icon as an .ico, a document icon for the files it opens and its Start menu tiles.
+icon as an .ico, a document icon for the files it opens, its Start menu tiles and the side panel of
+its installer's welcome and finish pages.
 
     gen.py              writes svg/ and icon/ (no dependencies)
     gen.py --png        also renders png/ with resvg (`nix shell nixpkgs#resvg`); the wordmark
@@ -20,6 +21,7 @@ import shutil
 import struct
 import subprocess
 import tempfile
+import zlib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -221,6 +223,100 @@ def tile_logo(canvas, size, small):
     return svg(*placed_icon(offset, offset, size, small), size=canvas, view=canvas)
 
 
+# The side panel of the Windows installer's welcome and finish pages (zelium-windows'
+# installer/zelium.nsi): the flower without its tile on the tile's graphite, which runs the panel's
+# height, and the six circles again, WIZARD_ECHO times larger and fainter, running off its edges.
+# The panel is 109 x 193 dialog units, so its size in pixels follows the dialog font, not the scale
+# alone, and its shape changes with it; NSIS stretches the picture to it. So each scale gets a
+# picture of its own, of the panel's size there (as measured in the installer under Wine, whose
+# dialog font has Windows' metrics to a pixel or so), and the installer takes the one for the
+# screen's scale. The drawing grows with the panel's width and keeps its place in the height.
+WIZARD_SIZES = {100: (164, 314), 125: (191, 386), 150: (245, 458), 175: (273, 555),
+                200: (327, 603), 225: (382, 700), 250: (409, 796), 300: (491, 941)}
+WIZARD_FLOWER, WIZARD_CY = 0.44, 146 / 314  # the flower's scale at 100%, its centre's height
+WIZARD_DISC_OPACITY = 0.07  # half the icon's: the discs fill a larger part of a darker field
+WIZARD_ECHO, WIZARD_ECHO_OPACITY = 2.7, 0.06
+
+
+def wizard(scale=100):
+    """The installer's side panel at scale, with the hairlines a pixel wide at 100%."""
+    width, height = WIZARD_SIZES[scale]
+    k = width / WIZARD_SIZES[100][0]
+    cx, cy, s = width / 2, height * WIZARD_CY, WIZARD_FLOWER * k
+    echo = s * WIZARD_ECHO
+
+    def placed(scale):
+        return f'translate({f(cx - C * scale)} {f(cy - C * scale)}) scale({f(scale)})'
+
+    defs = [gradient('bg', zip((0, 0.5, 1), TILE_BG), 0, height),
+            gradient('mark', ((0, '#FAFAFA'), (1, '#E0E0E0')), 38, 218),
+            gradient('shade', ((0, '#E4E4E4'), (1, '#CACACA')), 38, 218),
+            # The flower's hairlines stay out of the opening, as on the icon.
+            f'<clipPath id="open"><path clip-rule="evenodd" d="M -256 -256 H 512 V 512 H -256 Z '
+            f'{opening_svg()}"/></clipPath>']
+    body = [f'<rect width="{width}" height="{height}" fill="url(#bg)"/>',
+            f'<g transform="{placed(echo)}" stroke="#FFFFFF" '
+            f'stroke-opacity="{WIZARD_ECHO_OPACITY}" stroke-width="{f(k / echo)}">'
+            f'{circles_svg()}</g>',
+            f'<g transform="{placed(s)}">',
+            f'<path d="{discs_svg()}" fill="#FFFFFF" fill-opacity="{WIZARD_DISC_OPACITY}" '
+            'fill-rule="evenodd"/>',
+            f'<g clip-path="url(#open)" stroke="#FFFFFF" stroke-opacity="0.14" '
+            f'stroke-width="{f(k / s)}">{circles_svg()}</g>',
+            f'<path d="{petals_svg()}" fill="url(#mark)"/>',
+            f'<path d="{shade_svg()}" fill="url(#shade)"/>', '</g>']
+    return (f'<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" '
+            'fill="none" xmlns="http://www.w3.org/2000/svg">\n<defs>\n' + '\n'.join(defs) +
+            '\n</defs>\n' + '\n'.join(body) + '\n</svg>\n')
+
+
+def png_pixels(data):
+    """The width, height and RGBA rows of a PNG as resvg writes it (8-bit RGBA, not interlaced)."""
+    pos, idat = 8, []
+    while pos < len(data):
+        length, kind = struct.unpack('>I4s', data[pos:pos + 8])
+        chunk = data[pos + 8:pos + 8 + length]
+        if kind == b'IHDR':
+            width, height, depth, color, _, _, interlace = struct.unpack('>IIBBBBB', chunk)
+            if (depth, color, interlace) != (8, 6, 0):
+                raise ValueError(f'not an 8-bit RGBA PNG: depth {depth}, colour type {color}')
+        elif kind == b'IDAT':
+            idat.append(chunk)
+        pos += 12 + length
+    raw, stride, rows, prior = zlib.decompress(b''.join(idat)), width * 4, [], bytearray(width * 4)
+    for y in range(height):
+        start = y * (stride + 1)
+        kind, line = raw[start], bytearray(raw[start + 1:start + 1 + stride])
+        for i in range(stride):
+            a = line[i - 4] if i >= 4 else 0
+            b, c = prior[i], prior[i - 4] if i >= 4 else 0
+            if kind == 1:
+                line[i] = (line[i] + a) & 0xFF
+            elif kind == 2:
+                line[i] = (line[i] + b) & 0xFF
+            elif kind == 3:
+                line[i] = (line[i] + (a + b) // 2) & 0xFF
+            elif kind == 4:
+                pa, pb, pc = abs(b - c), abs(a - c), abs(a + b - 2 * c)
+                line[i] = (line[i] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 0xFF
+            elif kind:
+                raise ValueError(f'PNG row {y}: unknown filter {kind}')
+        rows.append(line)
+        prior = line
+    return width, height, rows
+
+
+def bmp(width, height, rows):
+    """A 24-bit BMP of opaque RGBA rows, as NSIS's pages load it (LoadImage takes no PNG)."""
+    pad = (4 - width * 3 % 4) % 4
+    def bgr(row):
+        return bytes(b for i in range(0, width * 4, 4) for b in (row[i + 2], row[i + 1], row[i]))
+
+    pixels = b''.join(bgr(row) + b'\0' * pad for row in reversed(rows))
+    header = struct.pack('<IiiHHIIiiII', 40, width, height, 1, 24, 0, len(pixels), 3780, 3780, 0, 0)
+    return struct.pack('<2sIHHI', b'BM', 14 + len(header) + len(pixels), 0, 0, 54) + header + pixels
+
+
 def svg(defs, body, size=256, view=256):
     return (f'<svg width="{size}" height="{size}" viewBox="0 0 {view} {view}" fill="none" '
             f'xmlns="http://www.w3.org/2000/svg">\n<defs>\n{defs}\n</defs>\n{body}\n</svg>\n')
@@ -340,6 +436,7 @@ def write_sources():
         'svg/wordmark-white.svg': wordmark('#FFFFFF'),
         'icon/product_logo.icon': mono_icon(),
         'icon/product_logo_color.icon': color_icon(),
+        'svg/wizard.svg': wizard(),
     }
     for name, canvas, size, small in TILES:
         files[f'svg/tile-{Path(name).stem}.svg'] = tile_logo(canvas, size, small)
@@ -367,6 +464,18 @@ def write_ico(out, drawing):
     (HERE / out).write_bytes(ico(images))
 
 
+def write_wizard():
+    (HERE / 'win/installer').mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        for scale, (width, height) in WIZARD_SIZES.items():
+            source, png = Path(tmp) / f'{scale}.svg', Path(tmp) / f'{scale}.png'
+            source.write_text(wizard(scale), encoding='utf-8')
+            subprocess.run(['resvg', '-w', str(width), '-h', str(height), str(source), str(png)],
+                           check=True)
+            picture = bmp(*png_pixels(png.read_bytes()))
+            (HERE / f'win/installer/wizard_{scale}.bmp').write_bytes(picture)
+
+
 def icon_drawing(size):
     return 'svg/icon-small.svg' if size <= SMALL_MAX else 'svg/icon.svg'
 
@@ -382,6 +491,7 @@ def write_pngs(fonts):
     write_ico('win/document.ico', document)
     for name, canvas, _, _ in TILES:
         render(f'svg/tile-{Path(name).stem}.svg', name, canvas)
+    write_wizard()
     render('svg/mono-22.svg', 'png/product_logo_22_mono.png', 22)
     render('svg/favicon-16.svg', 'png/favicon_ntp_16.png', 16)
     render('svg/favicon-32.svg', 'png/favicon_ntp_32.png', 32)
