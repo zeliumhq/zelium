@@ -516,10 +516,17 @@ void PowerbarPanel::UpdateGlass() {
   if (!color_provider) {
     return;
   }
+  const SkColor surface =
+      color_provider->GetColor(kColorOmniboxResultsBackground);
   glass_look_ = UpdateFrostedGlass(
       *this,
       views::SquircleRect(gfx::RectF(GetPanelBounds()), GetRadius()).GetPath(),
-      color_provider->GetColor(kColorOmniboxResultsBackground));
+      surface);
+  // The suggestions are read off the glass: a denser tint keeps the page's
+  // colours out of the way of their text (docs/glass.md).
+  if (glass_look_) {
+    MakeGlassDense(*glass_look_, surface);
+  }
 }
 
 gfx::Transform PowerbarPanel::GetAwayTransform() const {

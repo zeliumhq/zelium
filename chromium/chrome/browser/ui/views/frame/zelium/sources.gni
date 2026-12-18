@@ -37,6 +37,7 @@ zelium_frame_headers = [
   "zelium/hooks/opaque_browser_frame_view_hooks.h",
   "zelium/hooks/tab_view_vertical_layout_hooks.h",
   "zelium/hooks/themed_background_hooks.h",
+  "zelium/hooks/toolbar_button_hooks.h",
   "zelium/hooks/toolbar_view_hooks.h",
   "zelium/hooks/vertical_new_tab_button_hooks.h",
   "zelium/hooks/vertical_tab_strip_region_view_hooks.h",

@@ -7,6 +7,7 @@
 
 #include <optional>
 
+#include "base/functional/callback_forward.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "ui/gfx/shadow_value.h"
 
@@ -110,6 +111,33 @@ std::optional<GlassLook> UpdateFrostedGlass(views::View& view,
 // has taken its backdrop again: as the theme changes, a view's children take
 // their colours before it does.
 bool IsOnFrostedGlass(const views::View& view);
+
+// Makes `look` the glass of a surface the eye reads off for a while, as the
+// powerbar's list of suggestions: the same blur under a denser tint, 13%
+// more over a light surface and 14% over a dark one, as Arc's command bar
+// has more of its colour than its sidebar.
+void MakeGlassDense(GlassLook& look, SkColor surface);
+
+// The opacity a muted foreground that is `opacity` over an opaque surface,
+// such as the "New Tab" row and a workspace's name, has in `view`: more over
+// frosted glass (IsOnFrostedGlass()), where the page shows through and takes
+// the contrast a faded foreground keeps over a flat surface. Over glass the
+// foreground keeps 40% of its fade.
+float GetMutedOpacity(const views::View& view, float opacity);
+
+// For ToolbarButton::GetForegroundColor(): the colour of a disabled toolbar
+// button over frosted glass, its enabled colour `normal` half translucent
+// as a muted foreground is there; none elsewhere, where the inactive colour,
+// which is opaque and made for the toolbar's own surface, stays.
+std::optional<SkColor> GetDisabledIconColorOnGlass(const views::View& button,
+                                                   SkColor normal);
+
+// Has `callback` run whenever `view` may have started or stopped lying over
+// glass without its theme changing: the sidebar card starts or stops
+// floating while the material is glass. It runs as the material changes too,
+// after the theme has. For what takes a colour over glass outside
+// OnThemeChanged(); replaces the view's callback.
+void SetOnGlassChanged(views::View& view, base::RepeatingClosure callback);
 
 // Paints frosted glass of `look` in `shape`, over the backdrop the view's
 // layer blurred: the surface's colour `surface` as a tint, the sheen, the

@@ -79,6 +79,32 @@ one. Whether a surface is dark is `color_utils::IsDark()` of its colour.
 for its blurred shelf: the blur reads a third of the pixels, which a blur of 16 DIP or more hides.
 Otherwise it is 1.
 
+### The blur is CSS's
+
+`Layer::SetBackgroundBlur()` takes the Gaussian's sigma in DIP, as CSS's `blur()` takes its
+standard deviation, and the presets give the playground's numbers unchanged. Measured on
+2026-12-17 and 2026-12-18 on the test VM (software compositing, no GPU), with a page that has a
+CSS card of `backdrop-filter: blur(30px) saturate(1.4)` beside the floating sidebar card at Arc
+frost, over the same coloured stripes:
+
+- a Gaussian fitted to the blurred edges of the stripes gives the same width under both cards
+  (43.5 and 44 px for the red channel);
+- at the same distance from a stripe's end, the two cards are within 5 levels of each other;
+- near the card's own edge the CSS card's profile flattens and the layer's goes on falling: CSS
+  mirrors the backdrop at the element's edge.
+
+So the presets are not scaled. A sharp step seen at a page element's right edge under the card
+in an earlier capture did not show again with the card at rest. Under KWin the card's left and
+bottom edges blur in the window's light margin beside the page, which is what glass over that
+margin looks like.
+
+### Denser glass for the powerbar
+
+The powerbar's list is read for a while, as Arc's command bar is, so its card has more of its
+colour than the sidebar's: `MakeGlassDense()` adds 13 points of tint over a light surface and 14
+over a dark one, to at most 92% (`PowerbarPanel::UpdateGlass()`). The blur, the saturation and
+the highlight stay the preset's.
+
 ## The prefs and the setting
 
 | Pref | Type | Default |
@@ -145,6 +171,23 @@ glass that would cover the glass with the surface's colour, so they stay translu
   field's theme, bounds or focus change; the floating card has the field take it again as it
   starts or stops floating.
 - The powerbar's rows and the preview's items: the row washes, from `GetGlassRowWash()`.
+- Muted foregrounds, the "New Tab" row's (0.6 over the surface) and a workspace's name (0.7): over
+  glass the page shows through and takes contrast, so they keep 40% of their fade
+  (`GetMutedOpacity()`): 0.84 and 0.88. Over a light page that gives "New Tab" about the contrast
+  it has over the opaque sidebar (2.1:1 against 2.3:1, measured on the screen).
+- The sidebar's back and forward buttons while disabled: Chromium's inactive icon colour is opaque
+  and made for the toolbar's own surface, a light grey that vanishes over light glass. Over glass
+  `ToolbarButton` takes its enabled colour at half its alpha instead
+  (`GetDisabledIconColorOnGlass()`, through `toolbar_button_hooks.h`).
+- The Ctrl+Tab preview's thumbnail without a picture: a plate of the text colour at 6% over the
+  card, made opaque, and at 92% over glass, so the page under the preview doesn't show through an
+  empty tile. It has the thumbnail's concentric squircle (`tab_cycle_preview.cc`).
+
+A muted foreground and a disabled button change when the sidebar card starts or stops floating,
+which is no theme change. `RefreshOnGlassIn()` goes through the card as it does
+(`FloatingStripGlass`) and through the window as the material changes: the address field takes
+its fill, a `ToolbarButton` its icon (`UpdateIcon()`), and a view that set
+`SetOnGlassChanged()` runs its callback (the "New Tab" row, a workspace's header).
 
 The text's colours do not change: they are worked out over the opaque surface
 (`GetSidebarRowBackgroundColor()`), which the tint is a translucent layer of.

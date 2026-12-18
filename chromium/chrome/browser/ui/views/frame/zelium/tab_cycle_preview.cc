@@ -86,6 +86,10 @@ constexpr int kShadowRoom = kShadowOffset + kShadowBlur / 2 + 8;
 // card.
 constexpr SkAlpha kPlaceholderAlpha = 0x0F;
 constexpr SkAlpha kOutlineAlpha = 0x1A;
+// Over glass, the fill of a preview not captured yet is that colour over the
+// card's, at this opacity: a wash as faint as the text's would show the page
+// through an empty frame, which reads as a broken preview.
+constexpr SkAlpha kPlaceholderOnGlassAlpha = 0xEB;
 
 // How many tabs a row in `window` has room for, at least one.
 size_t GetMaxShown(const gfx::Rect& window) {
@@ -404,34 +408,35 @@ void TabCyclePreview::PaintItem(gfx::Canvas& canvas,
   const gfx::Rect thumbnail(bounds.x() + kItemPadding,
                             bounds.y() + kItemPadding, kThumbnailWidth,
                             kThumbnailHeight);
-  {
+  static_assert(kThumbnailRadius == kCardRadius - kCardPadding - kItemPadding);
+  const views::SquircleRect thumbnail_shape =
+      GetConcentricShape(thumbnail, kCardRadius, kCardPadding + kItemPadding);
+  if (!item.thumbnail.isNull() && !item.thumbnail.size().IsEmpty()) {
     gfx::ScopedCanvas clip(&canvas);
-    static_assert(kThumbnailRadius ==
-                  kCardRadius - kCardPadding - kItemPadding);
-    canvas.ClipPath(
-        GetConcentricShape(thumbnail, kCardRadius, kCardPadding + kItemPadding)
-            .GetPath(),
-        /*do_anti_alias=*/true);
-    if (!item.thumbnail.isNull() && !item.thumbnail.size().IsEmpty()) {
-      DrawCover(canvas, item.thumbnail, thumbnail);
-    } else {
-      const SkColor placeholder = SkColorSetA(text, kPlaceholderAlpha);
-      canvas.FillRect(thumbnail,
-                      glass_look_ ? placeholder
-                                  : color_utils::GetResultingPaintColor(
-                                        placeholder, card));
-      if (!item.favicon.IsEmpty()) {
-        const gfx::ImageSkia icon = item.favicon.Rasterize(&colors);
-        if (!icon.isNull() && !icon.size().IsEmpty()) {
-          const gfx::Rect icon_bounds(
-              thumbnail.CenterPoint().x() - kLargeFaviconSize / 2,
-              thumbnail.CenterPoint().y() - kLargeFaviconSize / 2,
-              kLargeFaviconSize, kLargeFaviconSize);
-          canvas.DrawImageInt(icon, 0, 0, icon.width(), icon.height(),
-                              icon_bounds.x(), icon_bounds.y(),
-                              icon_bounds.width(), icon_bounds.height(),
-                              /*filter=*/true);
-        }
+    canvas.ClipPath(thumbnail_shape.GetPath(), /*do_anti_alias=*/true);
+    DrawCover(canvas, item.thumbnail, thumbnail);
+  } else {
+    // A card of its own, filled as a shape so its corners are as clean as
+    // the outline around them.
+    const SkColor placeholder = color_utils::GetResultingPaintColor(
+        SkColorSetA(text, kPlaceholderAlpha), card);
+    cc::PaintFlags fill;
+    fill.setAntiAlias(true);
+    fill.setColor(glass_look_
+                      ? SkColorSetA(placeholder, kPlaceholderOnGlassAlpha)
+                      : placeholder);
+    thumbnail_shape.Draw(canvas, fill);
+    if (!item.favicon.IsEmpty()) {
+      const gfx::ImageSkia icon = item.favicon.Rasterize(&colors);
+      if (!icon.isNull() && !icon.size().IsEmpty()) {
+        const gfx::Rect icon_bounds(
+            thumbnail.CenterPoint().x() - kLargeFaviconSize / 2,
+            thumbnail.CenterPoint().y() - kLargeFaviconSize / 2,
+            kLargeFaviconSize, kLargeFaviconSize);
+        canvas.DrawImageInt(icon, 0, 0, icon.width(), icon.height(),
+                            icon_bounds.x(), icon_bounds.y(),
+                            icon_bounds.width(), icon_bounds.height(),
+                            /*filter=*/true);
       }
     }
   }
@@ -440,8 +445,7 @@ void TabCyclePreview::PaintItem(gfx::Canvas& canvas,
   outline.setStyle(cc::PaintFlags::kStroke_Style);
   outline.setStrokeWidth(1);
   outline.setColor(SkColorSetA(text, kOutlineAlpha));
-  views::SquircleRect outline_shape =
-      GetConcentricShape(thumbnail, kCardRadius, kCardPadding + kItemPadding);
+  views::SquircleRect outline_shape = thumbnail_shape;
   outline_shape.Inset(0.5f);
   outline_shape.Draw(canvas, outline);
 

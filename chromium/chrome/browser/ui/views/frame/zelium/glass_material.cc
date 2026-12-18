@@ -8,8 +8,10 @@
 #include <cmath>
 #include <memory>
 #include <optional>
+#include <utility>
 
 #include "base/functional/bind.h"
+#include "base/functional/callback.h"
 #include "base/functional/function_ref.h"
 #include "base/location.h"
 #include "base/memory/raw_ptr.h"
@@ -27,6 +29,7 @@
 #include "chrome/browser/ui/views/frame/zelium/sidebar_surface.h"
 #include "chrome/browser/ui/views/frame/zelium/window_glass.h"
 #include "chrome/browser/ui/views/location_bar/location_bar_view.h"
+#include "chrome/browser/ui/views/toolbar/toolbar_button.h"
 #include "components/prefs/pref_change_registrar.h"
 #include "components/prefs/pref_service.h"
 #include "third_party/skia/include/core/SkPath.h"
@@ -56,9 +59,15 @@ namespace zelium {
 class FloatingStripGlass;
 class GlassMaterialWatcher;
 
+// A view's callback of SetOnGlassChanged().
+struct GlassChangedCallback {
+  base::RepeatingClosure callback;
+};
+
 }  // namespace zelium
 
 DEFINE_UI_CLASS_PROPERTY_TYPE(zelium::FloatingStripGlass*)
+DEFINE_UI_CLASS_PROPERTY_TYPE(zelium::GlassChangedCallback*)
 DEFINE_UI_CLASS_PROPERTY_TYPE(zelium::GlassMaterialWatcher*)
 
 namespace zelium {
@@ -253,18 +262,33 @@ void PaintGlass(gfx::Canvas& canvas,
 // preview (UpdateFrostedGlass()).
 DEFINE_UI_CLASS_PROPERTY_KEY(bool, kGlassSurfaceKey, false)
 
-// Has the address fields in `view` take their fill again, which is another
-// over glass (GetFieldPaintColor(), zelium_location_bar_hooks.h).
-// LocationBarView takes its fill as its theme changes, as its bounds do and
-// as it gains or loses focus.
-void RefreshFieldsIn(views::View& view) {
-  if (LocationBarView* const field = views::AsViewClass<LocationBarView>(&view);
-      field && field->GetWidget()) {
+DEFINE_OWNED_UI_CLASS_PROPERTY_KEY(GlassChangedCallback, kGlassChangedKey)
+
+// Has what in `view` takes another colour over glass take it again: the
+// address fields their fill (GetFieldPaintColor(), location_bar_view_hooks.h),
+// which LocationBarView takes as its theme changes, as its bounds do and as
+// it gains or loses focus; the toolbar buttons their disabled colour
+// (GetDisabledIconColorOnGlass()); and the views of SetOnGlassChanged()
+// whatever they take.
+void RefreshOnGlassIn(views::View& view) {
+  if (!view.GetWidget()) {
+    return;
+  }
+  if (const GlassChangedCallback* const changed =
+          view.GetProperty(kGlassChangedKey)) {
+    // A copy: the callback may set another.
+    const base::RepeatingClosure callback = changed->callback;
+    callback.Run();
+  }
+  if (LocationBarView* const field = views::AsViewClass<LocationBarView>(&view)) {
     field->OnThemeChanged();
     return;
   }
+  if (ToolbarButton* const button = views::AsViewClass<ToolbarButton>(&view)) {
+    button->UpdateIcon();
+  }
   for (views::View* const child : view.children()) {
-    RefreshFieldsIn(*child);
+    RefreshOnGlassIn(*child);
   }
 }
 
@@ -272,13 +296,13 @@ void RefreshFieldsIn(views::View& view) {
 // and stops floating in it (VerticalTabStripRegionView::
 // SetFloatingStyleForLayout()), which is no theme change, and a field taking
 // its fill there would change the layout it is in.
-void RefreshFieldsInSoon(views::View& view) {
+void RefreshOnGlassInSoon(views::View& view) {
   base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
       FROM_HERE,
       base::BindOnce(
           [](std::unique_ptr<views::ViewTracker> tracker) {
             if (views::View* const view = tracker->view()) {
-              RefreshFieldsIn(*view);
+              RefreshOnGlassIn(*view);
             }
           },
           std::make_unique<views::ViewTracker>(&view)));
@@ -330,6 +354,8 @@ class GlassMaterialWatcher : public views::ViewObserver {
       // the tiles and the address field, repaints with it.
       widget->ThemeChanged();
     }
+    // And what takes its colour over glass elsewhere.
+    RefreshOnGlassIn(*browser_view_);
     browser_view_->SchedulePaint();
   }
 
@@ -353,7 +379,7 @@ class FloatingStripGlass : public views::ViewObserver {
     // (VerticalTabStripRegionView::SetFloatingStyleForLayout()); the field
     // takes its fill again.
     if (IsOnFrostedGlass(strip)) {
-      RefreshFieldsInSoon(strip);
+      RefreshOnGlassInSoon(strip);
     }
   }
   FloatingStripGlass(const FloatingStripGlass&) = delete;
@@ -371,7 +397,7 @@ class FloatingStripGlass : public views::ViewObserver {
       ApplyFrostedGlassToLayer(*strip->layer(), SkPath(), std::nullopt);
     }
     if (was_glass) {
-      RefreshFieldsInSoon(*strip);
+      RefreshOnGlassInSoon(*strip);
     }
   }
 
@@ -515,6 +541,43 @@ bool IsOnFrostedGlass(const views::View& view) {
   // Anything else in a window of glass, such as the docked sidebar, lies
   // over the window's glass.
   return IsWindowGlass(view);
+}
+
+void MakeGlassDense(GlassLook& look, SkColor surface) {
+  constexpr float kDenserLight = 0.13f;
+  constexpr float kDenserDark = 0.14f;
+  // Some of the page still shows through the heaviest glass.
+  constexpr float kMaxTint = 0.92f;
+  const float tint =
+      static_cast<float>(look.tint_alpha) / SK_AlphaOPAQUE +
+      (color_utils::IsDark(surface) ? kDenserDark : kDenserLight);
+  look.tint_alpha =
+      base::ClampRound<SkAlpha>(std::min(tint, kMaxTint) * SK_AlphaOPAQUE);
+}
+
+float GetMutedOpacity(const views::View& view, float opacity) {
+  // The share of the fade a muted foreground keeps over glass.
+  constexpr float kFadeOnGlass = 0.4f;
+  return IsOnFrostedGlass(view) ? 1.0f - (1.0f - opacity) * kFadeOnGlass
+                                : opacity;
+}
+
+std::optional<SkColor> GetDisabledIconColorOnGlass(const views::View& button,
+                                                   SkColor normal) {
+  // A disabled button is half its enabled colour: dimmer than a muted
+  // foreground (GetMutedOpacity()), and as legible over light glass as over
+  // dark.
+  constexpr float kDisabledOpacity = 0.5f;
+  if (!IsOnFrostedGlass(button)) {
+    return std::nullopt;
+  }
+  return WithAlpha(normal, SkColorGetA(normal) / 255.0f * kDisabledOpacity);
+}
+
+void SetOnGlassChanged(views::View& view, base::RepeatingClosure callback) {
+  view.SetProperty(kGlassChangedKey,
+                   std::make_unique<GlassChangedCallback>(
+                       GlassChangedCallback{std::move(callback)}));
 }
 
 void PaintFrostedSurface(gfx::Canvas& canvas,

@@ -1,3 +1,22 @@
+diff --git a/chrome/browser/ui/views/frame/BUILD.gn b/chrome/browser/ui/views/frame/BUILD.gn
+--- a/chrome/browser/ui/views/frame/BUILD.gn
++++ b/chrome/browser/ui/views/frame/BUILD.gn
+@@ -770,6 +770,7 @@ source_set("browser_view") {
+     ":contents_container_view",
+     ":contents_separator",
+     ":contents_web_view",
++    ":custom_corners_background",
+     ":custom_floating_corner",
+     ":horizontal_tab_strip_region_view",
+     ":main_background_region_view",
+@@ -924,6 +925,7 @@ source_set("browser_view") {
+     "//chrome/browser/ui/views/tabs/vertical",
+     "//chrome/browser/ui/views/toolbar",
+     "//chrome/browser/ui/views/toolbar:app_menu_control",
++    "//chrome/browser/ui/views/toolbar:toolbar_button",
+     "//chrome/browser/ui/views/translate",
+     "//chrome/browser/ui/views/user_education",
+     "//chrome/browser/ui/views/web_apps/frame_toolbar:web_app_frame_toolbar_view",
 diff --git a/chrome/browser/ui/views/frame/custom_corners_background.cc b/chrome/browser/ui/views/frame/custom_corners_background.cc
 --- a/chrome/browser/ui/views/frame/custom_corners_background.cc
 +++ b/chrome/browser/ui/views/frame/custom_corners_background.cc
@@ -78,6 +97,31 @@ diff --git a/chrome/browser/ui/views/omnibox/omnibox_result_view.cc b/chrome/bro
    // zelium: see GetPowerbarRowRadius(), with the corner style's corners
    // (docs/squircles.md).
    return views::CreateSquircleBackground(
+diff --git a/chrome/browser/ui/views/toolbar/toolbar_button.cc b/chrome/browser/ui/views/toolbar/toolbar_button.cc
+--- a/chrome/browser/ui/views/toolbar/toolbar_button.cc
++++ b/chrome/browser/ui/views/toolbar/toolbar_button.cc
+@@ -25,6 +25,7 @@
+ #include "chrome/browser/ui/ui_features.h"
+ #include "chrome/browser/ui/views/chrome_layout_provider.h"
+ #include "chrome/browser/ui/views/chrome_typography.h"
++#include "chrome/browser/ui/views/frame/zelium/hooks/toolbar_button_hooks.h"
+ #include "chrome/browser/ui/views/toolbar/toolbar_ink_drop_util.h"
+ #include "components/user_education/common/user_education_class_properties.h"
+ #include "third_party/skia/include/core/SkPath.h"
+@@ -253,6 +254,13 @@ SkColor ToolbarButton::GetForegroundColor(ButtonState state) const {
+     case ButtonState::STATE_PRESSED:
+       return color_provider->GetColor(kColorToolbarButtonIconPressed);
+     case ButtonState::STATE_DISABLED:
++      // zelium: over frosted glass, the enabled colour made translucent
++      // (docs/glass.md).
++      if (const std::optional<SkColor> color =
++              zelium::GetDisabledIconColorOnGlass(
++                  *this, color_provider->GetColor(kColorToolbarButtonIcon))) {
++        return *color;
++      }
+       return color_provider->GetColor(kColorToolbarButtonIconInactive);
+     case ButtonState::STATE_NORMAL:
+       return color_provider->GetColor(kColorToolbarButtonIcon);
 diff --git a/ui/compositor/BUILD.gn b/ui/compositor/BUILD.gn
 --- a/ui/compositor/BUILD.gn
 +++ b/ui/compositor/BUILD.gn

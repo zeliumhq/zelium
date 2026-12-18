@@ -20,6 +20,7 @@
 #include "chrome/browser/ui/tabs/zelium/tab_row_prefs.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h"
+#include "chrome/browser/ui/views/frame/zelium/glass_material.h"
 #include "chrome/browser/ui/views/frame/zelium/sidebar_metrics.h"
 #include "chrome/browser/ui/views/frame/zelium/sidebar_surface.h"
 #include "chrome/browser/ui/views/frame/zelium/window_corners.h"
@@ -375,6 +376,20 @@ namespace {
 
 DEFINE_OWNED_UI_CLASS_PROPERTY_KEY(TabRowStyleWatcher, kTabRowStyleWatcherKey)
 
+// Fades the flat "New Tab" row as Zen does, less over glass.
+void FadeNewTabRow(VerticalNewTabButton& button) {
+  const float opacity =
+      UsesFlatTabRows() ? GetMutedOpacity(button, kNewTabOpacity) : 1.0f;
+  button.SetIconOpacity(opacity);
+  for (views::View* const child : button.children()) {
+    if (auto* const label = views::AsViewClass<views::Label>(child)) {
+      if (ui::Layer* const label_layer = label->layer()) {
+        label_layer->SetOpacity(opacity);
+      }
+    }
+  }
+}
+
 }  // namespace
 
 int GetTabRowViewHeight() {
@@ -447,21 +462,24 @@ void StyleNewTabRow(VerticalNewTabButton& button) {
   button.SetPreferredSize(gfx::Size(-1, metrics.view_height));
   // Flat, as Zen's row: the title's colour and font, faded as a whole. With
   // depth, Helium's dim icon colour.
-  const bool flat = UsesFlatTabRows();
-  button.SetForegroundColorId(flat ? kColorTabForegroundActiveFrameActive
-                                   : kColorToolbarButtonIconDisabled);
-  const float opacity = flat ? kNewTabOpacity : 1.0f;
-  button.SetIconOpacity(opacity);
+  button.SetForegroundColorId(UsesFlatTabRows()
+                                  ? kColorTabForegroundActiveFrameActive
+                                  : kColorToolbarButtonIconDisabled);
   // LabelButton keeps its label to itself.
   for (views::View* const child : button.children()) {
     if (auto* const label = views::AsViewClass<views::Label>(child)) {
       label->SetFontList(
           GetFontList(views::style::CONTEXT_BUTTON, metrics.title_font_size));
-      if (ui::Layer* const label_layer = label->layer()) {
-        label_layer->SetOpacity(opacity);
-      }
     }
   }
+  FadeNewTabRow(button);
+  // Less faded over glass, which the card may start or stop being without
+  // a change of theme (docs/glass.md).
+  SetOnGlassChanged(button, base::BindRepeating(
+                                [](VerticalNewTabButton* button) {
+                                  FadeNewTabRow(*button);
+                                },
+                                base::Unretained(&button)));
 }
 
 void WatchTabRowStyle(BrowserView& browser_view) {

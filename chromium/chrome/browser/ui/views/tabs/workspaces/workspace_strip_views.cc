@@ -14,6 +14,7 @@
 #include "base/functional/bind.h"
 #include "base/i18n/rtl.h"
 #include "base/location.h"
+#include "base/numerics/safe_conversions.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
@@ -25,6 +26,7 @@
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/tabs/workspaces/workspace_model.h"
 #include "chrome/browser/ui/tabs/zelium/workspace_prefs.h"
+#include "chrome/browser/ui/views/frame/zelium/glass_material.h"
 #include "chrome/browser/ui/views/frame/zelium/tab_rows.h"
 #include "chrome/browser/ui/views/tabs/shared/new_tab_button_menu_model.h"
 #include "chrome/browser/ui/views/tabs/workspaces/workspace_menu.h"
@@ -290,6 +292,11 @@ WorkspaceHeader::WorkspaceHeader(WorkspaceStrip* strip, std::string id)
         gfx::Animation::RichAnimationDuration(kChevronDuration));
     animation->SetTweenType(gfx::Tween::EASE_OUT);
   }
+  // The name is less dim over glass, which the sidebar card may start or
+  // stop being without a change of theme (docs/glass.md).
+  zelium::SetOnGlassChanged(
+      *this, base::BindRepeating(&WorkspaceHeader::UpdateColors,
+                                 base::Unretained(this)));
 }
 
 WorkspaceHeader::~WorkspaceHeader() = default;
@@ -466,8 +473,11 @@ void WorkspaceHeader::UpdateReveal() {
 
 void WorkspaceHeader::UpdateColors() {
   const SkColor text = GetTextColor(*this);
-  // Zen dims the name to 70 %. The chevron takes the icon's place.
-  name_->SetEnabledColor(SkColorSetA(text, 0xB3));
+  // Zen dims the name to 70 %, less over glass (docs/glass.md). The chevron
+  // takes the icon's place.
+  name_->SetEnabledColor(SkColorSetA(
+      text, base::ClampRound<U8CPU>(
+                zelium::GetMutedOpacity(*this, 0.7f) * SK_AlphaOPAQUE)));
   icon_->SetEnabledColor(SkColorSetA(
       text, static_cast<U8CPU>(0xCC * (1.0 - reveal_.GetCurrentValue()))));
 }

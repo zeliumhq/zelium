@@ -1,7 +1,7 @@
 diff --git a/chrome/browser/ui/views/frame/BUILD.gn b/chrome/browser/ui/views/frame/BUILD.gn
 --- a/chrome/browser/ui/views/frame/BUILD.gn
 +++ b/chrome/browser/ui/views/frame/BUILD.gn
-@@ -1001,6 +1001,10 @@ source_set("browser_view") {
+@@ -1003,6 +1003,10 @@ source_set("browser_view") {
        "//ui/aura",
      ]
    }
