@@ -74,8 +74,9 @@ constexpr int kRowPadding = 10;
 constexpr int kIconGap = 10;
 // At least this much between a site's title and its host.
 constexpr int kHostGap = 16;
-// The highlight's radius: the card's, 20, less the rows' side inset, so that
-// the two are concentric.
+// The highlight's radius. Its squircle reaches 18 DIP along a 36 DIP row,
+// close to the 16 that the card's corner of 24 leaves inside the rows' side
+// inset of 8.
 constexpr int kRowRadius = 12;
 // A chip at a row's end, the switch to an open tab: 22 DIP high with its
 // text in this style and Chromium's padding, 3 DIP above and below.

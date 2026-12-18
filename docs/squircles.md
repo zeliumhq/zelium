@@ -65,9 +65,11 @@ right corner and goes clockwise.
 circular. Otherwise, for a requested radius `r` and half the shorter side `m`:
 
 - The reach along each edge is `min(1.6 r, m)` (`kRadiusScale`). This is what `radii()` and
-  `GetExtents()` report. The powerbar with one result has a 20 DIP radius in Round. Its
-  squircle reaches 32 DIP and crosses the diagonal about 9.5 DIP from the outer corner,
-  compared with 8.3 DIP in Round.
+  `GetExtents()` report. A radius of 20 reaches 32 DIP and crosses the diagonal about 9.5 DIP
+  from the outer corner, compared with 8.3 DIP in Round. The powerbar's card asks for 15 in
+  Squircle, which reaches 24 and crosses the diagonal 7.2 DIP from the corner, because its
+  field alone is 48 DIP high and a longer reach changed the corner's shape between that card
+  and the taller one with suggestions.
 - While `r / m` is at most 0.6 (`kFullSquircleShare`), the parameter is 1.55. It falls
   linearly to 1 at `r / m = 1` (`kRoundShare`). A parameter within 0.01 of 1 uses the
   rounded rectangle fast path. The reach stays independent of that interpolation so the

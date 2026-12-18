@@ -121,13 +121,18 @@ whether it is in a card at all, so a toolbar's suggestions are Chromium's in bot
 
 | | Default (Aster) | Classic |
 | --- | --- | --- |
-| Card | 560 DIP wide, radius 20, 1 DIP hairline in the menus' border colour (`ui::kColorMenuBorder`) on the screen's pixels as a menu's card is (`PowerbarPanel::PaintCard()`) | 640 DIP wide, radius 12, no outline |
+| Card | 560 DIP wide, radius 15 (20 in the Round corner style), 1 DIP hairline in the menus' border colour (`ui::kColorMenuBorder`) on the screen's pixels as a menu's card is (`PowerbarPanel::PaintCard()`) | 640 DIP wide, radius 12, no outline |
 | Shadow, in CSS | light `0 14px 48px #00000022, 0 2px 8px #0000000d`; on a dark card `0 20px 64px #00000073, 0 4px 16px #00000038` | `0 24px 80px` at 30% and `0 4px 16px` at 10% under the bubble shadow |
 | Field | the top 48 DIP of the card, 1 DIP inside the hairline, text 16 DIP (`GetPowerbarFieldFont()`), nothing before it but a keyword's chip, text 18 DIP from the card's edges (`FitPowerbarFieldLayout()`) | 48 DIP inset in the card, the toolbar field's text and magnifier, 4 DIP further from its ends |
-| Rows | 36 DIP and 2 above each, 8 from the card's sides and below the last, highlight radius 12 (concentric with the card) | 38 DIP and 2 above each, the same insets, radius 8 |
+| Rows | 36 DIP and 2 above each, 8 from the card's sides and below the last, highlight radius 12 (close to concentric with the card) | 38 DIP and 2 above each, the same insets, radius 8 |
 | A site's row | icon 10 DIP into the highlight, title 10 after it at medium weight, the host dimmed at the far end 10 from the highlight's end, at least 16 after the title | the address, a dash and the title, as a toolbar's row |
 | Switch to this tab | at a site's row's far end, in place of the host, while the row is hovered or selected: a chip of text, 22 DIP high, 12 DIP medium, radius 6, a neutral border and no icon | always at the row's far end, Chromium's button with its icon |
 
+- The card's radius was Aster's 20. As a squircle that corner reaches 32 DIP along each edge, and
+  the card of the field alone, 48 DIP high, has room for 24: there `SquircleRect` cut it short
+  and rounded it towards a circle, and the user saw the empty field's corners differ from the
+  card with suggestions (2026-12-18, "у них явно отличается бордер-радиус"). 15 reaches 24, so
+  both cards have the same corner. The Round style keeps 20, a circle that fits either card.
 - The empty card is 48 + 5 × 38 + 8 = 246 DIP high, in the middle of the window as the classic one
   is. "Compact powerbar" shows the field alone in either look.
 - The field's text was Aster's 20 DIP in a 58 DIP field at first. Beside the rows' 14 DIP it

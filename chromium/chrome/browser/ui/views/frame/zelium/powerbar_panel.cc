@@ -134,10 +134,16 @@ gfx::Insets GetPanelInsets() {
 // The classic look's radius is the one RoundedOmniboxResultsFrame rounds the
 // suggestions' popup to (a number in its constructor; its border's token
 // gives a larger one that isn't seen): the empty panel has the corners it has
-// with suggestions in it. The default look's is Aster's, which the rows'
-// highlights follow (GetPowerbarRowRadius()).
+// with suggestions in it. The default look's is Aster's 20 in the Round corner
+// style. A squircle of 20 reaches 32 DIP along each edge, more than the card
+// of the field alone, 48 DIP high, has room for, and there it fell back to a
+// near circle (views::SquircleRect). 15 reaches 24, so the corner is the same
+// with suggestions and without.
 int GetPanelRadius(bool classic) {
-  return classic ? 12 : 20;
+  if (classic) {
+    return 12;
+  }
+  return views::SquircleRect::UsesSquircles() ? 15 : 20;
 }
 
 }  // namespace
