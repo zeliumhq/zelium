@@ -1,4 +1,4 @@
-// The Worker: a cron trigger runs one tick of the watcher a minute. It has no fetch handler, no
+// The Worker: a cron trigger runs the watcher every 10 minutes. It has no fetch handler, no
 // routes and no workers.dev address, so nothing outside can reach it.
 
 import { tick, type Store } from "./watcher.ts";
@@ -13,7 +13,7 @@ export interface Env {
   T3_WEBHOOK_SECRET?: string;
 }
 
-// A tick a minute must see what the previous one wrote: KV keeps reads cached in a location for
+// Each tick must see what the previous one wrote: KV keeps reads cached in a location for
 // cacheTtl seconds, and 30 is the shortest it allows.
 const READ_CACHE_TTL_SECONDS = 30;
 

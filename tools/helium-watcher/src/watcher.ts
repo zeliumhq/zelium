@@ -17,15 +17,15 @@ const PIN_PATH = "helium-linux";
 const TAG_PAGES = 3;
 
 const FETCH_TIMEOUT_MS = 10_000;
-// The status record is rewritten at least this often, so that it shows the watcher is alive.
-const HEARTBEAT_MS = 15 * 60_000;
-// A failed action is tried again after 1, 2, 4, ... minutes, and then once an hour.
+// The status record is rewritten after this interval, so that it shows the watcher is alive.
+const HEARTBEAT_MS = 20 * 60_000;
+// Retry on the first scheduled tick after the backoff expires.
 const MAX_RETRY_MINUTES = 60;
 // A dispatch that keeps getting 404 is logged as a warning from this many tries on (~5 hours).
 const QUIET_FAILURES = 10;
 // Before acting, a tick records each action as tried, to be tried again after this long. The
 // tick replaces that with how it went; only a tick that dies or cannot write KV in between leaves
-// it standing, and then the action waits instead of being repeated every minute.
+// it standing, and then the action waits instead of being repeated on the next tick.
 const CLAIM_MS = 60 * 60_000;
 // A tick that got this late does not start actions, so that it cannot overlap the next one.
 const LATE_MS = 30_000;
@@ -351,7 +351,7 @@ async function perform(deps: Deps, state: State, action: Action, linux: Release,
   };
   say(
     !outcome.quiet ? "error" : failures < QUIET_FAILURES ? "info" : "warn",
-    `${describeAction(action, linux.tag)}: ${outcome.error}; next try in ${minutes} min`,
+    `${describeAction(action, linux.tag)}: ${outcome.error}; retry eligible in ${minutes} min`,
   );
 }
 

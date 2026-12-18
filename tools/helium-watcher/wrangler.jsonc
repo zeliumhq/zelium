@@ -10,7 +10,7 @@
   "preview_urls": false,
 
   "triggers": {
-    "crons": ["* * * * *"]
+    "crons": ["*/10 * * * *"]
   },
 
   "vars": {

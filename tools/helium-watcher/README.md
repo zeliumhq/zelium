@@ -1,7 +1,7 @@
 # Helium watcher
 
 A Cloudflare Worker that notices new stable Helium releases and starts zelium's update pipeline.
-A cron trigger runs it once a minute. It has no fetch handler, no routes and no workers.dev
+A cron trigger runs it every 10 minutes. It has no fetch handler, no routes and no workers.dev
 address: nothing outside can reach it.
 
 ## What a tick does
@@ -24,13 +24,13 @@ address: nothing outside can reach it.
    come hours later.
 
 Releases that are not newer than the pinned one are never acted on. An action is marked done
-only when it succeeded (a 2xx). A failed one is tried again after 1, 2, 4, … minutes and then
-once an hour; a 404 from a dispatch means the workflow is not there yet and is only logged (as
+only when it succeeded (a 2xx). Retries run on the next tick after a backoff of 1, 2, 4, … minutes,
+capped at an hour. A 404 from a dispatch means the workflow is not there yet and is only logged (as
 a warning after ten tries).
 
 Before acting, a tick records each action as tried, to be tried again in an hour, and replaces
 that with the outcome afterwards. If KV fails in between, the action waits an hour instead of
-being repeated every minute; if KV fails before, the tick does not act. A tick that is more than
+being repeated on the next tick. If KV fails before, the tick does not act. A tick that is more than
 30 seconds old starts no actions, so ticks do not overlap. Ticks read KV with the shortest cache
 (30 s), so each sees the previous tick's write. Duplicates remain possible only when a request
 times out after GitHub or T3 took it, so the warm-up workflows should not mind running twice
@@ -55,7 +55,7 @@ KV namespace `zelium-helium-watcher`, two keys:
   it is not valid JSON the watcher stops acting (starting over would repeat done actions); fix
   or delete the key.
 - `status`: what the last tick logged, the Worker version and whether it was armed. Written
-  when that changes, when the version changes and every 15 minutes, so its `at` shows that the
+  when that changes, when the version changes and every 20 minutes, so its `at` shows that the
   cron runs.
 
 To look at them:

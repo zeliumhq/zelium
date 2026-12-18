@@ -7,7 +7,7 @@ does that work before zelium moves, in parallel.
 ## What happens
 
 1. **The watcher notices.** [tools/helium-watcher](../../tools/helium-watcher/README.md) is a
-   small Cloudflare Worker that checks Helium's releases once a minute. On a release newer than
+   small Cloudflare Worker that checks Helium's releases every 10 minutes. On a release newer than
    the one zelium is on, it starts the warm-up in zelium-linux (and in zelium-windows once Helium
    has the same release for Windows).
 2. **The warm-up compiles.** `warm-helium-cache.yml` prepares the new Helium with zelium's patches

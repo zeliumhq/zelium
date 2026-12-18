@@ -28,7 +28,7 @@ flowchart LR
     build --> release[Packages on<br/>GitHub Releases]
 ```
 
-1. Helium publishes a release. The watcher notices it within a minute
+1. Helium publishes a release. The watcher notices it on its next ten-minute check
    ([new-helium.md](new-helium.md)).
 2. The warm-up compiles the new Helium in many jobs at once and stores the results in the cache.
 3. zelium's patches are moved to the new Helium.

@@ -516,12 +516,23 @@ describe("state", () => {
     assert.ok(lines.some((line) => line.includes("502 boom")));
   });
 
-  it("writes KV only when something changed, and a heartbeat every 15 minutes", async () => {
+  it("writes 72 status records per quiet day on the ten-minute schedule", async () => {
+    const world = new World();
+    for (let i = 0; i < 144; i++) {
+      world.now = START + i * 10 * MINUTE;
+      const { calls } = await world.tick({ armed: false });
+      assert.deepEqual(posts(calls), []);
+    }
+    assert.equal(world.writes.filter((key) => key === STATUS_KEY).length, 72);
+    assert.equal(world.writes.filter((key) => key === STATE_KEY).length, 1);
+  });
+
+  it("writes KV only when something changed, and a heartbeat every 20 minutes", async () => {
     const world = new World();
     await world.tick({ armed: false });
     assert.deepEqual(world.writes, [STATE_KEY, STATUS_KEY]);
     world.writes = [];
-    for (let i = 0; i < 14; i++) await world.tick({ armed: false });
+    for (let i = 0; i < 19; i++) await world.tick({ armed: false });
     assert.deepEqual(world.writes, []);
     await world.tick({ armed: false });
     assert.deepEqual(world.writes, [STATUS_KEY]);
