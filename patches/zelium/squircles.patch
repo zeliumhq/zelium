@@ -760,18 +760,40 @@ diff --git a/ui/views/animation/ink_drop_host.cc b/ui/views/animation/ink_drop_h
  
  namespace views {
  
-@@ -347,6 +348,11 @@ bool InkDropHost::AddInkDropClip(ui::Layer* ink_drop_layer) {
+@@ -347,11 +348,22 @@ bool InkDropHost::AddInkDropClip(ui::Layer* ink_drop_layer) {
    if (!clipping_data) {
      return false;
    }
-+  // zelium: a layer's fast rounded corners are circular; a squircle is clipped
-+  // by the mask of the highlight path (docs/squircles.md).
-+  if (!SquircleRect(*clipping_data).IsRoundedRect()) {
-+    return false;
-+  }
++  // zelium: a layer's fast rounded corners are circular, so a squircle
++  // highlight path is clipped by its mask (docs/squircles.md). A generator
++  // whose path stays a round rect, as the address field's icons' does, keeps
++  // the clip alone. The clip stays around a squircle too, with circular
++  // corners outside its own: at a fractional scale the mask alone lets the
++  // edge column of a pressed ripple through, a strip beside the icon.
++  const bool squircle = !SquircleRect(*clipping_data).IsRoundedRect() &&
++                        !GetHighlightPath(host_view_).isRRect(nullptr);
  
    ink_drop_layer->SetClipRect(gfx::ToEnclosingRect(clipping_data->rect()));
    auto get_corner_radii =
+-      [&clipping_data](gfx::RRectF::Corner corner) -> float {
+-    return clipping_data.value().GetCornerRadii(corner).x();
++      [&clipping_data, squircle](gfx::RRectF::Corner corner) -> float {
++    const float radius = clipping_data.value().GetCornerRadii(corner).x();
++    return squircle ? SquircleRect::GetEnclosingCircularRadius(
++                          radius, clipping_data->rect().size())
++                    : radius;
+   };
+   gfx::RoundedCornersF rounded_corners;
+   rounded_corners.set_upper_left(
+@@ -364,7 +376,7 @@ bool InkDropHost::AddInkDropClip(ui::Lay
+       get_corner_radii(gfx::RRectF::Corner::kLowerLeft));
+   ink_drop_layer->SetRoundedCornerRadius(rounded_corners);
+   ink_drop_layer->SetIsFastRoundedCorner(true);
+-  return true;
++  return !squircle;
+ }
+ 
+ void InkDropHost::InstallInkDropMask(ui::Layer* ink_drop_layer) {
 diff --git a/ui/views/background.cc b/ui/views/background.cc
 --- a/ui/views/background.cc
 +++ b/ui/views/background.cc

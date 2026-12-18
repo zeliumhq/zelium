@@ -283,8 +283,12 @@ squircle, so the card covers the sliver of shadow left under its corners.
   `LocationBarView::CreateRoundRectBackground()` makes, and the omnibox popup's cutout. Its corners
   are decided in DIP and drawn in pixels.
 - `HighlightPathGenerator::GetHighlightPath()`: a round rect's highlight path is its squircle.
-  - The ink drop's mask follows that path. `InkDropHost::AddInkDropClip()` only clips with a
-    layer's fast rounded corners when the shape is a round rect, so a squircle is masked.
+  - The ink drop's mask follows that path. A layer's fast rounded corners are circular, so
+    `InkDropHost::AddInkDropClip()` masks a squircle path. It still gives the layer its clip, with
+    the circular corners that enclose the squircle (`GetEnclosingCircularRadius()`): at 1.25 the
+    mask alone let the edge column of a pressed ripple through as a strip beside the icon
+    (`docs/bubbles.md`). A generator whose own path is a round rect, as the address field's icons'
+    is, gets the clip alone.
   - `FocusRing` needs a round rect (`GetRingRoundRect()` checks `isRRect`). When a generator's path
     is not usable, the ring takes the round rect the generator made it from (`GetSquircleBase()`),
     and `DrawRing()` draws the squircle of that round rect grown by the ring's offset, concentric
