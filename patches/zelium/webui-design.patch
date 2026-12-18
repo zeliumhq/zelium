@@ -4138,7 +4138,7 @@ index 39ba9a2..bc877a7 100644
    pointer-events: none;
  }
  
-@@ -239,17 +195,71 @@
+@@ -239,17 +195,74 @@
    border-top-color: var(--cr-slider-disabled-color);
  }
  
@@ -4213,11 +4213,14 @@ index 39ba9a2..bc877a7 100644
 +}
 +
 +#label {
-+  background: var(--zl-foreground);
++  background: var(--zl-popover);
++  border: 1px solid var(--zl-border);
 +  border-radius: var(--zl-radius-md);
-+  bottom: 18px;
++  bottom: 34px;
++  color: var(--zl-popover-foreground);
 +  line-height: 16px;
-+  padding: 4px 8px;
++  padding: 1px 6px;
++  transition: none;
  }
 diff --git a/ui/webui/resources/cr_elements/cr_tabs/cr_tabs.css b/ui/webui/resources/cr_elements/cr_tabs/cr_tabs.css
 index b6b2e67..64ae07c 100644

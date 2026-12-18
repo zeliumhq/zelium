@@ -57,6 +57,8 @@
 #include "ui/views/zelium_squircle.h"
 
 #if BUILDFLAG(IS_LINUX)
+#include "base/environment.h"
+#include "base/nix/xdg_util.h"
 #include "ui/aura/window.h"
 #include "ui/aura/window_tree_host_platform.h"
 #include "ui/platform_window/extensions/zelium_background_blur_extension.h"
@@ -243,6 +245,25 @@ void PaintBarGlass(gfx::Canvas& canvas,
                                   look.hairline_alpha * SK_AlphaOPAQUE)));
 }
 
+// Whether the desktop is KDE Plasma, whose KWin, as of Plasma 6.8 (KDE bug
+// 529559), and its Better Blur DX effect take the blur region from the
+// origin of the window's visible frame rather than of its surface.
+// TODO: once KWin 6.8.5 with the fix is common, leave newer KWin out.
+bool IsKWin() {
+#if BUILDFLAG(IS_LINUX)
+  static const bool kwin = [] {
+    const std::unique_ptr<base::Environment> env = base::Environment::Create();
+    const base::nix::DesktopEnvironment desktop =
+        base::nix::GetDesktopEnvironment(env.get());
+    return desktop == base::nix::DESKTOP_ENVIRONMENT_KDE5 ||
+           desktop == base::nix::DESKTOP_ENVIRONMENT_KDE6;
+  }();
+  return kwin;
+#else
+  return false;
+#endif
+}
+
 }  // namespace
 
 // The glass of one browser window, owned by its BrowserView: what the
@@ -341,9 +362,9 @@ class WindowGlass : public views::ViewObserver {
     }
     SkRegion blur = inside;
     blur.op(opaque, SkRegion::kDifference_Op);
-    if (mode == WindowBlur::kKWin && showing_frame_) {
-      // KDE bug 529559 and Better Blur DX take the region from the visible
-      // frame origin, excluding the client shadow. Only the blur moves.
+    if (showing_frame_ && IsKWin()) {
+      // The region goes from the visible frame's origin, inside the client
+      // shadow. Only the blur moves.
       const SkIRect frame_bounds = clip.rect().round();
       blur.translate(-frame_bounds.x(), -frame_bounds.y());
     }
@@ -532,8 +553,8 @@ class TopBarGlass : public views::ViewObserver {
         top_container->GetColorProvider();
     std::optional<GlassLook> look;
     if (color_provider && IsWindowGlass(*top_container)) {
-      look = GetGlassLook(*top_container,
-                          color_provider->GetColor(kColorZeliumSidebar));
+      look = GetWindowBarGlassLook(
+          *top_container, color_provider->GetColor(kColorZeliumSidebar));
     }
     ApplyFrostedGlassToLayer(*top_container->layer(), shape_, look);
     // The backdrop takes in the window's translucent glass around the page
@@ -751,7 +772,8 @@ void UpdateGlassOverPage(views::View& bar, const gfx::Rect& row) {
   if (browser_view && color_provider && IsWindowGlass(browser_view)) {
     shape = GetPageUnder(*browser_view, bar, row);
     if (!shape.isEmpty()) {
-      look = GetGlassLook(bar, color_provider->GetColor(kColorZeliumSidebar));
+      look = GetWindowBarGlassLook(
+          bar, color_provider->GetColor(kColorZeliumSidebar));
     }
   }
   ApplyFrostedGlassToLayer(*layer, shape, look);
@@ -767,7 +789,7 @@ bool PaintGlassOverPage(gfx::Canvas& canvas,
   }
   const SkPath shape = GetPageUnder(*browser_view, bar, row);
   const SkColor surface = color_provider->GetColor(kColorZeliumSidebar);
-  const std::optional<GlassLook> look = GetGlassLook(bar, surface);
+  const std::optional<GlassLook> look = GetWindowBarGlassLook(bar, surface);
   if (shape.isEmpty() || !look) {
     // Beside the page the window's own glass shows.
     return true;
@@ -826,7 +848,7 @@ bool PaintTopBarGlass(gfx::Canvas& canvas,
     return false;
   }
   const SkColor surface = color_provider->GetColor(kColorZeliumSidebar);
-  const std::optional<GlassLook> look = GetGlassLook(view, surface);
+  const std::optional<GlassLook> look = GetWindowBarGlassLook(view, surface);
   if (!look) {
     return false;
   }

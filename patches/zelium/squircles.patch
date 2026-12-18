@@ -1289,14 +1289,14 @@ diff --git a/ui/webui/resources/cr_elements/cr_shared_style_lit.css b/ui/webui/r
 diff --git a/ui/webui/resources/cr_elements/cr_slider/cr_slider.css b/ui/webui/resources/cr_elements/cr_slider/cr_slider.css
 --- a/ui/webui/resources/cr_elements/cr_slider/cr_slider.css
 +++ b/ui/webui/resources/cr_elements/cr_slider/cr_slider.css
-@@ -259,6 +259,7 @@
- #label {
-   background: var(--zl-foreground);
+@@ -260,6 +260,7 @@
+   background: var(--zl-popover);
+   border: 1px solid var(--zl-border);
    border-radius: var(--zl-radius-md);
 +  corner-shape: var(--zl-corner-shape);
-   bottom: 18px;
+   bottom: 34px;
+   color: var(--zl-popover-foreground);
    line-height: 16px;
-   padding: 4px 8px;
 diff --git a/ui/webui/resources/cr_elements/cr_tabs/cr_tabs.css b/ui/webui/resources/cr_elements/cr_tabs/cr_tabs.css
 --- a/ui/webui/resources/cr_elements/cr_tabs/cr_tabs.css
 +++ b/ui/webui/resources/cr_elements/cr_tabs/cr_tabs.css

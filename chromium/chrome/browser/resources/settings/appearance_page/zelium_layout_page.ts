@@ -22,6 +22,7 @@ import './miniature_cards.js';
 import './pref_chip.js';
 import './pref_segments.js';
 
+import type {SliderTick} from 'chrome://resources/cr_elements/cr_slider/cr_slider.js';
 import {PrefService} from '/shared/settings/prefs2/pref_service.js';
 import {PrefServiceObserverMixinLit} from '/shared/settings/prefs2/pref_service_observer_mixin_lit.js';
 import {CrLitElement} from 'chrome://resources/lit/v3_0/lit.rollup.js';
@@ -50,13 +51,12 @@ const CUSTOM_FRAME_PREF = 'browser.custom_chrome_frame';
 const WINDOW_CORNER_RADII =
     [0, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 32, 36, 40];
 
-// The values the slider of `zelium.glass_window_opacity` offers, the opacity of
-// the window's tint in percent from kMinGlassWindowOpacity to
-// kMaxGlassWindowOpacity of glass_prefs.h, in steps of 5. The pref's default
-// is kDefaultGlassWindowOpacity, 85.
+// The range of the slider of `zelium.glass_window_opacity`, the opacity of the
+// window's tint in percent from kMinGlassWindowOpacity to
+// kMaxGlassWindowOpacity of glass_prefs.h, every whole percent. The pref's
+// default is kDefaultGlassWindowOpacity, 85.
 const GLASS_WINDOW_OPACITY_MIN = 25;
 const GLASS_WINDOW_OPACITY_MAX = 100;
-const GLASS_WINDOW_OPACITY_STEP = 5;
 
 // The zoom the address bar's picture shows in its zoom indicator.
 const SAMPLE_ZOOM = 1.1;
@@ -147,43 +147,39 @@ export class ZeliumLayoutPageElement extends
     {value: 1, name: loadTimeData.getString('zeliumCornerStyleRound')},
   ];
 
-  /** `zelium.glass_enabled`: the glass's options show while it is on. */
+  /** `zelium.glass_enabled`: "Reduced blur quality" shows while it is on. */
   protected accessor glassEnabledPref_: PrefObject<boolean>|undefined =
       undefined;
 
-  /** `zelium.glass_window`: show opacity for translucent backgrounds. */
+  /** `zelium.glass_window`: the opacity shows while the window is not solid. */
   protected accessor glassWindowPref_: PrefObject<boolean>|undefined =
       undefined;
 
   /**
-   * The presets of `zelium.glass_preset`, with the values of
-   * zelium::GlassPreset: 0 for Arc's frost, the default, 1 for subtle glass
-   * that shows more of the page and 2 for heavy glass that shows less. The
-   * browser takes a change at once (docs/glass.md).
+   * The window's backgrounds. Solid turns `zelium.glass_window` off, the
+   * others set `zelium.glass_window_blur` to zelium::WindowBlur: 1 for no
+   * blur and 0 for the compositor's. On KDE the browser places the blur for
+   * KWin by itself (docs/glass.md).
    */
-  protected readonly glassPresetOptions_ = [
-    {value: null, name: loadTimeData.getString('zeliumGlassOff')},
-    {value: 1, name: loadTimeData.getString('zeliumGlassPresetSubtle')},
-    {value: 0, name: loadTimeData.getString('zeliumGlassPresetArcFrost')},
-    {value: 2, name: loadTimeData.getString('zeliumGlassPresetHeavy')},
-  ];
-
-  // WindowBlur in glass_prefs.h. The correction only affects the blur
-  // requested for the window, independently of the floating surfaces.
   protected readonly glassWindowBlurOptions_ = [
     {value: null, name: loadTimeData.getString('zeliumGlassWindowSolid')},
     {value: 1, name: loadTimeData.getString('zeliumGlassWindowClear')},
     {value: 0, name: loadTimeData.getString('zeliumGlassWindowBlur')},
-    {value: 2, name: loadTimeData.getString('zeliumGlassWindowBlurKWin')},
   ];
 
-  protected accessor glassWindowOpacityTicks_: number[] = Array.from(
-      {
-        length: (GLASS_WINDOW_OPACITY_MAX - GLASS_WINDOW_OPACITY_MIN) /
-                GLASS_WINDOW_OPACITY_STEP +
-            1,
-      },
-      (_, i) => GLASS_WINDOW_OPACITY_MIN + i * GLASS_WINDOW_OPACITY_STEP);
+  /**
+   * The slider's stops, one a percent, each labelled with its value as the
+   * slider's tooltip shows it while hovered or dragged.
+   */
+  protected accessor glassWindowOpacityTicks_: SliderTick[] = (() => {
+    const percent = new Intl.NumberFormat(undefined, {style: 'percent'});
+    return Array.from(
+        {length: GLASS_WINDOW_OPACITY_MAX - GLASS_WINDOW_OPACITY_MIN + 1},
+        (_, i) => {
+          const value = GLASS_WINDOW_OPACITY_MIN + i;
+          return {value, label: percent.format(value / 100)};
+        });
+  })();
 
   /**
    * The tab row styles of `zelium.tab_row_style`, with the values of
