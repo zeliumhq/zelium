@@ -319,6 +319,7 @@ class WindowGlass : public views::ViewObserver {
       opaque_region = host_opaque_region_;
       return;
     }
+    ObserveFrame(*frame);
     // In DIP, whose rects the platform's pixels round-trip to: Wayland
     // takes the regions in DIP, as the enclosed rects of what it gets.
     const SkRRect clip = showing_frame_
@@ -402,6 +403,9 @@ class WindowGlass : public views::ViewObserver {
   }
   void OnViewIsDeleting(views::View* observed_view) override {
     observations_.RemoveObservation(observed_view);
+    if (observed_view == observed_frame_) {
+      observed_frame_ = nullptr;
+    }
     if (observed_view == browser_view_) {
       observations_.RemoveAllObservations();
       pref_registrar_.RemoveAll();
@@ -431,6 +435,20 @@ class WindowGlass : public views::ViewObserver {
         observations_.AddObservation(page);
       }
     }
+  }
+
+  // Follows the frame view the regions are cut from. The widget makes a new
+  // one when its frame type changes, and it has no size until its first
+  // layout. Its bounds bring back the regions worked out while it was empty.
+  void ObserveFrame(views::View& frame) {
+    if (&frame == observed_frame_) {
+      return;
+    }
+    if (observed_frame_) {
+      observations_.RemoveObservation(observed_frame_);
+    }
+    observed_frame_ = &frame;
+    observations_.AddObservation(&frame);
   }
 
   void OnCornerRadiusChanged() {
@@ -468,6 +486,7 @@ class WindowGlass : public views::ViewObserver {
   std::vector<gfx::Rect> host_opaque_region_;
   bool glass_ = false;
   bool observing_pages_ = false;
+  raw_ptr<views::View> observed_frame_ = nullptr;
   SkRRect last_clip_;
   PrefChangeRegistrar pref_registrar_;
   base::ScopedMultiSourceObservation<views::View, views::ViewObserver>
