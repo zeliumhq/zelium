@@ -39,13 +39,13 @@
 #endif
 
 // The default user data directory's name, as
-// chrome::GetDefaultUserDataDirectory() in Helium's
-// chrome/common/chrome_paths_linux.cc makes it: "net.imput.helium" +
-// GetChannelSuffixForDataDir(), which is ".dev" unless OFFICIAL_BUILD.
+// chrome::GetDefaultUserDataDirectory() in chrome/common/chrome_paths_linux.cc
+// makes it (zelium's branding patch): "zelium" + GetChannelSuffixForDataDir(),
+// which is ".dev" unless OFFICIAL_BUILD.
 #if defined(OFFICIAL_BUILD)
-#define DATA_DIR_BASENAME "net.imput.helium"
+#define DATA_DIR_BASENAME "zelium"
 #else
-#define DATA_DIR_BASENAME "net.imput.helium.dev"
+#define DATA_DIR_BASENAME "zelium.dev"
 #endif
 
 // process_singleton_posix.cc: kMaxMessageLength, kTimeoutInSeconds, and the
@@ -255,11 +255,11 @@ int main(int argc, char** argv) {
 
   // InitializeUserDataDir() in chrome/app/chrome_main_delegate.cc: the switch,
   // else $CHROME_USER_DATA_DIR, else the default directory. The browser skips
-  // the variables that aren't UTF-8, and HELIUM_CONFIG_HOME set but empty
-  // makes a relative directory: those, and paths beyond ASCII, are left to it.
+  // the variables that aren't UTF-8: those, and paths beyond ASCII, are left
+  // to it.
   char directory[PATH_MAX];
   const char* chrome_user_data_dir = getenv("CHROME_USER_DATA_DIR");
-  const char* helium_config_home = getenv("HELIUM_CONFIG_HOME");
+  const char* zelium_config_home = getenv("ZELIUM_CONFIG_HOME");
   const char* xdg_config_home = getenv("XDG_CONFIG_HOME");
   const char* home = getenv("HOME");
   if (has_user_data_dir) {
@@ -269,10 +269,10 @@ int main(int argc, char** argv) {
         !Join(directory, sizeof(directory), chrome_user_data_dir, "", "")) {
       RunBrowser();
     }
-  } else if (helium_config_home) {
-    // GetDefaultUserDataDirectory() takes it whenever it is set.
-    if (!*helium_config_home || !IsAscii(helium_config_home) ||
-        !Join(directory, sizeof(directory), helium_config_home,
+  } else if (zelium_config_home && *zelium_config_home) {
+    // GetDefaultUserDataDirectory() takes it when it isn't empty.
+    if (!IsAscii(zelium_config_home) ||
+        !Join(directory, sizeof(directory), zelium_config_home,
               "/" DATA_DIR_BASENAME, "")) {
       RunBrowser();
     }

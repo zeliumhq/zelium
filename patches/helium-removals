@@ -1,8 +1,43 @@
 # Lines of Helium that zelium's patches remove, written by scripts/check_patches.py.
 # A rebase that changes this list changes what zelium takes out of Helium.
+zelium/branding.patch base/version_info/nix/version_extra_utils.cc
+    return "helium.desktop";
+    std::string name = env.GetVar("HELIUM_DESKTOP").value_or(std::string());
+zelium/branding.patch chrome/BUILD.gn
+    _chrome_output_name = "helium"
+    binary = "$root_out_dir/helium"
+    binary = "$root_out_dir/helium_crashpad_handler"
+    symbol_file = "$root_out_dir/helium.breakpad.$current_cpu"
+    symbol_file = "$root_out_dir/helium.breakpad.ia32"
+zelium/branding.patch chrome/app/theme/chromium/BRANDING
+    COMPANY_FULLNAME=The Helium Authors
+    COMPANY_SHORTNAME=The Helium Authors
+    COPYRIGHT=Copyright @LASTCHANGE_YEAR@ The Helium Authors. All rights reserved.
+    MAC_BUNDLE_ID=net.imput.helium
+    MAC_TEAM_ID=S4Q33XPHB4
+    PRODUCT_FULLNAME=Helium
+    PRODUCT_INSTALLER_FULLNAME=Helium Installer
+    PRODUCT_INSTALLER_SHORTNAME=Helium Installer
+    PRODUCT_SHORTNAME=Helium
+zelium/branding.patch chrome/browser/memory_details_linux.cc
+    current_browser.process_name = u"helium";
 zelium/branding.patch chrome/browser/resources/tab_search/tab_search_item.ts
     if (protocol === 'chrome:' || protocol === 'helium:') {
     this.$.secondaryTextInner.prepend(document.createTextNode('helium://'));
+zelium/branding.patch chrome/browser/shell_integration_linux.cc
+    return "helium";
+zelium/branding.patch chrome/common/chrome_paths_linux.cc
+    env->GetVar("HELIUM_CONFIG_HOME");
+    std::string data_dir_basename = "net.imput.helium";
+zelium/branding.patch chrome/installer/linux/BUILD.gn
+    "$root_out_dir/helium",
+    "$root_out_dir/helium_crashpad_handler",
+    binary_input = "$root_out_dir/helium"
+    binary_input = "$root_out_dir/helium_crashpad_handler"
+zelium/branding.patch components/crash/core/app/BUILD.gn
+    output_name = "helium_crashpad_handler"
+zelium/branding.patch components/crash/core/app/crashpad_linux.cc
+    handler_path = handler_path.Append("helium_crashpad_handler");
 zelium/branding.patch components/extstore_fixups/chrome-webstore.js
     const replacement = el.nodeValue.replace(CHROME_NAME_REGEX, 'Helium');
 zelium/branding.patch components/omnibox/browser/builtin_provider.cc
@@ -11,6 +46,9 @@ zelium/branding.patch components/url_formatter/url_fixer.cc
     const char kHeliumUIScheme[] = "helium";
 zelium/branding.patch content/public/common/url_constants.h
     inline constexpr char kHeliumUIScheme[] = "helium";  // also used for webuis :3
+zelium/branding.patch media/audio/pulse/pulse_util.cc
+    #define PRODUCT_STRING "Helium"
+    constexpr char kBrowserDisplayName[] = "helium";
 zelium/bubbles.patch ui/views/controls/button/md_text_button.cc
     int bottom_padding = ((target_height - label_height + 1) / 2) - 1;
     int top_padding = ((target_height - label_height) / 2) - 1;

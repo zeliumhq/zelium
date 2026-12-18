@@ -38,14 +38,42 @@ their messages, and zelium's patches keep applying.
 - In a translation, Helium's services, servers and partner are renamed: grit knows them by the
   English words after the name, which a translation doesn't have.
 
+## Outside the strings
+
+Renamed on 2026-12-18, when the user found Helium's names left in the packages and a Windows
+build whose desktop shortcut was called Chromium:
+
+- `chrome/app/theme/chromium/BRANDING` says Zelium and The Zelium Authors: the version resources
+  of the Windows binaries (the name Task Manager shows), the installer's, and the first line of
+  `zelium --version`. Its Mac lines name no Apple team: zelium has no macOS build.
+- The Linux binary is `zelium`, its crash handler `zelium_crashpad_handler` (Helium's
+  `rename-chrome-binary.patch` made them `helium` and `helium_crashpad_handler`).
+- The profile is `~/.config/zelium` (`zelium.dev` in a build that isn't official), where Helium
+  keeps `~/.config/net.imput.helium`. `$ZELIUM_CONFIG_HOME` stands in for `~/.config`, as
+  `$CHROME_CONFIG_HOME` does in Chromium; Helium's is `$HELIUM_CONFIG_HOME`. An empty one counts
+  as unset, where Helium's made a profile in the current directory. zelium-launch finds
+  the profile the same way (`docs/startup-boost.md`).
+- The desktop entry the browser takes its app id from is `zelium.desktop`, and
+  `$ZELIUM_DESKTOP` names another (`docs/dev-build.md`). Until then the packages' wrappers set
+  Helium's two variables to keep zelium apart from an installed Helium.
+- PulseAudio and PipeWire list the browser's sound as Zelium with the icon `zelium`, where the
+  volume applets said Helium, and a desktop entry the browser writes for a web app without an icon
+  of its own takes the icon `zelium`.
+- Windows' installer takes its strings (the shortcuts' names, the entry in the list of installed
+  apps, its messages) from `base/i18n/win/embedded_i18n/create_string_rc.py`, which reads the
+  .grd and .xtb files itself and not through grit, so the pattern above never saw them: the
+  shortcut said Chromium. The script now runs the same pattern over every string it writes, and
+  sets the company name, the publisher in the list of installed apps, to The Zelium Authors.
+
 ## Not renamed
 
-- `chrome/app/theme/chromium/BRANDING` still says Helium. It names the binary's version
-  resources and the installer, and a change there rebuilds more than strings.
-- The binary (`helium`) and the profile directory. The development launcher has its
-  own name, "Zelium (dev)", and its own profile (`scripts/pack`).
 - The engine's version on the About page, "Chromium 159.0.8154.58". It is the engine's.
-- Text that does not come from grit, except the install button of the Chrome Web Store.
+- Text that does not come from grit, except the install button of the Chrome Web Store and the
+  installer's strings above.
+- The Windows binary stays `chrome.exe`, as in Helium; the installer, the install directory and
+  the registry keys say Zelium (zelium-windows' `side-by-side-install.patch`).
+- Preferences keep Helium's names (`helium.browser.layout` and the like): they are stored in
+  profiles, and no one sees them.
 
 ## The web store's button
 

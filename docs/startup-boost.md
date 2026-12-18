@@ -91,13 +91,13 @@ does. So it can only take a launch over, never change one.
    ...) goes to the browser, which acts on many of them before the process singleton. Switch names
    are case-sensitive, as in `base::CommandLine`, so `--User-Data-Dir` goes to the browser too.
 2. The user data directory, as `InitializeUserDataDir()` finds it: `--user-data-dir=`, else
-   `$CHROME_USER_DATA_DIR`, else Helium's default: `$HELIUM_CONFIG_HOME`, else
-   `$XDG_CONFIG_HOME`, else `$HOME/.config`, and `net.imput.helium` in it (`net.imput.helium.dev`
+   `$CHROME_USER_DATA_DIR`, else zelium's default: `$ZELIUM_CONFIG_HOME` unless it is empty, else
+   `$XDG_CONFIG_HOME`, else `$HOME/.config`, and `zelium` in it (`zelium.dev`
    unless `OFFICIAL_BUILD`, which the target gets from `//build/config`, as the browser does). As
    in the browser, `--user-data-dir /path` with a space names no directory: the default one is
-   used, and `/path` is a URL to open. The browser skips variables that aren't UTF-8, and makes a
-   relative directory of an empty `$HELIUM_CONFIG_HOME`; those, and every variable beyond ASCII, go
-   to the browser. The directory is resolved with `realpath()`, as
+   used, and `/path` is a URL to open. The browser skips variables that aren't UTF-8; those, and
+   every variable beyond ASCII, go to the browser. (Helium's browser made a relative directory of
+   an empty `$HELIUM_CONFIG_HOME`; zelium's skips an empty `$ZELIUM_CONFIG_HOME`.) The directory is resolved with `realpath()`, as
    `PathService::OverrideAndCreateIfNeeded()` does; one that doesn't exist has no browser in it.
 3. `ConnectSocket()`: `SingletonSocket` and `SingletonCookie` in the directory are symbolic links,
    the cookie next to the socket's target names the same cookie, before `connect()` and after it.
@@ -139,7 +139,7 @@ alone. `//chrome:chrome` has it among its `data_deps` (in `startup-boost.patch`)
 `scripts/bb start` builds it and the browser's `runtime_deps`, which `scripts/pack` and
 `scripts/ship` take their files from, list `./zelium-launch`.
 
-`scripts/pack`'s launcher (`zelium-dev`) ends in `exec "$here/zelium-launch" "$here/helium" ...`,
+`scripts/pack`'s launcher (`zelium-dev`) ends in `exec "$here/zelium-launch" "$here/zelium" ...`,
 with its own switches before the arguments it gets. The menu entry, the "Quit Zelium" action and
 the autostart entry (`$ZELIUM_LAUNCHER`) all go through it. At login no Zelium runs, so there it
 finds no `SingletonSocket` and starts the browser, a millisecond later than before.
@@ -396,7 +396,7 @@ X-GNOME-Autostart-Delay=15
 `Exec` runs, in this order:
 
 1. `$ZELIUM_LAUNCHER`, which `scripts/pack`'s launcher sets to its own path, so the login starts
-   the browser with the launcher's user data directory, flags and `HELIUM_DESKTOP`;
+   the browser with the launcher's user data directory, flags and `ZELIUM_DESKTOP`;
 2. `$CHROME_WRAPPER`, which Helium's wrapper script sets;
 3. the binary itself.
 
@@ -585,7 +585,7 @@ added to `startup_launch_manager.h` in `startup-boost.patch`. The process has on
   or do the rename itself.
 - zelium-launch isn't in a release (above), and `scripts/zelium-gui` still starts the browser
   binary itself on the instabox; a launch through zelium-launch there takes `scripts/pack`'s
-  launcher or `out/Dev/zelium-launch out/Dev/helium ...` by hand.
+  launcher or `out/Dev/zelium-launch out/Dev/zelium ...` by hand.
 - No unit tests yet. To check by hand, on the instabox: the close, relaunch, open, close cycle;
   Quit from the menu and from the desktop entry; a killed background process twice in a row; the
   autostart entry on KDE; a new build unpacked while a background process waits; the focus of a

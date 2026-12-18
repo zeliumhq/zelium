@@ -42,19 +42,19 @@ here=$(dirname "$launcher")
 # See docs/startup-boost.md.
 export ZELIUM_LAUNCHER=$launcher
 # Makes zelium-dev.desktop the browser's desktop entry: the Wayland app id, the entry whose icon the
-# taskbar shows, and the one xdg-settings is asked about for the default browser. Helium reads
-# HELIUM_DESKTOP where Chromium reads CHROME_DESKTOP. See docs/dev-build.md.
-export HELIUM_DESKTOP=zelium-dev.desktop
+# taskbar shows, and the one xdg-settings is asked about for the default browser. zelium reads
+# ZELIUM_DESKTOP where Chromium reads CHROME_DESKTOP. See docs/dev-build.md.
+export ZELIUM_DESKTOP=zelium-dev.desktop
 # No VA-API: this is a component build, where it crashes the GPU process on a video's first frame.
 # See docs/dev-build.md.
 # zelium-launch hands the launch to a Zelium that runs already, its background process of Startup
 # boost included, without starting the browser binary, and starts the browser binary otherwise. See
 # docs/startup-boost.md.
 if [[ -x "$here/zelium-launch" ]]; then
-  exec "$here/zelium-launch" "$here/helium" --user-data-dir="${XDG_CONFIG_HOME:-$HOME/.config}/zelium-dev" \
+  exec "$here/zelium-launch" "$here/zelium" --user-data-dir="${XDG_CONFIG_HOME:-$HOME/.config}/zelium-dev" \
     --disable-accelerated-video-decode --disable-accelerated-video-encode "$@"
 fi
-exec "$here/helium" --user-data-dir="${XDG_CONFIG_HOME:-$HOME/.config}/zelium-dev" \
+exec "$here/zelium" --user-data-dir="${XDG_CONFIG_HOME:-$HOME/.config}/zelium-dev" \
   --disable-accelerated-video-decode --disable-accelerated-video-encode "$@"
 EOF
 

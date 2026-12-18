@@ -8,11 +8,15 @@ set -euo pipefail
 
 home=${0%%/igui/checkouts/*}
 run=$home/zelium-run
-[[ -x $run/out/helium ]] || { echo "zelium-gui: no build in $run/out, run scripts/ship" >&2; exit 1; }
+# The browser is out/zelium; a tree from before the rename (2026-12-18) ships out/helium, and
+# scripts/ship removes the other one.
+browser=$run/out/zelium
+[[ -x $browser ]] || browser=$run/out/helium
+[[ -x $browser ]] || { echo "zelium-gui: no build in $run/out, run scripts/ship" >&2; exit 1; }
 
 export LD_LIBRARY_PATH=$run/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
 # The container has no user namespaces for the sandbox; this is a development build only.
-exec "$run/out/helium" \
+exec "$browser" \
   --user-data-dir="$run/profile" \
   --ozone-platform=wayland \
   --no-sandbox \

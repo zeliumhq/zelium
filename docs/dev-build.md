@@ -7,16 +7,18 @@ buildbox can rebuild all day. It is not what CI builds.
 
 ## Its own desktop entry
 
-The installer writes `zelium-dev.desktop`, and the launcher sets `HELIUM_DESKTOP` to that name.
+The installer writes `zelium-dev.desktop`, and the launcher sets `ZELIUM_DESKTOP` to that name.
 Chromium takes the name of its desktop entry from `GetDesktopName()`
 (`base/version_info/nix/version_extra_utils.cc`): it is the Wayland app id and X11 window class,
 and the entry `xdg-settings check default-web-browser` and `xdg-settings set` are run with.
 Chromium lets `CHROME_DESKTOP` override it; Helium reads `HELIUM_DESKTOP` there instead and
-falls back to `helium.desktop`.
+falls back to `helium.desktop`, and zelium's branding patch makes that `ZELIUM_DESKTOP` and
+`zelium.desktop` (`docs/product-name.md`).
 
 The launcher used to set `CHROME_DESKTOP`, which Helium ignores. Zelium then asked about
 `helium.desktop`, so on a desktop where Helium is the default browser its settings said "Zelium is
 your default browser" (the user's KDE desktop, 2026-12-14), and its windows had Helium's app id.
+Until 2026-12-18 it set `HELIUM_DESKTOP`.
 
 ## No hardware video decoding in it
 

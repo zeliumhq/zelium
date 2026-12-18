@@ -43,12 +43,17 @@ bbox "cd $tree/src && list=~/$tree/state/rdeps.txt"'
 stamp=$tree/state/shipped.$box
 since=$(bbox "stat -c %Y $stamp 2>/dev/null || echo 0")
 [[ $(gui 'cat ~/zelium-run/out/.zelium-tree 2>/dev/null || true') == "$tree" ]] || since=0
-[[ $(gui 'test -x ~/zelium-run/out/helium && echo y || true') == y ]] || since=0
+# The browser is zelium; a tree from before the rename (2026-12-18) has helium.
+binary=$(bbox "grep -qx zelium ~/$tree/state/rdeps.txt && echo zelium || echo helium")
+other=zelium; [[ $binary == zelium ]] && other=helium
+[[ $(gui "test -x ~/zelium-run/out/$binary && echo y || true") == y ]] || since=0
 # One find for the whole list (a find per entry, 5700 of them, took 8 s); entries that don't exist
 # only make it complain.
 bbox "touch $stamp.new && cd $tree/src/out/Dev && \
   { xargs -d '\n' -a ~/$tree/state/rdeps.txt sh -c 'find \"\$@\" -newermt @$since -type f 2>/dev/null' _ || true; } \
   > ~/$tree/state/ship.list; wc -l < ~/$tree/state/ship.list" | sed 's/^/ship: files to send: /'
 bbox "cd $tree/src/out/Dev && tar -c -T ~/$tree/state/ship.list | zstd -T4 -3 -q" |
-  gui "mkdir -p ~/zelium-run/out && zstd -d -q | tar -x -C ~/zelium-run/out && echo $tree > ~/zelium-run/out/.zelium-tree && du -sh ~/zelium-run/out"
+  gui "mkdir -p ~/zelium-run/out && zstd -d -q | tar -x -C ~/zelium-run/out && \
+    rm -f ~/zelium-run/out/$other ~/zelium-run/out/${other}_crashpad_handler && \
+    echo $tree > ~/zelium-run/out/.zelium-tree && du -sh ~/zelium-run/out"
 bbox "mv $stamp.new $stamp"
