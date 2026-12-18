@@ -45,10 +45,14 @@ def run_patch(tree, patch_path, reverse=False):
            '-d', str(tree), '-i', str(patch_path)]
     if not reverse:
         cmd.append('--fuzz=0')
-    result = subprocess.run(cmd, capture_output=True, text=True, check=False)
-    if result.returncode != 0:
-        sys.stderr.write(result.stdout + result.stderr)
-    return result.returncode == 0
+    # patch applies the hunks that fit even when others fail, and the failed patch is not among
+    # the ones reversed afterwards: a dry run first keeps such a patch out of the tree entirely.
+    for attempt in (cmd + ['--dry-run'], cmd):
+        result = subprocess.run(attempt, capture_output=True, text=True, check=False)
+        if result.returncode != 0:
+            sys.stderr.write(result.stdout + result.stderr)
+            return False
+    return True
 
 
 def snapshot(tree, files):
