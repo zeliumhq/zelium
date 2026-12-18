@@ -50,8 +50,9 @@ Sans on KDE, DejaVu Sans elsewhere) are wider, so at 14 they read a size larger 
 Zelium. The menus take 13 DIP, the size of the tabs, the sidebar, the address field and the WebUI
 menus. Its card is 82% opaque over a blur of what is under it. A menu here is a window of its
 own, so the blur has to come from the desktop's compositor: with "Frosted glass" on and a
-compositor that blurs behind a window, the card is 82% opaque over that blur, and elsewhere it is
-opaque, as Sonora's is with blur turned off ([Frosted menus](glass.md#frosted-menus)).
+compositor that blurs behind a popup (`ext-background-effect-v1`), the card is 82% opaque over
+that blur, and elsewhere it is opaque, as Sonora's is with blur turned off
+([Frosted menus](glass.md#frosted-menus)).
 
 The hairline is drawn by `MenuCardBackground` in `menu_scroll_view_container.cc`, which replaces
 the bubble's background: the fill, then a stroke in `kColorMenuBorder`. The bubble border itself
