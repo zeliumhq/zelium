@@ -122,7 +122,7 @@ SkRegion GetPixelsIn(const SkRRect& rrect) {
 // the widget's coordinates, in DIP: the web contents in each page card, or
 // in the page that fills the contents area, less a square as large as the
 // card's corners at each corner of a card, which a corner radius that changes
-// before the region follows it stays within. A continuous corner reaches
+// before the region follows it stays within. A squircle corner reaches
 // further along the edges than its radius (SquircleRect::GetExtents(),
 // docs/squircles.md).
 SkRegion GetOpaquePages(BrowserView& browser_view) {

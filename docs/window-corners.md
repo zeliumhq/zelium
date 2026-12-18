@@ -96,8 +96,8 @@ screenshot of 2026-12-14 ("вот как должно быть": card 19, tiles 
 the menu's 26 (card 18, tiles 10) and 28 (card 20, tiles 12).
 
 These are the radii asked for. In the Squircle corner style, the default, every corner of these
-radii is iOS's continuous corner of the same radius, which leaves the edges up to 1.52 times as
-far from the corner (squircles.md). The page card takes it through a mask on the web view's
+radii is superellipse(1.45) with a radius 1.2 times as large, which leaves the edges that far
+from the corner (squircles.md). The page card takes it through a mask on the web view's
 layer, and the floating card, which meets it corner to corner, takes the same shape.
 
 The cards had at least their own radius until 2026-12-12: every setting up to 18 gave the page

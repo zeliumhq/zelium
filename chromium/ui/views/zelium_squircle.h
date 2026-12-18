@@ -30,41 +30,46 @@ namespace views {
 class Background;
 class Border;
 
-// zelium: the corners of what zelium paints are squircles as iOS draws them:
-// UIKit's continuous corners (CALayerCornerCurve.continuous, SwiftUI's
-// RoundedRectangle(style: .continuous)). A continuous corner of radius `r` has
-// a circular arc of radius `r` in its middle, where it is where the circular
-// corner is, and cubic Béziers on either side whose curvature grows from 0 at
-// the edge, so the curve leaves each edge further from the corner, about
-// 1.52 r from it, without the kink in curvature a circle has there. It lies
-// inside the circular corner of the same radius everywhere. The curve is
-// Figma's corner smoothing (the construction of its "Desperately seeking
-// squircles"), at kSmoothing, which stays within 0.9% of the radius of the
-// corner UIKit draws (as PaintCode measured its Béziers). WebUI draws the
-// closest superellipse, see zelium_corner_style_css.h. The setting "Corner
-// shape" (zelium.corner_style) turns them back into Chromium's circular
-// corners, live. See docs/squircles.md.
+// zelium: the corners of what zelium paints are squircles, Zen's subtle ones:
+// each is a quarter of the superellipse CSS draws for `corner-shape:
+// superellipse(1.45)`, drawn with the same two cubic Béziers per corner as
+// Blink (ApproximateSuperellipseHalfCornerAsBezierCurve() in
+// third_party/blink/renderer/platform/geometry/path_builder.cc), so a native
+// card and a WebUI one with that corner-shape have the same outline. The
+// setting "Corner shape" (zelium.corner_style) turns them back into Chromium's
+// circular corners, live. See docs/squircles.md.
 //
 // A SquircleRect is a rect with a radius at each corner, decided once, in DIP,
 // as the corner style in force draws it:
-// - Squircle (the default): a corner of radius `r`, no more than half the
-//   rect's shorter side, is a continuous corner of radius `r`. Where the
-//   edge is too short for both of its corners to reach 1.52 r along it, they
-//   are smoothed less, down to circular, as Figma does, so a pill's ends stay
-//   round.
+// - Squircle (the default): a corner of radius `r` is a superellipse of
+//   radius `r * kRadiusScale`. A superellipse bulges towards its corner more
+//   than a circle of the same radius; the larger radius starts the curve
+//   further along the edges, and its middle stays nearer the corner than the
+//   circle's, which is what makes it read as a squircle. A corner whose
+//   radius comes close to half the rect's shorter side, a row of a tab's
+//   proportions, is less of a superellipse, down to a circle for a pill's
+//   ends (kFullSquircleShare, kRoundShare).
 // - Round, or a corner of less than kMinRadius: the circular corner of radius
 //   `r`, as before.
 // Inset(), Offset() and Scale() then keep each corner what it is, so a
 // hairline inside a card's edge and a card drawn in pixels stay concentric
-// with the card, as iOS 26's concentric shapes are: the inner radius is the
-// outer one less the gap.
+// with the card.
 class VIEWS_EXPORT SquircleRect {
  public:
-  // Figma's corner smoothing that fits UIKit's continuous corner best: the
-  // curve leaves the edge (1 + kSmoothing) r from the corner and has a
-  // circular arc of 90 (1 - kSmoothing) degrees in its middle.
-  static constexpr float kSmoothing = 0.52f;
-  // Corners smaller than this stay circular: there a continuous corner is a
+  // CSS's superellipse parameter: corner-shape: superellipse(1.45), the
+  // superellipse |x|^n + |y|^n = 1 of n = 2^1.45 = 2.73
+  // (Superellipse::Exponent() in Blink). 1 is a circle, 2 CSS's `squircle`.
+  static constexpr float kSuperellipseParameter = 1.45f;
+  // How much larger a squircle corner's radius is than the circular one's it
+  // replaces: CSS's corner-shape keeps the radius, which makes a squircle
+  // look smaller than the circle.
+  static constexpr float kRadiusScale = 1.2f;
+  // A corner is all squircle while its radius is no more than
+  // kFullSquircleShare of half the rect's shorter side, and less of one up to
+  // kRoundShare, from where it is a circle, as a pill's ends are.
+  static constexpr float kFullSquircleShare = 0.4f;
+  static constexpr float kRoundShare = 0.8f;
+  // Corners smaller than this stay circular: there a superellipse is a
   // fraction of a pixel away from a circle.
   static constexpr float kMinRadius = 6.0f;
 
@@ -82,8 +87,8 @@ class VIEWS_EXPORT SquircleRect {
   // The rect and corner radii of `shape`, whose corners are circular.
   explicit SquircleRect(const gfx::RRectF& shape);
   // The shape of `rect` inside a shape with corners of `outer_radius` (DIP),
-  // `gap` from its edges: concentric with the outer shape's corners, a radius
-  // of `outer_radius - gap`, as iOS 26's concentric shapes.
+  // `gap` from its edges: concentric with the outer shape's corners as the
+  // corner style draws them, a radius `gap` less than the outer one's.
   static SquircleRect Concentric(const gfx::RectF& rect,
                                  float outer_radius,
                                  float gap);
@@ -93,13 +98,14 @@ class VIEWS_EXPORT SquircleRect {
 
   const gfx::RectF& rect() const { return rect_; }
 
-  // The radii the corners are drawn with: as asked, no more than half the
-  // rect's shorter side.
+  // The radii the corners are drawn with: kRadiusScale larger than asked for
+  // a squircle corner, no more than half the rect's shorter side.
   const gfx::RoundedCornersF& radii() const { return radii_; }
 
-  // How far along the edges each corner's curve reaches from the corner: its
-  // radius for a circular corner, up to 1.52 times that for a continuous one.
-  // What lies further from the corner is the rect's own edge.
+  // How far along the edges each corner's curve reaches from the corner: the
+  // radius it is drawn with, up to kRadiusScale times the one asked for a
+  // squircle corner. What lies further from the corner is the rect's own
+  // edge.
   gfx::RoundedCornersF GetExtents() const;
 
   // Whether every corner is circular, so the shape is a plain rounded rect:
@@ -120,17 +126,17 @@ class VIEWS_EXPORT SquircleRect {
 
   // What a stroke of `width` along the outline covers, to fill: the band
   // between the shape outset and inset by half of it. Skia's stroker left
-  // holes in a thin stroke of a continuous corner, where the corner leaves
-  // its edge; a fill of this has none. Draw() strokes with it.
+  // holes in a thin stroke of a squircle corner, where the corner leaves its
+  // edge; a fill of this has none. Draw() strokes with it.
   SkPath GetStrokePath(float width) const;
 
   // The radius of a circular corner that lies outside the corner of
   // `radius` (DIP) of a shape of `size` in the corner style in force, for a
   // clip that only does circular corners, as a layer's fast rounded corners,
   // around a clip path or a fill of this shape, which it then leaves whole:
-  // the corner's own radius, as drawn, since a continuous corner lies inside
-  // the circular one of its radius. An empty `size` is taken as large enough
-  // for any radius.
+  // its own radius for a circular corner, a smaller one around a
+  // superellipse, which bulges further into its corner. An empty `size` is
+  // taken as large enough for any radius.
   static float GetEnclosingCircularRadius(float radius, const gfx::SizeF& size);
 
   // Fills or strokes the shape, as `flags` say.
@@ -140,9 +146,9 @@ class VIEWS_EXPORT SquircleRect {
  private:
   gfx::RectF rect_;
   gfx::RoundedCornersF radii_;
-  // Per corner, upper left, upper right, lower right, lower left: whether it
-  // is a continuous corner rather than a circular one.
-  std::array<bool, 4> continuous_ = {};
+  // Per corner, upper left, upper right, lower right, lower left: CSS's
+  // superellipse parameter it is drawn with, 1 for a circular corner.
+  std::array<float, 4> parameters_ = {1.0f, 1.0f, 1.0f, 1.0f};
 };
 
 // Draws `rect` with corners of `radius` in the corner style in force, moved

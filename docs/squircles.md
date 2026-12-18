@@ -4,85 +4,93 @@ Patch `squircles`. Most of the code is in `chromium/ui/views/zelium_squircle.{h,
 (`views::SquircleRect`), `chromium/chrome/browser/ui/views/frame/zelium/corner_style.{h,cc}`
 (the watcher) and `chromium/chrome/browser/ui/tabs/zelium/corner_style_prefs.h` (the pref).
 
-The corners zelium draws are squircles as iOS draws them: UIKit's continuous corners
-(`CALayerCornerCurve.continuous`, SwiftUI's `RoundedRectangle(style: .continuous)`). WebUI pages
-draw the closest superellipse CSS has. The setting "Corner shape" (Settings > Appearance > Layout >
-Window) turns them back into Chromium's circular corners, at once.
+The corners zelium draws are squircles, the shape Zen gives its tabs and cards. Each corner is a
+quarter of a superellipse, the corner CSS draws for `corner-shape: superellipse(1.45)`, with a
+radius a fifth larger than the circle's. A WebUI card with that `corner-shape` has the same outline
+as one drawn in Views. The setting "Corner shape" (Settings > Appearance > Layout > Window) turns
+them back into Chromium's circular corners, at once.
 
-Until 2026-12-18 they were Zen's `superellipse(1.45)` with a radius a fifth larger. That stayed
-within 0.05 r of the circle it replaced, the same as a circle is from iOS's corner: on an 8 to
-11 DIP tab row less than half a pixel, so the setting changed nothing anyone could see (the user:
-"как будто они абсолютно не меняют корнеры"). They asked for the corners iOS has.
+## History
+
+On 2026-12-18 the user found the setting changed nothing they could see ("как будто они абсолютно
+не меняют корнеры") and asked for iOS's corners. Two other shapes were tried that day, on the
+powerbar at 1x, and dropped:
+
+- iOS's continuous corner (UIKit's `CALayerCornerCurve.continuous`, as Figma's corner smoothing at
+  0.52): a circle of the same radius in the middle, with long flat tails. On the diagonal it is
+  exactly where the circle is, and the tails are less than a pixel from the edges: "новые сквирклы
+  выглядят так же как раунд".
+- `superellipse(2)` (CSS's `squircle`) with a radius 1.4 or 1.6 times the circle's: a quarter
+  squarer on the diagonal, and visibly a squircle, but its flat start is a long pale stretch at 1x
+  (below): "как будто бы слегка углы надкусаны". Hinted, keeping the curve on its edge for its
+  first half pixel, it lost that stretch and with it the squircle: "выглядит как раунд с меньшим
+  радиусом".
+
+Shown the four side by side in the real powerbar, the user chose `superellipse(1.45)` again: of
+the squircles that show at all it has the shortest pale stretch.
 
 ## The curve
 
-A continuous corner of radius r is a circular arc of radius r in its middle, between two cubic
-Béziers whose curvature grows from 0 where the curve leaves the edge to 1/r where it meets the
-arc. The curve leaves each edge about 1.52 r from the corner, where a circle leaves it at r, and its
-middle is where the circle's is. Apple doesn't publish it. PaintCode measured the Béziers of
-UIKit's rounded rect in 2013 ("Code for iOS 7 rounded rectangles"): each corner leaves the edge
-at 1.52866 r, and every control point is a fixed multiple of r. iOS 26 (Liquid Glass) and iOS 27
-kept the curve; iOS 26 added rules for which radius a shape gets (below).
+`superellipse(K)` in CSS is the curve |x|^e + |y|^e = 1 with the exponent e = 2^K
+(`Superellipse::Exponent()` in Blink). superellipse(1) is a circle and superellipse(2) is CSS's
+`squircle`. zelium uses Zen's 1.45, so e = 2^1.45 = 2.732 (`SquircleRect::kSuperellipseParameter`).
 
-zelium builds the corner as Figma's corner smoothing does (its article "Desperately seeking
-squircles", figure 11.1; the construction of MartinRGB's approximation and the figma-squircle
-libraries), which makes it a family: smoothing ξ in [0, 1], 0 a circle. With p = (1 + ξ) r, an
-arc of θ = 90° (1 − ξ), and
+Blink does not draw the exact curve. It draws each corner as two cubic Béziers that meet at 45°
+(`ApproximateSuperellipseHalfCornerAsBezierCurve()` in
+`third_party/blink/renderer/platform/geometry/path_builder.cc`). The first half runs from the start
+of the corner, (0, 1) in the corner's own square, to its middle (h, h), where h = 0.5^(1/e). Its
+control points come from a fitted formula, with s = log2(e):
 
 ```
-arc   = sin(θ / 2) · r · √2          the arc's extent along each edge
-α     = (90° − θ) / 2
-c     = r · tan(α / 2) · cos(45° ξ)
-d     = c · tan(45° ξ)
-b     = (p − arc − c − d) / 3
-a     = 2 b
+slope    = p0 + (p6 - p0) * 0.5 * (1 + tanh(p5 * (s - p1)))
+base     = 1 / (1 + exp(-slope * (0 - p1)))
+logistic = 1 / (1 + exp(-slope * (s - p1)))
+a        = (logistic - base) / (1 - base)
+b        = p2 * exp(-p3 * s^p4)
+control points (a, 1) and (h - b, h + b), end (h, h)
 ```
 
-the corner runs, in its own frame (u along the edge the outline comes in on, v along the one it
-leaves on, both from the corner): from (p, 0) a cubic with control points (p − a, 0) and
-(p − a − b, 0) to (d + arc, d) on the circle about (r, r); the arc to (d, d + arc), drawn as a
-conic through the point on the diagonal where the arc's tangents meet; and the mirror image of the
-first cubic to (0, p). `SquircleRect::kSmoothing` is 0.52, the ξ whose curve is nearest to
-PaintCode's: within 0.0087 r of it everywhere. Figma's slider calls 60% "iOS"; 0.6 is 0.034 r
-away, further than 0.52.
+`p` holds seven constants, the same in Blink and in zelium. The second half is the same curve with
+x and y swapped. `ContouredRect::Corner::MapPoint()` maps the corner's square onto the rect:
+center + x * (outer - start) + y * (start - center). A rect's path starts at the start of the top
+right corner and goes clockwise.
 
-Measured on these curves, for r = 1:
+`zelium_squircle.cc` copies that code with the same constants and the same float and double steps
+(`GetHalfCornerBezier()`). For e = 2.732, a = 0.2780, b = 0.2066 and h = 0.7759. The two Béziers
+stay within 0.0009 of the radius from the true superellipse.
 
-| | from the circle of r | from UIKit's corner |
-| --- | --- | --- |
-| circle of r | 0 | 0.050 |
-| zelium until 2026-12-18 (superellipse(1.45), 1.2 r) | 0.050 | 0.045 |
-| continuous, ξ = 0.52 | 0.049 | 0.009 |
-| CSS `superellipse(1.68)`, 1.52 r | | 0.015 |
+## How big a squircle corner is
 
-So a continuous corner is about 5% of its radius away from a circle, at most: half a pixel on a
-tab row, a pixel on the powerbar's 20 DIP card. That is the iOS corner; it shows on large radii
-and on a 3x phone, and is a softness rather than a new shape on a desktop at 1x.
-
-## How big a corner is
-
-A continuous corner of radius r is drawn with radius r: its middle is the circle's, as in UIKit,
-where `cornerRadius` means the same for both curves. It lies inside the circular corner of the same
-radius everywhere (measured), and takes up to 1.52 r of each edge (`GetExtents()`).
+At the same radius, a superellipse reaches further into its corner than a circle does. Along the
+diagonal its curve is 0.317 r from the corner, a circle's is 0.414 r. So a squircle corner is drawn
+with a fifth more radius (`SquircleRect::kRadiusScale`, 1.2). Its middle then comes back close to
+where the circle's was (0.034 r further out, 0.006 r further in elsewhere), and the curve starts
+earlier along the edges, which is the softness a squircle is for. The WebUI tokens get the same
+scale (`--zl-corner-scale`).
 
 A `SquircleRect` decides every corner once, when it is made, in DIP:
 
 - In the Round style, a corner is a circle of the radius asked for, as before.
 - A corner smaller than 6 DIP (`kMinRadius`) stays a circle. At that size the two shapes differ by
-  a third of a DIP.
-- Any other corner is continuous, of `min(r, half the shorter side)`.
+  less than a pixel.
+- Any other corner of radius r is a superellipse of radius 1.2 r, while r is no more than 40% of
+  half the shorter side (`kFullSquircleShare`): cards, menus, the powerbar, Essentials tiles.
+- A corner of a larger share is less of a squircle: its parameter goes from 1.45 down to 1, a
+  circle, and its radius from 1.2 r down to r, as the share grows to 80% (`kRoundShare`). From
+  there, and for a pill's ends, it is a circle. A squircle flows into a straight edge; with little
+  of one, as a tab row's ends (a radius of 11 on a row 35 high, 63%), a whole one looked flattened,
+  like an old television's screen (the user: "на вкладках очень странно выглядит сквиркл"). Such a
+  row is now less than half a squircle (0.43) and looks round, as Apple keeps capsules for pills. Until
+  2026-12-18 every such corner was the whole superellipse, up to half a DIP short of a pill.
 
-Where an edge is too short for both of its corners to reach 1.52 r along it, the two are smoothed
-less, sharing the room the edge has beyond their radii in proportion to what they asked for
-(Figma's budget). A pill's ends, of half the shorter side, have no such room and are circles, as
-iOS 26's capsules are; a card a little longer than its corners is a little less smooth.
-`GetPath()` works the smoothing out from the rect and the radii as they are then.
+`radii()` and `GetExtents()` are the radii the corners are drawn with, 1.2 times those asked for
+squircle corners: how far each corner's curve reaches along the edges.
 
 `Inset()`, `Offset()` and `Scale()` keep each corner's kind, so a hairline inside a card and a card
 drawn in pixels stay concentric with the card. `Concentric(rect, outer_radius, gap)` gives the
-shape of something `gap` inside a card with corners of `outer_radius`: the radius
-`outer_radius - gap`, iOS 26's rule for concentric shapes (WWDC25 "Get to know the new design
-system": "concentric shapes calculate their radius by subtracting padding from the parent's").
+shape of something `gap` inside a card with corners of `outer_radius`. With circles that is the
+radius `outer_radius - gap`. A squircle's corners are larger than their radius says, so the ones
+inside it have to be as much larger: Concentric() makes the outer shape and insets it.
 
 `DrawSquircleRect()`, `CreateSquircleBackground()` and `CreateSquircleBorder()` replace
 `DrawRoundRect()`, `CreateRoundedRectBackground()` and `CreateRoundedRectBorder()`. A shape whose
@@ -94,17 +102,29 @@ A squircle is never stroked: `SquircleRect::Draw()` fills the band the stroke wo
 page card (`ContentsContainerOutline`) and `SolidRoundRectPainter` fill it too. Skia's stroker
 offsets the corner's Béziers in pieces, and along their flat start, where the curve leaves the
 edge, a 1 px stroke had a pixel at 75 to 89% of its coverage every few pixels: the "clumps" the
-user saw on the powerbar's edge on 2026-12-18. The filled band has the ramp of a fill, the round
-corner's, a little longer.
+user saw on the powerbar's edge on 2026-12-18. The filled band has the ramp of a fill.
 
-A 1 px line still spreads over two rows of pixels where any corner leaves its edge, as
-anti-aliasing does: for 7 px with a continuous corner of radius 20 at 100%, for 6 px with the
-circle. The glass's hairline and rim, a dark and a light line side by side, blur into each other
-there. At 200% the stretch is half as long, in pixels half the size.
+A 1 px line spreads over two rows of pixels where any corner leaves its edge, as anti-aliasing
+does. The stretch where the curve is 0.1 to 0.9 px from the edge, at 1x:
 
-A layer's fast rounded corners can only clip circles. A tab or tile with a layer clips with
-`GetEnclosingCircularRadius()`: the corner's own radius, since the continuous corner lies inside
-that circle, so the clip never cuts what the clip path and the fill draw.
+| radius asked | circle | superellipse(1.45) × 1.2 | superellipse(2) × 1.4 | × 1.6 |
+| --- | --- | --- | --- | --- |
+| 8 | 2.4 px | 3.1 px | 3.4 px | 3.8 px |
+| 12 | 3.0 px | 4.2 px | 4.8 px | 5.4 px |
+| 20 | 3.9 px | 5.9 px | 7.3 px | 8.1 px |
+
+iOS's corner is about as long as `superellipse(2)` × 1.4. Along that stretch a hairline is two
+half-lit rows instead of one lit one, and on glass the dark hairline and the light rim next to it
+blur into each other: the longer it is, the more the corner looks bitten. That is the price of
+any squircle at 1x, since how a squircle leaves its edge is all that tells it from a circle at
+these radii; at 200% the stretch is half as long, in pixels half the size.
+
+A layer's fast rounded corners can only clip circles, and a superellipse bulges further into its
+corner than the circle of its radius. A tab or tile with a layer clips with
+`GetEnclosingCircularRadius()`: the largest circle that lies outside the corner, measured on its
+Béziers when asked (0.765 of the radius drawn for superellipse(1.45), 0.75 with a little room), so
+the clip never cuts the squircle that the clip path and the fill draw. Without a size it takes the
+whole squircle, whose circle lies outside a corner that is less of one too.
 
 ## The setting
 
@@ -132,13 +152,10 @@ A window of another profile takes the other style the next time it paints.
 
 ## WebUI
 
-CSS has no continuous corner: the CSS working group chose superellipses for `corner-shape` over
-Apple's curve (csswg-drafts #10993). The closest one, fitted to UIKit's corner, is
-`superellipse(1.68)` with a radius 1.52 times the circle's: it leaves the edges where the
-continuous corner does and stays within 0.015 r of it (the table above). `zelium_tokens.css` has
-`--zl-corner-shape: superellipse(1.68)` and `--zl-corner-scale: 1.52` as defaults, for pages that
-don't load colors.css, and `GetCornerStyleCss()` gives the same, or `round` and 1. `--zl-radius-md`,
-`-lg` and `-xl` are `6px`, `10px` and `12px` times the scale. `--zl-radius-sm` stays 4 px.
+`zelium_tokens.css` has `--zl-corner-shape: superellipse(1.45)` and `--zl-corner-scale: 1.2` as
+defaults, for pages that don't load colors.css, and `GetCornerStyleCss()` gives the same, or
+`round` and 1. `--zl-radius-md`, `-lg` and `-xl` are `6px`, `10px` and `12px` times the scale.
+`--zl-radius-sm` stays 4 px.
 
 Every rule with a radius of 6 px or more adds `corner-shape: var(--zl-corner-shape);` next to it:
 
@@ -244,7 +261,7 @@ gap:
 - `ContentsContainerOutline::GetPath()` is the squircle, mirrored in RTL. The outline, and the
   border of a captured tab that is drawn from the same path, follow it.
 - `window_glass.cc` leaves the card's corners out of the opaque region. A corner square's side is
-  how far the corner's curve reaches along the edges (`GetExtents()`), up to 1.52 times the card's
+  how far the corner's curve reaches along the edges (`GetExtents()`), 1.2 times the card's
   radius.
 
 ## The floating sidebar card
