@@ -135,13 +135,14 @@ Tab не отключает New Tab", "чтобы её можно было по�
   and the form's ran off the window's edge.
 
 With the toolbar in the strip the dots and the plus are two of its items, `spaces` and
-`new_space` ([`toolbar-zones.md`](toolbar-zones.md)): by default in the middle of a row of their
-own above the foot, the dots and then the plus, and wherever the user drags them. Until
-2026-12-13 they were in the foot, the dots in its middle and the plus at its end, and the
-extensions had what was left of the foot's start; the user asked for them to be one row up, in
-the middle, and draggable ("кнопочку create space (+) и space switcher сделаем возможность
+`new_space` ([`toolbar-zones.md`](toolbar-zones.md)): by default in the foot, the dots in its
+middle and the plus at its end, and wherever the user drags them. From 2026-12-13 they were in
+the middle of a row of their own above the foot by default; the user asked for them to be one row
+up, in the middle, and draggable ("кнопочку create space (+) и space switcher сделаем возможность
 перенести чуть выше в центр … чтоб drag n drop можно было. и сделаем это по умолчанию. потому
-что много расширений люди устанавливают").
+что много расширений люди устанавливают"). On 2026-12-18 they asked for the one-row foot as the
+default again ("сделай вот это дефолтным лейатом вместо этого двухэтажного"). The row above the
+foot is still there to drag them into.
 
 With the toolbar on top of the window (`zelium.toolbar_on_top`) the strip has no toolbar and so
 no foot. The dots and the plus then have a foot of their own (`CreateWorkspaceFoot()`), added as a

@@ -24,12 +24,12 @@ in the middle:
 
 | Zone | Pref key | Where |
 | --- | --- | --- |
-| `kTopNear` | `top_start` | the first row's end at the window's edge; the app menu and the strip's toggle by default |
+| `kTopNear` | `top_start` | the first row's end at the window's edge; the app menu, the strip's toggle and the profile button by default |
 | `kTopFar` | `top_end` | the first row's other end; back, forward and reload by default |
 | `kFootStart` | `foot_start` | the foot's start; pinned buttons and extensions by default |
-| `kFootCenter` | `foot_center` | the middle of the foot; empty by default |
-| `kFootEnd` | `foot_end` | the foot's end; the profile button by default |
-| `kAboveFoot` | `above_foot` | the middle of the row above the foot; the workspaces' dots and plus by default |
+| `kFootCenter` | `foot_center` | the middle of the foot; the workspaces' dots by default |
+| `kFootEnd` | `foot_end` | the foot's end; the workspaces' plus by default |
+| `kAboveFoot` | `above_foot` | the middle of the row above the foot; empty by default |
 
 However full a row is, the items of two zones beside each other stay at least 12 DIP apart
 (`kZoneGap`), so the groups read as separate: the near zone gets the room the far one leaves but
@@ -175,16 +175,21 @@ directly.
 
 The workspaces' dots and plus ([`workspaces.md`](workspaces.md)) are the strip's own items: the
 top toolbar has none, so `AddZones()` makes them with the zones and `ReturnItems()` deletes them
-rather than giving them back. By default they are in the middle of the row above the foot (34
-DIP), which leaves the foot to the extensions and the pinned buttons. The user asked for that on
-2026-12-13, for people with many extensions; until then the dots were in the middle of the foot
-and the plus at its end, and the foot's start stopped before the dots.
+rather than giving them back. By default they are in the foot, the dots in its middle and the
+plus at its end, so the strip ends in one row and the row above the foot stays closed. The profile
+button is in the first row by default, after the app menu and the strip's toggle, which leaves the
+foot room for pinned extensions beside four workspaces' dots in a strip of the default width. From 2026-12-13 to 2026-12-18 their default was the middle of the row above the foot
+(34 DIP), which left the foot to the extensions and the pinned buttons: the user asked for that
+for people with many extensions, then on 2026-12-18 asked for the one-row foot back as the default
+("сделай вот это дефолтным лейатом вместо этого двухэтажного"). A profile whose pref lists the
+dots or the plus keeps them where it lists them, so the row above the foot stays for anyone who
+dragged them there.
 
 - The row takes room only while it has something to show: an item with a width, or the slot of
   an item dragged there (`IsAboveFootShown()`, which `GetSidebarToolbarInsets()` adds to the
   foot's room, so the tabs, the strip's targeting and the creation form go by it). The dots hide
-  with a single workspace, so a profile with one workspace has the plus alone there; with both
-  dragged away the row is gone.
+  with a single workspace, so with both dragged there a profile with one workspace has the plus
+  alone in the row.
 - An empty row is still laid out where it would be, so a dragged item finds it: the slot goes to
   the row nearer to the item's middle, the empty row counted a quarter of its height farther so
   an item that strays just above the foot doesn't open it, and the row opens for the slot.
@@ -199,10 +204,10 @@ and the plus at its end, and the foot's start stopped before the dots.
 ## The foot's middle
 
 The foot has a zone in its middle, `kFootCenter` (`foot_center`), as the row above the foot has
-one: anything can be dragged there, and it is empty by default. The user asked for it on
+one: anything can be dragged there, and it has the workspaces' dots by default. The user asked for it on
 2026-12-13 ("чтоб можно было в самом низу сайдбара по центру ставить что угодно … только чтоб так
-можно было и снизу если там достаточно места"). The dots and the plus dragged there leave the row
-above the foot empty, and the row closes: the strip's tabs get its room back.
+можно было и снизу если там достаточно места"). Whatever is dragged out of the row above the foot
+leaves it empty, and the row closes: the strip's tabs get its room back.
 
 - Its items are in the middle of the strip, with the spacing of the foot's start
   (`kSidebarFootItemSpacing`, 2 DIP), and keep `kZoneGap` from the items of the foot's start and
@@ -210,8 +215,7 @@ above the foot empty, and the row closes: the strip's tabs get its room back.
   the end, off the strip's middle, rather than over them.
 - When the foot has no room for all three, the start gives way first, down to the least room its
   items take (the extensions into the puzzle button's menu, then the pinned buttons, as in a full
-  row), then the middle, by its items' own rules; the end has the profile button and gives way
-  last. With nothing in the middle the foot is laid out as before it had one: the start has all
+  row), then the middle, by its items' own rules; the end gives way last. With nothing in the middle the foot is laid out as before it had one: the start has all
   the room up to the end's gap.
 - An empty middle takes no room, so a drag doesn't find it by its bounds. An item dragged over
   the foot can land there when the room between what the start and the end show holds the item
