@@ -89,6 +89,19 @@ system": "concentric shapes calculate their radius by subtracting padding from t
 corners are all circles draws with `drawRRect`, as before. Fills and strokes are anti-aliased, and
 a border is stroked half its width inside the edge.
 
+A squircle is never stroked: `SquircleRect::Draw()` fills the band the stroke would cover
+(`GetStrokePath()`, the shape outset and inset by half the width, even-odd), and the outline of the
+page card (`ContentsContainerOutline`) and `SolidRoundRectPainter` fill it too. Skia's stroker
+offsets the corner's Béziers in pieces, and along their flat start, where the curve leaves the
+edge, a 1 px stroke had a pixel at 75 to 89% of its coverage every few pixels: the "clumps" the
+user saw on the powerbar's edge on 2026-12-18. The filled band has the ramp of a fill, the round
+corner's, a little longer.
+
+A 1 px line still spreads over two rows of pixels where any corner leaves its edge, as
+anti-aliasing does: for 7 px with a continuous corner of radius 20 at 100%, for 6 px with the
+circle. The glass's hairline and rim, a dark and a light line side by side, blur into each other
+there. At 200% the stretch is half as long, in pixels half the size.
+
 A layer's fast rounded corners can only clip circles. A tab or tile with a layer clips with
 `GetEnclosingCircularRadius()`: the corner's own radius, since the continuous corner lies inside
 that circle, so the clip never cuts what the clip path and the fill draw.
@@ -244,8 +257,8 @@ gap:
   the same squircle (`PaintFrostedBackground()`), concentric for its rim and hairline.
 - `FloatingStripGlass::Update()` takes the backdrop blur's bounds from the same path, so the blur
   stays inside the card and nothing reaches the shadow band of a CSD window.
-- `PaintFloatingCardOutline()` strokes the outline half the stroke inside the squircle. A side
-  without an outline is clipped out of the stroke.
+- `PaintFloatingCardOutline()` strokes the outline half the stroke inside the squircle (a filled
+  band, above). A side without an outline is clipped out of the stroke.
 
 Docked, the strip has no such key and paints Chromium's shape. The floating card's shadow is still
 the circular nine-patch; it is blurred too much for the difference to show.

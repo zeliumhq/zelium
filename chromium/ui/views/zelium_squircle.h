@@ -118,6 +118,12 @@ class VIEWS_EXPORT SquircleRect {
   // The outline, starting at the top edge and going clockwise.
   SkPath GetPath() const;
 
+  // What a stroke of `width` along the outline covers, to fill: the band
+  // between the shape outset and inset by half of it. Skia's stroker left
+  // holes in a thin stroke of a continuous corner, where the corner leaves
+  // its edge; a fill of this has none. Draw() strokes with it.
+  SkPath GetStrokePath(float width) const;
+
   // The radius of a circular corner that lies outside the corner of
   // `radius` (DIP) of a shape of `size` in the corner style in force, for a
   // clip that only does circular corners, as a layer's fast rounded corners,

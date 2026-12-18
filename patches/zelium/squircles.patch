@@ -468,7 +468,7 @@ diff --git a/chrome/browser/ui/views/frame/contents_container_outline.cc b/chrom
  }
  
  void ContentsContainerOutline::SetCornerRadii(
-@@ -118,19 +101,12 @@ void ContentsContainerOutline::OnPaint(gfx::Canvas* canvas) {
+@@ -118,19 +101,17 @@ void ContentsContainerOutline::OnPaint(gfx::Canvas* canvas) {
    flags.setStyle(cc::PaintFlags::kStroke_Style);
    flags.setAntiAlias(true);
  
@@ -488,9 +488,14 @@ diff --git a/chrome/browser/ui/views/frame/contents_container_outline.cc b/chrom
 +  // zelium: concentric with the card's corners in the corner style, so the
 +  // stroke lies on the page's squircle edge (docs/squircles.md).
 +  const gfx::RectF local_bounds(GetLocalBounds());
++  // The band the stroke covers, filled: Skia's stroker leaves holes in a
++  // thin one (views::SquircleRect::GetStrokePath()).
++  const float thickness = GetThickness(is_highlighted_);
 +  views::SquircleRect shape(local_bounds, corner_radii_);
-+  shape.Inset(GetThickness(is_highlighted_) / 2.0f);
-+  canvas->DrawPath(MirrorForRtl(shape.GetPath(), local_bounds), flags);
++  shape.Inset(thickness / 2.0f);
++  flags.setStyle(cc::PaintFlags::kFill_Style);
++  canvas->DrawPath(
++      MirrorForRtl(shape.GetStrokePath(thickness), local_bounds), flags);
  }
  
  void ContentsContainerOutline::OnViewBoundsChanged(views::View* observed_view) {
@@ -1164,7 +1169,7 @@ diff --git a/ui/views/painter.cc b/ui/views/painter.cc
 +  // pixels (docs/squircles.md).
 +  SquircleRect shape(gfx::ScaleRect(fill_rect, 1.0f / scale), radii_);
 +  shape.Scale(scale);
-+  canvas->DrawPath(shape.GetPath(), flags);
++  shape.Draw(*canvas, flags);
  
    if (stroke_color_ != SK_ColorTRANSPARENT) {
      const float stroke_width = should_border_scale_ ? scale : 1.0f;
@@ -1184,7 +1189,7 @@ diff --git a/ui/views/painter.cc b/ui/views/painter.cc
 -        SkPath::RRect(gfx::RoundedRectFToSkRRect(stroke_rect, stroke_corners));
 -    canvas->DrawPath(stroke_path, flags);
 +    shape.Inset(stroke_inset);
-+    canvas->DrawPath(shape.GetPath(), flags);
++    shape.Draw(*canvas, flags);
    }
  }
  

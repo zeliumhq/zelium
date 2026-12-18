@@ -385,6 +385,24 @@ SkPath SquircleRect::GetPath() const {
   return BuildPath(rect_, radii_, smoothings);
 }
 
+SkPath SquircleRect::GetStrokePath(float width) const {
+  // Skia's stroker offsets each Bézier of a continuous corner with pieces
+  // that left a pixel at as little as three quarters of the stroke's
+  // coverage every few pixels along the flat start of the curve, where it
+  // leaves the edge (docs/squircles.md). The two outlines, filled even-odd,
+  // cover what the stroke does, at the anti-aliasing of a fill.
+  SquircleRect outer = *this;
+  outer.Inset(-width / 2);
+  SquircleRect inner = *this;
+  inner.Inset(width / 2);
+  SkPathBuilder band(SkPathFillType::kEvenOdd);
+  band.addPath(outer.GetPath());
+  if (!inner.rect_.IsEmpty()) {
+    band.addPath(inner.GetPath());
+  }
+  return band.detach();
+}
+
 // static
 float SquircleRect::GetEnclosingCircularRadius(float radius,
                                                const gfx::SizeF& size) {
@@ -406,6 +424,16 @@ void SquircleRect::Draw(cc::PaintCanvas& canvas,
                         const cc::PaintFlags& flags) const {
   if (IsRoundedRect()) {
     canvas.drawRRect(SkRRect(gfx::RRectF(rect_, radii_)), flags);
+    return;
+  }
+  // A stroke, unless a hairline or dashed, is the band it covers, filled
+  // (GetStrokePath()).
+  const float width = flags.getStrokeWidth();
+  if (flags.getStyle() == cc::PaintFlags::kStroke_Style && width > 0.0f &&
+      !flags.getPathEffect()) {
+    cc::PaintFlags fill = flags;
+    fill.setStyle(cc::PaintFlags::kFill_Style);
+    canvas.drawPath(GetStrokePath(width), fill);
     return;
   }
   canvas.drawPath(GetPath(), flags);
