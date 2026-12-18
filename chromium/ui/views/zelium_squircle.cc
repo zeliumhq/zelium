@@ -7,7 +7,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <functional>
+#include <limits>
+#include <numbers>
 #include <optional>
 #include <utility>
 
@@ -68,129 +69,147 @@ void SetRadius(gfx::RoundedCornersF& radii, size_t corner, float radius) {
   }
 }
 
-// The superellipse's exponent for CSS's parameter, as Blink's
-// Superellipse::Exponent() computes it and ContouredRect keeps it, a float.
-float GetCurvature(float parameter) {
-  return static_cast<float>(std::pow(2, parameter));
+// The extra length along an edge each of the edge's two corners takes for its
+// smoothing, beyond its radius: kSmoothing times the radius of a continuous
+// corner, or as much of that as the edge has room for, shared in proportion
+// (Figma's budget). `length` is the edge's, at least the two radii together.
+std::pair<float, float> GetSmoothingRoom(float length,
+                                         float first_radius,
+                                         bool first_continuous,
+                                         float second_radius,
+                                         bool second_continuous) {
+  const float first =
+      first_continuous ? SquircleRect::kSmoothing * first_radius : 0.0f;
+  const float second =
+      second_continuous ? SquircleRect::kSmoothing * second_radius : 0.0f;
+  const float room =
+      std::max(0.0f, length - first_radius - second_radius);
+  if (first + second <= room) {
+    return {first, second};
+  }
+  const float share = room / (first + second);
+  return {first * share, second * share};
 }
 
-// A corner as Blink's ContouredRect::Corner: the points of the square the
-// quarter is drawn in, from the start of the curve, clockwise around the
-// shape, through the outer corner to its end, and the center, where the two
-// edges' tangents would meet the curve's center.
-struct Corner {
-  gfx::PointF start;
-  gfx::PointF outer;
-  gfx::PointF end;
-  gfx::PointF center;
+// The smoothing each corner is drawn with, in [0, kSmoothing]: 0 for a
+// circular corner, less than kSmoothing for one whose edges are too short.
+std::array<float, 4> GetSmoothings(const gfx::RectF& rect,
+                                   const gfx::RoundedCornersF& radii,
+                                   const std::array<bool, 4>& continuous) {
+  std::array<float, 4> extra;
+  extra.fill(std::numeric_limits<float>::max());
+  // Each edge with the corner at its start and the one at its end, clockwise.
+  const std::array<std::pair<size_t, size_t>, 4> edges = {
+      std::pair(kUpperLeft, kUpperRight), std::pair(kUpperRight, kLowerRight),
+      std::pair(kLowerRight, kLowerLeft), std::pair(kLowerLeft, kUpperLeft)};
+  for (size_t edge = 0; edge < edges.size(); ++edge) {
+    const auto [first, second] = edges[edge];
+    const float length = edge % 2 == 0 ? rect.width() : rect.height();
+    const auto [first_room, second_room] = GetSmoothingRoom(
+        length, GetRadius(radii, first), continuous[first],
+        GetRadius(radii, second), continuous[second]);
+    extra[first] = std::min(extra[first], first_room);
+    extra[second] = std::min(extra[second], second_room);
+  }
+  // Below this a corner's smoothing can't be seen, and a pill whose size is
+  // a float rounding away from twice its radius would otherwise lose the
+  // rounded rect's fast paths for nothing.
+  constexpr float kMinSmoothing = 0.01f;
+  std::array<float, 4> smoothings = {};
+  for (size_t corner = kUpperLeft; corner <= kLowerLeft; ++corner) {
+    const float radius = GetRadius(radii, corner);
+    if (continuous[corner] && radius > 0.0f) {
+      const float smoothing =
+          std::clamp(extra[corner] / radius, 0.0f, SquircleRect::kSmoothing);
+      smoothings[corner] = smoothing < kMinSmoothing ? 0.0f : smoothing;
+    }
+  }
+  return smoothings;
+}
 
-  // ContouredRect::Corner::MapPoint(): (0, 1) is the start, (1, 0) the end,
-  // (1, 1) the outer corner.
-  gfx::PointF MapPoint(const gfx::Vector2dF& point) const {
-    return center + gfx::ScaleVector2d(outer - start, point.x()) +
-           gfx::ScaleVector2d(start - center, point.y());
+// A corner in its own frame: `outer` is the rect's corner, `in` the
+// direction from it back along the edge the outline comes in on, `out` the
+// direction along the edge it leaves on. Point(u, v) is `u` along `in` and
+// `v` along `out` from the corner.
+struct Corner {
+  gfx::PointF outer;
+  gfx::Vector2dF in;
+  gfx::Vector2dF out;
+
+  SkPoint Point(float u, float v) const {
+    return gfx::PointFToSkPoint(outer + gfx::ScaleVector2d(in, u) +
+                                gfx::ScaleVector2d(out, v));
   }
 };
 
-// ContouredRect::Corner(rect, rotation, curvature): the corner's square
-// `corner_rect` with its vertices rotated so the first is where the curve
-// starts.
-Corner MakeCorner(const gfx::RectF& corner_rect, int rotation) {
-  std::array<gfx::PointF, 4> vertices = {
-      corner_rect.origin(), corner_rect.top_right(),
-      corner_rect.bottom_right(), corner_rect.bottom_left()};
-  std::rotate(vertices.begin(), vertices.begin() + rotation, vertices.end());
-  return {vertices[0], vertices[1], vertices[2], vertices[3]};
-}
-
-// Blink's ApproximateSuperellipseHalfCornerAsBezierCurve()
-// (third_party/blink/renderer/platform/geometry/path_builder.cc), with the
-// same constants and float steps: the two control points and the end of a
-// cubic Bézier from the start of the corner, (0, 1), to its middle at 45
-// degrees, which follows the superellipse of the exponent `curvature`. The
-// second half is the same curve transposed.
-std::array<gfx::Vector2dF, 3> GetHalfCornerBezier(float curvature) {
-  static constexpr std::array<double, 7> p = {
-      1.2430920942724248, 2.010479023614843,  0.32922901179443753,
-      0.2823023142212073, 1.3473704261055421, 2.9149468637949814,
-      0.9106507102917086};
-  const float s = std::log2(curvature);
-  const float slope =
-      p[0] + (p[6] - p[0]) * 0.5 * (1 + std::tanh(p[5] * (s - p[1])));
-  const float base = 1 / (1 + std::exp(-slope * (0 - p[1])));
-  const float logistic = 1 / (1 + std::exp(-slope * (s - p[1])));
-  const float a = (logistic - base) / (1 - base);
-  const float b = p[2] * std::exp(-p[3] * std::pow(s, p[4]));
-  // ContouredRect::Corner::HalfCornerForCurvature(): the superellipse at 45
-  // degrees.
-  const float half_corner = std::pow(0.5, 1 / curvature);
-  return {gfx::Vector2dF(a, 1),
-          gfx::Vector2dF(half_corner - b, half_corner + b),
-          gfx::Vector2dF(half_corner, half_corner)};
-}
-
-gfx::Vector2dF Transpose(const gfx::Vector2dF& vector) {
-  return gfx::Vector2dF(vector.y(), vector.x());
-}
-
-// AddCurvedCorner() of path_builder.cc for a convex corner: a quarter circle
-// as a conic when `superellipse` is false, else the two Béziers of
-// `bezier`.
+// Adds the corner of `radius` and `smoothing` to `path`, from the point where
+// it leaves the incoming edge to the one where it meets the outgoing edge.
+// Figma's smoothed corner (figure 11.1 of "Desperately seeking squircles";
+// MartinRGB's and figma-squircle's construction): the curve leaves the edge
+// at p = (1 + smoothing) radius from the corner, a cubic Bézier with its
+// control points on the edge takes it to the circle of `radius` in the
+// corner, an arc of 90 (1 - smoothing) degrees follows the circle, and the
+// mirror image of the first Bézier takes it to the other edge.
 void AddCorner(SkPathBuilder& path,
                const Corner& corner,
-               bool superellipse,
-               const std::array<gfx::Vector2dF, 3>& bezier) {
-  path.lineTo(gfx::PointFToSkPoint(corner.start));
-  if (corner.start == corner.outer || corner.outer == corner.end) {
-    // No radius: a square corner.
-    path.lineTo(gfx::PointFToSkPoint(corner.outer));
-    path.lineTo(gfx::PointFToSkPoint(corner.end));
-  } else if (!superellipse) {
-    path.conicTo(gfx::PointFToSkPoint(corner.outer),
-                 gfx::PointFToSkPoint(corner.end), SK_ScalarRoot2Over2);
-  } else {
-    path.cubicTo(gfx::PointFToSkPoint(corner.MapPoint(bezier[0])),
-                 gfx::PointFToSkPoint(corner.MapPoint(bezier[1])),
-                 gfx::PointFToSkPoint(corner.MapPoint(bezier[2])));
-    path.cubicTo(gfx::PointFToSkPoint(corner.MapPoint(Transpose(bezier[1]))),
-                 gfx::PointFToSkPoint(corner.MapPoint(Transpose(bezier[0]))),
-                 gfx::PointFToSkPoint(corner.end));
+               float radius,
+               float smoothing) {
+  if (radius <= 0.0f) {
+    path.lineTo(corner.Point(0, 0));
+    return;
   }
+  if (smoothing <= 0.0f) {
+    path.lineTo(corner.Point(radius, 0));
+    path.conicTo(corner.Point(0, 0), corner.Point(0, radius),
+                 SK_ScalarRoot2Over2);
+    return;
+  }
+  const double r = radius;
+  const double p = (1 + smoothing) * r;
+  const double arc_angle = std::numbers::pi / 2 * (1 - smoothing);
+  // The chord of the arc along each edge's direction.
+  const double arc = std::sin(arc_angle / 2) * r * std::numbers::sqrt2;
+  const double alpha = (std::numbers::pi / 2 - arc_angle) / 2;
+  const double p3_to_p4 = r * std::tan(alpha / 2);
+  const double beta = std::numbers::pi / 4 * smoothing;
+  const double c = p3_to_p4 * std::cos(beta);
+  const double d = c * std::tan(beta);
+  const double b = (p - arc - c - d) / 3;
+  const double a = 2 * b;
+  // The arc's ends, on the circle about (r, r), and where the tangents at
+  // them meet, on the diagonal: a conic of the weight cos(arc_angle / 2)
+  // through it is the arc.
+  const double tangents =
+      r - r / (std::numbers::sqrt2 * std::cos(arc_angle / 2));
+  path.lineTo(corner.Point(p, 0));
+  path.cubicTo(corner.Point(p - a, 0), corner.Point(p - a - b, 0),
+               corner.Point(d + arc, d));
+  path.conicTo(corner.Point(tangents, tangents), corner.Point(d, d + arc),
+               std::cos(arc_angle / 2));
+  path.cubicTo(corner.Point(0, d + arc + c), corner.Point(0, d + arc + b + c),
+               corner.Point(0, p));
 }
 
-// PathBuilder::AddContouredRect() for a rect that is its own origin: the
-// top right corner, then clockwise, each corner a quarter superellipse of the
-// exponent `curvature` where `superellipse` says, else a quarter circle.
+// The outline of `rect` from the top edge clockwise, each corner of its
+// radius and smoothing.
 SkPath BuildPath(const gfx::RectF& rect,
                  const gfx::RoundedCornersF& radii,
-                 const std::array<bool, 4>& superellipse,
-                 float curvature) {
-  const auto bezier = GetHalfCornerBezier(curvature);
+                 const std::array<float, 4>& smoothings) {
+  const std::array<Corner, 4> corners = {
+      Corner{rect.origin(), gfx::Vector2dF(0, 1), gfx::Vector2dF(1, 0)},
+      Corner{rect.top_right(), gfx::Vector2dF(-1, 0), gfx::Vector2dF(0, 1)},
+      Corner{rect.bottom_right(), gfx::Vector2dF(0, -1),
+             gfx::Vector2dF(-1, 0)},
+      Corner{rect.bottom_left(), gfx::Vector2dF(1, 0), gfx::Vector2dF(0, -1)}};
+  // From where the upper left corner meets the top edge.
   const float upper_left = radii.upper_left();
-  const float upper_right = radii.upper_right();
-  const float lower_right = radii.lower_right();
-  const float lower_left = radii.lower_left();
-  const Corner top_right = MakeCorner(
-      gfx::RectF(rect.right() - upper_right, rect.y(), upper_right,
-                 upper_right),
-      0);
-  const Corner bottom_right = MakeCorner(
-      gfx::RectF(rect.right() - lower_right, rect.bottom() - lower_right,
-                 lower_right, lower_right),
-      1);
-  const Corner bottom_left = MakeCorner(
-      gfx::RectF(rect.x(), rect.bottom() - lower_left, lower_left,
-                 lower_left),
-      2);
-  const Corner top_left = MakeCorner(
-      gfx::RectF(rect.x(), rect.y(), upper_left, upper_left), 3);
-
   SkPathBuilder path;
-  path.moveTo(gfx::PointFToSkPoint(top_right.start));
-  AddCorner(path, top_right, superellipse[kUpperRight], bezier);
-  AddCorner(path, bottom_right, superellipse[kLowerRight], bezier);
-  AddCorner(path, bottom_left, superellipse[kLowerLeft], bezier);
-  AddCorner(path, top_left, superellipse[kUpperLeft], bezier);
+  path.moveTo(corners[kUpperLeft].Point(
+      0, upper_left * (1 + smoothings[kUpperLeft])));
+  for (size_t corner : {kUpperRight, kLowerRight, kLowerLeft, kUpperLeft}) {
+    AddCorner(path, corners[corner], GetRadius(radii, corner),
+              smoothings[corner]);
+  }
   path.close();
   return path.detach();
 }
@@ -287,14 +306,10 @@ SquircleRect::SquircleRect(const gfx::RectF& rect,
   const float largest = std::max(0.0f, std::min(rect.width(), rect.height()) / 2);
   for (size_t corner = kUpperLeft; corner <= kLowerLeft; ++corner) {
     const float radius = std::min(GetRadius(radii, corner), largest);
-    // A pill's ends and a circle stay round: a superellipse of the same size
-    // is a blob, and a larger one doesn't fit. So do corners too small for
-    // the difference to show.
-    const bool superellipse = g_uses_squircles && radius >= kMinRadius &&
-                              radius < largest - 0.5f;
-    superellipse_[corner] = superellipse;
-    SetRadius(radii_, corner,
-              superellipse ? std::min(radius * kRadiusScale, largest) : radius);
+    // Corners too small for the difference to show stay circular. A pill's
+    // ends are continuous but have no room to be smoothed: they stay round.
+    continuous_[corner] = g_uses_squircles && radius >= kMinRadius;
+    SetRadius(radii_, corner, radius);
   }
 }
 
@@ -322,16 +337,20 @@ SquircleRect::SquircleRect(const SquircleRect&) = default;
 SquircleRect& SquircleRect::operator=(const SquircleRect&) = default;
 SquircleRect::~SquircleRect() = default;
 
-// static
-SkPath SquircleRect::GetSuperellipsePath(const gfx::RectF& rect,
-                                         const gfx::RoundedCornersF& radii,
-                                         float parameter) {
-  return BuildPath(rect, radii, {true, true, true, true},
-                   GetCurvature(parameter));
+bool SquircleRect::IsRoundedRect() const {
+  return std::ranges::none_of(GetSmoothings(rect_, radii_, continuous_),
+                              [](float smoothing) { return smoothing > 0.0f; });
 }
 
-bool SquircleRect::IsRoundedRect() const {
-  return std::ranges::none_of(superellipse_, std::identity());
+gfx::RoundedCornersF SquircleRect::GetExtents() const {
+  const std::array<float, 4> smoothings =
+      GetSmoothings(rect_, radii_, continuous_);
+  gfx::RoundedCornersF extents;
+  for (size_t corner = kUpperLeft; corner <= kLowerLeft; ++corner) {
+    SetRadius(extents, corner,
+              GetRadius(radii_, corner) * (1 + smoothings[corner]));
+  }
+  return extents;
 }
 
 void SquircleRect::Inset(float inset) {
@@ -351,37 +370,31 @@ void SquircleRect::Offset(float dx, float dy) {
 
 void SquircleRect::Scale(float x_scale, float y_scale) {
   rect_.Scale(x_scale, y_scale);
-  // Corners stay quarters of a circle or of a superellipse, not of an
-  // ellipse: what is scaled unevenly is a fraction of a pixel, as a canvas
-  // put on the pixel grid.
+  // Corners stay circular or continuous, not elliptical: what is scaled
+  // unevenly is a fraction of a pixel, as a canvas put on the pixel grid.
   radii_.Scale(std::min(x_scale, y_scale));
 }
 
 SkPath SquircleRect::GetPath() const {
-  if (IsRoundedRect()) {
+  const std::array<float, 4> smoothings =
+      GetSmoothings(rect_, radii_, continuous_);
+  if (std::ranges::none_of(smoothings,
+                           [](float smoothing) { return smoothing > 0.0f; })) {
     return SkPath::RRect(SkRRect(gfx::RRectF(rect_, radii_)));
   }
-  return BuildPath(rect_, radii_, superellipse_,
-                   GetCurvature(kSuperellipseParameter));
+  return BuildPath(rect_, radii_, smoothings);
 }
 
 // static
 float SquircleRect::GetEnclosingCircularRadius(float radius,
                                                const gfx::SizeF& size) {
-  // A quarter circle of 0.765 times a quarter superellipse's radius, for the
-  // exponent 2^1.45, lies outside it at every angle: it leaves the edges
-  // later than the superellipse does, and at 45 degrees it is still further
-  // out. Measured on these Béziers; 0.76 leaves a little room.
-  static_assert(kSuperellipseParameter == 1.45f,
-                "measure the enclosing circle again for another parameter");
-  constexpr float kEnclosingCircleScale = 0.76f;
+  // A continuous corner leaves the edges later than the circle of its radius
+  // and follows that circle in its middle, inside it everywhere (measured on
+  // these Béziers): the circle of its own radius encloses it.
   const gfx::RectF rect = size.IsEmpty()
                               ? gfx::RectF(4 * radius + 2, 4 * radius + 2)
                               : gfx::RectF(size);
-  const SquircleRect shape(rect, radius);
-  return shape.superellipse_[kUpperLeft]
-             ? shape.radii_.upper_left() * kEnclosingCircleScale
-             : shape.radii_.upper_left();
+  return SquircleRect(rect, radius).radii_.upper_left();
 }
 
 void SquircleRect::Draw(gfx::Canvas& canvas,

@@ -122,8 +122,9 @@ SkRegion GetPixelsIn(const SkRRect& rrect) {
 // the widget's coordinates, in DIP: the web contents in each page card, or
 // in the page that fills the contents area, less a square as large as the
 // card's corners at each corner of a card, which a corner radius that changes
-// before the region follows it stays within. A squircle corner is as large
-// as it is drawn, kRadiusScale times its radius (docs/squircles.md).
+// before the region follows it stays within. A continuous corner reaches
+// further along the edges than its radius (SquircleRect::GetExtents(),
+// docs/squircles.md).
 SkRegion GetOpaquePages(BrowserView& browser_view) {
   SkRegion pages;
   const MultiContentsView* const contents = browser_view.multi_contents_view();
@@ -146,7 +147,7 @@ SkRegion GetOpaquePages(BrowserView& browser_view) {
         {card_radius > 0
              ? base::ClampCeil(views::SquircleRect(gfx::RectF(bounds),
                                                    card_radius)
-                                   .radii()
+                                   .GetExtents()
                                    .upper_left())
              : card_radius,
          bounds.width() / 2, bounds.height() / 2});

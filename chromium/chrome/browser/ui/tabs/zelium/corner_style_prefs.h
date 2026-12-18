@@ -11,8 +11,7 @@ namespace zelium {
 // and in its WebUI pages. The values are those of the integer pref
 // kCornerStylePref. See docs/squircles.md.
 enum class CornerStyle {
-  // Squircles: CSS's superellipse(1.45), as Zen's (views::SquircleRect). The
-  // default.
+  // Squircles: iOS's continuous corners (views::SquircleRect). The default.
   kSquircle = 0,
   // Chromium's circular corners.
   kRound = 1,
