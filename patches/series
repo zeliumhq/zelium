@@ -22,3 +22,5 @@ zelium/frozen-websockets.patch
 zelium/ublock-sorted-files.patch
 zelium/thinlto-cache-policy.patch
 zelium/onboarding.patch
+zelium/crash-reports.patch
+zelium/update-toggle.patch

@@ -141,5 +141,11 @@
   "IDS_TAB_CXMENU_RETURN_TO_PINNED_URL": "返回首頁",
   "IDS_TAB_CXMENU_USE_CURRENT_URL_AS_PINNED_URL": "將目前網頁設為首頁",
   "IDS_SETTINGS_KEEP_PINS": "在所有視窗和工作階段中保留常用分頁",
-  "IDS_SETTINGS_KEEP_PINS_DESCRIPTION": "常用分頁會顯示在每個視窗中，並且會卸載而不是關閉。停用後，每個視窗會保留各自的固定分頁。"
+  "IDS_SETTINGS_KEEP_PINS_DESCRIPTION": "常用分頁會顯示在每個視窗中，並且會卸載而不是關閉。停用後，每個視窗會保留各自的固定分頁。",
+  "IDS_CRASH_DISABLED_MESSAGE": "Zelium 不會將當機報告傳送到任何地方：報告會保留在這部裝置上，並列在這裡。",
+  "IDS_SETTINGS_HELIUM_SERVICES_UPDATE": "允許自動更新元件",
+  "IDS_SETTINGS_HELIUM_SERVICES_UPDATE_DESCRIPTION": "Zelium 會自動檢查元件更新並進行安裝。我們建議保持啟用此設定。Zelium 本身不會自動更新：每當有新版本發布時，請手動安裝。",
+  "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_TITLE": "允許自動更新元件",
+  "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_DESC": "Zelium 會自動檢查元件更新並進行安裝。我們建議保持啟用此設定。Zelium 本身不會自動更新：每當有新版本發布時，請手動安裝。",
+  "IDS_CRASH_NO_CRASHES_MESSAGE": "這部裝置上沒有當機報告。"
 }

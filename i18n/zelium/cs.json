@@ -141,5 +141,11 @@
   "IDS_TAB_CXMENU_RETURN_TO_PINNED_URL": "Zpět na domovskou stránku",
   "IDS_TAB_CXMENU_USE_CURRENT_URL_AS_PINNED_URL": "Použít aktuální stránku jako domovskou",
   "IDS_SETTINGS_KEEP_PINS": "Zachovat Oblíbené ve všech oknech a relacích",
-  "IDS_SETTINGS_KEEP_PINS_DESCRIPTION": "Oblíbené se zobrazují v každém okně a místo zavření se uvolní z paměti. Když je volba vypnutá, má každé okno vlastní připnuté karty."
+  "IDS_SETTINGS_KEEP_PINS_DESCRIPTION": "Oblíbené se zobrazují v každém okně a místo zavření se uvolní z paměti. Když je volba vypnutá, má každé okno vlastní připnuté karty.",
+  "IDS_CRASH_DISABLED_MESSAGE": "Zelium hlášení o pádech nikam neodesílá: zůstávají v tomto zařízení a jsou uvedena zde.",
+  "IDS_SETTINGS_HELIUM_SERVICES_UPDATE": "Povolit automatické aktualizace komponent",
+  "IDS_SETTINGS_HELIUM_SERVICES_UPDATE_DESCRIPTION": "Zelium bude automaticky kontrolovat aktualizace komponent a instalovat je. Doporučujeme ponechat toto nastavení povolené. Samotný Zelium se automaticky neaktualizuje: každou novou verzi nainstalujte, jakmile vyjde.",
+  "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_TITLE": "Povolit automatické aktualizace komponent",
+  "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_DESC": "Zelium bude automaticky kontrolovat aktualizace komponent a instalovat je. Doporučujeme ponechat toto nastavení povolené. Samotný Zelium se automaticky neaktualizuje: každou novou verzi nainstalujte, jakmile vyjde.",
+  "IDS_CRASH_NO_CRASHES_MESSAGE": "V tomto zařízení nejsou žádná hlášení o pádech."
 }

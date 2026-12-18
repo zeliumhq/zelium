@@ -141,5 +141,11 @@
   "IDS_TAB_CXMENU_RETURN_TO_PINNED_URL": "Zurück zur Startseite",
   "IDS_TAB_CXMENU_USE_CURRENT_URL_AS_PINNED_URL": "Aktuelle Seite als Startseite verwenden",
   "IDS_SETTINGS_KEEP_PINS": "Favoriten in allen Fenstern und Sitzungen behalten",
-  "IDS_SETTINGS_KEEP_PINS_DESCRIPTION": "Favoriten erscheinen in jedem Fenster und werden beim Schließen entladen statt geschlossen. Ist dies deaktiviert, hat jedes Fenster seine eigenen angepinnten Tabs."
+  "IDS_SETTINGS_KEEP_PINS_DESCRIPTION": "Favoriten erscheinen in jedem Fenster und werden beim Schließen entladen statt geschlossen. Ist dies deaktiviert, hat jedes Fenster seine eigenen angepinnten Tabs.",
+  "IDS_CRASH_DISABLED_MESSAGE": "Zelium sendet Absturzberichte nirgendwohin: Sie bleiben auf diesem Gerät und werden hier aufgelistet.",
+  "IDS_SETTINGS_HELIUM_SERVICES_UPDATE": "Automatische Komponenten-Updates zulassen",
+  "IDS_SETTINGS_HELIUM_SERVICES_UPDATE_DESCRIPTION": "Zelium sucht und installiert Komponenten-Updates automatisch. Wir empfehlen, diese Einstellung aktiviert zu lassen. Zelium selbst aktualisiert sich nicht automatisch: Installieren Sie jede neue Version, sobald sie erscheint.",
+  "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_TITLE": "Automatische Komponenten-Updates zulassen",
+  "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_DESC": "Zelium sucht und installiert Komponenten-Updates automatisch. Wir empfehlen, diese Einstellung aktiviert zu lassen. Zelium selbst aktualisiert sich nicht automatisch: Installieren Sie jede neue Version, sobald sie erscheint.",
+  "IDS_CRASH_NO_CRASHES_MESSAGE": "Auf diesem Gerät gibt es keine Absturzberichte."
 }

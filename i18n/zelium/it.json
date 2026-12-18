@@ -141,5 +141,11 @@
   "IDS_TAB_CXMENU_RETURN_TO_PINNED_URL": "Torna alla pagina iniziale",
   "IDS_TAB_CXMENU_USE_CURRENT_URL_AS_PINNED_URL": "Usa la pagina attuale come iniziale",
   "IDS_SETTINGS_KEEP_PINS": "Mantieni gli Essenziali in tutte le finestre e sessioni",
-  "IDS_SETTINGS_KEEP_PINS_DESCRIPTION": "Gli Essenziali compaiono in ogni finestra e vengono sospesi invece di essere chiusi. Se l'opzione è disattivata, ogni finestra mantiene le proprie schede fissate."
+  "IDS_SETTINGS_KEEP_PINS_DESCRIPTION": "Gli Essenziali compaiono in ogni finestra e vengono sospesi invece di essere chiusi. Se l'opzione è disattivata, ogni finestra mantiene le proprie schede fissate.",
+  "IDS_CRASH_DISABLED_MESSAGE": "Zelium non invia i rapporti sugli arresti anomali da nessuna parte: restano su questo dispositivo e sono elencati qui.",
+  "IDS_SETTINGS_HELIUM_SERVICES_UPDATE": "Consenti gli aggiornamenti automatici dei componenti",
+  "IDS_SETTINGS_HELIUM_SERVICES_UPDATE_DESCRIPTION": "Zelium verificherà automaticamente la presenza di aggiornamenti dei componenti e li installerà. Ti consigliamo di mantenere attiva questa impostazione. Zelium non si aggiorna automaticamente: installa ogni nuova versione quando esce.",
+  "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_TITLE": "Consenti gli aggiornamenti automatici dei componenti",
+  "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_DESC": "Zelium verificherà automaticamente la presenza di aggiornamenti dei componenti e li installerà. Ti consigliamo di mantenere attiva questa impostazione. Zelium non si aggiorna automaticamente: installa ogni nuova versione quando esce.",
+  "IDS_CRASH_NO_CRASHES_MESSAGE": "Non ci sono rapporti sugli arresti anomali su questo dispositivo."
 }

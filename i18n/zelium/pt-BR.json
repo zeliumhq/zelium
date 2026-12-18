@@ -141,5 +141,11 @@
   "IDS_TAB_CXMENU_RETURN_TO_PINNED_URL": "Voltar à página inicial",
   "IDS_TAB_CXMENU_USE_CURRENT_URL_AS_PINNED_URL": "Usar a página atual como inicial",
   "IDS_SETTINGS_KEEP_PINS": "Manter os Essenciais em todas as janelas e sessões",
-  "IDS_SETTINGS_KEEP_PINS_DESCRIPTION": "Os Essenciais aparecem em todas as janelas e são descarregados em vez de fechados. Quando desativado, cada janela mantém as próprias guias fixadas."
+  "IDS_SETTINGS_KEEP_PINS_DESCRIPTION": "Os Essenciais aparecem em todas as janelas e são descarregados em vez de fechados. Quando desativado, cada janela mantém as próprias guias fixadas.",
+  "IDS_CRASH_DISABLED_MESSAGE": "O Zelium não envia relatórios de falhas para lugar nenhum: eles ficam neste dispositivo e aparecem aqui.",
+  "IDS_SETTINGS_HELIUM_SERVICES_UPDATE": "Permitir atualizações automáticas de componentes",
+  "IDS_SETTINGS_HELIUM_SERVICES_UPDATE_DESCRIPTION": "O Zelium verificará automaticamente se há atualizações de componentes e as instalará. Recomendamos manter esta configuração ativada. O Zelium em si não é atualizado automaticamente: instale cada nova versão quando ela for lançada.",
+  "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_TITLE": "Permitir atualizações automáticas de componentes",
+  "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_DESC": "O Zelium verificará automaticamente se há atualizações de componentes e as instalará. Recomendamos manter esta configuração ativada. O Zelium em si não é atualizado automaticamente: instale cada nova versão quando ela for lançada.",
+  "IDS_CRASH_NO_CRASHES_MESSAGE": "Não há relatórios de falhas neste dispositivo."
 }

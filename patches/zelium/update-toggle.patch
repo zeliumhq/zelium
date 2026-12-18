@@ -1,0 +1,39 @@
+diff --git a/chrome/app/settings_strings.grdp b/chrome/app/settings_strings.grdp
+index c5a8508..bcf6a3e 100644
+--- a/chrome/app/settings_strings.grdp
++++ b/chrome/app/settings_strings.grdp
+@@ -1812,11 +1812,13 @@
+       Helium will fetch dictionary files used for spell checking when requested. When disabled, spell checking will not work.
+     </message>
+     <if expr="not is_linux">
++      <!-- zelium: no browser updates on Windows either, only components'
++           (docs/updates.md). -->
+       <message name="IDS_SETTINGS_HELIUM_SERVICES_UPDATE" desc="Toggle for automatic update downloads">
+-        Allow automatic browser updates
++        Allow automatic component updates
+       </message>
+       <message name="IDS_SETTINGS_HELIUM_SERVICES_UPDATE_DESCRIPTION" desc="Description of the toggle for automatic update downloads">
+-        Helium will automatically check for updates and install them. This includes browser and component updates. We recommend keeping this setting enabled to ensure you get the latest features and security updates.
++        Zelium will automatically check for component updates and install them. We recommend keeping this setting enabled. Zelium itself doesn't update automatically: install each new version when it comes out.
+       </message>
+     </if>
+     <if expr="is_linux">
+diff --git a/components/helium_onboarding/helium_onboarding_strings.grdp b/components/helium_onboarding/helium_onboarding_strings.grdp
+index 2402eb9..4258719 100644
+--- a/components/helium_onboarding/helium_onboarding_strings.grdp
++++ b/components/helium_onboarding/helium_onboarding_strings.grdp
+@@ -77,11 +77,12 @@
+ <message name="IDS_HELIUM_ONBOARDING_SERVICES_UBLOCK_DESC" desc="Description of the toggle for downloading uBlock Origin filter lists.">
+   Helium will fetch fresh filter lists for uBlock Origin. All requests to lists are proxied to protect your privacy. When disabled, default filter lists will be loaded from local storage, which are only updated along with Helium. Optional filter lists will be requested without proxying.
+ </message>
++<!-- zelium: no browser updates on Windows either, only components' (docs/updates.md). -->
+ <message name="IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_TITLE" desc="Title of the toggle for automatic browser updates on platforms where Helium updates the browser.">
+-  Allow automatic browser updates
++  Allow automatic component updates
+ </message>
+ <message name="IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_DESC" desc="Description of the toggle for automatic browser updates on platforms where Helium updates the browser.">
+-  Helium will automatically check for updates and install them. This includes browser and component updates. We recommend keeping this setting enabled to ensure you get the latest features and security updates.
++  Zelium will automatically check for component updates and install them. We recommend keeping this setting enabled. Zelium itself doesn't update automatically: install each new version when it comes out.
+ </message>
+ <message name="IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_TITLE_LINUX" desc="Title of the toggle for automatic component updates on Linux.">
+   Allow automatic component updates

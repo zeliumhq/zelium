@@ -141,5 +141,11 @@
   "IDS_TAB_CXMENU_RETURN_TO_PINNED_URL": "Quay lại trang chủ",
   "IDS_TAB_CXMENU_USE_CURRENT_URL_AS_PINNED_URL": "Dùng trang hiện tại làm trang chủ",
   "IDS_SETTINGS_KEEP_PINS": "Giữ các thẻ Yêu thích trên mọi cửa sổ và phiên",
-  "IDS_SETTINGS_KEEP_PINS_DESCRIPTION": "Các thẻ Yêu thích xuất hiện trong mọi cửa sổ và được giải phóng thay vì bị đóng. Khi tắt, mỗi cửa sổ giữ các thẻ đã ghim riêng."
+  "IDS_SETTINGS_KEEP_PINS_DESCRIPTION": "Các thẻ Yêu thích xuất hiện trong mọi cửa sổ và được giải phóng thay vì bị đóng. Khi tắt, mỗi cửa sổ giữ các thẻ đã ghim riêng.",
+  "IDS_CRASH_DISABLED_MESSAGE": "Zelium không gửi báo cáo sự cố đi đâu cả: báo cáo được lưu trên thiết bị này và liệt kê tại đây.",
+  "IDS_SETTINGS_HELIUM_SERVICES_UPDATE": "Cho phép tự động cập nhật thành phần",
+  "IDS_SETTINGS_HELIUM_SERVICES_UPDATE_DESCRIPTION": "Zelium sẽ tự động kiểm tra bản cập nhật thành phần và cài đặt chúng. Chúng tôi khuyên bạn nên bật cài đặt này. Bản thân Zelium không tự động cập nhật: hãy cài đặt từng phiên bản mới khi phát hành.",
+  "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_TITLE": "Cho phép tự động cập nhật thành phần",
+  "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_DESC": "Zelium sẽ tự động kiểm tra bản cập nhật thành phần và cài đặt chúng. Chúng tôi khuyên bạn nên bật cài đặt này. Bản thân Zelium không tự động cập nhật: hãy cài đặt từng phiên bản mới khi phát hành.",
+  "IDS_CRASH_NO_CRASHES_MESSAGE": "Không có báo cáo sự cố nào trên thiết bị này."
 }

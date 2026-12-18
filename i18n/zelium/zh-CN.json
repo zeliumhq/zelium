@@ -141,5 +141,11 @@
   "IDS_TAB_CXMENU_RETURN_TO_PINNED_URL": "返回主页",
   "IDS_TAB_CXMENU_USE_CURRENT_URL_AS_PINNED_URL": "将当前网页设为主页",
   "IDS_SETTINGS_KEEP_PINS": "在所有窗口和会话中保留常用标签页",
-  "IDS_SETTINGS_KEEP_PINS_DESCRIPTION": "常用标签页会显示在每个窗口中，并且会被卸载而不是关闭。停用后，每个窗口保留各自的固定标签页。"
+  "IDS_SETTINGS_KEEP_PINS_DESCRIPTION": "常用标签页会显示在每个窗口中，并且会被卸载而不是关闭。停用后，每个窗口保留各自的固定标签页。",
+  "IDS_CRASH_DISABLED_MESSAGE": "Zelium 不会将崩溃报告发送到任何地方：报告保留在此设备上，并列在这里。",
+  "IDS_SETTINGS_HELIUM_SERVICES_UPDATE": "允许自动更新组件",
+  "IDS_SETTINGS_HELIUM_SERVICES_UPDATE_DESCRIPTION": "Zelium 将自动检查并安装组件更新。我们建议保持此设置启用。Zelium 本身不会自动更新：每当有新版本发布时，请手动安装。",
+  "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_TITLE": "允许自动更新组件",
+  "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_DESC": "Zelium 将自动检查并安装组件更新。我们建议保持此设置启用。Zelium 本身不会自动更新：每当有新版本发布时，请手动安装。",
+  "IDS_CRASH_NO_CRASHES_MESSAGE": "此设备上没有崩溃报告。"
 }

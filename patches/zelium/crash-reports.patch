@@ -1,0 +1,159 @@
+diff --git a/chrome/app/chrome_crash_reporter_client.cc b/chrome/app/chrome_crash_reporter_client.cc
+index 8ff2f57..7d829df 100644
+--- a/chrome/app/chrome_crash_reporter_client.cc
++++ b/chrome/app/chrome_crash_reporter_client.cc
+@@ -141,7 +141,9 @@ bool ChromeCrashReporterClient::GetCrashDumpLocation(
+ void ChromeCrashReporterClient::GetProductInfo(ProductInfo* product_info) {
+   CHECK(product_info);
+ 
+-  const char* product_name = "Helium";
++  // zelium: the product a report names, for a server of
++  // --custom-crash-server-url (docs/crash-reports.md).
++  const char* product_name = "Zelium";
+ 
+ #if BUILDFLAG(IS_ANDROID)
+   std::string_view version = version_info::GetVersionNumber();
+diff --git a/chrome/browser/resources/settings/privacy_page/services_page.html b/chrome/browser/resources/settings/privacy_page/services_page.html
+index 7f0c2fa..0ab7382 100644
+--- a/chrome/browser/resources/settings/privacy_page/services_page.html
++++ b/chrome/browser/resources/settings/privacy_page/services_page.html
+@@ -152,7 +152,9 @@
+         </cr-collapse>
+     </div>
+     </template>
+-    <div class="cr-row hr">
++    <!-- zelium: hidden, as zelium sends crash reports nowhere
++         (docs/crash-reports.md). -->
++    <div class="cr-row hr" hidden>
+       <div class="flex label-wrapper" aria-hidden="true">
+         <div class="label">$i18n{heliumCrashReportingTitle}</div>
+         <div class="cr-secondary-text label">
+diff --git a/chrome/browser/ui/startup/infobar_utils.cc b/chrome/browser/ui/startup/infobar_utils.cc
+index 2f8a3c6..8eb7451 100644
+--- a/chrome/browser/ui/startup/infobar_utils.cc
++++ b/chrome/browser/ui/startup/infobar_utils.cc
+@@ -233,9 +233,8 @@ void AddInfoBarsIfNecessary(BrowserWindowInterface* browser,
+     return;
+   }
+ 
+-  if (is_post_crash_launch) {
+-    MaybeShowHeliumCrashDialog(browser);
+-  }
++  // zelium: no dialog offering to send the last crash; zelium has nowhere to
++  // send it to (docs/crash-reports.md).
+ 
+   // The below info bars are only added to the first profile which is
+   // launched. Other profiles might be restoring the browsing sessions
+diff --git a/chrome/browser/ui/webui/crashes/crashes_ui.cc b/chrome/browser/ui/webui/crashes/crashes_ui.cc
+index 65f2069..421df8c 100644
+--- a/chrome/browser/ui/webui/crashes/crashes_ui.cc
++++ b/chrome/browser/ui/webui/crashes/crashes_ui.cc
+@@ -202,15 +202,9 @@ void CrashesDOMHandler::UpdateUI() {
+             .email);
+   }
+ 
+-  bool manual_uploads_supported = false;
+-#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || \
+-    BUILDFLAG(IS_ANDROID)
+-  manual_uploads_supported = true;
+-#endif
+-  bool allow_manual_uploads =
+-      manual_uploads_supported &&
+-      crash_reporting_mode != helium::CrashReportingMode::kDisabled &&
+-      !helium::UploadsDisabledByPolicy();
++  // zelium: no "Send now", as there is no crash server to send to
++  // (docs/crash-reports.md).
++  bool allow_manual_uploads = false;
+ 
+   // Show crash reports regardless of |crash_reporting_enabled| when it is
+   // possible to manually upload reports.
+@@ -219,8 +213,8 @@ void CrashesDOMHandler::UpdateUI() {
+ 
+   base::DictValue result;
+   result.Set("enabled", crash_reporting_enabled);
+-  result.Set("reportingAvailable",
+-             crash_reporting_enabled || allow_manual_uploads);
++  // zelium: the page always says that reports stay on the device.
++  result.Set("reportingAvailable", false);
+   result.Set("dynamicBackend", system_crash_reporter);
+   result.Set("manualUploads", allow_manual_uploads);
+   result.Set("crashes", std::move(crash_list));
+diff --git a/components/components_chromium_strings.grd b/components/components_chromium_strings.grd
+index 3f5b57c..80ed24a 100644
+--- a/components/components_chromium_strings.grd
++++ b/components/components_chromium_strings.grd
+@@ -267,7 +267,7 @@
+ 
+       <!-- chrome://crashes strings -->
+       <message name="IDS_CRASH_DISABLED_MESSAGE" desc="The explanatory message for chrome://crashes when crash reporting is disabled">
+-        Crash reporting is disabled in Helium settings or by policy.
++        Zelium sends crash reports nowhere: they stay on this device, and are listed here.
+       </message>
+ 
+       <!-- Version UI -->
+diff --git a/components/crash/core/app/crash_reporter_client.cc b/components/crash/core/app/crash_reporter_client.cc
+index f65b573..b62ee0b 100644
+--- a/components/crash/core/app/crash_reporter_client.cc
++++ b/components/crash/core/app/crash_reporter_client.cc
+@@ -155,11 +155,10 @@ std::string CrashReporterClient::GetUploadUrl() {
+   }
+ #endif
+ 
+-#if defined(OFFICIAL_BUILD)
+-  return "https://crash.helium.computer/crash";
+-#else
++  // zelium: no crash server, Helium's least of all, which would get the crashes
++  // of code it doesn't have. Without an address Crashpad starts no upload
++  // thread, and the reports stay on the device (docs/crash-reports.md).
+   return std::string();
+-#endif
+ }
+ 
+ bool CrashReporterClient::ShouldRateLimitUploads() {
+diff --git a/components/crash/core/browser/resources/crashes.ts b/components/crash/core/browser/resources/crashes.ts
+index 216a506..819f5ed 100644
+--- a/components/crash/core/browser/resources/crashes.ts
++++ b/components/crash/core/browser/resources/crashes.ts
+@@ -211,19 +211,20 @@ function updateCrashList({
+  * @param The product version.
+  */
+ function fileBug(crashId: string, os: string, version: string) {
+-  const commentLines = [
++  // zelium: an issue in zelium's repository, which has no issue forms, so the
++  // details go in the body (docs/crash-reports.md).
++  const bodyLines = [
+     `Crash ID: ${crashId}`,
+-    'IMPORTANT: Your crash has already been reported to our crash system. ' +
+-        'Please file this issue only if you can provide more information ' +
+-        'about it.',
++    `Version: ${version}`,
++    `OS: ${os}`,
++    '',
++    'What were you doing when it crashed?',
++    '',
+   ];
+   const params: {[key: string]: string} = {
+-    template: 'bug-report.yml',
+-    version,
+-    os,
+-    additional: commentLines.join('\n'),
++    body: bodyLines.join('\n'),
+   };
+-  let href = 'https://github.com/imputnet/helium/issues/new';
++  let href = 'https://github.com/zeliumhq/zelium/issues/new';
+   for (const param in params) {
+     href = appendParam(href, param, params[param]!);
+   }
+diff --git a/components/crash_strings.grdp b/components/crash_strings.grdp
+index 0eb0357..dae4173 100644
+--- a/components/crash_strings.grdp
++++ b/components/crash_strings.grdp
+@@ -47,7 +47,7 @@
+     Create an issue with details
+   </message>
+   <message name="IDS_CRASH_NO_CRASHES_MESSAGE" desc="The explanatory message for chrome://crashes when there are no crashes">
+-    You have no recently reported crashes.  Crashes that occurred when crash reporting was disabled will not appear here.
++    There are no crash reports on this device.
+   </message>
+   <message name="IDS_CRASH_DISABLED_HEADER" desc="The header for chrome://crashes when crash reporting is disabled">
+     Crash reporting is disabled.

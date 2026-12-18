@@ -141,5 +141,11 @@
   "IDS_TAB_CXMENU_RETURN_TO_PINNED_URL": "ホームページに戻る",
   "IDS_TAB_CXMENU_USE_CURRENT_URL_AS_PINNED_URL": "現在のページをホームにする",
   "IDS_SETTINGS_KEEP_PINS": "お気に入りをすべてのウィンドウとセッションで保持",
-  "IDS_SETTINGS_KEEP_PINS_DESCRIPTION": "お気に入りはすべてのウィンドウに表示され、閉じる代わりにメモリから解放されます。オフにすると、ウィンドウごとに固定タブを持ちます。"
+  "IDS_SETTINGS_KEEP_PINS_DESCRIPTION": "お気に入りはすべてのウィンドウに表示され、閉じる代わりにメモリから解放されます。オフにすると、ウィンドウごとに固定タブを持ちます。",
+  "IDS_CRASH_DISABLED_MESSAGE": "Zelium はクラッシュレポートをどこにも送信しません。レポートはこのデバイスに保存され、ここに一覧表示されます。",
+  "IDS_SETTINGS_HELIUM_SERVICES_UPDATE": "コンポーネントの自動更新を許可する",
+  "IDS_SETTINGS_HELIUM_SERVICES_UPDATE_DESCRIPTION": "Zelium は自動的にコンポーネントの更新を確認してインストールします。この設定は有効のままにすることをおすすめします。Zelium 本体は自動的には更新されません。新しいバージョンが公開されたら、その都度インストールしてください。",
+  "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_TITLE": "コンポーネントの自動更新を許可する",
+  "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_DESC": "Zelium は自動的にコンポーネントの更新を確認してインストールします。この設定は有効のままにすることをおすすめします。Zelium 本体は自動的には更新されません。新しいバージョンが公開されたら、その都度インストールしてください。",
+  "IDS_CRASH_NO_CRASHES_MESSAGE": "このデバイスにクラッシュレポートはありません。"
 }

@@ -141,5 +141,11 @@
   "IDS_TAB_CXMENU_RETURN_TO_PINNED_URL": "Wróć do strony głównej",
   "IDS_TAB_CXMENU_USE_CURRENT_URL_AS_PINNED_URL": "Ustaw bieżącą stronę jako główną",
   "IDS_SETTINGS_KEEP_PINS": "Zachowuj Ulubione we wszystkich oknach i sesjach",
-  "IDS_SETTINGS_KEEP_PINS_DESCRIPTION": "Ulubione są widoczne w każdym oknie i zamiast się zamykać, są zwalniane z pamięci. Gdy ta opcja jest wyłączona, każde okno ma własne przypięte karty."
+  "IDS_SETTINGS_KEEP_PINS_DESCRIPTION": "Ulubione są widoczne w każdym oknie i zamiast się zamykać, są zwalniane z pamięci. Gdy ta opcja jest wyłączona, każde okno ma własne przypięte karty.",
+  "IDS_CRASH_DISABLED_MESSAGE": "Zelium nigdzie nie wysyła raportów o awariach: pozostają na tym urządzeniu i są wymienione tutaj.",
+  "IDS_SETTINGS_HELIUM_SERVICES_UPDATE": "Zezwól na automatyczne aktualizacje komponentów",
+  "IDS_SETTINGS_HELIUM_SERVICES_UPDATE_DESCRIPTION": "Zelium będzie automatycznie sprawdzać dostępność aktualizacji komponentów i je instalować. Zalecamy pozostawienie tego ustawienia włączonego. Sam Zelium nie aktualizuje się automatycznie: instaluj każdą nową wersję, gdy się ukaże.",
+  "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_TITLE": "Zezwól na automatyczne aktualizacje komponentów",
+  "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_DESC": "Zelium będzie automatycznie sprawdzać dostępność aktualizacji komponentów i je instalować. Zalecamy pozostawienie tego ustawienia włączonego. Sam Zelium nie aktualizuje się automatycznie: instaluj każdą nową wersję, gdy się ukaże.",
+  "IDS_CRASH_NO_CRASHES_MESSAGE": "Na tym urządzeniu nie ma raportów o awariach."
 }

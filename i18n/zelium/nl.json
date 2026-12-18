@@ -141,5 +141,11 @@
   "IDS_TAB_CXMENU_RETURN_TO_PINNED_URL": "Terug naar startpagina",
   "IDS_TAB_CXMENU_USE_CURRENT_URL_AS_PINNED_URL": "Huidige pagina als startpagina gebruiken",
   "IDS_SETTINGS_KEEP_PINS": "Favorieten behouden in alle vensters en sessies",
-  "IDS_SETTINGS_KEEP_PINS_DESCRIPTION": "Favorieten staan in elk venster en worden ontladen in plaats van gesloten. Als dit uit staat, houdt elk venster zijn eigen vastgezette tabbladen."
+  "IDS_SETTINGS_KEEP_PINS_DESCRIPTION": "Favorieten staan in elk venster en worden ontladen in plaats van gesloten. Als dit uit staat, houdt elk venster zijn eigen vastgezette tabbladen.",
+  "IDS_CRASH_DISABLED_MESSAGE": "Zelium stuurt crashrapporten nergens heen: ze blijven op dit apparaat en worden hier vermeld.",
+  "IDS_SETTINGS_HELIUM_SERVICES_UPDATE": "Automatische componentupdates toestaan",
+  "IDS_SETTINGS_HELIUM_SERVICES_UPDATE_DESCRIPTION": "Zelium controleert automatisch op componentupdates en installeert deze. We raden aan deze instelling ingeschakeld te laten. Zelium zelf wordt niet automatisch bijgewerkt: installeer elke nieuwe versie zodra die verschijnt.",
+  "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_TITLE": "Automatische componentupdates toestaan",
+  "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_DESC": "Zelium controleert automatisch op componentupdates en installeert deze. We raden aan deze instelling ingeschakeld te laten. Zelium zelf wordt niet automatisch bijgewerkt: installeer elke nieuwe versie zodra die verschijnt.",
+  "IDS_CRASH_NO_CRASHES_MESSAGE": "Er staan geen crashrapporten op dit apparaat."
 }

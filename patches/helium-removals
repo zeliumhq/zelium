@@ -52,6 +52,32 @@ zelium/branding.patch media/audio/pulse/pulse_util.cc
 zelium/bubbles.patch ui/views/controls/button/md_text_button.cc
     int bottom_padding = ((target_height - label_height + 1) / 2) - 1;
     int top_padding = ((target_height - label_height) / 2) - 1;
+zelium/crash-reports.patch chrome/app/chrome_crash_reporter_client.cc
+    const char* product_name = "Helium";
+zelium/crash-reports.patch chrome/browser/resources/settings/privacy_page/services_page.html
+    <div class="cr-row hr">
+zelium/crash-reports.patch chrome/browser/ui/startup/infobar_utils.cc
+    MaybeShowHeliumCrashDialog(browser);
+    if (is_post_crash_launch) {
+zelium/crash-reports.patch chrome/browser/ui/webui/crashes/crashes_ui.cc
+    !helium::UploadsDisabledByPolicy();
+    crash_reporting_enabled || allow_manual_uploads);
+    crash_reporting_mode != helium::CrashReportingMode::kDisabled &&
+    result.Set("reportingAvailable",
+zelium/crash-reports.patch components/components_chromium_strings.grd
+    Crash reporting is disabled in Helium settings or by policy.
+zelium/crash-reports.patch components/crash/core/app/crash_reporter_client.cc
+    #if defined(OFFICIAL_BUILD)
+    return "https://crash.helium.computer/crash";
+zelium/crash-reports.patch components/crash/core/browser/resources/crashes.ts
+    'IMPORTANT: Your crash has already been reported to our crash system. ' +
+    'Please file this issue only if you can provide more information ' +
+    'about it.',
+    additional: commentLines.join('\n'),
+    let href = 'https://github.com/imputnet/helium/issues/new';
+    os,
+    template: 'bug-report.yml',
+    version,
 zelium/defaults.patch chrome/app/generated_resources.grd
     <message name="IDS_SHORTCUT_COMMAND_TOGGLE_ZEN_MODE" desc="Command name shown on the Settings shortcuts page for turning frameless mode on or off.">
     Toggle frameless mode
@@ -250,6 +276,9 @@ zelium/tab-ux.patch chrome/browser/ui/tabs/tab_menu_model.cc
 zelium/ublock-sorted-files.patch third_party/ublock/generate_file_list.py
     for filename in filenames:
     for root, _, filenames in os.walk(ublock_src):
+zelium/update-toggle.patch chrome/app/settings_strings.grdp
+    Allow automatic browser updates
+    Helium will automatically check for updates and install them. This includes browser and component updates. We recommend keeping this setting enabled to ensure you get the latest features and security updates.
 zelium/webui-design.patch chrome/browser/resources/settings/appearance_page/appearance_behavior_page.html
     label="$i18n{verticalCollapseShortcut}">
 zelium/webui-design.patch chrome/browser/resources/settings/appearance_page/appearance_page_index.html.ts

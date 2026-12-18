@@ -141,5 +141,11 @@
   "IDS_TAB_CXMENU_RETURN_TO_PINNED_URL": "Ana sayfaya dön",
   "IDS_TAB_CXMENU_USE_CURRENT_URL_AS_PINNED_URL": "Geçerli sayfayı ana sayfa yap",
   "IDS_SETTINGS_KEEP_PINS": "Favorileri tüm pencerelerde ve oturumlarda koru",
-  "IDS_SETTINGS_KEEP_PINS_DESCRIPTION": "Favoriler her pencerede görünür ve kapanmak yerine bellekten çıkarılır. Kapalıyken her pencere kendi sabitlenmiş sekmelerini tutar."
+  "IDS_SETTINGS_KEEP_PINS_DESCRIPTION": "Favoriler her pencerede görünür ve kapanmak yerine bellekten çıkarılır. Kapalıyken her pencere kendi sabitlenmiş sekmelerini tutar.",
+  "IDS_CRASH_DISABLED_MESSAGE": "Zelium çökme raporlarını hiçbir yere göndermez: Raporlar bu cihazda kalır ve burada listelenir.",
+  "IDS_SETTINGS_HELIUM_SERVICES_UPDATE": "Otomatik bileşen güncellemelerine izin ver",
+  "IDS_SETTINGS_HELIUM_SERVICES_UPDATE_DESCRIPTION": "Zelium, bileşen güncellemelerini otomatik olarak denetler ve yükler. Bu ayarı etkin tutmanızı öneririz. Zelium'un kendisi otomatik olarak güncellenmez: Her yeni sürümü çıktığında yükleyin.",
+  "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_TITLE": "Otomatik bileşen güncellemelerine izin ver",
+  "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_DESC": "Zelium, bileşen güncellemelerini otomatik olarak denetler ve yükler. Bu ayarı etkin tutmanızı öneririz. Zelium'un kendisi otomatik olarak güncellenmez: Her yeni sürümü çıktığında yükleyin.",
+  "IDS_CRASH_NO_CRASHES_MESSAGE": "Bu cihazda çökme raporu yok."
 }

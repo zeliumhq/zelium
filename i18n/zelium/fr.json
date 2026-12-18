@@ -141,5 +141,11 @@
   "IDS_TAB_CXMENU_RETURN_TO_PINNED_URL": "Revenir à la page d'accueil",
   "IDS_TAB_CXMENU_USE_CURRENT_URL_AS_PINNED_URL": "Définir la page actuelle comme page d'accueil",
   "IDS_SETTINGS_KEEP_PINS": "Conserver les Essentiels dans toutes les fenêtres et sessions",
-  "IDS_SETTINGS_KEEP_PINS_DESCRIPTION": "Les Essentiels apparaissent dans chaque fenêtre et sont déchargés au lieu d'être fermés. Si cette option est désactivée, chaque fenêtre conserve ses propres onglets épinglés."
+  "IDS_SETTINGS_KEEP_PINS_DESCRIPTION": "Les Essentiels apparaissent dans chaque fenêtre et sont déchargés au lieu d'être fermés. Si cette option est désactivée, chaque fenêtre conserve ses propres onglets épinglés.",
+  "IDS_CRASH_DISABLED_MESSAGE": "Zelium n'envoie les rapports de plantage nulle part : ils restent sur cet appareil et sont listés ici.",
+  "IDS_SETTINGS_HELIUM_SERVICES_UPDATE": "Autoriser les mises à jour automatiques des composants",
+  "IDS_SETTINGS_HELIUM_SERVICES_UPDATE_DESCRIPTION": "Zelium recherchera automatiquement les mises à jour des composants et les installera. Nous vous recommandons de conserver ce paramètre activé. Zelium lui-même ne se met pas à jour automatiquement : installez chaque nouvelle version dès sa sortie.",
+  "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_TITLE": "Autoriser les mises à jour automatiques des composants",
+  "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_DESC": "Zelium recherchera automatiquement les mises à jour des composants et les installera. Nous vous recommandons de conserver ce paramètre activé. Zelium lui-même ne se met pas à jour automatiquement : installez chaque nouvelle version dès sa sortie.",
+  "IDS_CRASH_NO_CRASHES_MESSAGE": "Aucun rapport de plantage sur cet appareil."
 }
