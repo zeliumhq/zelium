@@ -43,7 +43,17 @@ Two parts, one in the compositor and one painted:
    - the tint: the surface's colour, `kColorZeliumSidebar` for the sidebar and
      `kColorOmniboxResultsBackground` for the powerbar and the preview, at the preset's alpha;
    - the sheen: white from the top left corner, fading out 40% of the way along a 150° diagonal,
-     as CSS's `linear-gradient(150deg, white, transparent 40%)`;
+     as CSS's `linear-gradient(150deg, white, transparent 40%)`. Over dark glass that is 3.5% white,
+     about eight levels spread over hundreds of pixels, and painted plain it came out as hard
+     diagonal bands one level apart, plainest over a flat dark page. So it is dithered, and the
+     tint and the sheen are one fill: a gradient from the white laid over the tint to the tint,
+     interpolated in premultiplied colour, where that is linear. Skia's dither clamps each channel
+     to the alpha (`make_dither_effect()` in `SkGr.cpp`), and white alone is at that limit: a
+     dithered sheen of its own was pushed only downwards and kept half of every band. The layer's
+     alpha, which the sheen raises from the tint's, is not dithered. Over a light page each of its
+     steps lets one level more or less of the page through, a sawtooth of one level that was there
+     before too, and over a dark page a tenth of a level. Until 2026-12-18 nothing was dithered
+     (the user, "артефакты ... рисуются здесь на сайтбаре вместо блюра");
    - the rim: a line of white 1 DIP inside the edge, from the rim's alpha at the top to 40% of it at
      the bottom;
    - the hairline: black on the edge itself, 1 DIP wide, which keeps the glass off a page as light

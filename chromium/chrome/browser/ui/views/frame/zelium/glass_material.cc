@@ -36,6 +36,7 @@
 #include "third_party/skia/include/core/SkPoint.h"
 #include "third_party/skia/include/core/SkRRect.h"
 #include "third_party/skia/include/core/SkRect.h"
+#include "third_party/skia/include/effects/SkGradient.h"
 #include "ui/base/class_property.h"
 #include "ui/color/color_provider.h"
 #include "ui/compositor/layer.h"
@@ -214,12 +215,17 @@ void PaintGlass(gfx::Canvas& canvas,
   if (look.outlined) {
     tint.setBlendMode(SkBlendMode::kSrc);
   }
-  tint.setColor(SkColorSetA(surface, look.tint_alpha));
-  canvas.DrawPath(shape, tint);
+  const SkColor4f tint_color =
+      SkColor4f::FromColor(SkColorSetA(surface, look.tint_alpha));
+  tint.setColor(tint_color);
 
-  // The sheen, as linear-gradient(150deg, white, transparent 40%): the
-  // gradient's line runs through the middle, down and a little to the right,
-  // and is as long as the box is across in that direction.
+  // The sheen, as linear-gradient(150deg, white, transparent 40%) over the
+  // tint: the gradient's line runs through the middle, down and a little to
+  // the right, and is as long as the box is across in that direction. Its
+  // few levels over a long run would show as hard bands, so it is dithered,
+  // and painted with the tint as one gradient of the white laid over it. Skia
+  // clamps a dithered colour to its alpha, which white alone already is, and
+  // would dither it only downwards.
   if (look.sheen_alpha > 0.0f) {
     constexpr SkVector kDirection = {0.5f, 0.8660254f};
     const float length = bounds.width() * kDirection.x() +
@@ -228,15 +234,25 @@ void PaintGlass(gfx::Canvas& canvas,
                           kDirection * (length / 2);
     const SkPoint points[] = {start,
                               start + kDirection * (length * kSheenReach)};
+    const float sheen = std::clamp(look.sheen_alpha, 0.0f, 1.0f);
+    const float alpha = sheen + tint_color.fA * (1.0f - sheen);
+    const auto lit = [&](float channel) {
+      return (sheen + channel * tint_color.fA * (1.0f - sheen)) / alpha;
+    };
     const SkColor4f colors[] = {
-        SkColor4f::FromColor(WithAlpha(SK_ColorWHITE, look.sheen_alpha)),
-        SkColor4f::FromColor(WithAlpha(SK_ColorWHITE, 0.0f))};
-    cc::PaintFlags sheen;
-    sheen.setAntiAlias(true);
-    sheen.setShader(cc::PaintShader::MakeLinearGradient(
-        points, colors, nullptr, 2, SkTileMode::kClamp));
-    canvas.DrawPath(shape, sheen);
+        {lit(tint_color.fR), lit(tint_color.fG), lit(tint_color.fB), alpha},
+        tint_color};
+    // White over the tint is linear along the gradient in premultiplied
+    // colour, not in plain colour.
+    SkGradient::Interpolation interpolation;
+    interpolation.fInPremul = SkGradient::Interpolation::InPremul::kYes;
+    // The paint's alpha would scale the shader's.
+    tint.setColor(SkColors::kBlack);
+    tint.setDither(true);
+    tint.setShader(cc::PaintShader::MakeLinearGradient(
+        points, colors, nullptr, 2, SkTileMode::kClamp, interpolation));
   }
+  canvas.DrawPath(shape, tint);
 
   const std::optional<SkPath> inner = inset_shape(1.0f);
   if (!inner) {
