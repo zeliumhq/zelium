@@ -78,11 +78,13 @@ namespace {
 
 // What the prefs of a window's profile say (glass_prefs.h).
 struct GlassMaterial {
-  bool enabled = false;
+  bool enabled = true;
   GlassPreset preset = GlassPreset::kArcFrost;
   bool low_gpu = false;
   // The window itself is glass too, where it can be (window_glass.h).
   bool window = true;
+  // The opacity of the window's tint, in percent.
+  int window_opacity = kDefaultGlassWindowOpacity;
 
   friend bool operator==(const GlassMaterial&, const GlassMaterial&) = default;
 };
@@ -103,6 +105,9 @@ GlassMaterial ReadGlassMaterial(const PrefService& prefs) {
   }
   material.low_gpu = prefs.GetBoolean(kGlassLowGpuPref);
   material.window = prefs.GetBoolean(kGlassWindowPref);
+  material.window_opacity =
+      std::clamp(prefs.GetInteger(kGlassWindowOpacityPref),
+                 kMinGlassWindowOpacity, kMaxGlassWindowOpacity);
   return material;
 }
 
@@ -334,7 +339,7 @@ class GlassMaterialWatcher : public views::ViewObserver {
     pref_registrar_.Init(browser_view.GetProfile()->GetPrefs());
     for (const char* const pref :
          {kGlassEnabledPref, kGlassPresetPref, kGlassLowGpuPref,
-          kGlassWindowPref}) {
+          kGlassWindowPref, kGlassWindowOpacityPref}) {
       pref_registrar_.Add(pref,
                           base::BindRepeating(&GlassMaterialWatcher::Update,
                                               base::Unretained(this)));
@@ -508,6 +513,19 @@ std::optional<GlassLook> GetGlassLook(const views::View& view,
     return std::nullopt;
   }
   return MakeGlassLook(*material, color_utils::IsDark(surface));
+}
+
+std::optional<GlassLook> GetWindowGlassLook(const views::View& view,
+                                            SkColor surface) {
+  const GlassMaterial* const material = GetGlassMaterial(view);
+  if (!material) {
+    return std::nullopt;
+  }
+  GlassLook look = MakeGlassLook(*material, color_utils::IsDark(surface));
+  look.tint_alpha = base::ClampRound<SkAlpha>(
+      static_cast<float>(SK_AlphaOPAQUE) * material->window_opacity /
+      kMaxGlassWindowOpacity);
+  return look;
 }
 
 void ApplyFrostedGlassToLayer(ui::Layer& layer,

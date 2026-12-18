@@ -93,9 +93,9 @@ void UpdateWindowGlassCorners(BrowserView* browser_view,
 
 // For OpaqueBrowserFrameView::OnPaint(): paints the glass of the window of
 // `frame` in `shape`, the frame's restored clip region or its bounds: the
-// sidebar surface's colour as the tint of the glass's preset, over what the
-// compositor blurred. Returns whether the window is glass; paints nothing and
-// returns false otherwise.
+// sidebar surface's colour as the tint of the glass's preset at the window's
+// opacity (GetWindowGlassLook()), over what the compositor blurred. Returns
+// whether the window is glass; paints nothing and returns false otherwise.
 bool PaintWindowGlass(gfx::Canvas& canvas,
                       const views::View& frame,
                       const SkPath& shape);

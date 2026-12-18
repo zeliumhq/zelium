@@ -42,12 +42,14 @@ inline void RegisterTabStripPrefs(user_prefs::PrefRegistrySyncable* registry) {
   // See docs/squircles.md.
   registry->RegisterIntegerPref(kCornerStylePref,
                                 static_cast<int>(CornerStyle::kSquircle));
-  // Solid by default. See docs/glass.md.
-  registry->RegisterBooleanPref(kGlassEnabledPref, false);
+  // Glass by default. See docs/glass.md.
+  registry->RegisterBooleanPref(kGlassEnabledPref, true);
   registry->RegisterIntegerPref(kGlassPresetPref,
                                 static_cast<int>(GlassPreset::kArcFrost));
   registry->RegisterBooleanPref(kGlassLowGpuPref, false);
   registry->RegisterBooleanPref(kGlassWindowPref, true);
+  registry->RegisterIntegerPref(kGlassWindowOpacityPref,
+                                kDefaultGlassWindowOpacity);
   // See docs/top-bar.md.
   registry->RegisterBooleanPref(kToolbarOnTopPref, false);
   // See docs/sidebar-hide.md.

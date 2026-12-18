@@ -212,6 +212,23 @@ export function getHtml(this: ZeliumLayoutPageElement) {
         pref-key="zelium.glass_window" label="$i18n{zeliumGlassWindow}"
         sub-label="$i18n{zeliumGlassWindowDescription}">
     </settings-toggle-button>
+    ${this.glassWindowPref_?.value ? html`
+      <div class="cr-row continuation" id="glassWindowOpacityRow">
+        <div class="flex cr-padded-text">
+          <div>$i18n{zeliumGlassWindowOpacity}</div>
+          <div class="cr-secondary-text">
+            $i18n{zeliumGlassWindowOpacityDescription}
+          </div>
+        </div>
+        <settings-slider id="glassWindowOpacity"
+            pref-key="zelium.glass_window_opacity"
+            .ticks="${this.glassWindowOpacityTicks_}"
+            label-aria="$i18n{zeliumGlassWindowOpacity}"
+            label-min="$i18n{zeliumGlassWindowOpacityClear}"
+            label-max="$i18n{zeliumGlassWindowOpacityTinted}">
+        </settings-slider>
+      </div>
+    ` : ''}
     <settings-toggle-button class="continuation" id="glassLowGpu"
         pref-key="zelium.glass_low_gpu" label="$i18n{zeliumGlassLowGpu}"
         sub-label="$i18n{zeliumGlassLowGpuDescription}">

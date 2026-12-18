@@ -32,6 +32,7 @@ inline void AllowlistSettingsPrefs(
   allowlist[kGlassPresetPref] = PrefType::kNumber;
   allowlist[kGlassLowGpuPref] = PrefType::kBoolean;
   allowlist[kGlassWindowPref] = PrefType::kBoolean;
+  allowlist[kGlassWindowOpacityPref] = PrefType::kNumber;
   allowlist[kToolbarOnTopPref] = PrefType::kBoolean;
   allowlist[kCenteredAddressBarPref] = PrefType::kBoolean;
   allowlist[kSidebarHiddenPref] = PrefType::kBoolean;

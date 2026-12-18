@@ -88,6 +88,12 @@ bool WantsWindowGlass(const BrowserView& browser_view);
 std::optional<GlassLook> GetGlassLook(const views::View& view,
                                       SkColor surface);
 
+// The look of the glass of the window `view` is in, over the desktop, for a
+// surface of `surface`: GetGlassLook() with the tint at the opacity that
+// kGlassWindowOpacityPref asks for. None as GetGlassLook() gives none.
+std::optional<GlassLook> GetWindowGlassLook(const views::View& view,
+                                            SkColor surface);
+
 // Gives `layer` the backdrop of `look` within `bounds`, in the layer's
 // coordinates: the blur, the saturation, the quality and the bounds, outside
 // which the page is not blurred, such as the room a card's shadow takes.

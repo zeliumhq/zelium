@@ -61,7 +61,7 @@
   <message name="IDS_SETTINGS_ZELIUM_CORNER_STYLE_ROUND" desc="Name of the choice of corner shape where corners are plain quarter circles, as most apps draw them.">
     Round
   </message>
-  <message name="IDS_SETTINGS_ZELIUM_GLASS" desc="Label for the toggle that makes the panels floating over the web page translucent like frosted glass, so the page shows through them blurred. Off by default.">
+  <message name="IDS_SETTINGS_ZELIUM_GLASS" desc="Label for the toggle that makes the panels floating over the web page translucent like frosted glass, so the page shows through them blurred. On by default.">
     Frosted glass
   </message>
   <message name="IDS_SETTINGS_ZELIUM_GLASS_DESCRIPTION" desc="Description for the toggle that makes the panels floating over the web page frosted glass: the sidebar while it floats over the page, the field that opens a new tab in the middle of the window, and the row of tab previews Ctrl+Tab shows.">
@@ -87,6 +87,18 @@
   </message>
   <message name="IDS_SETTINGS_ZELIUM_GLASS_WINDOW_DESCRIPTION" desc="Description for the toggle that makes the browser window translucent. Only some Linux desktops (KDE Plasma, Hyprland) can blur what is behind a window; on others the sidebar stays solid.">
     Blur the desktop behind the sidebar and around the page. Pages stay opaque.
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_GLASS_WINDOW_OPACITY" desc="Label for the slider, shown while the browser window is transparent, that sets how much of the sidebar's own colour lies over the blurred desktop behind the window: to the left more of the desktop shows through, to the right less.">
+    Window opacity
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_GLASS_WINDOW_OPACITY_DESCRIPTION" desc="Description for the slider that sets how opaque the transparent browser window is.">
+    How much of the desktop shows through the sidebar and around the page.
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_GLASS_WINDOW_OPACITY_CLEAR" desc="Label under the left end of the window opacity slider, where the window is at its most transparent and the desktop shows through most.">
+    Clear
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_GLASS_WINDOW_OPACITY_TINTED" desc="Label under the right end of the window opacity slider, where the window has the most of the sidebar's own colour over the desktop.">
+    Tinted
   </message>
   <message name="IDS_SETTINGS_ZELIUM_GLASS_LOW_GPU" desc="Label for the toggle that makes frosted glass cheaper to draw by blurring a smaller copy of the page.">
     Reduced blur quality
