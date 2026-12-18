@@ -92,6 +92,8 @@ export interface Deps {
   now: number;
   /** Off, the watcher only says what it would do. */
   armed: boolean;
+  /** Leave the webhook pending while dispatching only the cache jobs. */
+  warmOnly?: boolean;
   /** The running Worker version, recorded in the status. */
   version: string;
   ghToken?: string;
@@ -201,8 +203,12 @@ async function decideAndAct(t: Tick): Promise<void> {
 
   const done = (action: Action) => state.actions[actionKey(action, tag)]?.done !== undefined;
   const windowsHasTag = windows?.tag === tag;
+  if (deps.warmOnly) say("info", "cache warm-ups only: T3 disabled");
   const open: Action[] = (["warm-linux", "warm-windows", "notify-t3"] as const).filter(
-    (action) => !done(action) && (action !== "warm-windows" || windowsHasTag),
+    (action) =>
+      !done(action) &&
+      !(deps.warmOnly && action === "notify-t3") &&
+      (action !== "warm-windows" || windowsHasTag),
   );
   if (open.length === 0) {
     say(

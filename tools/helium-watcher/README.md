@@ -43,8 +43,9 @@ and logs what it would do, such as
 
     would dispatch warm-helium-cache 0.23.3.1 for linux and windows, would notify T3
 
-but dispatches nothing, posts nothing and marks nothing done. To arm it, set `"ARMED": "true"`
-and push to main. Armed, it acts on the newest release at once if that is newer than the pin.
+but dispatches nothing, posts nothing and marks nothing done. With `"warm-only"` it dispatches
+only cache warm-ups. With `"true"` it also posts to T3. Switching from warm-only to true delivers
+the pending notice if the release is still newer than the pin, without repeating the warm-ups.
 
 ## State
 
@@ -81,5 +82,5 @@ of the new version.
 
 The tests run the watcher's decisions against a fake GitHub, webhook and KV (`node --test`, Node
 22.18 or newer). `npx wrangler dev --test-scheduled` runs it locally in workerd; with a token
-in an env file (`--env-file`) and `ARMED` left at `"false"`, a request to `/__scheduled` runs
+in an env file (`--env-file`) and `ARMED` explicitly set to `"false"`, a request to `/__scheduled` runs
 one tick against the real GitHub.

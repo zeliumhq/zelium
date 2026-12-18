@@ -217,6 +217,20 @@ describe("disarmed", () => {
   });
 });
 
+describe("cache warm-ups only", () => {
+  it("dispatches each job once and leaves the T3 notice pending", async () => {
+    const world = new World();
+    const first = await world.tick({ warmOnly: true });
+    assert.equal(dispatched(first.calls).length, 2);
+    assert.deepEqual(notified(first.calls), []);
+    assert.deepEqual(posts((await world.tick({ warmOnly: true })).calls), []);
+    assert.equal(world.state().actions["notify-t3 0.23.3.1"], undefined);
+    const enabled = await world.tick();
+    assert.equal(notified(enabled.calls).length, 1);
+    assert.deepEqual(dispatched(enabled.calls), []);
+  });
+});
+
 describe("armed", () => {
   it("dispatches both warm-ups and notifies T3 once, signed", async () => {
     const world = new World();

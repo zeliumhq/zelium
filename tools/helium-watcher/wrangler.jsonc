@@ -14,8 +14,8 @@
   },
 
   "vars": {
-    // "true" dispatches the warm-ups and notifies T3. "false" only logs what it would do.
-    "ARMED": "false"
+    // "warm-only" dispatches builds without starting T3. "true" also notifies T3.
+    "ARMED": "warm-only"
   },
 
   "kv_namespaces": [
