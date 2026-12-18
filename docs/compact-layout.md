@@ -503,9 +503,9 @@ the field shows the address and nothing else until the user reaches for it
   level `WARNING` or `DANGEROUS`) the icon alone stays in sight without the pointer.
 - A page action shown as a chip, a content setting icon (the page was let or kept from doing
   something) and "clear all" keep every icon in sight: they say something the user is to see.
-- The labels on these layers are drawn without subpixel rendering: the layers aren't opaque.
-  A field that leaves the strip gets its icons back without layers and with subpixel text
-  (`ResetAddressIcon()`).
+- The labels on these layers are drawn without subpixel rendering, as every label over a layer
+  that isn't opaque is (`Label::PaintText()`, glass.md). A field that leaves the strip gets its
+  icons back without layers and with subpixel text (`ResetAddressIcon()`).
 - The bookmark star is gone in every layout (`BookmarkPageActionController`). Ctrl+D and the
   menus still bookmark; the bubble was anchored to the field, not to the star.
 

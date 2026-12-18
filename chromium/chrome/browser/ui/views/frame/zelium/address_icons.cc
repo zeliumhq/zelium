@@ -32,10 +32,8 @@
 #include "ui/gfx/animation/animation.h"
 #include "ui/gfx/animation/tween.h"
 #include "ui/views/bubble/bubble_dialog_delegate_view.h"
-#include "ui/views/controls/label.h"
 #include "ui/views/focus/focus_manager.h"
 #include "ui/views/view.h"
-#include "ui/views/view_utils.h"
 #include "ui/views/widget/widget.h"
 #include "ui/views/widget/widget_delegate.h"
 
@@ -63,8 +61,6 @@ constexpr base::TimeDelta kBubbleCheckTime = base::Milliseconds(150);
 DEFINE_UI_CLASS_PROPERTY_KEY(bool, kAddressIconLayerKey, false)
 // Set on a view whose opacity SetAddressIconShown() has in hand.
 DEFINE_UI_CLASS_PROPERTY_KEY(bool, kAddressIconFadedKey, false)
-// Set on a label that lost its subpixel rendering to such a layer.
-DEFINE_UI_CLASS_PROPERTY_KEY(bool, kAddressIconLabelKey, false)
 
 // Whether a bubble that is open is anchored to `location_bar` or to
 // something in it.
@@ -87,24 +83,6 @@ bool HasOpenBubble(const views::View& location_bar) {
     }
   }
   return false;
-}
-
-// A layer that is not opaque cannot take text with subpixel rendering: the
-// label of a chip in `view` would look fringed on it (and stops a build with
-// DCHECKs). `on` gives the labels back what this took.
-void SetSubpixelRendering(views::View& view, bool on) {
-  if (views::Label* const label = views::AsViewClass<views::Label>(&view)) {
-    if (on && label->GetProperty(kAddressIconLabelKey)) {
-      label->ClearProperty(kAddressIconLabelKey);
-      label->SetSubpixelRenderingEnabled(true);
-    } else if (!on && label->GetSubpixelRenderingEnabled()) {
-      label->SetProperty(kAddressIconLabelKey, true);
-      label->SetSubpixelRenderingEnabled(false);
-    }
-  }
-  for (views::View* const child : view.children()) {
-    SetSubpixelRendering(*child, on);
-  }
 }
 
 }  // namespace
@@ -318,10 +296,6 @@ void SetAddressIconShown(views::View& icon, bool shown, bool animate) {
     icon.layer()->SetOpacity(shown ? 1.0f : 0.0f);
   }
   icon.SetProperty(kAddressIconFadedKey, true);
-  // Every time: a chip gets its label when it is first shown.
-  if (!icon.layer()->fills_bounds_opaquely()) {
-    SetSubpixelRendering(icon, false);
-  }
   icon.SetCanProcessEventsWithinSubtree(shown);
   const float opacity = shown ? 1.0f : 0.0f;
   if (!animate) {
@@ -353,7 +327,6 @@ void ResetAddressIcon(views::View& icon) {
     icon.layer()->GetAnimator()->StopAnimating();
     icon.layer()->SetOpacity(1.0f);
   }
-  SetSubpixelRendering(icon, true);
   if (icon.GetProperty(kAddressIconLayerKey)) {
     icon.ClearProperty(kAddressIconLayerKey);
     icon.DestroyLayer();
