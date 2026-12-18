@@ -39,7 +39,7 @@ VIEWS_EXPORT void SetMenuGlassQuery(MenuGlassQuery query);
 bool IsMenuGlass(Widget& menu_widget);
 
 // Gives the surface of `menu_widget` the blur region of `card`, the card's
-// outline in the widget's DIP: the DIP whose middles lie inside it. The
+// outline in the widget's DIP: the DIP that lie wholly inside it. The
 // surface gets it only while the menu is shown and done fading in. Does
 // nothing while the menu is not frosted.
 void SetMenuBlurRegion(Widget& menu_widget, const SkPath& card);

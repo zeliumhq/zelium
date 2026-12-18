@@ -4,6 +4,7 @@
 
 #include "chrome/browser/ui/views/frame/zelium/floating_strip_shadow.h"
 
+#include <algorithm>
 #include <memory>
 
 #include "base/memory/raw_ptr.h"
@@ -21,10 +22,12 @@
 #include "ui/decoration/decoration.h"
 #include "ui/decoration/shadow.h"
 #include "ui/gfx/geometry/rect.h"
+#include "ui/gfx/geometry/rect_f.h"
 #include "ui/gfx/geometry/rounded_corners_f.h"
 #include "ui/views/view.h"
 #include "ui/views/view_observer.h"
 #include "ui/views/view_utils.h"
+#include "ui/views/zelium_squircle.h"
 
 namespace zelium {
 
@@ -44,9 +47,9 @@ class FloatingStripShadow : public views::ViewObserver,
                       int corner_radius)
       : strip_(&strip),
         window_area_(&window_area),
+        corner_radius_(corner_radius),
         clip_layer_(std::make_unique<ui::LayerNotDrawn>()),
         decoration_(ui::Decoration::CreateShadow(kElevation)) {
-    decoration_->SetRoundedCorners(gfx::RoundedCornersF(corner_radius));
     UpdateColors();
     clip_layer_->SetName("FloatingStripShadow");
     clip_layer_->SetMasksToBounds(true);
@@ -62,7 +65,8 @@ class FloatingStripShadow : public views::ViewObserver,
   ~FloatingStripShadow() override { Detach(); }
 
   void SetCornerRadius(int corner_radius) {
-    decoration_->SetRoundedCorners(gfx::RoundedCornersF(corner_radius));
+    corner_radius_ = corner_radius;
+    UpdateCorners();
   }
 
   // views::ViewObserver:
@@ -80,6 +84,8 @@ class FloatingStripShadow : public views::ViewObserver,
   void OnViewThemeChanged(views::View* observed_view) override {
     if (observed_view == strip_) {
       UpdateColors();
+      // The corner style changes with the theme.
+      UpdateCorners();
     }
   }
   void OnViewIsDeleting(views::View* observed_view) override { Detach(); }
@@ -142,6 +148,26 @@ class FloatingStripShadow : public views::ViewObserver,
     clip_layer_->SetBounds(window);
     decoration_->SetContentBounds(strip_layer->bounds() -
                                   window.OffsetFromOrigin());
+    UpdateCorners();
+  }
+
+  // Gives the nine-patch's hole the corners of a circle as far along the
+  // edges as the card's own corners reach. A squircle corner lies inside the
+  // circle of its radius, and a hole of that radius left the page unshadowed
+  // between the two, a light crescent on every corner of the card. A circle
+  // of the reach lies inside the squircle, where the card covers it.
+  void UpdateCorners() {
+    const ui::Layer* const strip_layer = strip_ ? strip_->layer() : nullptr;
+    if (!strip_layer) {
+      return;
+    }
+    const gfx::RoundedCornersF extents =
+        views::SquircleRect(gfx::RectF(gfx::SizeF(strip_layer->size())),
+                            corner_radius_)
+            .GetExtents();
+    decoration_->SetRoundedCorners(gfx::RoundedCornersF(
+        std::max({extents.upper_left(), extents.upper_right(),
+                  extents.lower_right(), extents.lower_left()})));
   }
 
   // How much of a card the strip is: all of one while it floats, and as
@@ -169,6 +195,8 @@ class FloatingStripShadow : public views::ViewObserver,
 
   raw_ptr<views::View> strip_;
   raw_ptr<views::View> window_area_;
+  // The radius the card's corners are asked for, in DIP.
+  int corner_radius_;
   // The layer in the strip's region: as large as the window's area, it cuts
   // the shadow there.
   const std::unique_ptr<ui::Layer> clip_layer_;

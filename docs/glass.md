@@ -289,9 +289,12 @@ comes from the compositor, as the window's glass does:
   their colours.
 - `MenuScrollViewContainer` gives the popup's surface the card's outline as its blur region
   (`views::SetMenuBlurRegion()`): the card's rounded rect inside the bubble border's shadow, as
-  the DIP whose middles lie in it, so the shadow and the corners outside the curve stay
-  unblurred. It does so as it joins a widget (a menu shown again at the same size gets no new
-  bounds) and whenever its bounds change.
+  the DIP that lie wholly in it, so the shadow and the corners outside the curve stay unblurred.
+  Each DIP's four corners are tested 1/16 DIP inside the DIP, so a straight edge on whole DIP
+  keeps the row along it. Until 2026-12-18 it took the DIP whose middles lie in the card, and a
+  DIP on the curve then reached up to 0.7 DIP past the card's edge: at 1.25x the bare blur showed
+  there as light specks along each corner of a menu. It does so as it joins a widget (a menu
+  shown again at the same size gets no new bounds) and whenever its bounds change.
 - The surface gets that region only once the menu has faded in. Chromium fades a translucent
   menu's window in over 150 ms and out again (wm's FADE visibility animation), and the compositor
   blurs at full strength from the first frame that carries a region: the protocol has no strength

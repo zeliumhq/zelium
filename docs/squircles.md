@@ -261,7 +261,11 @@ gap:
   band, above). A side without an outline is clipped out of the stroke.
 
 Docked, the strip has no such key and paints Chromium's shape. The floating card's shadow is still
-the circular nine-patch; it is blurred too much for the difference to show.
+a circular nine-patch, but its hole has the radius of the squircle's reach (`GetExtents()`), not
+the card's radius. A squircle corner lies inside the circle of its own radius, and that hole left
+the page unshadowed between the two: a light crescent on each corner of the card over a light
+page (the user, "почему тут артефакты", 2026-12-18). The circle of the reach lies inside the
+squircle, so the card covers the sliver of shadow left under its corners.
 
 ## Views' own shapes
 
