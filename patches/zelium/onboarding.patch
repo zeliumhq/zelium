@@ -1,0 +1,297 @@
+diff --git a/components/helium_onboarding/BUILD.gn b/components/helium_onboarding/BUILD.gn
+index cb6c8a0..40b38fd 100644
+--- a/components/helium_onboarding/BUILD.gn
++++ b/components/helium_onboarding/BUILD.gn
+@@ -31,6 +31,11 @@ action("build") {
+     rebase_path("."),
+     "--outDir",
+     rebase_path(dist_dir),
++
++    # zelium: the output is outside the project, which Vite doesn't empty by
++    # itself; the files of earlier builds would go into the .grd with the new
++    # ones, and past the IDs it has (docs/onboarding.md).
++    "--emptyOutDir",
+   ]
+ 
+   inputs = [
+@@ -40,6 +45,23 @@ action("build") {
+     "package.json",
+     "vite.config.ts",
+     "svelte.config.js",
++
++    # zelium: a directory is newer only when an entry in it is added or
++    # removed, so the files zelium adds or patches are listed, or an
++    # incremental build would keep Helium's look (docs/onboarding.md).
++    "public/favicon.png",
++    "src/App.svelte",
++    "src/components/BrowserImportGraphic.svelte",
++    "src/components/PageNavigation.svelte",
++    "src/lib/onboarding-flow.ts",
++    "src/main.ts",
++    "src/pages/Finish.svelte",
++    "src/pages/HeliumServices.svelte",
++    "src/pages/Welcome.svelte",
++    "src/zelium/IconCloud.svelte",
++    "src/zelium/Lotus.svelte",
++    "src/zelium/lotus.svg",
++    "src/zelium/zelium.css",
+   ]
+ 
+   deps = [ ":localized_strings" ]
+diff --git a/components/helium_onboarding/index.html b/components/helium_onboarding/index.html
+index 326bffe..0083f67 100644
+--- a/components/helium_onboarding/index.html
++++ b/components/helium_onboarding/index.html
+@@ -5,7 +5,7 @@
+     <meta charset="UTF-8" />
+     <link rel="icon" type="image/png" href="/favicon.png" />
+     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+-    <title>Helium Setup</title>
++    <title>Zelium Setup</title>
+ </head>
+ 
+ <body>
+diff --git a/components/helium_onboarding/src/App.svelte b/components/helium_onboarding/src/App.svelte
+index 150d439..7372da2 100644
+--- a/components/helium_onboarding/src/App.svelte
++++ b/components/helium_onboarding/src/App.svelte
+@@ -1,7 +1,6 @@
+ <script lang="ts">
+     import { onMount } from "svelte";
+     import { SvelteSet } from "svelte/reactivity";
+-    import { GradientShimmer } from "@imput/helium-prism";
+     import * as pages from "./pages";
+     import * as Browser from "./lib/browser";
+     import {
+@@ -69,11 +68,7 @@
+     class:dimmed={shimmerDimmed}
+     style:--onboarding-intro-delay={`${ONBOARDING_INTRO_DELAY_MS}ms`}
+ >
+-    {#if introStarted}
+-        <div class="shimmer-layer" class:dimmed={shimmerDimmed}>
+-            <GradientShimmer bind:this={gradientShimmer} />
+-        </div>
+-    {/if}
++    <!-- zelium: a plain background instead of Helium's gradient shimmer. -->
+ 
+     <!-- Keep navigation mounted on Finish so it can animate out. -->
+     {#if $currentPage !== "Welcome"}
+@@ -113,26 +108,9 @@
+         }
+     }
+ 
+-    .shimmer-layer {
+-        position: fixed;
+-        inset: 0;
+-        z-index: 0;
+-        opacity: 1;
+-        pointer-events: none;
+-        transition: opacity 1s;
+-
+-        &.dimmed {
+-            opacity: 0.5;
+-        }
+-    }
+-
+     @media (prefers-color-scheme: dark) {
+         main.dimmed::before {
+             opacity: 1;
+         }
+-
+-        .shimmer-layer.dimmed {
+-            opacity: 0.3;
+-        }
+     }
+ </style>
+diff --git a/components/helium_onboarding/src/components/BrowserImportGraphic.svelte b/components/helium_onboarding/src/components/BrowserImportGraphic.svelte
+index 8b6826e..4826b8b 100644
+--- a/components/helium_onboarding/src/components/BrowserImportGraphic.svelte
++++ b/components/helium_onboarding/src/components/BrowserImportGraphic.svelte
+@@ -1,6 +1,7 @@
+ <script lang="ts">
+     import { browserIcons } from "../lib/nonfree-icons";
+     import { platform } from "../lib/platform";
++    import lotus from "../zelium/lotus.svg";
+ 
+     const { visible }: { visible: boolean } = $props();
+ 
+@@ -37,7 +38,7 @@
+     <div class="icon-stage">
+         <img
+             class="browser-icon helium-icon"
+-            src={browserIcons.helium}
++            src={lotus}
+             alt=""
+             draggable="false"
+         />
+diff --git a/components/helium_onboarding/src/components/PageNavigation.svelte b/components/helium_onboarding/src/components/PageNavigation.svelte
+index 1a831cc..411b876 100644
+--- a/components/helium_onboarding/src/components/PageNavigation.svelte
++++ b/components/helium_onboarding/src/components/PageNavigation.svelte
+@@ -13,6 +13,8 @@
+         importableProfiles,
+         importDiscovery,
+         importProfile,
++        isDefaultBrowser,
++        preferences,
+         setPref,
+     } from "../lib/browser";
+     import {
+@@ -22,12 +24,24 @@
+         userChoseHeliumAsDefault,
+         selectedProfiles,
+         previouslyImportedProfiles,
++        flow,
++        shouldSkip,
+     } from "../lib/onboarding-flow";
+ 
+     const visible = $derived(
+         $currentPage !== "Welcome" && $currentPage !== "Finish"
+     );
+ 
++    // zelium: the steps between Welcome and Finish that this run shows, as segments between Back
++    // and Next. Reading the stores that decide what is skipped keeps the count right when a
++    // choice adds or removes a step (the password managers go with Helium services).
++    const steps = $derived.by(() => {
++        void $preferences;
++        void $isDefaultBrowser;
++        return flow.slice(1, -1).filter((page) => !shouldSkip(page));
++    });
++    const position = $derived(flow.indexOf($currentPage));
++
+     let working = $state(false);
+ 
+     // "Next" is disabled while profiles are importing or refreshing. Importing
+@@ -91,6 +105,11 @@
+             <IconArrowLeft />
+             {s.button.back}
+         </Button>
++        <div class="zl-steps" aria-hidden="true">
++            {#each steps as page (page)}
++                <i class:done={flow.indexOf(page) <= position}></i>
++            {/each}
++        </div>
+         <Button disabled={nextDisabled} primary onclick={next}>
+             {#if working}
+                 <Spinner size={18} />
+diff --git a/components/helium_onboarding/src/lib/onboarding-flow.ts b/components/helium_onboarding/src/lib/onboarding-flow.ts
+index aa64bc3..b027b67 100644
+--- a/components/helium_onboarding/src/lib/onboarding-flow.ts
++++ b/components/helium_onboarding/src/lib/onboarding-flow.ts
+@@ -25,7 +25,8 @@ export const currentPage = derived(
+     $index => flow[$index]
+ );
+ 
+-const shouldSkip = (page: typeof flow[number]): boolean => {
++// zelium: exported for the steps in PageNavigation.
++export const shouldSkip = (page: typeof flow[number]): boolean => {
+     switch (page) {
+         case 'DataImport':
+             return platform.is.android;
+diff --git a/components/helium_onboarding/src/main.ts b/components/helium_onboarding/src/main.ts
+index edd38e3..03d7e71 100644
+--- a/components/helium_onboarding/src/main.ts
++++ b/components/helium_onboarding/src/main.ts
+@@ -1,9 +1,10 @@
+ import { mount } from 'svelte'
+ import './lib/chrome-send-polyfill';
+ 
+-import "@fontsource-variable/instrument-sans/index.css";
+ import "@imput/helium-prism/styles.css";
+ import './app.css'
++// zelium: zelium's design over Helium's (zelium/zelium.css), in Inter instead of Instrument Sans.
++import './zelium/zelium.css'
+ import { initStrings, s } from './lib/strings';
+ 
+ await initStrings();
+diff --git a/components/helium_onboarding/src/pages/Finish.svelte b/components/helium_onboarding/src/pages/Finish.svelte
+index 578072a..5098dd4 100644
+--- a/components/helium_onboarding/src/pages/Finish.svelte
++++ b/components/helium_onboarding/src/pages/Finish.svelte
+@@ -1,11 +1,11 @@
+ <script lang="ts">
+     import {
+         Button,
+-        HeliumLogo,
+         IconArrowLeft,
+         IconCheck,
+     } from "@imput/helium-prism";
+     import { s } from "../lib/strings";
++    import Lotus from "../zelium/Lotus.svelte";
+     import { setPref, openNewTab } from "../lib/browser";
+     import { currentPage, previousPage } from "../lib/onboarding-flow";
+ 
+@@ -26,7 +26,7 @@
+         <div id="finish-top">
+             <div id="finish-logo-text">
+                 <div id="finish-logo">
+-                    <HeliumLogo height="64px" />
++                    <Lotus size="72px" />
+                 </div>
+                 <div id="finish-text">
+                     <h1>{s.finish.title}</h1>
+diff --git a/components/helium_onboarding/src/pages/HeliumServices.svelte b/components/helium_onboarding/src/pages/HeliumServices.svelte
+index 60a3996..e28861a 100644
+--- a/components/helium_onboarding/src/pages/HeliumServices.svelte
++++ b/components/helium_onboarding/src/pages/HeliumServices.svelte
+@@ -1,5 +1,5 @@
+ <script lang="ts">
+-    import { CardLink, HeliumLogo } from "@imput/helium-prism";
++    import { CardLink } from "@imput/helium-prism";
+     import { s } from "../lib/strings";
+     import { platform } from "../lib/platform";
+     import { currentPage } from "../lib/onboarding-flow";
+@@ -7,6 +7,7 @@
+ 
+     import PreferenceToggle from "../components/PreferenceToggle.svelte";
+     import PageHeader from "../components/PageHeader.svelte";
++    import IconCloud from "../zelium/IconCloud.svelte";
+ 
+     const visible = $derived($currentPage === "HeliumServices");
+     const servicesEnabled = $derived($pr["services.enabled"]);
+@@ -53,8 +54,7 @@
+         <PageHeader
+             title={s.services.title}
+             subtitle={s.services.subtitle}
+-            Icon={HeliumLogo}
+-            iconHeight="32px"
++            Icon={IconCloud}
+         />
+         <div class="page-content">
+             <PreferenceToggle
+diff --git a/components/helium_onboarding/src/pages/Welcome.svelte b/components/helium_onboarding/src/pages/Welcome.svelte
+index 4b54d76..077c229 100644
+--- a/components/helium_onboarding/src/pages/Welcome.svelte
++++ b/components/helium_onboarding/src/pages/Welcome.svelte
+@@ -2,12 +2,12 @@
+     import { flushSync, onMount } from "svelte";
+     import {
+         Button,
+-        HeliumLogo,
+         IconArrowRight,
+         IconCheck,
+         Link,
+     } from "@imput/helium-prism";
+     import { s } from "../lib/strings";
++    import Lotus from "../zelium/Lotus.svelte";
+     import { parseLocalizedString } from "../lib/i18n";
+     import { setPref, acceptLatestSchema, openNewTab } from "../lib/browser";
+     import {
+@@ -70,7 +70,7 @@
+ 
+ {#if introLogoVisible}
+     <div id="welcome-logo-intro">
+-        <HeliumLogo height="84px" />
++        <Lotus size="84px" />
+     </div>
+ {/if}
+ 
+@@ -85,7 +85,7 @@
+         <div id="welcome-top">
+             <div id="welcome-logo-text">
+                 <div id="welcome-logo" class:visible={finalLogoVisible}>
+-                    <HeliumLogo height="48px" />
++                    <Lotus size="72px" />
+                 </div>
+                 <div id="welcome-text">
+                     <h1>

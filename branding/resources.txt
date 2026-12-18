@@ -61,3 +61,8 @@ png/product_logo_name_22.png chrome/app/theme/default_100_percent/chromium/produ
 png/product_logo_name_22_white.png chrome/app/theme/default_100_percent/chromium/product_logo_name_22_white.png
 png/product_logo_name_22_200.png chrome/app/theme/default_200_percent/chromium/product_logo_name_22.png
 png/product_logo_name_22_white_200.png chrome/app/theme/default_200_percent/chromium/product_logo_name_22_white.png
+
+# chrome://setup, the first-run onboarding (docs/onboarding.md): the logo it shows where Helium's
+# has Helium's, and its tab's icon.
+svg/icon.svg components/helium_onboarding/src/zelium/lotus.svg
+png/product_logo_128.png components/helium_onboarding/public/favicon.png

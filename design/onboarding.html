@@ -1,0 +1,504 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zelium Setup</title>
+<!--
+  zelium: the first-run onboarding (chrome://setup) in zelium's own design. The flow, the options
+  and the strings are Helium's (imputnet/helium-onboarding); the look is the settings pages':
+  the tokens of cr_elements/zelium_tokens.css, cards of rows with hairlines, zelium's switches,
+  radios, checkboxes and buttons, Inter, no brand color. "Helium services" keeps Helium's name,
+  since zelium talks to Helium's servers.
+
+  Meant to be done as CSS and small markup changes over the Svelte components:
+    .page / .col        .onboarding-page / .scrollable-page (the header scrolls with the content)
+    .head               PageHeader
+    .card > .row        PreferenceToggle, SearchEngineItem, DefaultBrowserOption, ImportNotice
+    .pm                 PasswordManagerOption
+    .nav                PageNavigation (a bar under the scrolling region, not a floating pill)
+
+  The page fills the window. The bar in the corner is the mockup's own and not part of the design;
+  #step=0..6, #theme=light|dark, #found (the import step after Allow) and #bare (no bar) in the
+  URL set the state.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  /* ---------- tokens: cr_elements/zelium_tokens.css ---------- */
+  :root {
+    --zl-radius-sm: 4px; --zl-radius-md: 6px; --zl-radius-lg: 10px; --zl-radius-xl: 12px;
+    --zl-control-height: 28px; --zl-control-height-sm: 26px; --zl-row-height: 44px;
+    --zl-background: #f7f7f7; --zl-foreground: #171717; --zl-card: #fff;
+    --zl-primary: #171717; --zl-primary-foreground: #fafafa;
+    --zl-muted: #f4f4f4; --zl-muted-foreground: #6b6b6b; --zl-faint: #9a9a9a;
+    --zl-accent: rgb(0 0 0 / 5%); --zl-hover: rgb(0 0 0 / 3.5%);
+    --zl-border: #e5e5e5; --zl-card-border: #e3e3e3; --zl-row-border: #efefef; --zl-input: #e2e2e2;
+    --zl-ring: rgb(0 0 0 / 14%);
+    --zl-switch-track-off: #e3e3e3; --zl-switch-thumb-off: #fff; --zl-switch-thumb-on: #fff;
+    --zl-shadow-xs: 0 1px 2px rgb(0 0 0 / 4%);
+    --zl-focus-ring: 0 0 0 3px var(--zl-ring);
+    --zl-font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+    /* the onboarding's own */
+    --setup-column: 560px;
+    --setup-glow: rgb(0 0 0 / 5%);
+    color-scheme: light;
+  }
+  :root[data-theme=dark] {
+    --zl-background: #161616; --zl-foreground: #e6e6e6; --zl-card: #1e1e1e;
+    --zl-primary: #e6e6e6; --zl-primary-foreground: #161616;
+    --zl-muted: #242424; --zl-muted-foreground: #9c9c9c; --zl-faint: #6c6c6c;
+    --zl-accent: rgb(255 255 255 / 7%); --zl-hover: rgb(255 255 255 / 4%);
+    --zl-border: #2a2a2a; --zl-card-border: #2c2c2c; --zl-row-border: #272727; --zl-input: #343434;
+    --zl-ring: rgb(255 255 255 / 20%);
+    --zl-switch-track-off: #3a3a3a; --zl-switch-thumb-off: var(--zl-foreground);
+    --zl-switch-thumb-on: var(--zl-primary-foreground);
+    --zl-shadow-xs: none;
+    --setup-glow: rgb(255 255 255 / 6%);
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--zl-background); color: var(--zl-foreground);
+    font: 13px/20px var(--zl-font-sans); letter-spacing: -0.003em; -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+  h1, h2, h3, p { margin: 0; font: inherit; }
+  svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  a { color: inherit; text-decoration: underline; text-decoration-color: var(--zl-input); text-underline-offset: 3px; border-radius: 3px; }
+  a:hover { text-decoration-color: currentColor; }
+  :focus-visible { outline: none; box-shadow: var(--zl-focus-ring); }
+
+  /* ---------- frame: a scrolling region over the navigation bar ---------- */
+  .setup { height: 100dvh; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+  .pages { position: relative; overflow: hidden; }
+  .page {
+    position: absolute; inset: 0; overflow-y: auto; display: flex; flex-direction: column;
+    scrollbar-width: thin; scrollbar-color: var(--zl-input) transparent;
+    visibility: hidden; opacity: 0; transform: translateX(calc(var(--dir, 1) * 10px));
+    transition: opacity 120ms ease-out, transform 120ms ease-out, visibility 0s 120ms;
+  }
+  .page.on {
+    visibility: visible; opacity: 1; transform: none;
+    transition: opacity 180ms 80ms ease-out, transform 180ms 80ms cubic-bezier(.2, .8, .2, 1);
+  }
+  /* the spacers hold a short step a little above the middle; a long one starts at the top and scrolls */
+  .page::before { content: ''; flex: 2 0 0; }
+  .page::after { content: ''; flex: 3 0 0; }
+  .col { width: 100%; max-width: calc(var(--setup-column) + 48px); margin: 0 auto; padding: 40px 24px 28px; flex: none; }
+
+  /* ---------- a step's header ---------- */
+  .head { margin-bottom: 20px; }
+  .head .title { display: flex; align-items: center; gap: 10px; }
+  .head .tile {
+    width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center; flex: none;
+    background: var(--zl-card); border: 1px solid var(--zl-card-border); box-shadow: var(--zl-shadow-xs); color: var(--zl-foreground);
+  }
+  .head h1 { font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -0.015em; }
+  .head p { color: var(--zl-muted-foreground); margin-top: 8px; text-wrap: pretty; }
+
+  /* ---------- cards and rows (settings) ---------- */
+  .card { background: var(--zl-card); border: 1px solid var(--zl-card-border); border-radius: var(--zl-radius-lg); box-shadow: var(--zl-shadow-xs); overflow: hidden; }
+  .card + .card, .card + .group, .group + .group { margin-top: 12px; }
+  .row { display: flex; align-items: center; gap: 12px; min-height: var(--zl-row-height); padding: 10px 12px; cursor: default; }
+  .row + .row { border-top: 1px solid var(--zl-row-border); }
+  .row .text { flex: 1; min-width: 0; }
+  .row .name { display: flex; align-items: center; gap: 6px; font-weight: 500; }
+  .row .desc { color: var(--zl-muted-foreground); font-size: 12px; line-height: 17px; margin-top: 2px; text-wrap: pretty; }
+  label.row:hover, a.row:hover { background: var(--zl-hover); }
+  a.row { text-decoration: none; }
+  .row .chev { color: var(--zl-faint); }
+  .row.top { align-items: flex-start; }
+  .row.top > input { margin-top: 2px; }
+  .row.top > .sw { margin-top: 1px; }
+
+  /* cr-toggle */
+  .sw { appearance: none; margin: 0; flex: none; width: 32px; height: 18.4px; border-radius: 999px; background: var(--zl-switch-track-off); position: relative; box-shadow: var(--zl-shadow-xs); transition: background-color 120ms; }
+  .sw::after { content: ''; position: absolute; top: 1.2px; left: 1px; width: 16px; height: 16px; border-radius: 50%; background: var(--zl-switch-thumb-off); box-shadow: 0 1px 2px rgb(0 0 0 / 20%); transition: transform 120ms; }
+  .sw:checked { background: var(--zl-primary); }
+  .sw:checked::after { transform: translateX(14px); background: var(--zl-switch-thumb-on); }
+  /* cr-radio-button */
+  .rd { appearance: none; margin: 0; flex: none; width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--zl-input); background: var(--zl-card); box-shadow: var(--zl-shadow-xs); display: grid; place-items: center; }
+  :root[data-theme=dark] .rd, :root[data-theme=dark] .cb { border-color: #454545; }
+  .rd::after { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--zl-primary-foreground); transform: scale(0); transition: transform 120ms; }
+  .rd:checked { background: var(--zl-primary); border-color: var(--zl-primary); }
+  .rd:checked::after { transform: none; }
+  label.row:has(.rd:checked) { background: var(--zl-accent); }
+  /* cr-checkbox */
+  .cb { appearance: none; margin: 0; flex: none; width: 16px; height: 16px; border-radius: 4px; border: 1px solid var(--zl-input); background: var(--zl-card); box-shadow: var(--zl-shadow-xs); display: grid; place-items: center; }
+  .cb:checked { background: var(--zl-primary); border-color: var(--zl-primary); }
+  .cb:checked::after { content: ''; width: 9px; height: 5px; border: solid var(--zl-primary-foreground); border-width: 0 0 1.75px 1.75px; transform: translateY(-1px) rotate(-45deg); }
+  /* cr-button: plain is the outline button, .primary is .action-button */
+  .btn {
+    appearance: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none;
+    height: var(--zl-control-height); padding: 0 12px; border-radius: var(--zl-radius-md);
+    border: 1px solid var(--zl-input); background: var(--zl-card); color: var(--zl-foreground);
+    font: 500 13px/20px var(--zl-font-sans); letter-spacing: inherit; box-shadow: var(--zl-shadow-xs); white-space: nowrap; cursor: default;
+  }
+  .btn:hover { background: var(--zl-muted); }
+  .btn.primary { background: var(--zl-primary); color: var(--zl-primary-foreground); border-color: transparent; }
+  .btn.primary:hover { background: color-mix(in oklab, var(--zl-primary) 90%, transparent); }
+  .btn.sm { height: var(--zl-control-height-sm); padding: 0 10px; font-size: 12px; }
+  .btn.lg { height: 32px; padding: 0 14px; }
+  .btn svg.i { width: 14px; height: 14px; }
+  .btn:focus-visible { box-shadow: var(--zl-focus-ring); }
+  .badge { display: inline-flex; align-items: center; gap: 4px; height: var(--zl-control-height-sm); padding: 0 8px; border-radius: var(--zl-radius-md); background: var(--zl-muted); color: var(--zl-muted-foreground); font-size: 12px; font-weight: 500; flex: none; }
+  .badge svg.i { width: 12px; height: 12px; stroke-width: 2.25; }
+
+  /* a stand-in for another product's icon */
+  .fav { width: 28px; height: 28px; border-radius: 7px; flex: none; display: grid; place-items: center; font: 600 12px/1 var(--zl-font-sans); color: #fff; background: var(--c, #777); box-shadow: inset 0 0 0 1px rgb(0 0 0 / 8%); }
+  :root[data-theme=dark] .fav { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 10%); }
+
+  /* ---------- welcome and finish ---------- */
+  .hero { text-align: center; display: flex; flex-direction: column; align-items: center; padding-bottom: 6vh; }
+  .hero .mark { position: relative; width: 72px; height: 72px; margin-bottom: 24px; }
+  .hero .mark::before { content: ''; position: absolute; inset: -150px; border-radius: 50%; background: radial-gradient(closest-side, var(--setup-glow), transparent); pointer-events: none; }
+  .hero .mark svg { position: relative; display: block; width: 100%; height: 100%; filter: drop-shadow(0 6px 14px rgb(0 0 0 / 18%)); }
+  .hero h1 { font-size: 28px; line-height: 34px; font-weight: 600; letter-spacing: -0.022em; }
+  .hero .lead { color: var(--zl-muted-foreground); font-size: 14px; line-height: 22px; margin-top: 8px; max-width: 440px; text-wrap: pretty; }
+  .hero .actions { display: flex; gap: 8px; margin-top: 24px; position: relative; }
+  .hero .fine { color: var(--zl-faint); font-size: 12px; line-height: 18px; margin-top: 28px; max-width: 400px; position: relative; }
+  .hero .fine a { color: var(--zl-muted-foreground); }
+
+  /* ---------- services ---------- */
+  .dep { transition: opacity 120ms; }
+  .services:has(#svc-master:not(:checked)) .dep { opacity: .5; pointer-events: none; }
+  .marker { color: var(--zl-faint); width: 14px !important; height: 14px !important; }
+
+  /* ---------- import ---------- */
+  .graphic { display: flex; align-items: center; margin-bottom: 24px; height: 56px; }
+  .graphic .b { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font: 600 13px/1 var(--zl-font-sans); color: #fff; background: var(--c); box-shadow: 0 0 0 2px var(--zl-background); margin-left: -6px; }
+  .graphic .b:first-child { margin-left: 0; }
+  .graphic .z { width: 56px; height: 56px; margin: 0 8px; position: relative; z-index: 1; filter: drop-shadow(0 4px 10px rgb(0 0 0 / 18%)); }
+  .graphic .z + .b { margin-left: 0; }
+  .graphic .z svg { display: block; width: 100%; height: 100%; }
+  .group-name { display: flex; align-items: center; gap: 8px; font-weight: 500; height: 28px; margin-bottom: 6px; }
+  .group-name .fav { width: 18px; height: 18px; border-radius: 50%; font-size: 9px; }
+  #import .found, #import.found .prompt, #import.found .graphic { display: none; }
+  #import.found .found { display: block; }
+  #import:not(.found) .head .tile { display: none; }
+
+  /* ---------- password managers ---------- */
+  .pms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .pms .card { margin: 0; }
+  .pm { padding: 12px; display: flex; flex-direction: column; }
+  .pm .top { display: flex; align-items: center; gap: 10px; }
+  .pm .top b { flex: 1; min-width: 0; font-weight: 500; }
+  .pm .desc { color: var(--zl-muted-foreground); font-size: 12px; line-height: 17px; margin: 10px 0; flex: 1; text-wrap: pretty; }
+  .pm .links { display: flex; gap: 12px; font-size: 12px; line-height: 16px; color: var(--zl-muted-foreground); }
+  @media (max-width: 520px) { .pms { grid-template-columns: 1fr; } }
+
+  /* ---------- navigation ---------- */
+  .nav { border-top: 1px solid transparent; transition: border-color 120ms; }
+  .setup.scrolls .nav { border-top-color: var(--zl-border); }
+  .setup.edge .nav { display: none; }
+  .nav .in { max-width: calc(var(--setup-column) + 48px); margin: 0 auto; padding: 14px 24px 18px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+  .nav .next { justify-self: end; }
+  .nav .back { justify-self: start; }
+  .steps { display: flex; gap: 4px; }
+  .steps i { width: 20px; height: 3px; border-radius: 2px; background: var(--zl-input); transition: background-color 180ms; }
+  .steps i.done { background: var(--zl-foreground); }
+
+  @media (max-height: 700px) {
+    .col { padding-top: 28px; padding-bottom: 20px; }
+    .hero { padding-bottom: 2vh; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .page, .page.on { transition: none; transform: none; }
+    .sw, .sw::after, .rd::after, .dep, .steps i { transition: none; }
+  }
+
+  /* ---------- the mockup's own bar: not part of the design ---------- */
+  .mock { position: fixed; right: 10px; top: 10px; z-index: 99; display: flex; align-items: center; gap: 8px; padding: 5px 6px 5px 10px; border: 1px dashed #b98a00; border-radius: 8px; background: #fff8d6; color: #5c4500; font: 11px/16px ui-monospace, monospace; letter-spacing: 0; }
+  .mock select, .mock button { font: inherit; color: inherit; background: #fff; border: 1px solid #d9c36a; border-radius: 5px; padding: 2px 6px; cursor: pointer; }
+  .mock button.on { background: #5c4500; color: #fff8d6; border-color: #5c4500; }
+  .bare .mock { display: none; }
+</style>
+</head>
+<body>
+
+<!-- branding/svg/icon.svg (the app icon) and mark-24.svg, inlined -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <clipPath id="zl-tile"><path d="M 76 0 L 180 0 C 232 0 256 24 256 76 L 256 180 C 256 232 232 256 180 256 L 76 256 C 24 256 0 232 0 180 L 0 76 C 0 24 24 0 76 0 Z"/></clipPath>
+    <linearGradient id="zl-bg" x1="0" y1="0" x2="0" y2="256" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#202020"/><stop offset="0.5" stop-color="#161616"/><stop offset="1" stop-color="#0C0C0C"/></linearGradient>
+    <linearGradient id="zl-edge" x1="0" y1="0" x2="0" y2="256" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.22"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0.1"/></linearGradient>
+    <linearGradient id="zl-mark" x1="0" y1="38" x2="0" y2="218" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FAFAFA"/><stop offset="1" stop-color="#E0E0E0"/></linearGradient>
+    <clipPath id="zl-open"><path clip-rule="evenodd" d="M 0 0 H 256 V 256 H 0 Z M 141.86 104 L 155.71 128 L 141.86 152 L 114.14 152 L 100.29 128 L 114.14 104 Z"/></clipPath>
+    <linearGradient id="zl-shade" x1="0" y1="38" x2="0" y2="218" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#E4E4E4"/><stop offset="1" stop-color="#CACACA"/></linearGradient>
+    <symbol id="zl-icon" viewBox="0 0 256 256">
+      <g clip-path="url(#zl-tile)">
+        <rect width="256" height="256" fill="url(#zl-bg)"/>
+        <path d="M 128 38.57 A 48 48 0 0 1 205.45 83.28 A 48 48 0 0 1 205.45 172.72 A 48 48 0 0 1 128 217.43 A 48 48 0 0 1 50.55 172.72 A 48 48 0 0 1 50.55 83.28 A 48 48 0 0 1 128 38.57 Z M 141.86 104 L 155.71 128 L 141.86 152 L 114.14 152 L 100.29 128 L 114.14 104 Z" fill="#FFFFFF" fill-opacity="0.14" fill-rule="evenodd"/>
+        <g clip-path="url(#zl-open)" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="1.25" fill="none"><circle cx="158" cy="76.04" r="48"/><circle cx="188" cy="128" r="48"/><circle cx="158" cy="179.96" r="48"/><circle cx="98" cy="179.96" r="48"/><circle cx="68" cy="128" r="48"/><circle cx="98" cy="76.04" r="48"/></g>
+        <path d="M 137.01 104 A 48 48 0 0 0 128 38.57 A 48 48 0 0 0 118.99 104 Z M 153.29 123.81 A 48 48 0 0 0 205.45 83.28 A 48 48 0 0 0 144.28 108.19 Z M 144.28 147.81 A 48 48 0 0 0 205.45 172.72 A 48 48 0 0 0 153.29 132.19 Z M 118.99 152 A 48 48 0 0 0 128 217.43 A 48 48 0 0 0 137.01 152 Z M 102.71 132.19 A 48 48 0 0 0 50.55 172.72 A 48 48 0 0 0 111.72 147.81 Z M 111.72 108.19 A 48 48 0 0 0 50.55 83.28 A 48 48 0 0 0 102.71 123.81 Z" fill="url(#zl-mark)"/>
+        <path d="M 128 104 L 137.01 104 A 48 48 0 0 0 128 38.57 Z M 148.78 116 L 153.29 123.81 A 48 48 0 0 0 205.45 83.28 Z M 148.78 140 L 144.28 147.81 A 48 48 0 0 0 205.45 172.72 Z M 128 152 L 128 217.43 A 48 48 0 0 0 137.01 152 Z M 107.22 140 L 50.55 172.72 A 48 48 0 0 0 111.72 147.81 Z M 107.22 116 L 50.55 83.28 A 48 48 0 0 0 102.71 123.81 Z" fill="url(#zl-shade)"/>
+        <path d="M 76 0 L 180 0 C 232 0 256 24 256 76 L 256 180 C 256 232 232 256 180 256 L 76 256 C 24 256 0 232 0 180 L 0 76 C 0 24 24 0 76 0 Z" stroke="url(#zl-edge)" stroke-width="4" fill="none"/>
+      </g>
+    </symbol>
+    <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+    <symbol id="i-import" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m8 11 4 4 4-4"/><path d="M8 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="i-private" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-small" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="M12 8v4"/><path d="M12 16h.01"/></symbol>
+    <symbol id="i-mainstream" viewBox="0 0 24 24"><path d="m2 2 20 20"/><path d="M5 5a1 1 0 0 0-1 1v7c0 5 3.5 7.5 7.67 8.94a1 1 0 0 0 .67.01c2.35-.82 4.48-1.97 5.9-3.71"/><path d="M9.309 3.652A12.252 12.252 0 0 0 11.24 2.28a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1v7a9.784 9.784 0 0 1-.08 1.264"/></symbol>
+  </defs>
+</svg>
+
+<div class="setup edge" id="setup">
+  <div class="pages">
+
+    <!-- 0 Welcome -->
+    <section class="page on" data-name="Welcome">
+      <div class="col hero">
+        <div class="mark"><svg><use href="#zl-icon"/></svg></div>
+        <h1>Meet Zelium</h1>
+        <p class="lead">Configure Zelium to match your taste and import data from other browsers. Make it feel like home or jump straight to browsing.</p>
+        <div class="actions">
+          <button class="btn lg" data-go="6">Use defaults</button>
+          <button class="btn lg primary" data-go="1">Configure</button>
+        </div>
+        <p class="fine">By continuing, you agree to the <a href="#">privacy policy</a> and <a href="#">terms of use</a>.<br>If you use defaults, Helium services will be automatically enabled.</p>
+      </div>
+    </section>
+
+    <!-- 1 Helium services -->
+    <section class="page" data-name="Helium services">
+      <div class="col services">
+        <header class="head">
+          <div class="title"><div class="tile"><svg class="i"><use href="#i-cloud"/></svg></div><h1>Helium services</h1></div>
+          <p>Services are not active until you consent to using them. Changes will be applied after you go to the next page.</p>
+        </header>
+        <div class="card">
+          <label class="row top">
+            <div class="text">
+              <div class="name">Allow connecting to Helium services</div>
+              <div class="desc">Helium services provide additional functionality, such as: extension downloads, native !bangs, filter list updates, and browser updates. When disabled, none of these features will work, but Zelium will not make any web requests.</div>
+            </div>
+            <input type="checkbox" role="switch" class="sw" id="svc-master" checked>
+          </label>
+        </div>
+        <div class="card dep" id="svc-list"></div>
+        <div class="card dep">
+          <a class="row" href="#">
+            <div class="text">
+              <div class="name">Use your own instance of Helium services</div>
+              <div class="desc">You can host your own instance of Helium services and use it in your browser instead of the pre-hosted server. If you have one, you can set it in Zelium settings.</div>
+            </div>
+            <svg class="i chev"><use href="#i-chev"/></svg>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2 Search engine -->
+    <section class="page" data-name="Search engine">
+      <div class="col">
+        <header class="head">
+          <div class="title"><div class="tile"><svg class="i"><use href="#i-search"/></svg></div><h1>Choose a search engine</h1></div>
+          <p>You can change your choice later in Settings. Search engines are sorted by privacy.</p>
+        </header>
+        <div class="card" id="engines" role="radiogroup" aria-label="Choose a search engine"></div>
+      </div>
+    </section>
+
+    <!-- 3 Import -->
+    <section class="page" data-name="Import" id="import">
+      <div class="col">
+        <div class="graphic" aria-hidden="true">
+          <span class="b" style="--c:#3b7de9">C</span><span class="b" style="--c:#f0652f">B</span><span class="b" style="--c:#e8892b">F</span>
+          <span class="z"><svg><use href="#zl-icon"/></svg></span>
+          <span class="b" style="--c:#1f8fd6">E</span><span class="b" style="--c:#7b5cf0">A</span><span class="b" style="--c:#d8404b">V</span>
+        </div>
+        <header class="head">
+          <div class="title"><div class="tile"><svg class="i"><use href="#i-import"/></svg></div><h1>Import from other browsers</h1></div>
+          <p>Transfer your bookmarks, history, and extensions from other browsers.</p>
+        </header>
+        <div class="card prompt">
+          <div class="row">
+            <div class="text">
+              <div class="name">Find browsers to import from</div>
+              <div class="desc">Allow Zelium to look for other browsers on this device so you can choose what to transfer.</div>
+            </div>
+            <button class="btn" id="allow"><svg class="i"><use href="#i-check"/></svg>Allow</button>
+          </div>
+        </div>
+        <div class="found">
+          <div class="group">
+            <div class="group-name"><span class="fav" style="--c:#3b7de9">C</span>Google Chrome</div>
+            <div class="card">
+              <label class="row"><input type="checkbox" class="cb" checked><div class="text"><div class="name">Personal</div><div class="desc">Bookmarks, History, Extensions</div></div></label>
+              <label class="row"><input type="checkbox" class="cb"><div class="text"><div class="name">Work</div><div class="desc">Bookmarks, History, Extensions</div></div></label>
+            </div>
+          </div>
+          <div class="group">
+            <div class="group-name"><span class="fav" style="--c:#e8892b">F</span>Mozilla Firefox</div>
+            <div class="card">
+              <label class="row"><input type="checkbox" class="cb"><div class="text"><div class="name">default-release</div><div class="desc">Bookmarks, History</div></div></label>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4 Password manager -->
+    <section class="page" data-name="Password manager">
+      <div class="col">
+        <header class="head">
+          <div class="title"><div class="tile"><svg class="i"><use href="#i-lock"/></svg></div><h1>Password manager</h1></div>
+          <p>Zelium doesn't have a built-in password manager. Would you like to install one from the Web Store?</p>
+        </header>
+        <div class="pms" id="pms"></div>
+      </div>
+    </section>
+
+    <!-- 5 Default browser -->
+    <section class="page" data-name="Default browser">
+      <div class="col">
+        <header class="head">
+          <div class="title"><div class="tile"><svg class="i"><use href="#i-globe"/></svg></div><h1>Ready to switch to Zelium?</h1></div>
+          <p>Better privacy, speed, and comfort. All in one click. Wanna make links open in Zelium by default?</p>
+        </header>
+        <div class="card" role="radiogroup" aria-label="Ready to switch to Zelium?">
+          <label class="row"><input type="radio" name="default" class="rd" checked><div class="text"><div class="name">Yes</div><div class="desc">Make Zelium my default browser.</div></div></label>
+          <label class="row"><input type="radio" name="default" class="rd"><div class="text"><div class="name">No</div><div class="desc">Just trying Zelium for now.</div></div></label>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6 Finish -->
+    <section class="page" data-name="Finish">
+      <div class="col hero">
+        <div class="mark"><svg><use href="#zl-icon"/></svg></div>
+        <h1>Ready to browse?</h1>
+        <p class="lead">The setup is complete, thank you for choosing Zelium. Time to enjoy the internet again.</p>
+        <div class="actions">
+          <button class="btn lg" data-go="5"><svg class="i"><use href="#i-left"/></svg>Back</button>
+          <button class="btn lg primary" data-go="0">Let's go!</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <nav class="nav" aria-label="Setup">
+    <div class="in">
+      <button class="btn back" id="back"><svg class="i"><use href="#i-left"/></svg>Back</button>
+      <div class="steps" id="steps" role="img"><i></i><i></i><i></i><i></i><i></i></div>
+      <button class="btn primary next" id="next">Next<svg class="i"><use href="#i-right"/></svg></button>
+    </div>
+  </nav>
+</div>
+
+<div class="mock">
+  mockup
+  <select id="m-step"></select>
+  <button data-theme="light">light</button><button data-theme="dark">dark</button>
+</div>
+
+<script>
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+
+  // ---- content (Linux: component updates, no iCloud Passwords) ----
+  const services = [
+    ['Proxy extension downloads and updates', 'When enabled, Zelium will proxy extension downloads and updates to protect your privacy. When disabled, downloading and updating extensions will not work.'],
+    ['Allow downloading the !bangs list', 'Zelium will fetch a list of bangs that help you browse the Internet faster, such as !w or !gh. When disabled, bangs will not work.'],
+    ['Allow downloading filter lists for uBlock Origin', 'Zelium will fetch fresh filter lists for uBlock Origin. All requests to lists are proxied to protect your privacy. When disabled, default filter lists will be loaded from local storage, which are only updated along with Zelium. Optional filter lists will be requested without proxying.'],
+    ['Allow automatic component updates', "Zelium will automatically check for component updates and install them. We recommend keeping this setting enabled. On Linux, browser updates are handled by your distro's package manager. Please check for Zelium package updates at least every week."],
+    ['Allow downloading dictionary files for spell checking', 'Zelium will fetch dictionary files used for spell checking when requested. When disabled, spell checking will not work.'],
+  ];
+  $('#svc-list').innerHTML = services.map(([t, d]) => `
+    <label class="row top"><div class="text"><div class="name">${t}</div><div class="desc">${d}</div></div>
+      <input type="checkbox" role="switch" class="sw" checked></label>`).join('');
+
+  const categories = {
+    private: "A privacy-first search engine which doesn't profile or track you.",
+    small: 'Transparent, but not privacy-focused. Offers better privacy than mainstream search engines.',
+    mainstream: 'A mainstream search engine which collects extensive personal data.',
+  };
+  const engines = [
+    ['DuckDuckGo', 'private', '#de5833', 'D', 'Privacy-focused. Relies on Bing for results. Promises not to track or profile you.'],
+    ['Kagi', 'private', '#f5a623', 'K', "Privacy-focused. Doesn't use Google or Bing. Has custom ranking. Requires a paid account. No ads, tracking, or profiling."],
+    ['Startpage', 'private', '#5b6ee1', 'S', 'Privacy-focused. Relies on Google and Bing for results. Promises not to track or profile you.'],
+    ['Brave Search', 'private', '#f0652f', 'B', "Privacy-focused. Doesn't use Google or Bing. Promises not to track or profile you. May show promotions related to Brave services."],
+    ['Ecosia', 'small', '#3f8f4f', 'E', 'May plant trees for clicking ads. Relies on Google and Bing for results. Sends tracking data to Google and Microsoft.'],
+    ['Qwant', 'small', '#2b2b2b', 'Q', 'Based in Europe. Relies on Bing for results. Sends tracking data to Microsoft.'],
+    ['Google', 'mainstream', '#4285f4', 'G', "It's Google. It dominates the search market, collects extensive personal data, and profiles you."],
+    ['Bing', 'mainstream', '#0c8484', 'b', 'Collects extensive personal data. Privacy controls are buried and limited. Subjectively overwhelming UI.'],
+  ];
+  $('#engines').innerHTML = engines.map(([n, cat, c, l, d], i) => `
+    <label class="row"><input type="radio" name="engine" class="rd"${i ? '' : ' checked'}>
+      <span class="fav" style="--c:${c}">${l}</span>
+      <div class="text"><div class="name">${n}<svg class="i marker"><title>${categories[cat]}</title><use href="#i-${cat}"/></svg></div><div class="desc">${d}</div></div></label>`).join('');
+
+  const managers = [
+    ['Proton Pass', '#6d4aff', 'P', 0, 0, 'Secure and privacy-focused password manager with open-source clients. Stores data only in Europe. Free with an optional paid plan.'],
+    ['Bitwarden', '#175ddc', 'B', 0, 0, 'Secure and the most popular open-source password manager. Offers data storage in Europe or US. Free with an optional paid plan. Can be self-hosted.'],
+    ['1Password', '#1a6fd6', '1', 1, 1, 'Popular, paid, and closed-source password manager. Offers data storage in Europe or US. May not work correctly with Zelium without extra configuration.'],
+    ['KeePassXC', '#4f9a3a', 'K', 1, 0, 'Free, local, and open-source password manager for advanced users. Requires technical knowledge to set up and use. Cannot sync without extra software.'],
+    ['Dashlane', '#0e353d', 'D', 0, 0, 'Popular, paid, and closed-source password manager. Stores data in Europe. Known for aggressive upselling tactics.'],
+  ];
+  const installed = '<span class="badge"><svg class="i"><use href="#i-check"/></svg>Installed</span>';
+  $('#pms').innerHTML = managers.map(([n, c, l, setup, inst, d]) => `
+    <div class="card pm">
+      <div class="top"><span class="fav" style="--c:${c}">${l}</span><b>${n}</b>${inst ? installed : '<button class="btn sm install">Install</button>'}</div>
+      <p class="desc">${d}</p>
+      <div class="links"><a href="#">Import</a>${setup ? '<a href="#">Setup</a>' : ''}<a href="#">Privacy</a></div>
+    </div>`).join('');
+  $('#pms').addEventListener('click', e => {
+    const b = e.target.closest('.install');
+    if (b) b.outerHTML = installed;
+  });
+  $('#allow').addEventListener('click', () => { $('#import').classList.add('found'); measure(); });
+  document.addEventListener('click', e => { if (e.target.closest('a[href="#"]')) e.preventDefault(); });
+
+  // ---- flow ----
+  const pages = $$('.page');
+  const setup = $('#setup');
+  let step = 0;
+  function measure() {
+    const p = pages[step];
+    setup.classList.toggle('scrolls', p.scrollHeight > p.clientHeight + 1);
+  }
+  function go(n) {
+    n = Math.max(0, Math.min(pages.length - 1, n));
+    document.documentElement.style.setProperty('--dir', n < step ? -1 : 1);
+    step = n;
+    pages.forEach((p, i) => { p.classList.toggle('on', i === n); p.inert = i !== n; });
+    setup.classList.toggle('edge', n === 0 || n === pages.length - 1);
+    $$('#steps i').forEach((s, i) => s.classList.toggle('done', i < n));
+    $('#steps').setAttribute('aria-label', `Step ${n} of 5`);
+    $('#m-step').value = n;
+    pages[n].scrollTop = 0;
+    measure();
+  }
+  $('#back').onclick = () => go(step - 1);
+  $('#next').onclick = () => go(step + 1);
+  $$('[data-go]').forEach(b => b.onclick = () => go(+b.dataset.go));
+  addEventListener('resize', measure);
+
+  // ---- the mockup's bar ----
+  $('#m-step').innerHTML = pages.map((p, i) => `<option value="${i}">${i} ${p.dataset.name}</option>`).join('');
+  $('#m-step').onchange = e => go(+e.target.value);
+  function theme(t) {
+    document.documentElement.dataset.theme = t;
+    $$('.mock [data-theme]').forEach(b => b.classList.toggle('on', b.dataset.theme === t));
+  }
+  $$('.mock [data-theme]').forEach(b => b.onclick = () => theme(b.dataset.theme));
+  const h = location.hash;
+  theme((h.match(/theme=(\w+)/) || [])[1] || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+  if (/bare/.test(h)) document.body.classList.add('bare');
+  if (/found/.test(h)) $('#import').classList.add('found');
+  go(+((h.match(/step=(\d)/) || [])[1] || 0));
+  document.fonts?.ready.then(measure);
+</script>
+</body>
+</html>

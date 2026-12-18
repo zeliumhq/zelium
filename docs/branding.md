@@ -65,7 +65,9 @@ does after Helium's.
   ```
 
 - `branding/resources.txt` lists which file goes where in the Chromium tree. Its targets are
-  those of Helium's own list, `helium-linux/helium-chromium/resources/helium_resources.txt`.
+  those of Helium's own list, `helium-linux/helium-chromium/resources/helium_resources.txt`,
+  Chromium's logo where Helium leaves it, and chrome://setup's logo and tab icon in Helium's
+  onboarding (`components/helium_onboarding/`, [onboarding.md](onboarding.md)).
 - `scripts/apply_branding.py` writes them. Helium's resources go into a tree once, when the tree
   is made; `scripts/remote.sh` runs `apply_branding.py` after them on every sync, and it writes a
   file only when its content differs, so an unchanged logo rebuilds nothing. Helium's mount tool,

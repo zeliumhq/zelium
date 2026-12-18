@@ -21,3 +21,4 @@ zelium/surface-sync.patch
 zelium/frozen-websockets.patch
 zelium/ublock-sorted-files.patch
 zelium/thinlto-cache-policy.patch
+zelium/onboarding.patch

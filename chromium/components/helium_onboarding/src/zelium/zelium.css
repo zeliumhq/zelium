@@ -1,0 +1,1036 @@
+/* Copyright 2026 The Zelium Authors
+ * You can use, redistribute, and/or modify this source code under
+ * the terms of the GPL-3.0 license that can be found in the LICENSE file. */
+
+/* zelium: Helium's onboarding (chrome://setup) in zelium's design, the mockup in zelium's
+ * design/onboarding.html: the tokens of cr_elements/zelium_tokens.css, Inter, cards of 44 px rows
+ * with hairlines as on chrome://settings, the switches, radios, checkboxes and buttons of the
+ * settings pages, no brand color. The flow, the markup and the strings stay Helium's; main.ts loads
+ * this after helium-prism's styles and app.css, and the rules that change a component's own
+ * styles start at #app, which outranks Svelte's scoped selectors. docs/onboarding.md. */
+
+@font-face {
+    font-display: swap;
+    font-family: "Inter";
+    font-style: normal;
+    font-weight: 100 900;
+    src: url("chrome://resources/inter/inter-variable.woff2") format("woff2");
+}
+
+/* ---------- tokens ---------- */
+
+:root {
+    --zl-radius-md: 6px;
+    --zl-radius-lg: 10px;
+    --zl-control-height: 28px;
+    --zl-control-height-sm: 26px;
+    --zl-row-height: 44px;
+    --zl-background: #f7f7f7;
+    --zl-foreground: #171717;
+    --zl-card: #fff;
+    --zl-popover: #fff;
+    --zl-primary: #171717;
+    --zl-primary-foreground: #fafafa;
+    --zl-muted: #f4f4f4;
+    --zl-muted-foreground: #6b6b6b;
+    --zl-faint: #9a9a9a;
+    --zl-accent: rgb(0 0 0 / 5%);
+    --zl-hover: rgb(0 0 0 / 3.5%);
+    --zl-border: #e5e5e5;
+    --zl-card-border: #e3e3e3;
+    --zl-row-border: #efefef;
+    --zl-input: #e2e2e2;
+    /* A radio's or checkbox's edge: --zl-input is too faint on a dark card. */
+    --zl-control-border: var(--zl-input);
+    --zl-ring: rgb(0 0 0 / 14%);
+    --zl-switch-track-off: #e3e3e3;
+    --zl-switch-thumb-off: #fff;
+    --zl-switch-thumb-on: #fff;
+    --zl-shadow-xs: 0 1px 2px rgb(0 0 0 / 4%);
+    --zl-shadow-md: 0 4px 16px rgb(0 0 0 / 8%), 0 0 0 1px rgb(0 0 0 / 4%);
+    --zl-focus-ring: 0 0 0 3px var(--zl-ring);
+    --zl-font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+
+    /* The onboarding's own: the column the steps are in, the navigation bar under them, and the
+     * glow behind the logo. */
+    --zl-setup-column: 560px;
+    --zl-setup-nav: 64px;
+    --zl-setup-glow: rgb(0 0 0 / 5%);
+
+    /* helium-prism's tokens, onto zelium's. */
+    --font: var(--zl-font-sans);
+    --primary: var(--zl-foreground);
+    --secondary: var(--zl-muted-foreground);
+    --tertiary: var(--zl-faint);
+    --white: var(--zl-primary-foreground);
+    --helium-blue: var(--zl-primary);
+    --helium-blue-hover: color-mix(in oklab, var(--zl-primary) 90%, transparent);
+    --helium-blue-press: color-mix(in oklab, var(--zl-primary) 82%, transparent);
+    --helium-elevated: var(--zl-foreground);
+    --bg-surface: var(--zl-background);
+    --bg-gradient-start: var(--zl-background);
+    --bg-gradient-end: var(--zl-background);
+    --intro-gradient: none;
+    --tooltip-bg: var(--zl-popover);
+    --tooltip-shadow: rgb(0 0 0 / 8%);
+    --glass-filter: none;
+
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 20px;
+    letter-spacing: -0.003em;
+    color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --zl-background: #161616;
+        --zl-foreground: #e6e6e6;
+        --zl-card: #1e1e1e;
+        --zl-popover: #222;
+        --zl-primary: #e6e6e6;
+        --zl-primary-foreground: #161616;
+        --zl-muted: #242424;
+        --zl-muted-foreground: #9c9c9c;
+        --zl-faint: #6c6c6c;
+        --zl-accent: rgb(255 255 255 / 7%);
+        --zl-hover: rgb(255 255 255 / 4%);
+        --zl-border: #2a2a2a;
+        --zl-card-border: #2c2c2c;
+        --zl-row-border: #272727;
+        --zl-input: #343434;
+        --zl-control-border: #454545;
+        --zl-ring: rgb(255 255 255 / 20%);
+        --zl-switch-track-off: #3a3a3a;
+        --zl-switch-thumb-off: var(--zl-foreground);
+        --zl-switch-thumb-on: var(--zl-primary-foreground);
+        --zl-shadow-xs: none;
+        --zl-shadow-md: 0 4px 16px rgb(0 0 0 / 40%), 0 0 0 1px rgb(255 255 255 / 6%);
+        --zl-setup-glow: rgb(255 255 255 / 6%);
+
+        --helium-elevated: var(--zl-foreground);
+        --tooltip-bg: var(--zl-popover);
+        --tooltip-shadow: rgb(0 0 0 / 40%);
+        --glass-filter: none;
+        color-scheme: dark;
+    }
+}
+
+/* ---------- base ---------- */
+
+html,
+body {
+    background: var(--zl-background);
+}
+
+body {
+    color: var(--zl-foreground);
+    font-family: var(--zl-font-sans);
+    -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+    color: inherit;
+    background-color: color-mix(in oklab, #5e6ad2 22%, transparent);
+}
+
+#app :is(h1, h2, h3, h4) {
+    color: var(--zl-foreground);
+    font-weight: 600;
+    letter-spacing: -0.011em;
+}
+
+#app h4 {
+    font-size: 13px;
+    line-height: 20px;
+    font-weight: 500;
+    letter-spacing: inherit;
+}
+
+#app :is(p, li) {
+    color: var(--zl-muted-foreground);
+    font-size: 13px;
+    line-height: 20px;
+}
+
+#app a:not(.button) {
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-color: var(--zl-control-border);
+    text-underline-offset: 3px;
+
+    &:hover {
+        text-decoration-color: currentColor;
+    }
+}
+
+#app svg {
+    stroke-width: 1.75px;
+}
+
+#app :is(button, .button, a):focus-visible {
+    outline: none;
+    box-shadow: var(--zl-focus-ring);
+}
+
+/* ---------- buttons: cr-button's outline and action buttons ---------- */
+
+#app :is(button, .button) {
+    --size: var(--zl-control-height);
+    min-height: var(--zl-control-height);
+    height: var(--zl-control-height);
+    padding: 0 12px;
+    gap: 6px;
+    border-radius: var(--zl-radius-md);
+    border: 1px solid var(--zl-input);
+    background-color: var(--zl-card);
+    color: var(--zl-foreground);
+    box-shadow: var(--zl-shadow-xs);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 20px;
+    white-space: nowrap;
+    cursor: default;
+    transition: background-color 120ms, opacity 120ms;
+
+    &:active {
+        transform: none;
+    }
+
+    &:hover {
+        background-color: var(--zl-muted);
+    }
+
+    &:not(.card):not(.circle):has(svg) {
+        padding-inline-start: 10px;
+    }
+
+    & svg {
+        width: 14px;
+        height: 14px;
+        stroke-width: 2px;
+    }
+
+    &.primary {
+        border-color: transparent;
+        background-color: var(--zl-primary);
+        color: var(--zl-primary-foreground);
+
+        &:hover {
+            background-color: var(--helium-blue-hover);
+        }
+    }
+
+    &:disabled,
+    &.disabled {
+        opacity: 0.5;
+        color: inherit;
+
+        &:not(.transparent) {
+            background-color: var(--zl-card);
+        }
+
+        &.primary {
+            background-color: var(--zl-primary);
+        }
+    }
+}
+
+#app .action-buttons {
+    gap: 8px;
+
+    & > .button {
+        border-radius: var(--zl-radius-md);
+    }
+}
+
+/* ---------- the frame: a scrolling page over the navigation bar ---------- */
+
+#app main {
+    background: var(--zl-background);
+}
+
+#app .onboarding-page {
+    inset: 0 0 var(--zl-setup-nav);
+    height: auto;
+    justify-content: flex-start;
+    align-items: center;
+    text-align: start;
+    overflow-y: auto;
+    /* The scrollbar's room on both sides, scrolling or not: the column stays where it is from a
+     * long step to a short one, and over Back and Next. */
+    scrollbar-gutter: stable both-edges;
+    scrollbar-width: thin;
+    scrollbar-color: var(--zl-input) transparent;
+}
+
+#app .scrollable-page,
+#app #default-browser-container {
+    width: 100%;
+    max-width: calc(var(--zl-setup-column) + 48px);
+    overflow: visible;
+    padding: 64px 24px 32px;
+    mask-image: none;
+    flex: none;
+}
+
+/* Every step's title is in the same place: the import step's browsers go under its header, where
+ * Helium has them above it. */
+#app #data-import-container {
+    display: flex;
+    flex-direction: column;
+    max-width: calc(var(--zl-setup-column) + 48px);
+
+    &.prompt-only {
+        padding: 64px 24px 32px;
+        max-height: none;
+    }
+
+    & .browser-reveal {
+        --icon-size: 44px;
+        --stage-height: 92px;
+        order: 1;
+        margin-top: 28px;
+        margin-bottom: 4px;
+
+        &.collapsed {
+            margin: 0;
+        }
+    }
+
+    & .import-content {
+        order: 2;
+    }
+}
+
+#app .page-content {
+    margin-top: 20px;
+    gap: 0;
+    align-items: stretch;
+}
+
+@keyframes page-in {
+    from {
+        translate: 0 8px;
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes page-out {
+    from {
+        opacity: 1;
+        visibility: visible;
+    }
+    to {
+        opacity: 0;
+        visibility: hidden;
+    }
+}
+
+#app .onboarding-page.visible {
+    animation-duration: 0.2s;
+    animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+#app .onboarding-page:not(.visible) {
+    animation-duration: 0.12s;
+}
+
+/* ---------- a step's header ---------- */
+
+#app .page-header {
+    align-items: flex-start;
+    gap: 8px;
+    margin-top: 0;
+
+    & .title,
+    & .title.vertical {
+        flex-direction: row;
+        justify-content: flex-start;
+        gap: 10px;
+    }
+
+    & .title .header-icon,
+    & .title.vertical .header-icon {
+        width: 28px;
+        height: 28px;
+        flex: none;
+        display: grid;
+        place-items: center;
+        border-radius: 7px;
+        background: var(--zl-card);
+        border: 1px solid var(--zl-card-border);
+        box-shadow: var(--zl-shadow-xs);
+        color: var(--zl-foreground);
+
+        & svg {
+            width: 16px;
+            height: 16px;
+            stroke-width: 1.75px;
+        }
+    }
+
+    & h2 {
+        font-size: 20px;
+        line-height: 28px;
+        letter-spacing: -0.015em;
+    }
+
+    & p {
+        max-width: none;
+        font-size: 13px;
+        text-wrap: pretty;
+    }
+}
+
+/* ---------- cards of rows ---------- */
+
+/* The rows of one card: search engines, the default browser's two choices, the services. */
+#app :is(#search-engines-page, #default-browser-page) .page-content {
+    background: var(--zl-card);
+    border: 1px solid var(--zl-card-border);
+    border-radius: var(--zl-radius-lg);
+    box-shadow: var(--zl-shadow-xs);
+    overflow: hidden;
+}
+
+#app :is(button, .button).card {
+    height: auto;
+    min-height: var(--zl-row-height);
+    width: 100%;
+    padding: 10px 12px;
+    gap: 12px;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    background-color: transparent;
+    align-items: center;
+    text-align: start;
+    white-space: normal;
+
+    &:hover {
+        background-color: var(--zl-hover);
+    }
+
+    &.selected {
+        box-shadow: none;
+        background-color: var(--zl-accent);
+    }
+
+    & h4 {
+        margin: 0;
+    }
+
+    & p {
+        font-size: 12px;
+        line-height: 17px;
+        text-wrap: pretty;
+    }
+
+    & svg {
+        width: 16px;
+        height: 16px;
+    }
+}
+
+#app :is(button, .button).card + :is(button, .button).card {
+    border-top: 1px solid var(--zl-row-border);
+}
+
+/* A row's focus ring is an outline inside it: the card it is in clips what is outside, and the
+ * rows' own shadows would hide the base rule's ring. --zl-ring, a halo around a control's border,
+ * is too faint as the only mark on a borderless row; this one is over 3:1 on the card. */
+#app :is(button, .button).card:focus-visible {
+    outline: 2px solid color-mix(in oklab, var(--zl-foreground) 60%, transparent);
+    outline-offset: -2px;
+}
+
+/* cr-radio-button in front of a choice. */
+#app :is(#search-engines-page, #default-browser-page) button.card::before {
+    content: "";
+    flex: none;
+    width: 16px;
+    height: 16px;
+    box-sizing: border-box;
+    border-radius: 50%;
+    border: 1px solid var(--zl-control-border);
+    background: var(--zl-card);
+    box-shadow: var(--zl-shadow-xs);
+}
+
+#app :is(#search-engines-page, #default-browser-page) button.card.selected::before {
+    border-color: var(--zl-primary);
+    background: radial-gradient(circle, var(--zl-primary-foreground) 0 3px, var(--zl-primary) 3.5px);
+}
+
+/* Search engines: the engine's icon, its name with the privacy marker, and what it is. */
+#app #search-engines-page {
+    & .engine-layout {
+        grid-template-columns: 24px minmax(0, 1fr);
+        gap: 12px;
+    }
+
+    & .engine-icon-container,
+    & .engine-icon {
+        width: 24px;
+        height: 24px;
+        border-radius: 6px;
+    }
+
+    & .engine-icon-container {
+        background: var(--zl-muted);
+        color: var(--zl-muted-foreground);
+    }
+
+    & .engine-name {
+        flex-direction: row-reverse;
+        justify-content: flex-end;
+        gap: 6px;
+        line-height: 20px;
+        margin: 0;
+
+        & svg {
+            width: 14px;
+            height: 14px;
+            color: var(--zl-faint);
+            stroke-width: 2px;
+        }
+    }
+}
+
+/* The default browser: the check and the cross go, the radio says it. */
+#app #default-browser-page button.card {
+    & .icon-container {
+        display: none;
+    }
+}
+
+/* ---------- services: zelium's switches ---------- */
+
+#app #services-page .page-content {
+    gap: 0;
+}
+
+#app .toggle-button.card {
+    background: var(--zl-card);
+    border-inline: 1px solid var(--zl-card-border);
+    align-items: flex-start;
+    gap: 16px;
+
+    &:hover {
+        background-color: color-mix(in oklab, var(--zl-card), var(--zl-foreground) 3%);
+    }
+
+    & .toggle-text {
+        gap: 2px;
+    }
+}
+
+/* The connection's switch is a card of its own; the services under it are one card. */
+#app #services-page .page-content > .toggle-button:first-child,
+#app #services-page .toggle-separator + .toggle-button {
+    border-top: 1px solid var(--zl-card-border);
+    border-top-left-radius: var(--zl-radius-lg);
+    border-top-right-radius: var(--zl-radius-lg);
+}
+
+#app #services-page .page-content > .toggle-button:first-child,
+#app #services-page .toggle-button:has(+ .instance-link),
+#app #services-page .toggle-button:last-child {
+    border-bottom: 1px solid var(--zl-card-border);
+    border-bottom-left-radius: var(--zl-radius-lg);
+    border-bottom-right-radius: var(--zl-radius-lg);
+    box-shadow: var(--zl-shadow-xs);
+}
+
+#app #services-page .toggle-separator {
+    height: 12px;
+    width: auto;
+    background: none;
+}
+
+#app .toggle {
+    min-width: 32px;
+    width: 32px;
+    height: 18.4px;
+    margin-top: 1px;
+    background-color: var(--zl-switch-track-off);
+    box-shadow: var(--zl-shadow-xs);
+    transition: background-color 120ms, opacity 120ms;
+
+    & .runner {
+        width: 16px;
+        height: 16px;
+        margin: 1.2px 1px;
+        background-color: var(--zl-switch-thumb-off);
+        box-shadow: 0 1px 2px rgb(0 0 0 / 20%);
+        transition: translate 120ms;
+    }
+
+    &.enabled {
+        background-color: var(--zl-primary);
+
+        & .runner {
+            translate: 14px 0;
+            background-color: var(--zl-switch-thumb-on);
+        }
+    }
+}
+
+#app .toggle-button:disabled {
+    opacity: 1;
+
+    & > * {
+        opacity: 0.5;
+    }
+}
+
+/* "Use your own instance": a card with one row that opens settings. */
+#app #services-page .instance-link {
+    margin-top: 12px;
+    width: 100%;
+}
+
+#app .card-link.button.card {
+    background: var(--zl-card);
+    border: 1px solid var(--zl-card-border);
+    border-radius: var(--zl-radius-lg);
+    box-shadow: var(--zl-shadow-xs);
+    text-decoration: none;
+
+    &:hover {
+        background-color: color-mix(in oklab, var(--zl-card), var(--zl-foreground) 3%);
+    }
+
+    & > svg {
+        color: var(--zl-faint);
+        margin-top: 2px;
+    }
+
+    & .link-text {
+        gap: 2px;
+    }
+}
+
+/* ---------- import from other browsers ---------- */
+
+#app #data-import-page {
+    & .import-notice {
+        width: 100%;
+        background: var(--zl-card);
+        border: 1px solid var(--zl-card-border);
+        border-radius: var(--zl-radius-lg);
+        box-shadow: var(--zl-shadow-xs);
+        padding: 10px 12px;
+        gap: 16px;
+        text-align: start;
+
+        & .dashed-border {
+            display: none;
+        }
+
+        & .notice-text {
+            gap: 2px;
+        }
+
+        & p {
+            font-size: 12px;
+            line-height: 17px;
+        }
+    }
+
+    & .browser-header {
+        gap: 8px;
+        margin: 16px 0 6px;
+
+        & h4 {
+            font-weight: 500;
+        }
+    }
+
+    & .page-content > .browser-header:first-child,
+    & .page-content > :first-child .browser-header {
+        margin-top: 0;
+    }
+
+    & .browser-header .browser-icon {
+        width: 18px;
+        height: 18px;
+
+        & img,
+        & svg {
+            width: 18px;
+            height: 18px;
+        }
+    }
+
+    & .browser-profiles {
+        gap: 0;
+        background: var(--zl-card);
+        border: 1px solid var(--zl-card-border);
+        border-radius: var(--zl-radius-lg);
+        box-shadow: var(--zl-shadow-xs);
+        overflow: hidden;
+    }
+
+    & .checkbox.profile-option {
+        width: 100%;
+        min-height: var(--zl-row-height);
+        padding: 10px 12px;
+        gap: 12px;
+        border-radius: 0;
+        background: transparent;
+        box-shadow: none;
+        cursor: default;
+
+        &:hover {
+            background: var(--zl-hover);
+        }
+
+        & + .checkbox.profile-option {
+            border-top: 1px solid var(--zl-row-border);
+        }
+
+        & p {
+            font-size: 12px;
+            line-height: 17px;
+        }
+    }
+}
+
+/* cr-checkbox */
+#app .checkbox-control {
+    flex: 0 0 16px;
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    border: 1px solid var(--zl-control-border);
+    background: var(--zl-card);
+    box-shadow: var(--zl-shadow-xs);
+    color: var(--zl-primary-foreground);
+
+    & svg {
+        width: 12px;
+        height: 12px;
+        stroke-width: 2.5px;
+    }
+}
+
+#app .checkbox input:checked + .checkbox-control {
+    border-color: var(--zl-primary);
+    background: var(--zl-primary);
+}
+
+/* ---------- password managers: one card of rows ---------- */
+
+#app #password-manager-page-container {
+    max-width: calc(var(--zl-setup-column) + 48px);
+
+    & .page-content {
+        display: flex;
+        flex-direction: column;
+        background: var(--zl-card);
+        border: 1px solid var(--zl-card-border);
+        border-radius: var(--zl-radius-lg);
+        box-shadow: var(--zl-shadow-xs);
+        overflow: hidden;
+    }
+}
+
+#app .pm-option {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr) auto;
+    column-gap: 12px;
+    row-gap: 2px;
+    width: 100%;
+    max-width: none;
+    height: auto;
+    padding: 10px 12px;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    text-align: start;
+
+    & + .pm-option {
+        border-top: 1px solid var(--zl-row-border);
+    }
+
+    & .pm-top,
+    & .pm-text {
+        display: contents;
+    }
+
+    & .pm-icon-container {
+        grid-column: 1;
+        grid-row: 1 / span 3;
+        align-self: start;
+        margin-top: 2px;
+    }
+
+    & .pm-icon-container,
+    & .pm-icon {
+        width: 24px;
+        height: 24px;
+        border-radius: 6px;
+    }
+
+    & h4 {
+        grid-column: 2;
+        grid-row: 1;
+    }
+
+    & > p {
+        grid-column: 2;
+        grid-row: 2;
+        font-size: 12px;
+        line-height: 17px;
+        text-wrap: pretty;
+    }
+
+    & .info-links {
+        grid-column: 2;
+        grid-row: 3;
+        gap: 12px;
+        margin-top: 2px;
+
+        & a {
+            font-size: 12px;
+            line-height: 16px;
+            color: var(--zl-muted-foreground);
+        }
+    }
+
+    & .helium-partner {
+        grid-column: 2;
+        grid-row: 1;
+        justify-self: end;
+    }
+
+    & .button {
+        grid-column: 3;
+        grid-row: 1 / span 2;
+        align-self: start;
+        height: var(--zl-control-height-sm);
+        min-height: var(--zl-control-height-sm);
+        padding: 0 10px;
+        font-size: 12px;
+    }
+
+    /* The install button is an outline one: Next is the step's primary. */
+    & .button.primary {
+        border-color: var(--zl-input);
+        background-color: var(--zl-card);
+        color: var(--zl-foreground);
+
+        &:hover {
+            background-color: var(--zl-muted);
+        }
+    }
+
+    /* Installed: a muted badge. */
+    & .button:disabled:not(.primary) {
+        opacity: 1;
+        border-color: transparent;
+        background-color: var(--zl-muted);
+        color: var(--zl-muted-foreground);
+        box-shadow: none;
+    }
+}
+
+/* ---------- welcome and finish ---------- */
+
+#app :is(#welcome-page, #finish-page) {
+    inset: 0;
+    justify-content: center;
+    text-align: center;
+}
+
+#app :is(#welcome-page-container, #finish-page-container) {
+    max-width: 488px;
+    padding: 0 24px 6vh;
+}
+
+#app :is(#welcome-top, #welcome-logo-text, #welcome-text, #finish-top, #finish-logo-text, #finish-text) {
+    align-items: center;
+    text-align: center;
+}
+
+#app :is(#welcome-top, #finish-top) {
+    gap: 24px;
+}
+
+#app :is(#welcome-logo-text, #finish-logo-text) {
+    gap: 20px;
+}
+
+#app :is(#welcome-text, #finish-text) {
+    gap: 8px;
+
+    & h1 {
+        font-size: 28px;
+        line-height: 34px;
+        letter-spacing: -0.022em;
+    }
+
+    & p {
+        max-width: 440px;
+        font-size: 14px;
+        line-height: 22px;
+        text-wrap: pretty;
+    }
+}
+
+/* The glow behind the logo. */
+#app :is(#welcome-logo, #finish-logo) {
+    position: relative;
+
+    &::before {
+        content: "";
+        position: absolute;
+        inset: -150px;
+        border-radius: 50%;
+        background: radial-gradient(closest-side, var(--zl-setup-glow), transparent);
+        pointer-events: none;
+    }
+}
+
+#app .zelium-lotus {
+    position: relative;
+    display: block;
+    filter: drop-shadow(0 6px 14px rgb(0 0 0 / 18%));
+}
+
+#app :is(#welcome-buttons, #finish-top .action-buttons) {
+    justify-content: center;
+
+    & .button {
+        height: 32px;
+        min-height: 32px;
+        padding-inline: 14px;
+    }
+
+    & .button:has(svg) {
+        padding-inline-start: 12px;
+    }
+}
+
+#app #welcome-footer {
+    margin-top: 4px;
+    align-items: center;
+
+    & p {
+        color: var(--zl-faint);
+        font-size: 12px;
+        line-height: 18px;
+    }
+
+    & a {
+        color: var(--zl-muted-foreground);
+    }
+}
+
+/* ---------- navigation: a bar under the page, not a floating pill ---------- */
+
+#app #setup-buttons {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    transform: none;
+    height: var(--zl-setup-nav);
+    padding: 0 max(24px, calc((100% - var(--zl-setup-column)) / 2));
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    background: var(--zl-background);
+    border-top: 1px solid var(--zl-border);
+
+    &::before {
+        display: none;
+    }
+
+    & > .button:first-of-type {
+        justify-self: start;
+    }
+
+    & > .button:last-of-type {
+        justify-self: end;
+    }
+
+    &.visible {
+        animation-name: zl-nav-in;
+        animation-duration: 0.2s;
+        animation-delay: 0s;
+    }
+}
+
+@keyframes zl-nav-in {
+    from {
+        opacity: 0;
+    }
+}
+
+#app .zl-steps {
+    display: flex;
+    gap: 4px;
+
+    & i {
+        width: 20px;
+        height: 3px;
+        border-radius: 2px;
+        background: var(--zl-input);
+        transition: background-color 180ms;
+    }
+
+    & i.done {
+        background: var(--zl-foreground);
+    }
+}
+
+/* ---------- tooltips ---------- */
+
+.tooltip-container .tooltip-content {
+    background: var(--zl-popover);
+    color: var(--zl-foreground);
+    border-radius: var(--zl-radius-md);
+    box-shadow: var(--zl-shadow-md);
+    font-size: 12px;
+    line-height: 17px;
+    padding: 6px 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #app .toggle,
+    #app .toggle .runner,
+    #app .zl-steps i {
+        transition: none;
+    }
+
+    #app #setup-buttons.visible {
+        animation: none;
+    }
+
+    /* Helium's reduced-motion keyframes come before this file's, which would win. */
+    @keyframes page-in {
+        from {
+            opacity: 0;
+        }
+    }
+}
+
+@media (max-width: 479px) {
+    #app .zl-steps {
+        display: none;
+    }
+}
+
+@media (max-width: 600px) {
+    #app .scrollable-page,
+    #app #default-browser-container {
+        padding-top: 32px;
+        max-height: none;
+    }
+}
