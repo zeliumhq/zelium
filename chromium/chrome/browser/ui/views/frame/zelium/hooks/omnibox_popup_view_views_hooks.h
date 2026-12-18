@@ -34,6 +34,10 @@ bool HoldPowerbarRows(LocationBarView& location_bar, views::View& rows);
 bool ArePowerbarRows(const views::View& rows);
 void ShowPowerbarRows(LocationBarView& location_bar);
 void ReleasePowerbarRows(LocationBarView& location_bar, views::View& rows);
+bool DeferPowerbarRowsUpdate(LocationBarView& location_bar,
+                             views::View& rows,
+                             bool results_done);
+void FlushPowerbarRowsUpdate(LocationBarView& location_bar);
 int GetPowerbarRowsTop(const LocationBarView& location_bar);
 
 // powerbar_rows.h

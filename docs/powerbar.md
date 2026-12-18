@@ -299,6 +299,25 @@ animation of the suggestions, too little padding, too wide.
 - Suggestions for typed text appear and change at once in the card, without a fade: the card
   answers each key. Text typed into a card that is still coming in has its rows come in with
   the rest of it, in its layer.
+- The card shows each key's suggestions once. Chromium's autocomplete answers a key twice: a
+  first pass with the providers that answer at once, then, a frame or so later, one with the
+  history provider's matches from its database. Upstream keeps the matches of providers still at
+  work across the first pass (`AutocompleteResult::TransferOldMatches()`), but only as many per
+  provider as its new matches fall short of. So the first pass of a key that erased a character
+  often had a row fewer, in another order, and the card lost the row and got it back a frame
+  later: rows jumping and the card's bottom edge twitching on every Backspace (the user's
+  screenshot, 2026-12-18, "странные артефакты мигали ... когда я стирал часть ссылки"). While
+  the rows are open in the card, `OmniboxPopupViewViews::OnContentsChanged()` asks
+  `DeferPowerbarRowsUpdate()` first: while the providers aren't done, the powerbar redraws the
+  rows when they are, or after 80 ms (`kRowsWait`), always from the results there are then.
+  The first wait counts, so fast keys still see the rows change. Only the rows wait: the field,
+  its inline completion and what Enter opens follow the results at once. A new selection
+  (arrows, Tab) and a press in the window redraw them first, so a line is never looked up in
+  rows of the results before. The first rows of an empty card are drawn at once.
+  Recorded at 60 fps in a nested niri with a profile's history, glass at Heavy and the dark
+  theme, 20 Backspaces over a GitHub repository's address: before, 11 of the 16
+  keys that changed the rows showed a list for one frame and replaced it; after, none did,
+  and the field's text and the rows changed in the same frame or the rows one frame later.
 - Without rich animations (`gfx::Animation::ShouldRenderRichAnimation()`, reduced motion) the
   card and the rows are there at once and go at once.
 - "Switch to this tab" and the other buttons of a row stand at its far end: in the powerbar the

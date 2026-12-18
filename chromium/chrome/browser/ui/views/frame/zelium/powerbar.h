@@ -85,6 +85,21 @@ void ShowPowerbarRows(LocationBarView& location_bar);
 // last painted; one that stays lets them go.
 void ReleasePowerbarRows(LocationBarView& location_bar, views::View& rows);
 
+// For OmniboxPopupViewViews::OnContentsChanged(): whether the powerbar puts
+// off redrawing `rows`, open in its card, until the autocomplete providers
+// are done (`results_done`). A key's first pass holds only the providers that
+// answer at once and is replaced a frame later, so drawn at once the card
+// lost and regained rows on every key (the user, 2026-12-18). The powerbar
+// redraws the rows from the newest results when they are done, or after
+// kRowsWait at most. False when the rows are to be redrawn now.
+bool DeferPowerbarRowsUpdate(LocationBarView& location_bar,
+                             views::View& rows,
+                             bool results_done);
+
+// Redraws the rows of `location_bar` now if DeferPowerbarRowsUpdate() put
+// that off, so that they match the results a line is looked up in.
+void FlushPowerbarRowsUpdate(LocationBarView& location_bar);
+
 // Whether `view` is in the powerbar's card: the field, the suggestions' rows
 // or the card around them. A press there doesn't close the suggestions, which
 // upstream closes on a press in the browser window outside the field
