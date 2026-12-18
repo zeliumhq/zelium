@@ -121,6 +121,11 @@ bool PaintGlassOverPage(gfx::Canvas& canvas,
 // over that (PaintTopBarGlass()).
 void UpdateTopBarGlass(views::View& top_container, bool over_page);
 
+// The page cards of the window `view` is in, each in its own shape, or the
+// page that fills the contents area without a card, in `view`'s coordinates.
+// Empty while no page is drawn.
+SkPath GetPageCards(const views::View& view);
+
 // For CustomCornersBackground::Paint(): paints the glass of the top bar over
 // the page in `shape`, its background's, when `view` is that top container
 // and the window is glass, and returns true. Called before the background

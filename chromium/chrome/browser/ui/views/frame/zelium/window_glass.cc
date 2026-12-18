@@ -751,6 +751,34 @@ void UpdateTopBarGlass(views::View& top_container, bool over_page) {
                             std::make_unique<TopBarGlass>(top_container));
 }
 
+SkPath GetPageCards(const views::View& view) {
+  SkPath pages;
+  BrowserView* const browser_view = FindBrowserView(view);
+  const MultiContentsView* const contents =
+      browser_view ? browser_view->multi_contents_view() : nullptr;
+  if (!contents || !contents->IsDrawn()) {
+    return pages;
+  }
+  SkOpBuilder builder;
+  for (const ContentsContainerView* const page :
+       contents->contents_container_views()) {
+    if (!page || !page->IsDrawn()) {
+      continue;
+    }
+    const gfx::RectF bounds = views::View::ConvertRectToTarget(
+        page, &view, gfx::RectF(page->GetLocalBounds()));
+    builder.add(views::SquircleRect(
+                    bounds, static_cast<float>(
+                                std::max(0, GetPageCardRadiusOf(*page))))
+                    .GetPath(),
+                kUnion_SkPathOp);
+  }
+  if (!builder.resolve(&pages)) {
+    return SkPath();
+  }
+  return pages;
+}
+
 bool PaintTopBarGlass(gfx::Canvas& canvas,
                       const views::View& view,
                       const SkPath& shape) {

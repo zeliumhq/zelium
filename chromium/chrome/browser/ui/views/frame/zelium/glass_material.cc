@@ -17,6 +17,7 @@
 #include "base/memory/raw_ptr.h"
 #include "base/memory/raw_ref.h"
 #include "base/numerics/safe_conversions.h"
+#include "base/scoped_multi_source_observation.h"
 #include "base/scoped_observation.h"
 #include "base/task/sequenced_task_runner.h"
 #include "cc/paint/paint_flags.h"
@@ -25,7 +26,10 @@
 #include "chrome/browser/ui/color/chrome_color_id.h"
 #include "chrome/browser/ui/tabs/zelium/glass_prefs.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
+#include "chrome/browser/ui/views/frame/contents_container_view.h"
 #include "chrome/browser/ui/views/frame/custom_corners_background.h"
+#include "chrome/browser/ui/views/frame/multi_contents_view.h"
+#include "chrome/browser/ui/views/frame/zelium/sidebar_hide.h"
 #include "chrome/browser/ui/views/frame/zelium/sidebar_surface.h"
 #include "chrome/browser/ui/views/frame/zelium/window_glass.h"
 #include "chrome/browser/ui/views/location_bar/location_bar_view.h"
@@ -37,6 +41,7 @@
 #include "third_party/skia/include/core/SkRRect.h"
 #include "third_party/skia/include/core/SkRect.h"
 #include "third_party/skia/include/effects/SkGradient.h"
+#include "third_party/skia/include/pathops/SkPathOps.h"
 #include "ui/base/class_property.h"
 #include "ui/color/color_provider.h"
 #include "ui/compositor/layer.h"
@@ -345,6 +350,35 @@ void RefreshOnGlassInSoon(views::View& view) {
           std::make_unique<views::ViewTracker>(&view)));
 }
 
+// The glass a sidebar card keeps as it docks into a window of glass.
+struct DockingCardGlass {
+  // The card's shape where it lies over a page, which its layer blurs and
+  // tints.
+  SkPath over_page;
+  // The share of its sheen, rim and hairline it keeps, GetSidebarCardLook().
+  float edges = 1.0f;
+};
+
+// The glass of the sidebar card `strip`, of `shape`, while it docks
+// (GetSidebarCardMorph()) into a window of glass. Beside the page the
+// window's own glass shows, which the card's backdrop would tint a second
+// time. None while the card floats at rest or the window is not glass.
+std::optional<DockingCardGlass> GetDockingCardGlass(const views::View& strip,
+                                                    const SkPath& shape) {
+  const BrowserView* const browser_view = FindBrowserView(strip);
+  gfx::Rect card_bounds;
+  if (!GetSidebarCardMorph(browser_view, card_bounds) ||
+      !IsWindowGlass(browser_view)) {
+    return std::nullopt;
+  }
+  DockingCardGlass glass;
+  if (!Op(shape, GetPageCards(strip), kIntersect_SkPathOp, &glass.over_page)) {
+    glass.over_page.reset();
+  }
+  glass.edges = GetSidebarCardLook(browser_view);
+  return glass;
+}
+
 }  // namespace
 
 // Owned by the browser view, so it goes before the profile does.
@@ -405,12 +439,25 @@ class GlassMaterialWatcher : public views::ViewObserver {
 
 // The glass of the floating sidebar card, owned by the strip while it
 // floats. It follows the card's size and the theme, which a change of the
-// material comes with. As the strip docks it goes, and takes the backdrop
-// with it.
+// material comes with, and the pages while the card docks into a window of
+// glass (GetDockingCardGlass()). As the strip docks it goes, and takes the
+// backdrop with it.
 class FloatingStripGlass : public views::ViewObserver {
  public:
   explicit FloatingStripGlass(views::View& strip) : strip_(&strip) {
-    observation_.Observe(&strip);
+    observations_.AddObservation(&strip);
+    // The pages are laid out after the strip, so the part of a docking card
+    // over them is known only as they move.
+    BrowserView* const browser_view = FindBrowserView(strip);
+    if (MultiContentsView* const contents =
+            browser_view ? browser_view->multi_contents_view() : nullptr) {
+      for (ContentsContainerView* const page :
+           contents->contents_container_views()) {
+        if (page) {
+          observations_.AddObservation(page);
+        }
+      }
+    }
     strip.SetProperty(kGlassSurfaceKey, true);
     // The rows and the tiles repaint with the strip's style
     // (VerticalTabStripRegionView::SetFloatingStyleForLayout()); the field
@@ -454,10 +501,25 @@ class FloatingStripGlass : public views::ViewObserver {
       return;
     }
     size_ = strip->size();
-    const bool glass = UpdateFrostedGlass(
-                           *strip, background->GetBackgroundPath(),
-                           color_provider->GetColor(kColorZeliumSidebar))
-                           .has_value();
+    strip->SetProperty(kGlassSurfaceKey, true);
+    SkPath shape = background->GetBackgroundPath();
+    std::optional<GlassLook> look =
+        GetGlassLook(*strip, color_provider->GetColor(kColorZeliumSidebar));
+    const bool glass = look.has_value();
+    docking_ = false;
+    if (look) {
+      if (std::optional<DockingCardGlass> docking =
+              GetDockingCardGlass(*strip, shape)) {
+        docking_ = true;
+        shape = std::move(docking->over_page);
+        // Empty bounds would blur all of the layer.
+        if (shape.isEmpty()) {
+          look.reset();
+        }
+        strip->SchedulePaint();
+      }
+    }
+    ApplyFrostedGlassToLayer(*strip->layer(), shape, look);
     if (glass != glass_) {
       glass_ = glass;
       RepaintCornersInStrip(*strip);
@@ -467,15 +529,24 @@ class FloatingStripGlass : public views::ViewObserver {
   // views::ViewObserver:
   void OnViewBoundsChanged(views::View* observed_view) override {
     // The card moves on every frame of its slide: only a new size gives it a
-    // new shape.
-    if (observed_view->size() != size_) {
+    // new shape. As it docks the part of it over the pages changes as either
+    // moves, and once it no longer docks it takes its whole shape again.
+    if ((observed_view == strip_.get() && observed_view->size() != size_) ||
+        docking_ || GetDockingCardGlass(*strip_, SkPath())) {
       Update();
     }
   }
-  void OnViewThemeChanged(views::View* observed_view) override { Update(); }
+  void OnViewThemeChanged(views::View* observed_view) override {
+    if (observed_view == strip_.get()) {
+      Update();
+    }
+  }
   void OnViewIsDeleting(views::View* observed_view) override {
-    observation_.Reset();
-    strip_ = nullptr;
+    observations_.RemoveObservation(observed_view);
+    if (observed_view == strip_.get()) {
+      observations_.RemoveAllObservations();
+      strip_ = nullptr;
+    }
   }
 
  private:
@@ -483,7 +554,10 @@ class FloatingStripGlass : public views::ViewObserver {
   gfx::Size size_;
   // Whether the card's layer has the glass's backdrop.
   bool glass_ = false;
-  base::ScopedObservation<views::View, views::ViewObserver> observation_{this};
+  // Whether its backdrop was the part of it over the pages as it docks.
+  bool docking_ = false;
+  base::ScopedMultiSourceObservation<views::View, views::ViewObserver>
+      observations_{this};
 };
 
 namespace {
@@ -819,6 +893,22 @@ bool PaintFrostedBackground(gfx::Canvas& canvas,
   // Keep the glass edge on the floating card's own contour.
   if (const std::optional<views::SquircleRect> card = GetFloatingCardShape(
           view, gfx::RectF(view.GetLocalBounds()), radii)) {
+    if (const std::optional<DockingCardGlass> docking =
+            GetDockingCardGlass(view, card->GetPath())) {
+      // The tint where the layer blurs the page, and the edges fading out
+      // as the card becomes the docked strip.
+      cc::PaintFlags tint;
+      tint.setAntiAlias(true);
+      tint.setColor(SkColorSetA(surface, look->tint_alpha));
+      canvas.DrawPath(docking->over_page, tint);
+      GlassLook edges = *look;
+      edges.tint_alpha = SK_AlphaTRANSPARENT;
+      edges.sheen_alpha *= docking->edges;
+      edges.rim_alpha *= docking->edges;
+      edges.hairline_alpha *= docking->edges;
+      PaintFrostedSurface(canvas, *card, surface, edges);
+      return true;
+    }
     PaintFrostedSurface(canvas, *card, surface, *look);
   } else {
     PaintFrostedSurface(canvas, shape, surface, *look);
