@@ -404,6 +404,16 @@ setting changes. `WindowGlass` watches the browser view, the `MultiContentsView`
 whose size constraints would go to the compositor on every frame of a slide). That happens in the
 layout, before the frame is drawn, and Wayland takes the regions with that frame.
 
+The frame view is watched too. When the widget's frame type changes it makes a new frame view
+(`NonClientView::UpdateFrame()`), and the host's `UpdateFrameHints()` can run before that view's
+first layout, while it is 0x0. The regions inside it came out empty then, and Wayland got a null
+opaque region and a null blur region. Nothing moved the pages afterwards, so the window kept its
+tint without the compositor's blur until the sidebar was hidden and shown again or the window was
+resized. The user saw it on every start with a maximized window under niri (2026-12-18, "там есть
+тинт, но нет блюра"). A log in `GetRegions()` showed the frame at 2048x1152, then 0x0 with empty
+regions, then no further hints. The bounds the frame view gets in its first layout now bring the
+regions back.
+
 ### The corners
 
 A window of glass is translucent to its edge, so its corners are what the frame's clip makes them.
