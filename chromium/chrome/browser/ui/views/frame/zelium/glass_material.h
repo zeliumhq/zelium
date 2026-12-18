@@ -74,7 +74,8 @@ struct GlassLook {
 // whenever they change, and has the window take it at once:
 // Widget::ThemeChanged(), whereupon what has glass gives its layer the
 // backdrop again and repaints (UpdateFrostedGlass()). Once per BrowserView.
-// Each window has its profile's material.
+// Each window has its profile's material. Also has the menus of the window
+// follow it (views::SetMenuGlassQuery(), zelium_menu_glass.h).
 void WatchGlassMaterial(BrowserView& browser_view);
 
 // Whether the profile of `browser_view` wants the window itself to be glass

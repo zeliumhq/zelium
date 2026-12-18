@@ -48,9 +48,10 @@ have, and the menus keep the system font; the user chose on 2026-12-14 to keep i
 palette, rather than bundle Inter. Sonora's 14 DIP is set in Inter, and the desktop's fonts (Noto
 Sans on KDE, DejaVu Sans elsewhere) are wider, so at 14 they read a size larger than the rest of
 Zelium. The menus take 13 DIP, the size of the tabs, the sidebar, the address field and the WebUI
-menus. Its card is 82% opaque over a blur of what is under it, and a menu here is a window of its
-own, which cannot blur what is behind it, so the card is opaque, as Sonora's is with blur turned
-off.
+menus. Its card is 82% opaque over a blur of what is under it. A menu here is a window of its
+own, so the blur has to come from the desktop's compositor: with "Frosted glass" on and a
+compositor that blurs behind a window, the card is 82% opaque over that blur, and elsewhere it is
+opaque, as Sonora's is with blur turned off ([Frosted menus](glass.md#frosted-menus)).
 
 The hairline is drawn by `MenuCardBackground` in `menu_scroll_view_container.cc`, which replaces
 the bubble's background: the fill, then a stroke in `kColorMenuBorder`. The bubble border itself

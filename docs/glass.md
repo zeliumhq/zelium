@@ -5,7 +5,8 @@ Patches `glass`, `wayland-blur` and `window-glass`. Most of the code is in
 painting), `zelium/window_glass.{h,cc}` (the window as glass, below),
 `chromium/ui/compositor/zelium_backdrop.h` (a layer's backdrop saturation),
 `chromium/ui/ozone/platform/wayland/host/zelium_background_effect_manager.{h,cc}` (the
-compositor's blur) and `chromium/chrome/browser/ui/tabs/zelium/glass_prefs.h` (the prefs).
+compositor's blur), `chromium/ui/views/controls/menu/zelium_menu_glass.{h,cc}` (the menus, patch
+`menu-glass`) and `chromium/chrome/browser/ui/tabs/zelium/glass_prefs.h` (the prefs).
 
 What floats over the page can be frosted glass instead of an opaque card: the page under it shows
 through, blurred and a little more vivid, with the surface's colour over it as a tint. It is the
@@ -23,9 +24,12 @@ is on by default, and so is "Transparent window" under it (below).
 - With "Transparent window" on, where the desktop's compositor can blur behind a window: the window
   itself, the docked sidebar, the toolbar and the room around the page (below, "The window as
   glass"), and the bars that slide over the page there.
+- Where the compositor can blur behind a popup: the menus, the page's context menu and every other
+  Views menu (below, "Frosted menus"), whether "Transparent window" is on or not.
 
-What stays opaque: the pages, also the built-in ones (the new tab page, Settings), menus and
-bubbles; and the docked sidebar, the frame and the toolbar where the window can't be glass.
+What stays opaque: the pages, also the built-in ones (the new tab page, Settings), and bubbles;
+the docked sidebar, the frame and the toolbar where the window can't be glass; the menus where the
+compositor can't blur behind them.
 
 ## How it is drawn
 
@@ -257,6 +261,51 @@ turns LCD text off in a layer that is not opaque.
 
 Known limits: a row dragged over another shows it through, and the small plate under a tree
 tab's chevron (tab_tree_views.cc) stays opaque.
+
+## Frosted menus
+
+On 2026-12-18 the user asked for menus frosted as lightly as Sonora's context menu, on by default
+and with the same setting ("и примени тоже минимальный блюр, примерно как в соноре на контекстное
+меню. тоже по дефолту, тоже пускай они зависят от вот этой настройки"). Sonora fills its menu with
+the popover colour at 82% (`POPOVER_FILL` in `crates/ui/src/glass.rs`) over a backdrop blur of
+8 px, and makes the fill opaque when blur is off.
+
+A menu is a window of its own, a `MenuHost` widget that is an `xdg_popup` on Wayland, so a layer's
+backdrop filter in it sees only the menu's own transparent pixels, not the page under it. The blur
+comes from the compositor, as the window's glass does:
+
+- `WaylandPopup` implements `ZeliumBackgroundBlurExtension` too. It claims blur only when the
+  compositor announced `ext_background_effect_manager_v1` with `blur`. Hyprland, which the window's
+  glass trusts without the protocol, leaves popups sharp unless its config says otherwise.
+- `views::IsMenuGlass()` decides once per menu widget, as it is first painted or laid out: it asks
+  the query the browser set (`views::SetMenuGlassQuery()`, from `WatchGlassMaterial()`) with the
+  widget's parent and whether the popup's compositor blurs. The browser's answer walks up the
+  parents to a browser window and says yes while its profile has `zelium.glass_enabled`. A menu
+  of a dialog or of another menu finds the window through them.
+- `MenuCardBackground` then fills the card with `kColorMenuBackground` at 82% of its alpha
+  (`kMenuGlassFillOpacity`). The hairline, the rows' washes (already translucent) and the text keep
+  their colours.
+- `MenuScrollViewContainer` gives the popup's surface the card's outline as its blur region
+  (`views::SetMenuBlurRegion()`): the squircle inside the bubble border's shadow, as the DIP whose
+  middles lie in it, so the shadow and the corners outside the curve stay unblurred. It does so as
+  it joins a widget (a menu shown again at the same size gets no new bounds) and whenever its
+  bounds change.
+
+How strongly the compositor blurs is its own setting. The protocol has no radius, so Sonora's 8 px
+can't be asked for. With `--zelium-force-window-glass` a menu is frosted without the protocol too,
+translucent over a sharp page, which is only for trying it. On X11, Windows, macOS and a Wayland
+compositor without the protocol the card stays as opaque as it was.
+
+The text keeps its contrast, because at 82% the card is still mostly its own colour. Measured on
+2026-12-18 in a nested niri 26.04 (`blur { passes 3; offset 3; }`) over a page of saturated
+stripes and bold text, at scale 2: between the rows the dark card was at most grey 62, where the
+text (0xFAFAFA) has 10:1, and the light card at least grey 217, where the text (0x171717) has
+12.6:1. A disabled item's grey drops to 3.4:1 in the dark and 4.6:1 in the light at those worst
+spots, from 5.8:1 and 6.5:1 over the opaque card.
+
+`menu-glass` builds `wayland_popup.cc`, the views files that include
+`menu_scroll_view_container.h` and `glass_material.cc` again, and links the views and Wayland
+components.
 
 ## Hard invariants it keeps
 
