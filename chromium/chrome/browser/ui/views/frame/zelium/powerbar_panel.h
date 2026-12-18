@@ -80,7 +80,7 @@ class PowerbarPanel : public views::View, public views::ViewObserver {
   // The default look: the field's text starts this far from the card's
   // edge, where the rows' icons start (the rows' side inset and the row's
   // own padding, powerbar_state.h), and ends as far from the other edge.
-  static constexpr int kTextInset = 18;
+  static constexpr int kTextInset = 20;
 
   PowerbarPanel();
   PowerbarPanel(const PowerbarPanel&) = delete;

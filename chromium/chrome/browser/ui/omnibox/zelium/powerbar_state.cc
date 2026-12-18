@@ -26,7 +26,7 @@ bool IsPowerbarField(const LocationBar* location_bar) {
 }
 
 int GetPowerbarRowHeight(const views::View& row) {
-  return IsInClassicPowerbarCard(row) ? 38 : 36;
+  return IsInClassicPowerbarCard(row) ? 38 : 40;
 }
 
 int GetPowerbarRowSideInset() {

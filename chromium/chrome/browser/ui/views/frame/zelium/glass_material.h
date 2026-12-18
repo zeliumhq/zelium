@@ -60,6 +60,9 @@ struct GlassLook {
   // White at this alpha in a line 1 DIP wide just inside the edge, at the
   // top; it fades to 40% of that towards the bottom.
   float rim_alpha = 0.0f;
+  // How far down from the top the rim takes to fade, in DIP. 0 is the
+  // shape's height.
+  float rim_fade = 0.0f;
   // Black at this alpha on the edge itself, 1 DIP wide, so the glass stands
   // off a page as light as it is.
   float hairline_alpha = 0.0f;

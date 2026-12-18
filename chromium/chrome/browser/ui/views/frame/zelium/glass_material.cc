@@ -293,8 +293,11 @@ void PaintGlass(gfx::Canvas& canvas,
     }
     canvas.ClipPath(*rim_cutout, /*do_anti_alias=*/true,
                     SkClipOp::kDifference);
-    const SkPoint points[] = {SkPoint::Make(bounds.x(), bounds.y()),
-                              SkPoint::Make(bounds.x(), bounds.bottom())};
+    const SkPoint points[] = {
+        SkPoint::Make(bounds.x(), bounds.y()),
+        SkPoint::Make(bounds.x(), look.rim_fade > 0.0f
+                                      ? bounds.y() + look.rim_fade
+                                      : bounds.bottom())};
     const SkColor4f colors[] = {
         SkColor4f::FromColor(WithAlpha(SK_ColorWHITE, look.rim_alpha)),
         SkColor4f::FromColor(

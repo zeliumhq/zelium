@@ -64,7 +64,7 @@ constexpr int kWindowMargin = 24;
 // text is larger (GetPowerbarFieldFont()) and has room above and below it,
 // as much as the classic field's height leaves.
 constexpr int kClassicFieldHeight = 48;
-constexpr int kFieldZoneHeight = 48;
+constexpr int kFieldZoneHeight = 52;
 // The default look's field keeps clear of the card's hairline.
 constexpr int kFieldInset = 1;
 // The sites listed under the empty field, and what they take: a row with the
@@ -134,10 +134,16 @@ gfx::Insets GetPanelInsets() {
 // The classic look's radius is the one RoundedOmniboxResultsFrame rounds the
 // suggestions' popup to (a number in its constructor; its border's token
 // gives a larger one that isn't seen): the empty panel has the corners it has
-// with suggestions in it. The default look's is Aster's, which the rows'
-// highlights follow (GetPowerbarRowRadius()).
+// with suggestions in it. The default look's is Aster's 20 in the Round corner
+// style. A squircle of 20 reaches 32 DIP along each edge, more than the card
+// of the field alone, 52 DIP high, has room for, and there it fell back to a
+// near circle (views::SquircleRect). 16 reaches 25.6, so the corner is the
+// same with suggestions and without.
 int GetPanelRadius(bool classic) {
-  return classic ? 12 : 20;
+  if (classic) {
+    return 12;
+  }
+  return views::SquircleRect::UsesSquircles() ? 16 : 20;
 }
 
 }  // namespace
@@ -531,6 +537,9 @@ void PowerbarPanel::UpdateGlass() {
   if (glass_look_) {
     MakeGlassDense(*glass_look_, surface);
     glass_look_->outlined = true;
+    // The rim fades as on the card with the sites under the field, so the
+    // field's part of the card has the same edge whatever is under it.
+    glass_look_->rim_fade = GetFieldZoneHeight() + GetSitesHeight(*this);
   }
 }
 

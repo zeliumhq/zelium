@@ -121,14 +121,24 @@ whether it is in a card at all, so a toolbar's suggestions are Chromium's in bot
 
 | | Default (Aster) | Classic |
 | --- | --- | --- |
-| Card | 560 DIP wide, radius 20, 1 DIP hairline in the menus' border colour (`ui::kColorMenuBorder`) on the screen's pixels as a menu's card is (`PowerbarPanel::PaintCard()`) | 640 DIP wide, radius 12, no outline |
+| Card | 560 DIP wide, radius 16 (20 in the Round corner style), 1 DIP hairline in the menus' border colour (`ui::kColorMenuBorder`) on the screen's pixels as a menu's card is (`PowerbarPanel::PaintCard()`) | 640 DIP wide, radius 12, no outline |
 | Shadow, in CSS | light `0 14px 48px #00000022, 0 2px 8px #0000000d`; on a dark card `0 20px 64px #00000073, 0 4px 16px #00000038` | `0 24px 80px` at 30% and `0 4px 16px` at 10% under the bubble shadow |
-| Field | the top 48 DIP of the card, 1 DIP inside the hairline, text 16 DIP (`GetPowerbarFieldFont()`), nothing before it but a keyword's chip, text 18 DIP from the card's edges (`FitPowerbarFieldLayout()`) | 48 DIP inset in the card, the toolbar field's text and magnifier, 4 DIP further from its ends |
-| Rows | 36 DIP and 2 above each, 8 from the card's sides and below the last, highlight radius 12 (concentric with the card) | 38 DIP and 2 above each, the same insets, radius 8 |
-| A site's row | icon 10 DIP into the highlight, title 10 after it at medium weight, the host dimmed at the far end 10 from the highlight's end, at least 16 after the title | the address, a dash and the title, as a toolbar's row |
+| Field | the top 52 DIP of the card, 1 DIP inside the hairline, text 17 DIP (`GetPowerbarFieldFont()`), nothing before it but a keyword's chip, text 20 DIP from the card's edges (`FitPowerbarFieldLayout()`) | 48 DIP inset in the card, the toolbar field's text and magnifier, 4 DIP further from its ends |
+| Rows | 40 DIP and 2 above each, 8 from the card's sides and below the last, highlight radius 11 (12 in Round), concentric with the card | 38 DIP and 2 above each, the same insets, radius 8 |
+| A site's row | icon 12 DIP into the highlight, title 10 after it at medium weight, the host dimmed at the far end 12 from the highlight's end, at least 16 after the title | the address, a dash and the title, as a toolbar's row |
 | Switch to this tab | at a site's row's far end, in place of the host, while the row is hovered or selected: a chip of text, 22 DIP high, 12 DIP medium, radius 6, a neutral border and no icon | always at the row's far end, Chromium's button with its icon |
 
-- The empty card is 48 + 5 × 38 + 8 = 246 DIP high, in the middle of the window as the classic one
+- The card's radius was Aster's 20. As a squircle that corner reaches 32 DIP along each edge, and
+  the card of the field alone, 48 DIP high then, had room for 24: there `SquircleRect` cut it
+  short and rounded it towards a circle, and the user saw the empty field's corners differ from
+  the card with suggestions (2026-12-18, "у них явно отличается бордер-радиус"). 16 reaches 25.6,
+  which the 52 DIP field has room for, so both cards have the same corner. The Round style keeps
+  20, a circle that fits either card.
+- On glass the rim's fade runs over the height of the card with the sites under the field
+  (`GlassLook::rim_fade`), not over the card's own height. Over the field alone it had faded to
+  40% at the bottom edge, and the user saw a different outline from the taller card with
+  suggestions, whose sides by the field are still at full strength.
+- The empty card is 52 + 5 × 42 + 8 = 270 DIP high, in the middle of the window as the classic one
   is. "Compact powerbar" shows the field alone in either look.
 - The field's text was Aster's 20 DIP in a 58 DIP field at first. Beside the rows' 14 DIP it
   read as a heading of its own, and the user asked for it smaller (2026-12-18, "тут прям очень
@@ -136,6 +146,10 @@ whether it is in a card at all, so a toolbar's suggestions are Chromium's in bot
   rows' size again, 17 still stood apart. 16 is one step above the rows, the step from body text
   to a dialog's title in Sonora's scale (1.15 times), and the field shrank with it to the classic
   field's 48 DIP, which keeps the text centred with the same share of room above and below.
+  The same day the user asked for the text a little larger with more room around it, and more
+  room in the rows ("сделай текст в инпуте немного больше и паддинги в нем тоже побольше"): the
+  text is 17, the field 52 and its text 20 from the card's edges, where the rows' icons now start,
+  and the rows are 40 high with 12 inside each end.
 - The field: `LocationBarView::Update()`, which the powerbar calls as it takes the field and as it
   gives it back, sets the field's font, `Layout()` hides the location icon in the default look and
   lays out the text and anything beside it in a band of 32 DIP in the middle of the field
@@ -248,7 +262,7 @@ Patch `powerbar` (the `powerbar-air` patch until 2026-12-14). The user called th
 the list slop (2026-12-10): no
 animation of the suggestions, too little padding, too wide.
 
-- The rows of the powerbar's suggestions are 38 DIP high in the classic look (36 in the default
+- The rows of the powerbar's suggestions are 38 DIP high in the classic look (40 in the default
   one, see "Two looks"; 28 in a toolbar's), 8 DIP from the card's sides (4) and have 8 DIP under
   the last one (4): `GetPowerbarRowHeight()`, `GetPowerbarRowSideInset()`,
   `GetPowerbarRowsBottomPadding()` in `powerbar_state.cc`, asked by
