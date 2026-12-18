@@ -155,6 +155,14 @@ the blur, `RecomputeBackdropFilterBounds()` counts a saturation as a backdrop fi
 `Layer::Clone()` copies it, so the powerbar's fading copy (`wm::RecreateLayers()`) keeps its
 glass. A change rebuilds the filters through `SetBackgroundBlur()` with the blur the layer has.
 
+`SetLayerBackdropOpaque()` and `IsLayerBackdropOpaque()` work the same way, with a set of layers.
+An opaque backdrop gets a colour matrix last, which keeps the unpremultiplied colours and sets
+alpha to 1. cc crops a backdrop filter's input to its bounds, and where those take in something
+translucent, the blurred result is partly transparent and the sharp content under the layer shows
+through it: over black and white stripes, steps of about 9 levels under the top bar. Opaque, the
+translucent part keeps the colour it had, averaged in by the blur. Only the top bar's backdrop is
+opaque. The others lie over the page alone.
+
 So the patch touches `layer.cc` and `ui/compositor/BUILD.gn` and no header of Chromium's:
 `layer.cc` and the files that include `zelium_backdrop.h` build again, nothing else.
 
@@ -325,13 +333,24 @@ follow the corners and no shadow is painted inside the window.
   a window of glass outside the views that are glass of their own.
 - The docked strip has no backdrop of its own: what is behind it is the desktop, blurred by the
   compositor.
-- A bar that slides over the page, the row of window controls (frameless.md) and the top bar of
-  "Hide the top bar too", frosts the page under it as the floating sidebar does
-  (`UpdateGlassOverPage()`): its layer blurs the part of the page cards under its row, which it
-  tints, with a hairline along the row's lower edge. Beside the cards it is transparent and the
-  window's glass shows, so nothing is tinted twice. The cards' tops under the controls' row are
-  not painted (`PaintPageCardTops()`): the page goes on under the frosted row. The top bar paints
-  none in any window: it slides over the card, whose top keeps its place (frameless.md).
+- The row of window controls that slides over the page (frameless.md) frosts the page under it as
+  the floating sidebar does (`UpdateGlassOverPage()`): its layer blurs the part of the page cards
+  under its row, which it tints, with a hairline along the row's lower edge. Beside the cards it
+  is transparent and the window's glass shows, so nothing is tinted twice. The cards' tops under
+  the row are not painted (`PaintPageCardTops()`): the page goes on under the frosted row.
+- The top bar of "Hide the top bar too" is glass all over, in the shape of its background
+  (`UpdateTopBarGlass()`): its layer blurs the page and the window's glass beside and above the
+  card alike, and `PaintTopBarGlass()` paints the tint and the hairline along its lower edge. The
+  card's top and its corners lie a few DIP under the bar's top edge; a bar that frosted the card
+  alone showed them as a line across it, with the address field half above it. The backdrop takes
+  in the window's translucent glass, through which the page would show sharp, so it is made opaque
+  (`SetLayerBackdropOpaque()`, below). The bar paints no card top in any window: it slides over
+  the card, whose top keeps its place (frameless.md).
+- The top bar slides in as its top container grows from the window's top edge, a size on every
+  frame. The container repaints at each size, and its glass is painted before
+  `CustomCornersBackground::Paint()` looks at whether it is visible: in a window with a top border
+  the layout hides the background until the bar is all in (`ConfigureTopContainerBackground()`).
+  Otherwise its first frames had the blur without the tint, light grey and too vivid.
 - An inactive window looks the same: the sidebar's colour doesn't change with activation.
 
 ### Live

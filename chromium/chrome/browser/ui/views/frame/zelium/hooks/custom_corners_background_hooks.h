@@ -49,6 +49,11 @@ bool PaintFrostedBackground(gfx::Canvas& canvas,
                             const SkPath& shape,
                             const gfx::RoundedCornersF& radii);
 
+// window_glass.h
+bool PaintTopBarGlass(gfx::Canvas& canvas,
+                      const views::View& view,
+                      const SkPath& shape);
+
 }  // namespace zelium
 
 #endif  // CHROME_BROWSER_UI_VIEWS_FRAME_ZELIUM_HOOKS_CUSTOM_CORNERS_BACKGROUND_HOOKS_H_

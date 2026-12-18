@@ -56,7 +56,24 @@ diff --git a/chrome/browser/ui/views/frame/custom_corners_background.cc b/chrome
    return SkPath::RRect(
        SkRRect::MakeRectRadii(gfx::RectToSkRect(in_bounds), radii->data()));
  }
-@@ -418,6 +433,13 @@ void CustomCornersBackground::Paint(gfx::Canvas* canvas,
+@@ -333,6 +348,16 @@ void CustomCornersBackground::ClipViewToBackground(views::View* view) const {
+ 
+ void CustomCornersBackground::Paint(gfx::Canvas* canvas,
+                                     views::View* view) const {
++  // zelium: the top bar over the page in a window of glass paints its glass
++  // as it slides in too, while the layout hides the background of a window
++  // with a top border (BrowserViewTabbedLayoutImpl::
++  // ConfigureTopContainerBackground()): what grows into sight is glass at
++  // once (docs/glass.md).
++  if (zelium::PaintTopBarGlass(*canvas, *view,
++                               GetBackgroundPath(view_->GetLocalBounds(),
++                                                 /*radii=*/nullptr))) {
++    return;
++  }
+   if (!visible_) {
+     return;
+   }
+@@ -418,6 +443,13 @@ void CustomCornersBackground::Paint(gfx::Canvas* canvas,
    CornerRadii radii;
    const SkPath background_path =
        GetBackgroundPath(view_->GetLocalBounds(), &radii);
@@ -70,7 +87,7 @@ diff --git a/chrome/browser/ui/views/frame/custom_corners_background.cc b/chrome
    const bool anti_alias = !radii[0].isZero() || !radii[1].isZero() ||
                            !radii[2].isZero() || !radii[3].isZero();
    // Anti-aliasing an axis-aligned rectangle at fractional pixel boundaries
-@@ -437,6 +459,15 @@ void CustomCornersBackground::Paint(gfx::Canvas* canvas,
+@@ -437,6 +469,15 @@ void CustomCornersBackground::Paint(gfx::Canvas* canvas,
      stroke_flags.setStyle(cc::PaintFlags::kStroke_Style);
      stroke_flags.setAntiAlias(true);
  
@@ -206,11 +223,12 @@ diff --git a/ui/compositor/BUILD.gn b/ui/compositor/BUILD.gn
 diff --git a/ui/compositor/layer.cc b/ui/compositor/layer.cc
 --- a/ui/compositor/layer.cc
 +++ b/ui/compositor/layer.cc
-@@ -14,11 +14,13 @@
+@@ -14,11 +14,14 @@
  #include "base/check.h"
  #include "base/check_op.h"
  #include "base/command_line.h"
 +#include "base/containers/flat_map.h"
++#include "base/containers/flat_set.h"
  #include "base/functional/bind.h"
  #include "base/json/json_writer.h"
  #include "base/logging.h"
@@ -220,7 +238,7 @@ diff --git a/ui/compositor/layer.cc b/ui/compositor/layer.cc
  #include "base/notreached.h"
  #include "base/observer_list.h"
  #include "base/trace_event/trace_event.h"
-@@ -43,6 +45,7 @@
+@@ -43,6 +46,7 @@
  #include "ui/compositor/layer_type.h"
  #include "ui/compositor/layer_with_external_texture.h"
  #include "ui/compositor/paint_context.h"
@@ -228,7 +246,7 @@ diff --git a/ui/compositor/layer.cc b/ui/compositor/layer.cc
  #include "ui/gfx/animation/animation.h"
  #include "ui/gfx/canvas.h"
  #include "ui/gfx/geometry/dip_util.h"
-@@ -67,6 +70,14 @@ const Layer* GetRoot(const Layer* layer) {
+@@ -67,6 +71,20 @@ const Layer* GetRoot(const Layer* layer) {
    return layer;
  }
  
@@ -240,28 +258,36 @@ diff --git a/ui/compositor/layer.cc b/ui/compositor/layer.cc
 +  return *saturations;
 +}
 +
++// zelium: the layers whose backdrop is made opaque, see zelium_backdrop.h.
++base::flat_set<const Layer*>& GetOpaqueBackdrops() {
++  static base::NoDestructor<base::flat_set<const Layer*>> layers;
++  return *layers;
++}
++
  #if DCHECK_IS_ON()
  void CheckSnapped(float snapped_position) {
    // The acceptable error epsilon should be small enough to detect visible
-@@ -233,6 +244,8 @@ Layer::Layer(LayerType type)
+@@ -233,6 +251,9 @@ Layer::Layer(LayerType type)
  
  Layer::~Layer() {
    CHECK(!cc_layer_);
 +  // zelium: see zelium_backdrop.h.
 +  GetBackdropSaturations().erase(this);
++  GetOpaqueBackdrops().erase(this);
  }
  
  void Layer::Destroy() {
-@@ -267,6 +280,8 @@ std::unique_ptr<Layer> Layer::Clone() const {
+@@ -267,6 +288,9 @@ std::unique_ptr<Layer> Layer::Clone() const {
    clone->SetBackgroundInverted(background_inverted_);
    clone->SetBackgroundZoom(zoom_, zoom_inset_);
    clone->SetBackdropFilterQuality(backdrop_filter_quality_);
 +  // zelium: see zelium_backdrop.h.
 +  SetLayerBackdropSaturation(clone.get(), GetLayerBackdropSaturation(this));
++  SetLayerBackdropOpaque(clone.get(), IsLayerBackdropOpaque(this));
    if (has_explicit_backdrop_filter_bounds_) {
      auto backdrop_filter_bounds = cc_layer_->backdrop_filter_bounds();
      if (backdrop_filter_bounds) {
-@@ -777,6 +792,15 @@ void Layer::SetLayerBackgroundFilters() {
+@@ -777,6 +801,27 @@ void Layer::SetLayerBackgroundFilters() {
                                                           SkTileMode::kClamp));
    }
  
@@ -274,21 +300,35 @@ diff --git a/ui/compositor/layer.cc b/ui/compositor/layer.cc
 +    filters.Append(cc::FilterOperation::CreateSaturateFilter(saturation));
 +  }
 +
++  // zelium: what the filters made of a backdrop that is partly transparent
++  // takes alpha 1 and keeps its unpremultiplied colours, see
++  // zelium_backdrop.h. Last, so the blur has averaged the transparent part
++  // with the rest.
++  if (IsLayerBackdropOpaque(this)) {
++    filters.Append(cc::FilterOperation::CreateColorMatrixFilter(
++        {1, 0, 0, 0, 0,  //
++         0, 1, 0, 0, 0,  //
++         0, 0, 1, 0, 0,  //
++         0, 0, 0, 0, 1}));
++  }
++
    // The background zoom is applied after the background offset to support
    // positioning of the background *before* magnifying it. Offsetting after
    // magnifying is almost equivalent except it can lead to surprising clipping
-@@ -796,7 +820,9 @@ void Layer::RecomputeBackdropFilterBounds() {
+@@ -796,7 +841,11 @@ void Layer::RecomputeBackdropFilterBounds() {
    }
  
    // Only set bounds when backdrop filters are active.
 -  if (!background_blur_sigma_ && zoom_ == 1 && !background_inverted_) {
-+  // zelium: a backdrop saturation is one too, see zelium_backdrop.h.
++  // zelium: a backdrop saturation and an opaque backdrop are ones too, see
++  // zelium_backdrop.h.
 +  if (!background_blur_sigma_ && zoom_ == 1 && !background_inverted_ &&
-+      GetLayerBackdropSaturation(this) == 1.0f) {
++      GetLayerBackdropSaturation(this) == 1.0f &&
++      !IsLayerBackdropOpaque(this)) {
      cc_layer_->ClearBackdropFilterBounds();
      return;
    }
-@@ -1649,4 +1675,27 @@ bool Layer::GetTransformRelativeToImpl(const Layer* ancestor,
+@@ -1649,4 +1698,44 @@ bool Layer::GetTransformRelativeToImpl(const Layer* ancestor,
    return p == ancestor;
  }
  
@@ -313,6 +353,23 @@ diff --git a/ui/compositor/layer.cc b/ui/compositor/layer.cc
 +      GetBackdropSaturations();
 +  const auto it = saturations.find(layer);
 +  return it == saturations.end() ? 1.0f : it->second;
++}
++
++void SetLayerBackdropOpaque(Layer* layer, bool opaque) {
++  if (opaque == IsLayerBackdropOpaque(layer)) {
++    return;
++  }
++  if (opaque) {
++    GetOpaqueBackdrops().insert(layer);
++  } else {
++    GetOpaqueBackdrops().erase(layer);
++  }
++  // As SetLayerBackdropSaturation() does.
++  layer->SetBackgroundBlur(layer->background_blur());
++}
++
++bool IsLayerBackdropOpaque(const Layer* layer) {
++  return GetOpaqueBackdrops().contains(layer);
 +}
 +
  }  // namespace ui
