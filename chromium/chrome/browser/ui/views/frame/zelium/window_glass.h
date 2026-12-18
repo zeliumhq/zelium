@@ -114,16 +114,21 @@ bool PaintGlassOverPage(gfx::Canvas& canvas,
                         const views::View& bar,
                         const gfx::Rect& row);
 
-// For BrowserViewParts::PlaceTopContainer(): the top container of the top bar slides over
-// the page (`over_page`), or no longer does. Over the page it follows its
-// bounds and the theme with UpdateGlassOverPage() for all of it, and its
-// background paints that glass (PaintFrostedBackground(), glass_material.h).
+// For BrowserViewParts::PlaceTopContainer(): the top container of the top
+// bar slides over the page (`over_page`), or no longer does. Over the page in
+// a window of glass its layer frosts what lies under its background, the page
+// and the window's glass beside it alike, and its background paints the tint
+// over that (PaintTopBarGlass()).
 void UpdateTopBarGlass(views::View& top_container, bool over_page);
 
-// For PaintFrostedBackground(): paints the glass of the top bar over the page
-// when `view` is that top container and the window is glass, and returns
-// true.
-bool PaintTopBarGlass(gfx::Canvas& canvas, const views::View& view);
+// For CustomCornersBackground::Paint(): paints the glass of the top bar over
+// the page in `shape`, its background's, when `view` is that top container
+// and the window is glass, and returns true. Called before the background
+// looks at whether it is visible, since the layout hides it while the bar
+// slides into a window with a top border.
+bool PaintTopBarGlass(gfx::Canvas& canvas,
+                      const views::View& view,
+                      const SkPath& shape);
 
 }  // namespace zelium
 

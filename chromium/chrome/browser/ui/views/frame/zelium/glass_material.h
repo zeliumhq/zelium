@@ -216,10 +216,10 @@ bool PaintFloatingCardOutline(gfx::Canvas& canvas,
 
 // For CustomCornersBackground::Paint(): paints `view`'s background, whose
 // shape is `shape`, its local bounds with corners of `radii`, as frosted
-// glass when the view is glass now (UpdateFloatingStripGlass()), or is the
-// top bar over the page of a window of glass (PaintTopBarGlass(),
-// window_glass.h), in place of its fill and its outline, and returns true;
-// returns false and paints nothing otherwise.
+// glass when the view is glass now (UpdateFloatingStripGlass()), in place of
+// its fill and its outline, and returns true; returns false and paints
+// nothing otherwise. The top bar over the page of a window of glass paints
+// its own (PaintTopBarGlass(), window_glass.h).
 bool PaintFrostedBackground(gfx::Canvas& canvas,
                             const views::View& view,
                             const SkPath& shape,

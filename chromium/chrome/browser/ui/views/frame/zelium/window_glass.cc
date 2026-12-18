@@ -26,6 +26,7 @@
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/frame/browser_widget.h"
 #include "chrome/browser/ui/views/frame/contents_container_view.h"
+#include "chrome/browser/ui/views/frame/custom_corners_background.h"
 #include "chrome/browser/ui/views/frame/multi_contents_view.h"
 #include "chrome/browser/ui/views/frame/zelium/glass_material.h"
 #include "chrome/browser/ui/views/frame/zelium/sidebar_surface.h"
@@ -41,6 +42,7 @@
 #include "ui/base/class_property.h"
 #include "ui/color/color_provider.h"
 #include "ui/compositor/layer.h"
+#include "ui/compositor/zelium_backdrop.h"
 #include "ui/gfx/canvas.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/rect_conversions.h"
@@ -221,6 +223,23 @@ SkPath GetPageUnder(BrowserView& browser_view,
     return SkPath();
   }
   return under;
+}
+
+// Paints the glass of a bar in `shape` over what its layer blurred: the tint,
+// as the window's glass has over the desktop, and a hairline along the lower
+// edge of `row`, as the floating sidebar's.
+void PaintBarGlass(gfx::Canvas& canvas,
+                   const SkPath& shape,
+                   const gfx::Rect& row,
+                   SkColor surface,
+                   const GlassLook& look) {
+  gfx::ScopedCanvas scoped_canvas(&canvas);
+  canvas.ClipPath(shape, /*do_anti_alias=*/true);
+  canvas.DrawColor(SkColorSetA(surface, look.tint_alpha));
+  canvas.FillRect(gfx::Rect(row.x(), row.bottom() - 1, row.width(), 1),
+                  SkColorSetA(SK_ColorBLACK,
+                              base::ClampRound<SkAlpha>(
+                                  look.hairline_alpha * SK_AlphaOPAQUE)));
 }
 
 }  // namespace
@@ -438,7 +457,10 @@ class WindowGlass : public views::ViewObserver {
 };
 
 // The glass of the top bar while it slides over the page, owned by its top
-// container: follows the container's bounds and the theme.
+// container. Its layer frosts what lies under the container's background, the
+// page and the window's glass beside it alike, into one opaque backdrop, so no
+// edge of the page card shows through the bar. Follows the background's shape
+// and the theme.
 class TopBarGlass : public views::ViewObserver {
  public:
   explicit TopBarGlass(views::View& top_container)
@@ -451,19 +473,62 @@ class TopBarGlass : public views::ViewObserver {
   ~TopBarGlass() override {
     // No backdrop at all once it is back above the page. Not as the
     // container is deleted, which has taken its layer.
-    if (views::View* const top_container = top_container_.get()) {
-      UpdateGlassOverPage(*top_container, gfx::Rect());
+    views::View* const top_container = top_container_.get();
+    if (top_container && top_container->layer()) {
+      ApplyFrostedGlassToLayer(*top_container->layer(), SkPath(),
+                               std::nullopt);
+      ui::SetLayerBackdropOpaque(top_container->layer(), false);
     }
   }
 
+  // Gives the container's layer the backdrop of the glass in the shape of its
+  // background while the window is glass, or takes it away.
   void Update() {
-    if (views::View* const top_container = top_container_.get()) {
-      UpdateGlassOverPage(*top_container, top_container->GetLocalBounds());
+    views::View* const top_container = top_container_.get();
+    if (!top_container || !top_container->layer()) {
+      return;
     }
+    size_ = top_container->size();
+    shape_ = GetShape(*top_container);
+    const ui::ColorProvider* const color_provider =
+        top_container->GetColorProvider();
+    std::optional<GlassLook> look;
+    if (color_provider && IsWindowGlass(*top_container)) {
+      look = GetGlassLook(*top_container,
+                          color_provider->GetColor(kColorZeliumSidebar));
+    }
+    ApplyFrostedGlassToLayer(*top_container->layer(), shape_, look);
+    // The backdrop takes in the window's translucent glass around the page
+    // card. Opaque, it lets none of the page show sharp through the blur.
+    ui::SetLayerBackdropOpaque(top_container->layer(), look.has_value());
+  }
+
+  // For the paint of the background in `shape`. The layout gives the
+  // background its corners after it gives the container its bounds
+  // (BrowserViewLayoutImpl::ConfigureTopContainerBackground()), so a shape
+  // other than the backdrop's is taken after the paint, when the layer may
+  // change again.
+  void FollowShape(const SkPath& shape) {
+    if (shape == shape_ || update_pending_) {
+      return;
+    }
+    update_pending_ = true;
+    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, base::BindOnce(&TopBarGlass::UpdateFromPaint,
+                                  weak_factory_.GetWeakPtr()));
   }
 
   // views::ViewObserver:
-  void OnViewBoundsChanged(views::View* observed_view) override { Update(); }
+  void OnViewBoundsChanged(views::View* observed_view) override {
+    // The bar slides in as its container grows from the window's top edge,
+    // a size on every frame. Nothing else repaints the container meanwhile,
+    // and without its paint the part it grew by would show the blur without
+    // the tint.
+    if (observed_view->size() != size_) {
+      Update();
+      observed_view->SchedulePaint();
+    }
+  }
   void OnViewThemeChanged(views::View* observed_view) override { Update(); }
   void OnViewIsDeleting(views::View* observed_view) override {
     observation_.Reset();
@@ -471,8 +536,31 @@ class TopBarGlass : public views::ViewObserver {
   }
 
  private:
+  // The shape the background paints the glass in
+  // (CustomCornersBackground::GetBackgroundPath()), or the bounds without
+  // such a background.
+  static SkPath GetShape(const views::View& top_container) {
+    const CustomCornersBackground* const background =
+        top_container.background()
+            ? top_container.background()->AsA<CustomCornersBackground>()
+            : nullptr;
+    return background ? background->GetBackgroundPath()
+                      : SkPath::Rect(gfx::RectToSkRect(
+                            top_container.GetLocalBounds()));
+  }
+
+  void UpdateFromPaint() {
+    update_pending_ = false;
+    Update();
+  }
+
   raw_ptr<views::View> top_container_;
+  gfx::Size size_;
+  // The backdrop's shape.
+  SkPath shape_;
+  bool update_pending_ = false;
   base::ScopedObservation<views::View, views::ViewObserver> observation_{this};
+  base::WeakPtrFactory<TopBarGlass> weak_factory_{this};
 };
 
 namespace {
@@ -646,16 +734,7 @@ bool PaintGlassOverPage(gfx::Canvas& canvas,
     // Beside the page the window's own glass shows.
     return true;
   }
-  gfx::ScopedCanvas scoped_canvas(&canvas);
-  canvas.ClipPath(shape, /*do_anti_alias=*/true);
-  // The tint over the page the layer blurred, as the window's glass beside
-  // it has over the desktop.
-  canvas.DrawColor(SkColorSetA(surface, look->tint_alpha));
-  // The row's lower edge over the page, as the floating sidebar's hairline.
-  canvas.FillRect(gfx::Rect(row.x(), row.bottom() - 1, row.width(), 1),
-                  SkColorSetA(SK_ColorBLACK,
-                              base::ClampRound<SkAlpha>(
-                                  look->hairline_alpha * SK_AlphaOPAQUE)));
+  PaintBarGlass(canvas, shape, row, surface, *look);
   return true;
 }
 
@@ -672,9 +751,22 @@ void UpdateTopBarGlass(views::View& top_container, bool over_page) {
                             std::make_unique<TopBarGlass>(top_container));
 }
 
-bool PaintTopBarGlass(gfx::Canvas& canvas, const views::View& view) {
-  return view.GetProperty(kTopBarGlassKey) &&
-         PaintGlassOverPage(canvas, view, view.GetLocalBounds());
+bool PaintTopBarGlass(gfx::Canvas& canvas,
+                      const views::View& view,
+                      const SkPath& shape) {
+  TopBarGlass* const glass = view.GetProperty(kTopBarGlassKey);
+  const ui::ColorProvider* const color_provider = view.GetColorProvider();
+  if (!glass || !color_provider || !IsWindowGlass(view)) {
+    return false;
+  }
+  const SkColor surface = color_provider->GetColor(kColorZeliumSidebar);
+  const std::optional<GlassLook> look = GetGlassLook(view, surface);
+  if (!look) {
+    return false;
+  }
+  glass->FollowShape(shape);
+  PaintBarGlass(canvas, shape, view.GetLocalBounds(), surface, *look);
+  return true;
 }
 
 }  // namespace zelium

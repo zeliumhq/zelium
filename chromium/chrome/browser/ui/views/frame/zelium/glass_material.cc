@@ -751,10 +751,6 @@ bool PaintFrostedBackground(gfx::Canvas& canvas,
                             const views::View& view,
                             const SkPath& shape,
                             const gfx::RoundedCornersF& radii) {
-  // The top bar over the page in a window of glass frosts the page alone.
-  if (PaintTopBarGlass(canvas, view)) {
-    return true;
-  }
   if (!view.GetProperty(kGlassSurfaceKey) || !view.layer()) {
     return false;
   }

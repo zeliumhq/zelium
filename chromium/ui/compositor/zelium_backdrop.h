@@ -29,6 +29,16 @@ COMPOSITOR_EXPORT void SetLayerBackdropSaturation(Layer* layer,
 // What SetLayerBackdropSaturation() gave `layer`, 1 without.
 COMPOSITOR_EXPORT float GetLayerBackdropSaturation(const Layer* layer);
 
+// Makes what shows through `layer`'s backdrop filter opaque: where what is
+// behind the layer is partly transparent, as a translucent window is, the
+// blurred backdrop takes alpha 1 and keeps its colours, so what lies sharp
+// under the layer doesn't show through it. Only seen together with a
+// background blur. A clone of the layer has it too.
+COMPOSITOR_EXPORT void SetLayerBackdropOpaque(Layer* layer, bool opaque);
+
+// What SetLayerBackdropOpaque() gave `layer`, false without.
+COMPOSITOR_EXPORT bool IsLayerBackdropOpaque(const Layer* layer);
+
 }  // namespace ui
 
 #endif  // UI_COMPOSITOR_ZELIUM_BACKDROP_H_
