@@ -10,8 +10,8 @@ compositor's blur) and `chromium/chrome/browser/ui/tabs/zelium/glass_prefs.h` (t
 What floats over the page can be frosted glass instead of an opaque card: the page under it shows
 through, blurred and a little more vivid, with the surface's colour over it as a tint. It is the
 look of Arc's sidebar, from `design/glass-playground.html`, without its liquid refraction. The
-setting "Frosted glass" (Settings > Appearance > Layout > Window) turns it on, at once. It is off
-by default: everything stays as solid as it was.
+setting "Frosted glass" (Settings > Appearance > Layout > Window) turns it on and off, at once. It
+is on by default, and so is "Transparent window" under it (below).
 
 ## What is glass
 
@@ -122,15 +122,16 @@ the highlight stay the preset's.
 
 | Pref | Type | Default |
 | --- | --- | --- |
-| `zelium.glass_enabled` | bool | false (solid) |
+| `zelium.glass_enabled` | bool | true |
 | `zelium.glass_preset` | int | 0 (Arc frost) |
 | `zelium.glass_low_gpu` | bool | false |
 | `zelium.glass_window` | bool | true (counts only with `glass_enabled`) |
+| `zelium.glass_window_opacity` | int | 85 (the tint's opacity in percent, 25 to 100) |
 
 They are registered with the tab strip's prefs (`tab_strip_prefs.h`) and allowed in Settings
 (`zelium_prefs.h`). The Window group of Settings > Appearance > Layout has the toggle; the preset,
-"Transparent window" and the quality toggle show under it while it is on
-(`zelium_layout_page.html.ts`).
+"Transparent window" and the quality toggle show under it while it is on, and "Window opacity"
+under "Transparent window" while that is on too (`zelium_layout_page.html.ts`).
 
 `WatchGlassMaterial()` gives each browser window a watcher (`browser_view_parts.cc`, next to the
 corner style's). When a pref changes it keeps the new material and calls `Widget::ThemeChanged()`:
@@ -330,8 +331,8 @@ follow the corners and no shadow is painted inside the window.
 
 - The frame (`OpaqueBrowserFrameView::OnPaint()`) has no frame colour and no theme images; it
   paints its shadow and its edge, then the glass (`PaintWindowGlass()`): the sidebar's colour at
-  the preset's tint in the clip, or in its bounds while maximized. Without the sheen and the rim: as
-  large as the window they would wash out the sidebar.
+  the window's tint (below) in the clip, or in its bounds while maximized. Without the sheen and
+  the rim: as large as the window they would wash out the sidebar.
 - `ThemedBackground::PaintBackground()` paints nothing and `GetBackgroundColor()` has none, as with
   Helium's native frame materials. So the browser view's edge, the docked strip, the toolbar, the
   top container, the room around the page (`MultiContentsBackgroundView`), a side panel's frame,
@@ -361,6 +362,25 @@ follow the corners and no shadow is painted inside the window.
   the layout hides the background until the bar is all in (`ConfigureTopContainerBackground()`).
   Otherwise its first frames had the blur without the tint, light grey and too vivid.
 - An inactive window looks the same: the sidebar's colour doesn't change with activation.
+
+### Window opacity
+
+"Window opacity" (`zelium.glass_window_opacity`), a slider under "Transparent window", sets the
+opacity of the window's tint, from 25% to 100% in steps of 5 (`GetWindowGlassLook()`), whatever the
+glass style is. 100 is a solid window. The default is 85: at the presets' 40% to 76% the desktop
+showed through more than the owner wanted of a window. A value outside the range counts as the
+nearest end. Only the frame's tint takes it.
+The floating sidebar card, the powerbar, the Ctrl+Tab preview and the bars that frost the page
+under them keep the preset's tint: they lie over a page, which can be as light or as busy as
+anything.
+
+The lower end keeps the sidebar's text readable over a desktop of middling brightness. Over a
+mid-grey desktop (128), a tint of 24% over a dark surface and 22% over a light one put the text of
+the sidebar at about 3.7:1 and 4.6:1 against it, and 25% gives a little more. A darker desktop keeps
+the dark theme's text clearer, a lighter one the light theme's.
+
+The slider (`settings-slider`) sets the pref at each step as it is dragged, and the frame takes
+each value as the other prefs of the glass do (below).
 
 ### Live
 

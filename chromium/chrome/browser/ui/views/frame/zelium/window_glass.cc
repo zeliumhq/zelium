@@ -688,7 +688,7 @@ bool PaintWindowGlass(gfx::Canvas& canvas,
     return false;
   }
   const SkColor surface = color_provider->GetColor(kColorZeliumSidebar);
-  const std::optional<GlassLook> look = GetGlassLook(frame, surface);
+  const std::optional<GlassLook> look = GetWindowGlassLook(frame, surface);
   if (!look) {
     return false;
   }

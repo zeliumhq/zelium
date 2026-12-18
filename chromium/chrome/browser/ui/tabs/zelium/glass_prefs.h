@@ -11,8 +11,8 @@ namespace zelium {
 // it, or frosted glass that blurs the page under it. Settings > Appearance >
 // Layout > Window. See docs/glass.md.
 
-// A boolean pref of the profile: frosted glass when true, solid when false,
-// the default.
+// A boolean pref of the profile: frosted glass when true, the default, and
+// solid when false.
 inline constexpr char kGlassEnabledPref[] = "zelium.glass_enabled";
 
 // How frosted glass looks, the values of the integer pref kGlassPresetPref.
@@ -40,6 +40,20 @@ inline constexpr char kGlassLowGpuPref[] = "zelium.glass_low_gpu";
 // blurred, the page stays opaque. True by default; it only counts while
 // kGlassEnabledPref is on. "Transparent window". See docs/glass.md.
 inline constexpr char kGlassWindowPref[] = "zelium.glass_window";
+
+// An integer pref of the profile: the opacity of the window's own tint, in
+// percent, whatever kGlassPresetPref is. 100 is a solid window. Values outside
+// kMinGlassWindowOpacity to kMaxGlassWindowOpacity count as the nearest of
+// them. Only the window's glass takes it, not what floats over the page.
+// "Window opacity", under "Transparent window".
+inline constexpr char kGlassWindowOpacityPref[] = "zelium.glass_window_opacity";
+// At this the sidebar's text keeps a contrast of 3:1 over a mid-grey desktop
+// in either theme. See docs/glass.md.
+inline constexpr int kMinGlassWindowOpacity = 25;
+inline constexpr int kMaxGlassWindowOpacity = 100;
+// Most of the desktop is hidden: the presets' 40% to 76% let too much of it
+// through for a window.
+inline constexpr int kDefaultGlassWindowOpacity = 85;
 
 }  // namespace zelium
 

@@ -15,6 +15,7 @@
  */
 
 import '../controls/settings_dropdown_menu.js';
+import '../controls/settings_slider.js';
 import '../controls/settings_toggle_button.js';
 import '../settings_page/settings_section.js';
 import './miniature_cards.js';
@@ -47,6 +48,14 @@ const CUSTOM_FRAME_PREF = 'browser.custom_chrome_frame';
 // the pref itself.
 const WINDOW_CORNER_RADII =
     [0, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 32, 36, 40];
+
+// The values the slider of `zelium.glass_window_opacity` offers, the opacity of
+// the window's tint in percent from kMinGlassWindowOpacity to
+// kMaxGlassWindowOpacity of glass_prefs.h, in steps of 5. The pref's default
+// is kDefaultGlassWindowOpacity, 85.
+const GLASS_WINDOW_OPACITY_MIN = 25;
+const GLASS_WINDOW_OPACITY_MAX = 100;
+const GLASS_WINDOW_OPACITY_STEP = 5;
 
 // The zoom the address bar's picture shows in its zoom indicator.
 const SAMPLE_ZOOM = 1.1;
@@ -83,7 +92,9 @@ export class ZeliumLayoutPageElement extends
       windowCornerRadiusOptions_: {type: Array},
       cornerStyleOptions_: {type: Array},
       glassEnabledPref_: {type: Object},
+      glassWindowPref_: {type: Object},
       glassPresetOptions_: {type: Array},
+      glassWindowOpacityTicks_: {type: Array},
       tabRowStyleOptions_: {type: Array},
       hideModeOptions_: {type: Array},
     };
@@ -143,6 +154,13 @@ export class ZeliumLayoutPageElement extends
       undefined;
 
   /**
+   * `zelium.glass_window`: the window's opacity shows while the window is
+   * glass.
+   */
+  protected accessor glassWindowPref_: PrefObject<boolean>|undefined =
+      undefined;
+
+  /**
    * The presets of `zelium.glass_preset`, with the values of
    * zelium::GlassPreset: 0 for Arc's frost, the default, 1 for subtle glass
    * that shows more of the page and 2 for heavy glass that shows less. The
@@ -153,6 +171,14 @@ export class ZeliumLayoutPageElement extends
     {value: 1, name: loadTimeData.getString('zeliumGlassPresetSubtle')},
     {value: 2, name: loadTimeData.getString('zeliumGlassPresetHeavy')},
   ];
+
+  protected accessor glassWindowOpacityTicks_: number[] = Array.from(
+      {
+        length: (GLASS_WINDOW_OPACITY_MAX - GLASS_WINDOW_OPACITY_MIN) /
+                GLASS_WINDOW_OPACITY_STEP +
+            1,
+      },
+      (_, i) => GLASS_WINDOW_OPACITY_MIN + i * GLASS_WINDOW_OPACITY_STEP);
 
   /**
    * The tab row styles of `zelium.tab_row_style`, with the values of
@@ -195,6 +221,7 @@ export class ZeliumLayoutPageElement extends
       'helium.browser.show_progress_bar': 'showProgressBarPref_',
       'helium.browser.show_zoom_indicator': 'showZoomIndicatorPref_',
       'zelium.glass_enabled': 'glassEnabledPref_',
+      'zelium.glass_window': 'glassWindowPref_',
     });
   }
 
