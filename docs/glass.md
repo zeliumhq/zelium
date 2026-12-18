@@ -198,7 +198,12 @@ glass that would cover the glass with the surface's colour, so they stay translu
 - Essentials tiles: `OverSurface()` in `essentials_tile.cc` leaves their plates, wells, flat fills
   and tinted rims translucent over glass.
 - The sidebar's address field: a white wash, 35% over light glass and 8% over dark, more under the
-  pointer (`GetGlassFieldWash()`); opaque again while the popup is open. The powerbar's field is
+  pointer (`GetGlassFieldWash()`), with the focus as without it; opaque again while the suggestions
+  are open under it (`ShouldUsePopupOpenAppearance()`), whose frame is opaque around the field.
+  Until 2026-12-18 the focus alone made it opaque: `RefreshBackground()` passed the caret's
+  visibility for the popup, and a click on the address turned the glass into a grey slab in one
+  frame, with no suggestions open (the user, "во время фокуса этого URL бара появляется фон
+  непрозрачный резко"). The address keeps the contrast it has unfocused. The powerbar's field is
   transparent over its glass card, as it was the card's colour before, in both looks: the default
   look's background with the card's top corners (`HasPowerbarFieldLook()`) takes the same colour.
   Until 2026-12-18 that one, which came with the Aster look after the glass, stayed opaque: a dark
