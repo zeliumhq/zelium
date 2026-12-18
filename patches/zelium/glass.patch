@@ -127,7 +127,7 @@ diff --git a/chrome/browser/ui/views/location_bar/location_bar_view.cc b/chrome/
 +  // zelium: what the field paints over frosted glass (docs/glass.md).
 +  const SkColor paint_color = zelium::GetFieldPaintColor(
 +      *this, *color_provider, background_color_, opacity,
-+      is_caret_visible || input_in_progress);
++      ShouldUsePopupOpenAppearance());
    if (is_popup_mode_) {
 -    SetBackground(views::CreateSolidBackground(background_color_));
 +    SetBackground(views::CreateSolidBackground(paint_color));

@@ -39,12 +39,12 @@ inline void GetFieldColors(const LocationBarView& location_bar,
 
 // For LocationBarView::RefreshBackground(): the colour the field paints,
 // whose background colour is `background`, `hover` in [0, 1] of the way to
-// its look under the pointer, `popup` with the suggestions' look. Over
-// frosted glass (glass_material.h) the field is part of the glass: in the
-// powerbar, whose card it is, it paints nothing, and in the floating sidebar
-// it is a wash, until it takes the look of the suggestions that open under
-// it. `background` stays the field's colour for what goes by it, as the
-// colour its text is read against.
+// its look under the pointer, `popup` while the suggestions are open under
+// it. Over frosted glass (glass_material.h) the field is part of the glass:
+// in the powerbar, whose card it is, it paints nothing, and on the sidebar
+// surface it is a wash, focused or not, until it takes the look of the
+// suggestions that open under it. `background` stays the field's colour for
+// what goes by it, as the colour its text is read against.
 inline SkColor GetFieldPaintColor(const LocationBarView& location_bar,
                                   const ui::ColorProvider& color_provider,
                                   SkColor background,
