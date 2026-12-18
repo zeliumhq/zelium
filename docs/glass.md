@@ -49,16 +49,25 @@ Two parts, one in the compositor and one painted:
    - the hairline: black on the edge itself, 1 DIP wide, which keeps the glass off a page as light
      as it is.
 
-The rim and the hairline are the shape inset by 1 and 2 DIP, concentric with it: a
-`views::SquircleRect` keeps its corners as it is inset (squircles.md). The floating sidebar card is
-one too: `PaintFrostedBackground()` takes its local bounds and radii and paints the squircle of
-`GetFloatingCardShape()`, the shape `CustomCornersBackground::GetBackgroundPath()` gives the
-backdrop's bounds too. A shape that is only a path, as the top bar's over the
+The powerbar keeps both lines in either shape to separate it from the page. Other rounded
+glass also uses both. On other squircle surfaces the lines can cancel each other as the curve
+leaves the edge at 1x, so dark glass uses the white rim alone at the outer edge and light
+glass the dark hairline alone. The floating sidebar uses the same contour for its edge and
+the backdrop bounds (`GetFloatingCardShape()`). A shape that is only a path, as the top bar's over the
 page, is inset as an `SkRRect`.
 
-The powerbar and the preview paint their shadows with the card cut out of them
-(`PaintFloatingCard()`), so the shadow does not darken the page seen through the glass. The
-shadow stays as crisp as before around the card. The sidebar card's shadow is a layer of its own
+The glass powerbar has its own transparent layer. `PaintFloatingCard()` draws its shadows under the
+whole card, with the looper's source transparent, and `PaintGlass()` fills the card with the tint in
+`kSrc`: the tint replaces the shadow in one antialiased pass, and a pixel on the edge mixes the two.
+The rim and the hairline go over it as on the other cards. With the shadow cut out by an inverse
+clip and the tint painted over it, the two partial coverages let the page show through the seam,
+even with both lines turned off: a pale stretch where the lower left corner joins the bottom edge
+at 1x. Clipping the tint, the sheen and the rim to the inside of the hairline as well made the
+hairline too dark on the turn: summed across the edge, 41 against 28 on the straight edge, where
+it is now 26 to 31.
+
+The Ctrl+Tab preview clips its shadows to the outside of the card. The looper's shadow
+layers override its transparent source alpha. The sidebar card's shadow is a layer of its own
 under the card (floating_strip_shadow.cc) whose nine-patch is already empty under the card.
 
 `CustomCornersBackground::Paint()` paints the glass in place of the card's fill and outline while

@@ -109,8 +109,7 @@ gfx::Vector2dF Transpose(const gfx::Vector2dF& vector) {
 // smaller to leave room: where the circle of radius c meets a point x, y away
 // from the corner along its two edges, c = x + y + sqrt(2 x y), and the
 // circle is outside the curve where it is smaller than that for every point
-// of it. Measured on the first Bézier; the second is its mirror image: 0.765
-// for superellipse(1.45), 0.75 with the room.
+// of it. The second Bézier mirrors the first, so measuring one is enough.
 float GetEnclosingCircleScale(float parameter) {
   const auto bezier = GetHalfCornerBezier(GetCurvature(parameter));
   const std::array<gfx::Vector2dF, 4> points = {gfx::Vector2dF(0, 1),
@@ -320,10 +319,10 @@ SquircleRect::SquircleRect(const gfx::RectF& rect,
     if (!g_uses_squircles || radius < kMinRadius) {
       continue;
     }
-    // A squircle flows into a straight edge: the less of one a corner has,
-    // the closer its radius is to half the shorter side, the less of a
-    // squircle it is, down to a circle, as a pill's ends. A row of a tab's
-    // proportions with a whole one looks flattened at its ends.
+    // Give the transition its full length even on short rows. Once the
+    // two corners meet, soften their curvature towards a pill without
+    // pulling the ends back in. Scaling the reach by strength too would
+    // make the radius shrink as the requested radius grows.
     const float strength =
         std::clamp((kRoundShare - radius / largest) /
                        (kRoundShare - kFullSquircleShare),
@@ -333,9 +332,7 @@ SquircleRect::SquircleRect(const gfx::RectF& rect,
     // rounded rect's fast paths.
     if (parameter > 1.01f) {
       parameters_[corner] = parameter;
-      SetRadius(radii_, corner,
-                std::min(radius * (1 + strength * (kRadiusScale - 1)),
-                         largest));
+      SetRadius(radii_, corner, std::min(radius * kRadiusScale, largest));
     }
   }
 }

@@ -26,14 +26,14 @@
 }
 
 html {
-  /* The corners of 6 px or more are squircles, CSS's superellipse(1.45) as
-   * the browser's own surfaces draw them (views::SquircleRect), each a fifth
+  /* The corners of 6 px or more are squircles, CSS's superellipse(1.55) as
+   * the browser's own surfaces draw them (views::SquircleRect), each 60%
    * larger than its circle was. Settings > Appearance > "Corner shape" makes
    * them round, through colors.css' html:not(#z), which outranks this rule.
    * A rule with such a radius adds corner-shape: var(--zl-corner-shape); a
    * pill, a circle and a smaller radius stay round. See docs/squircles.md. */
-  --zl-corner-shape: superellipse(1.45);
-  --zl-corner-scale: 1.2;
+  --zl-corner-shape: superellipse(1.55);
+  --zl-corner-scale: 1.6;
   --zl-radius-sm: 4px;
   --zl-radius-md: calc(6px * var(--zl-corner-scale));
   --zl-radius-lg: calc(10px * var(--zl-corner-scale));

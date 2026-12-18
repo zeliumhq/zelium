@@ -15,7 +15,7 @@ namespace zelium {
 // zelium: what chrome://theme/colors.css adds for the corner style of
 // `prefs`, the profile's (kCornerStylePref): the shape and the radius scale
 // that zelium_tokens.css takes for every radius of 6 px or more, CSS's
-// superellipse(1.45) as views::SquircleRect draws it, or Chromium's round
+// superellipse(1.55) as views::SquircleRect draws it, or Chromium's round
 // corners. colors.css is the one sheet every WebUI page loads from the
 // browser and fetches again when the window's colors change, which the
 // corner style's watcher makes them do (WatchCornerStyle()), so an open page
@@ -27,8 +27,8 @@ inline std::string GetCornerStyleCss(const PrefService& prefs) {
       prefs.GetInteger(kCornerStylePref) == static_cast<int>(CornerStyle::kRound);
   return round ? "\nhtml:not(#z) {\n  --zl-corner-shape: round;\n"
                  "  --zl-corner-scale: 1;\n}\n"
-               : "\nhtml:not(#z) {\n  --zl-corner-shape: superellipse(1.45);\n"
-                 "  --zl-corner-scale: 1.2;\n}\n";
+               : "\nhtml:not(#z) {\n  --zl-corner-shape: superellipse(1.55);\n"
+                 "  --zl-corner-scale: 1.6;\n}\n";
 }
 
 }  // namespace zelium

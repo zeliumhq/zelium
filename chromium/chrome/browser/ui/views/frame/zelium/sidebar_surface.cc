@@ -146,7 +146,7 @@ void PaintDepthCard(gfx::Canvas* canvas,
       canvas->ClipPath(shape.GetPath(), true, SkClipOp::kDifference);
       cc::PaintFlags shadow_flags;
       shadow_flags.setAntiAlias(true);
-      shadow_flags.setColor(fill);
+      shadow_flags.setColor(SK_ColorTRANSPARENT);
       shadow_flags.setLooper(gfx::CreateShadowDrawLooper(
           {gfx::ShadowValue(gfx::Vector2d(0, 1), 2, kDepthShadowLight)}));
       shape.Draw(*canvas, shadow_flags);
@@ -176,7 +176,6 @@ void PaintDepthCard(gfx::Canvas* canvas,
     const SkPath path = shape.GetPath();
     views::SquircleRect below = shape;
     below.Offset(0, kHairlineWidth);
-    canvas->ClipPath(path, true);
     canvas->ClipPath(below.GetPath(), true, SkClipOp::kDifference);
     canvas->DrawPath(path, edge_flags);
     return;

@@ -651,7 +651,7 @@ diff --git a/chrome/browser/ui/views/tabs/common/tab_view.cc b/chrome/browser/ui
 +  // rounded corners would otherwise cut (docs/squircles.md).
 +  const SkScalar corner_radius =
 +      views::SquircleRect::GetEnclosingCircularRadius(GetCornerRadius(),
-+                                                      gfx::SizeF());
++                                                      gfx::SizeF(size()));
    layer()->SetRoundedCornerRadius(gfx::RoundedCornersF(corner_radius));
    layer()->SetIsFastRoundedCorner(true);
  }

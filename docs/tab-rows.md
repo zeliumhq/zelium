@@ -117,8 +117,8 @@ Left out on purpose:
   asked for flat fills, and zelium has no space colour.
 - The separator between pinned rows and the rest. zelium's pins are all Essentials tiles, so there
   is nothing for it to separate. The space name above the rows: zelium has no spaces.
-- The superellipse. Views draws round corners, and an 11 DIP circle matches Zen's 14px superellipse
-  to a pixel along the screenshot's corners.
+- The original 11 DIP circle matches Zen's 14px superellipse to a pixel along the screenshot's
+  corners. It now supplies the base radius for [both corner styles](squircles.md).
 - Chromium's labels came out at 15 DIP with the system font set to Noto Sans 10 pt, where Zen's
   titles are 13.33. Comfortable gives the titles 13 DIP, the nearest whole size.
 
@@ -163,23 +163,19 @@ at both styles:
 - below the tiles to the first row's fill (`GetEssentialsBottomPadding()`, less the row's own
   line above its fill in Comfortable).
 
-Corners follow one continuous rule where one shape sits inside another at inset `gap`: exact
-Euclidean concentricity (`r_inner = r_outer - gap`) once `r_outer` reaches the knee where `r_inner`
-meets its natural radius, and proportional scaling down to 0 below the knee so a rounded container
-never collapses its child into a 0 px square while always keeping `r_inner < r_outer`.
+The strip and its tiles follow the window corner setting.
 
-- The floating card, hidden or in compact mode, has the page card's radius (`window-corners.md`),
-  whatever that is (`zelium::GetFloatingSidebarCornerRadius()`): 12 DIP at the default 20, 8 at 16,
-  4 at 8, 0 at 0, in a normal, maximized or fullscreen window alike. The two cards meet corner to
-  corner under a bar across the top, and any other radius shows the page's corner beside the card's.
-- An expanded Essentials tile uses exact concentricity (`card - 8`) once the card reaches 18 DIP
-  (tile 10), and scales proportionally (`round(card * 10 / 18)`) below that down to 0, at all four
-  corners, docked or floating (`zelium::GetEssentialTileExpandedCornerRadius(view)`), capped at half
-  the tile's height (23 DIP in Comfortable, 22 in Compact): 0 at setting 0, 2 at 8, 4 at 16, 7 at
-  the default 20, 9 at 24, 12 at 28, 16 at 32, 23 at 40. The same docked as floating, so the tiles
-  keep their shape as the sidebar hides and comes back. `TabRowStyleWatcher` watches
-  `kZeliumWindowCornerRadius` to repaint the tiles even when `rounded_frame` is off and the strip is
-  docked. A window without the sidebar surface keeps the style's own 11 or 12 DIP.
+- The floating card has the page card's radius (`window-corners.md`), including when the sidebar
+  is hidden or compact. The inset is 7 DIP, giving a 13 DIP card at the default 20 DIP.
+- For an expanded Essentials tile, `GetEssentialTileExpandedCornerRadius(view)` uses `card - 8`
+  once the card radius reaches 18 DIP. Below that, the top toolbar layout uses
+  `round(card * 10 / 18)` for both shapes, even when the toolbar slides out of view. With the
+  toolbar in the sidebar, Squircle uses `min(10, round(card * 3 / 4))` and Round keeps the
+  top toolbar formula.
+  Both go to zero at zero and are capped at half the tile height. The radius is the same
+  docked and floating. `TabRowStyleWatcher` repaints tiles when `kZeliumWindowCornerRadius`
+  or `kToolbarOnTopPref` changes, even with `rounded_frame` off. Without the sidebar surface the style supplies
+  11 or 12 DIP.
 - A tile in one of the card's corners would take, at that corner alone, the card's radius less
   its inset, `max(dx, dy)` from the card's edges, up to half the tile's side, but never less than
   its own radius (`zelium::GetCornersInStrip()`): one corner squarer than the other three looks
@@ -191,7 +187,7 @@ never collapses its child into a 0 px square while always keeping `r_inner < r_o
   window's radius less its inset, as in the card's (`zelium::GetWindowCornerRadius()`, the pref's
   radius, 0 in a maximized or fullscreen window and under the system title bar). That is the
   docked strip under a top bar that slides over the page, whose first tiles are 8 DIP from the
-  window's top: at a radius of 22 the tile's corner there is 14 DIP and its other three keep 8.
+  window's top: at a radius of 22 the tile's corner there is 14 DIP and its other three keep 8 in either shape.
   With the card's rule alone the tile came out nearly square in the window's corner, and the user
   set the radius to 26 to make it look right, which then made the floating card too round (the
   user, 2026-12-17, with screenshots of both at 22 and 26: "здесь неправильные корнер-радиусы").

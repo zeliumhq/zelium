@@ -23,6 +23,7 @@
 #include "chrome/browser/ui/views/frame/zelium/glass_material.h"
 #include "chrome/browser/ui/views/frame/zelium/sidebar_metrics.h"
 #include "chrome/browser/ui/views/frame/zelium/sidebar_surface.h"
+#include "chrome/browser/ui/views/frame/zelium/toolbar_place.h"
 #include "chrome/browser/ui/views/frame/zelium/window_corners.h"
 #include "chrome/browser/ui/views/tabs/tab/tab_title.h"
 #include "chrome/browser/ui/views/tabs/vertical/vertical_new_tab_button.h"
@@ -45,6 +46,7 @@
 #include "ui/views/view_observer.h"
 #include "ui/views/view_utils.h"
 #include "ui/views/widget/widget.h"
+#include "ui/views/zelium_squircle.h"
 
 namespace zelium {
 
@@ -152,30 +154,28 @@ void RestyleTree(views::View& view) {
   view.InvalidateLayout();
 }
 
-// The radius of an expanded tile in the window of `browser_view`, see
-// GetEssentialTileExpandedCornerRadius(const views::View&): exact Euclidean
-// concentricity (card - kSidebarEdgeInset) once the card is round enough to
-// reach the style's own tile radius (card >= tile_corner_radius + inset);
-// below that, scaled proportionally down to 0 so a rounded card (e.g. 8 or
-// 12 DIP at 16 or 20 px) never collapses tiles to 0 or 4 DIP rectangles while
-// staying strictly less than the card's radius (no non-concentric corner
-// wedge). No more than half the tile's height: a larger card's corner has no
-// room on a tile, which is a pill then, and every path of the tile (its fill,
-// its clip, its focus ring, the drop slot) comes out the same without Skia
-// scaling the radii down.
+// Keep the tile smaller than its surrounding card. The same radius
+// feeds the fill, mask, focus ring and drop slot, docked or floating.
 int GetTileRadius(const BrowserView* browser_view) {
   const TabRowMetrics& metrics = GetMetrics();
   int radius = metrics.tile_corner_radius;
   if (UsesSidebarSurface(browser_view)) {
     const int card = GetFloatingSidebarCornerRadius(browser_view);
-    // Exact Euclidean concentricity (card - 8) from card == 18 (tile 10) up;
-    // proportional 5/9 scaling below 18 so 8 -> 4, 12 -> 7, 16 -> 9, 0 -> 0.
+    // At 18 DIP and above the 8 DIP inset leaves a full 10 DIP corner.
+    // The top toolbar leaves the tiles at the top of the strip. Keep
+    // their frame-relative radius even when the toolbar is hidden or the
+    // strip floats. Only a toolbar in the sidebar leaves room above the
+    // tiles for the larger squircle corners.
     constexpr int kConcentricKnee = 18;
     constexpr int kKneeTileRadius = kConcentricKnee - kSidebarEdgeInset;
     if (card <= 0) {
       radius = 0;
     } else if (card >= kConcentricKnee) {
       radius = card - kSidebarEdgeInset;
+    } else if (views::SquircleRect::UsesSquircles() &&
+               !browser_view->GetProfile()->GetPrefs()->GetBoolean(
+                   kToolbarOnTopPref)) {
+      radius = std::min(kKneeTileRadius, (3 * card + 2) / 4);
     } else {
       radius = (card * kKneeTileRadius + kConcentricKnee / 2) / kConcentricKnee;
     }
@@ -207,8 +207,8 @@ class TabRowStyleWatcher : public views::ViewObserver {
                             base::Unretained(this)));
     // A tile in a corner of the window follows the pref even when the
     // tiles' own radius doesn't change with it, capped (GetCornersInStrip()).
-    pref_registrar_.Add(
-        prefs::kZeliumWindowCornerRadius,
+    pref_registrar_.AddMultiple(
+        {prefs::kZeliumWindowCornerRadius, kToolbarOnTopPref},
         base::BindRepeating(&TabRowStyleWatcher::ScheduleCornersRepaint,
                             base::Unretained(this)));
     view_observation_.Observe(&browser_view);

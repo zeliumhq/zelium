@@ -30,9 +30,9 @@ namespace views {
 class Background;
 class Border;
 
-// zelium: the corners of what zelium paints are squircles, Zen's subtle ones:
+// zelium: the corners of what zelium paints are squircles, continuous corners:
 // each is a quarter of the superellipse CSS draws for `corner-shape:
-// superellipse(1.45)`, drawn with the same two cubic Béziers per corner as
+// superellipse(1.55)`, drawn with the same two cubic Béziers per corner as
 // Blink (ApproximateSuperellipseHalfCornerAsBezierCurve() in
 // third_party/blink/renderer/platform/geometry/path_builder.cc), so a native
 // card and a WebUI one with that corner-shape have the same outline. The
@@ -44,8 +44,7 @@ class Border;
 // - Squircle (the default): a corner of radius `r` is a superellipse of
 //   radius `r * kRadiusScale`. A superellipse bulges towards its corner more
 //   than a circle of the same radius; the larger radius starts the curve
-//   further along the edges, and its middle stays nearer the corner than the
-//   circle's, which is what makes it read as a squircle. A corner whose
+//   further along the edges and gives the curve room to turn. A corner whose
 //   radius comes close to half the rect's shorter side, a row of a tab's
 //   proportions, is less of a superellipse, down to a circle for a pill's
 //   ends (kFullSquircleShare, kRoundShare).
@@ -56,19 +55,19 @@ class Border;
 // with the card.
 class VIEWS_EXPORT SquircleRect {
  public:
-  // CSS's superellipse parameter: corner-shape: superellipse(1.45), the
-  // superellipse |x|^n + |y|^n = 1 of n = 2^1.45 = 2.73
+  // CSS's superellipse parameter: corner-shape: superellipse(1.55), the
+  // superellipse |x|^n + |y|^n = 1 of n = 2^1.55 = 2.93
   // (Superellipse::Exponent() in Blink). 1 is a circle, 2 CSS's `squircle`.
-  static constexpr float kSuperellipseParameter = 1.45f;
+  static constexpr float kSuperellipseParameter = 1.55f;
   // How much larger a squircle corner's radius is than the circular one's it
   // replaces: CSS's corner-shape keeps the radius, which makes a squircle
   // look smaller than the circle.
-  static constexpr float kRadiusScale = 1.2f;
+  static constexpr float kRadiusScale = 1.6f;
   // A corner is all squircle while its radius is no more than
   // kFullSquircleShare of half the rect's shorter side, and less of one up to
   // kRoundShare, from where it is a circle, as a pill's ends are.
-  static constexpr float kFullSquircleShare = 0.4f;
-  static constexpr float kRoundShare = 0.8f;
+  static constexpr float kFullSquircleShare = 0.6f;
+  static constexpr float kRoundShare = 1.0f;
   // Corners smaller than this stay circular: there a superellipse is a
   // fraction of a pixel away from a circle.
   static constexpr float kMinRadius = 6.0f;

@@ -4,10 +4,9 @@ Patch `squircles`. Most of the code is in `chromium/ui/views/zelium_squircle.{h,
 (`views::SquircleRect`), `chromium/chrome/browser/ui/views/frame/zelium/corner_style.{h,cc}`
 (the watcher) and `chromium/chrome/browser/ui/tabs/zelium/corner_style_prefs.h` (the pref).
 
-The corners zelium draws are squircles, the shape Zen gives its tabs and cards. Each corner is a
-quarter of a superellipse, the corner CSS draws for `corner-shape: superellipse(1.45)`, with a
-radius a fifth larger than the circle's. A WebUI card with that `corner-shape` has the same outline
-as one drawn in Views. The setting "Corner shape" (Settings > Appearance > Layout > Window) turns
+A full squircle corner uses CSS's `superellipse(1.55)` and reaches 1.6 times as far along
+each edge as the original circular corner. Short controls in Views ease towards a capsule as
+their corners meet. The setting "Corner shape" (Settings > Appearance > Layout > Window) turns
 them back into Chromium's circular corners, at once.
 
 ## History
@@ -26,14 +25,16 @@ powerbar at 1x, and dropped:
   first half pixel, it lost that stretch and with it the squircle: "выглядит как раунд с меньшим
   радиусом".
 
-Shown the four side by side in the real powerbar, the user chose `superellipse(1.45)` again: of
-the squircles that show at all it has the shortest pale stretch.
+The first release used `superellipse(1.45)` at 1.2 times the circular radius. At 1x its
+diagonal differed from Round by less than a pixel on the powerbar. Making the exponent larger
+alone flattened tab ends. The current version gives the curve more room along the straight
+edges, including on short rows.
 
 ## The curve
 
 `superellipse(K)` in CSS is the curve |x|^e + |y|^e = 1 with the exponent e = 2^K
 (`Superellipse::Exponent()` in Blink). superellipse(1) is a circle and superellipse(2) is CSS's
-`squircle`. zelium uses Zen's 1.45, so e = 2^1.45 = 2.732 (`SquircleRect::kSuperellipseParameter`).
+`squircle`. zelium uses 1.55, so e = 2^1.55 = 2.928 (`SquircleRect::kSuperellipseParameter`).
 
 Blink does not draw the exact curve. It draws each corner as two cubic Béziers that meet at 45°
 (`ApproximateSuperellipseHalfCornerAsBezierCurve()` in
@@ -56,35 +57,24 @@ center + x * (outer - start) + y * (start - center). A rect's path starts at the
 right corner and goes clockwise.
 
 `zelium_squircle.cc` copies that code with the same constants and the same float and double steps
-(`GetHalfCornerBezier()`). For e = 2.732, a = 0.2780, b = 0.2066 and h = 0.7759. The two Béziers
-stay within 0.0009 of the radius from the true superellipse.
+(`GetHalfCornerBezier()`). For e = 2.928, a = 0.3083, b = 0.1978 and h = 0.7892.
 
 ## How big a squircle corner is
 
-At the same radius, a superellipse reaches further into its corner than a circle does. Along the
-diagonal its curve is 0.317 r from the corner, a circle's is 0.414 r. So a squircle corner is drawn
-with a fifth more radius (`SquircleRect::kRadiusScale`, 1.2). Its middle then comes back close to
-where the circle's was (0.034 r further out, 0.006 r further in elsewhere), and the curve starts
-earlier along the edges, which is the softness a squircle is for. The WebUI tokens get the same
-scale (`--zl-corner-scale`).
+`SquircleRect` decides each corner in DIP. Round, radii below 6 DIP and pill ends stay
+circular. Otherwise, for a requested radius `r` and half the shorter side `m`:
 
-A `SquircleRect` decides every corner once, when it is made, in DIP:
-
-- In the Round style, a corner is a circle of the radius asked for, as before.
-- A corner smaller than 6 DIP (`kMinRadius`) stays a circle. At that size the two shapes differ by
-  less than a pixel.
-- Any other corner of radius r is a superellipse of radius 1.2 r, while r is no more than 40% of
-  half the shorter side (`kFullSquircleShare`): cards, menus, the powerbar, Essentials tiles.
-- A corner of a larger share is less of a squircle: its parameter goes from 1.45 down to 1, a
-  circle, and its radius from 1.2 r down to r, as the share grows to 80% (`kRoundShare`). From
-  there, and for a pill's ends, it is a circle. A squircle flows into a straight edge; with little
-  of one, as a tab row's ends (a radius of 11 on a row 35 high, 63%), a whole one looked flattened,
-  like an old television's screen (the user: "на вкладках очень странно выглядит сквиркл"). Such a
-  row is now less than half a squircle (0.43) and looks round, as Apple keeps capsules for pills. Until
-  2026-12-18 every such corner was the whole superellipse, up to half a DIP short of a pill.
-
-`radii()` and `GetExtents()` are the radii the corners are drawn with, 1.2 times those asked for
-squircle corners: how far each corner's curve reaches along the edges.
+- The reach along each edge is `min(1.6 r, m)` (`kRadiusScale`). This is what `radii()` and
+  `GetExtents()` report. The powerbar with one result has a 20 DIP radius in Round. Its
+  squircle reaches 32 DIP and crosses the diagonal about 9.5 DIP from the outer corner,
+  compared with 8.3 DIP in Round.
+- While `r / m` is at most 0.6 (`kFullSquircleShare`), the parameter is 1.55. It falls
+  linearly to 1 at `r / m = 1` (`kRoundShare`). A parameter within 0.01 of 1 uses the
+  rounded rectangle fast path. The reach stays independent of that interpolation so the
+  corners of a 36 DIP tab with radius 11 reach 17.6 DIP along each edge.
+- Expanded Essentials have their own base radius in `GetTileRadius()`. The default frame
+  gives them 7 DIP with the toolbar on top or in Round, and 10 DIP with the toolbar
+  in the sidebar in Squircle. See [tab rows](tab-rows.md).
 
 `Inset()`, `Offset()` and `Scale()` keep each corner's kind, so a hairline inside a card and a card
 drawn in pixels stay concentric with the card. `Concentric(rect, outer_radius, gap)` gives the
@@ -104,27 +94,22 @@ offsets the corner's Béziers in pieces, and along their flat start, where the c
 edge, a 1 px stroke had a pixel at 75 to 89% of its coverage every few pixels: the "clumps" the
 user saw on the powerbar's edge on 2026-12-18. The filled band has the ramp of a fill.
 
-A 1 px line spreads over two rows of pixels where any corner leaves its edge, as anti-aliasing
-does. The stretch where the curve is 0.1 to 0.9 px from the edge, at 1x:
+A 1 px line spreads across two rows where a curve first leaves a straight edge. Opposing
+dark and light lines can cancel there. The powerbar keeps both lines to separate the card from the
+page. Other squircle glass uses a single rim on dark surfaces and a single hairline on
+light ones. Under the powerbar's lines, its tint replaces its shadow in one antialiased pass, so
+no page shows through between them. See [glass](glass.md).
 
-| radius asked | circle | superellipse(1.45) × 1.2 | superellipse(2) × 1.4 | × 1.6 |
-| --- | --- | --- | --- | --- |
-| 8 | 2.4 px | 3.1 px | 3.4 px | 3.8 px |
-| 12 | 3.0 px | 4.2 px | 4.8 px | 5.4 px |
-| 20 | 3.9 px | 5.9 px | 7.3 px | 8.1 px |
+The mask of an Essentials tile supplies its outer contour. Once the mask matches the
+tile, its well or plate fills to the bounds and clips out only the inside of the border.
+Applying the outer shape twice would square its coverage at the edge. A split has no
+mask and supplies its own outer path.
+For a dark plate or raised tab, painting the highlight already antialiases its outside edge.
+Only the copy shifted down by one DIP needs a difference clip.
 
-iOS's corner is about as long as `superellipse(2)` × 1.4. Along that stretch a hairline is two
-half-lit rows instead of one lit one, and on glass the dark hairline and the light rim next to it
-blur into each other: the longer it is, the more the corner looks bitten. That is the price of
-any squircle at 1x, since how a squircle leaves its edge is all that tells it from a circle at
-these radii; at 200% the stretch is half as long, in pixels half the size.
-
-A layer's fast rounded corners can only clip circles, and a superellipse bulges further into its
-corner than the circle of its radius. A tab or tile with a layer clips with
-`GetEnclosingCircularRadius()`: the largest circle that lies outside the corner, measured on its
-Béziers when asked (0.765 of the radius drawn for superellipse(1.45), 0.75 with a little room), so
-the clip never cuts the squircle that the clip path and the fill draw. Without a size it takes the
-whole squircle, whose circle lies outside a corner that is less of one too.
+A layer's fast rounded corners can only clip circles. `TabView` passes its size and radius
+to `GetEnclosingCircularRadius()` so the enclosing circle is measured on the same Béziers
+as the tab or tile, including the reduction in curvature on short controls.
 
 ## The setting
 
@@ -152,7 +137,7 @@ A window of another profile takes the other style the next time it paints.
 
 ## WebUI
 
-`zelium_tokens.css` has `--zl-corner-shape: superellipse(1.45)` and `--zl-corner-scale: 1.2` as
+`zelium_tokens.css` has `--zl-corner-shape: superellipse(1.55)` and `--zl-corner-scale: 1.6` as
 defaults, for pages that don't load colors.css, and `GetCornerStyleCss()` gives the same, or
 `round` and 1. `--zl-radius-md`, `-lg` and `-xl` are `6px`, `10px` and `12px` times the scale.
 `--zl-radius-sm` stays 4 px.
@@ -261,7 +246,7 @@ gap:
 - `ContentsContainerOutline::GetPath()` is the squircle, mirrored in RTL. The outline, and the
   border of a captured tab that is drawn from the same path, follow it.
 - `window_glass.cc` leaves the card's corners out of the opaque region. A corner square's side is
-  how far the corner's curve reaches along the edges (`GetExtents()`), 1.2 times the card's
+  how far the corner's curve reaches along the edges (`GetExtents()`), up to 1.6 times the card's
   radius.
 
 ## The floating sidebar card
@@ -271,7 +256,7 @@ gap:
 `zelium::GetFloatingCardShape()` turns its rect and radii into a `SquircleRect`:
 
 - `GetBackgroundPath()` returns its path, which the fill is painted in. The frosted paint takes
-  the same squircle (`PaintFrostedBackground()`), concentric for its rim and hairline.
+  the same squircle (`PaintFrostedBackground()`), with its edge following that contour.
 - `FloatingStripGlass::Update()` takes the backdrop blur's bounds from the same path, so the blur
   stays inside the card and nothing reaches the shadow band of a CSD window.
 - `PaintFloatingCardOutline()` strokes the outline half the stroke inside the squircle (a filled

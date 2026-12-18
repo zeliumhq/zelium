@@ -66,6 +66,8 @@ struct GlassLook {
   // ui::Layer::SetBackdropFilterQuality(): the share of the page's pixels
   // the blur reads.
   float quality = 1.0f;
+  // Keep the outside hairline and the inside rim together on the powerbar.
+  bool outlined = false;
 };
 
 // Takes the material from the prefs of `browser_view`'s profile, now and
@@ -144,9 +146,9 @@ std::optional<SkColor> GetDisabledIconColorOnGlass(const views::View& button,
 void SetOnGlassChanged(views::View& view, base::RepeatingClosure callback);
 
 // Paints frosted glass of `look` in `shape`, over the backdrop the view's
-// layer blurred: the surface's colour `surface` as a tint, the sheen, the
-// rim inside the edge and the hairline on it. The shapes of the rim and the
-// hairline are `shape` made smaller, concentric with it.
+// layer blurred: the surface's colour `surface` as a tint and the sheen.
+// Squircle glass has a light rim on dark glass or a dark hairline on light
+// glass. The powerbar and rounded glass have both, the rim just inside.
 void PaintFrostedSurface(gfx::Canvas& canvas,
                          const views::SquircleRect& shape,
                          SkColor surface,

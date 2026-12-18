@@ -64,7 +64,7 @@
       0 2px 6px rgb(0 0 0 / 6%);
   box-sizing: border-box;
   color: var(--zl-foreground);
-  /* The radius is the corner style's (zelium_tokens.css), 1.2 times the
+  /* The radius is the corner style's (zelium_tokens.css), 1.6 times the
    * circle's for a squircle: without the shape it was a pill, rounder than
    * the Round style's field. */
   corner-shape: var(--zl-corner-shape);

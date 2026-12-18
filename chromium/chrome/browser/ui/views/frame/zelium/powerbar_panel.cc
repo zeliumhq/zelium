@@ -529,6 +529,7 @@ void PowerbarPanel::UpdateGlass() {
   // colours out of the way of their text (docs/glass.md).
   if (glass_look_) {
     MakeGlassDense(*glass_look_, surface);
+    glass_look_->outlined = true;
   }
 }
 

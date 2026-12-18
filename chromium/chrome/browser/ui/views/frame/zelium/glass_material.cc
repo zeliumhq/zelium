@@ -193,7 +193,8 @@ void PaintGlass(gfx::Canvas& canvas,
                 const SkPath& shape,
                 base::FunctionRef<std::optional<SkPath>(float)> inset_shape,
                 SkColor surface,
-                const GlassLook& look) {
+                const GlassLook& look,
+                bool single_edge) {
   const SkRect bounds = shape.getBounds();
   if (bounds.isEmpty()) {
     return;
@@ -202,6 +203,12 @@ void PaintGlass(gfx::Canvas& canvas,
   // The tint: the surface's colour over the blurred page.
   cc::PaintFlags tint;
   tint.setAntiAlias(true);
+  // The powerbar owns a transparent layer. Replace the shadow with
+  // glass in one antialiased pass. Cutting the shadow out first and
+  // then painting the tint over it leaks the page at partial coverage.
+  if (look.outlined) {
+    tint.setBlendMode(SkBlendMode::kSrc);
+  }
   tint.setColor(SkColorSetA(surface, look.tint_alpha));
   canvas.DrawPath(shape, tint);
 
@@ -227,12 +234,14 @@ void PaintGlass(gfx::Canvas& canvas,
   }
 
   const std::optional<SkPath> inner = inset_shape(1.0f);
-  const std::optional<SkPath> innermost = inset_shape(2.0f);
-  if (!inner || !innermost) {
+  if (!inner) {
     return;
   }
-  // The hairline: the outermost DIP of the shape.
-  if (look.hairline_alpha > 0.0f) {
+  // On the long, shallow part of a squircle a black line and a white
+  // line in adjacent pixels cancel as the edge crosses a pixel boundary.
+  // Use one line on squircle surfaces unless the card calls for both.
+  const bool dark = color_utils::IsDark(surface);
+  if (look.hairline_alpha > 0.0f && (!single_edge || !dark)) {
     gfx::ScopedCanvas scoped_canvas(&canvas);
     canvas.ClipPath(*inner, /*do_anti_alias=*/true, SkClipOp::kDifference);
     cc::PaintFlags hairline;
@@ -240,10 +249,15 @@ void PaintGlass(gfx::Canvas& canvas,
     hairline.setColor(WithAlpha(SK_ColorBLACK, look.hairline_alpha));
     canvas.DrawPath(shape, hairline);
   }
-  // The rim: the DIP inside that, light from above.
-  if (look.rim_alpha > 0.0f) {
+  // Light from above, on the outside edge or just inside the keyline.
+  if (look.rim_alpha > 0.0f && (!single_edge || dark)) {
     gfx::ScopedCanvas scoped_canvas(&canvas);
-    canvas.ClipPath(*innermost, /*do_anti_alias=*/true,
+    const std::optional<SkPath> rim_cutout =
+        single_edge ? inner : inset_shape(2.0f);
+    if (!rim_cutout) {
+      return;
+    }
+    canvas.ClipPath(*rim_cutout, /*do_anti_alias=*/true,
                     SkClipOp::kDifference);
     const SkPoint points[] = {SkPoint::Make(bounds.x(), bounds.y()),
                               SkPoint::Make(bounds.x(), bounds.bottom())};
@@ -255,7 +269,7 @@ void PaintGlass(gfx::Canvas& canvas,
     rim.setAntiAlias(true);
     rim.setShader(cc::PaintShader::MakeLinearGradient(
         points, colors, nullptr, 2, SkTileMode::kClamp));
-    canvas.DrawPath(*inner, rim);
+    canvas.DrawPath(single_edge ? shape : *inner, rim);
   }
 }
 
@@ -596,7 +610,7 @@ void PaintFrostedSurface(gfx::Canvas& canvas,
         }
         return inner.GetPath();
       },
-      surface, look);
+      surface, look, /*single_edge=*/!shape.IsRoundedRect() && !look.outlined);
 }
 
 void PaintFrostedSurface(gfx::Canvas& canvas,
@@ -623,7 +637,7 @@ void PaintFrostedSurface(gfx::Canvas& canvas,
         }
         return SkPath::RRect(inner);
       },
-      surface, look);
+      surface, look, /*single_edge=*/false);
 }
 
 SkColor GetGlassRowWash(SkColor surface, bool active, double hover) {
@@ -686,9 +700,14 @@ void PaintFloatingCard(gfx::Canvas& canvas,
     shape.Draw(canvas, flags);
     return;
   }
-  // The shadows around the glass and not under it, where they would darken
-  // the page seen through it.
-  {
+  // The looper also paints the original. Its opaque fill would bleed
+  // through fractional coverage at the edge of the inverse clip. Shadows
+  // override the source alpha (kOverrideAlphaFlag), so draw them alone.
+  flags.setColor(SK_ColorTRANSPARENT);
+  if (look->outlined) {
+    // The powerbar's tint replaces the shadow inside the panel.
+    shape.Draw(canvas, flags);
+  } else {
     gfx::ScopedCanvas scoped_canvas(&canvas);
     canvas.ClipPath(shape.GetPath(), /*do_anti_alias=*/true,
                     SkClipOp::kDifference);
@@ -763,8 +782,7 @@ bool PaintFrostedBackground(gfx::Canvas& canvas,
   if (!look) {
     return false;
   }
-  // The floating card's squircle corners get the rim and the hairline too,
-  // concentric with them.
+  // Keep the glass edge on the floating card's own contour.
   if (const std::optional<views::SquircleRect> card = GetFloatingCardShape(
           view, gfx::RectF(view.GetLocalBounds()), radii)) {
     PaintFrostedSurface(canvas, *card, surface, *look);

@@ -43,7 +43,7 @@ hand; the menu then shows it as custom. 40 is the most it is taken for
 looked at up to a card radius of 24.
 
 - The default is 20 (`kDefaultWindowCornerRadius`), that of the KWin effect the user has: the
-  floating tab strip and the page card have a radius of 12 out of the box, on every desktop. In
+  floating tab strip and the page card have a base radius of 13 out of the box, on every desktop. In
   a window with square corners that is a slightly rounder card than Helium's, nothing worse.
 - It is taken in every state of the window, maximized and fullscreen too, though no desktop is
   known to round those: it is also how round the user wants the cards, and the setting must
@@ -57,12 +57,12 @@ profile, and a Guest window, has its own value. Incognito reads the profile's.
 ## What follows the radius
 
 `GetRadiusInWindowCorner(browser_view, gap)` uses exact Euclidean concentricity (`radius - gap`)
-once `radius >= 2 * gap` (16 for an 8 DIP gap), and scales proportionally (`round(radius / 2)`)
+once `radius >= 2 * gap` (14 for a 7 DIP gap), and scales proportionally (`round(radius / 2)`)
 between 0 and `2 * gap` so small rounded windows (such as 8 px on Windows 11) keep gentle rounded
 cards instead of collapsing to 0 px squares while `0` stays strictly square, whatever the window's
 state.
 
-- The page card and the panes of a split: gap `kPageCardInset` (8). `ContentsContainerView` keeps
+- The page card and the panes of a split: gap `kPageCardInset` (7). `ContentsContainerView` keeps
   the radius it was rounded with and takes a new one in `UpdateBorderAndOverlay()`; the card's
   shadow on the surface is painted with it.
 - The floating tab strip (`FloatingStyle::kDetached`), hidden or in compact mode: the page
@@ -70,35 +70,34 @@ state.
   (`kZenModeVTSPadding`, 8), with nothing added: the two meet corner to corner under a bar across
   the top, and a floating card rounder than the page card shows the page's corner beside its own
   (tab-rows.md has the history). Its shadow has the same radius.
-- The Essentials tiles, docked or floating: exact concentricity (`card - 8`) once the card reaches
-  18 DIP (tile 10), and scaled proportionally (`round(card * 10 / 18)`) below that down to 0, capped
-  at half the tile's height (`GetEssentialTileExpandedCornerRadius(view)`, tab-rows.md). This avoids
-  both the equal-radius corner wedge (`card == tile`) and 0–4 DIP square-tile collapse at 16–20 px.
+- Expanded Essentials tiles, docked or floating, use `card - 8` from 18 DIP up. Below that,
+  both shapes scale by 10/18 with the toolbar on top. With the toolbar in the sidebar,
+  Squircle scales by 3/4 up to 10 DIP. Both stop at half the tile
+  height (`GetEssentialTileExpandedCornerRadius(view)`, [tab rows](tab-rows.md)).
 - The bar with the window buttons that slides over the page rounds what shows of the page card
   under it with the card's radius, and paints the card's outline and shadow there
   (compact-layout.md). So does the toolbar on top when it hides with the sidebar and slides over
   the page (frameless.md).
 
-| Setting | Page card | Floating card | Essentials tile |
+These base radii apply in normal, maximized and fullscreen windows. The last row shows
+Comfortable / Compact where the height limit applies.
+
+| Setting | Page and floating card | Essentials, Round or top toolbar | Essentials, Squircle with sidebar toolbar |
 | --- | --- | --- | --- |
 | 0 | 0 | 0 | 0 |
-| 8 | 4 | 4 | 2 |
-| 12 | 6 | 6 | 3 |
-| 16 | 8 | 8 | 4 |
-| 20 (default) | 12 | 12 | 7 |
-| 24 | 16 | 16 | 9 |
-| 28 | 20 | 20 | 12 |
-| 32 | 24 | 24 | 16 |
-| 40 | 32 | 32 | 23 (Comfortable) / 22 (Compact): half the tile, 1 DIP short of concentric |
+| 8 | 4 | 2 | 3 |
+| 12 | 6 | 3 | 5 |
+| 16 | 9 | 5 | 7 |
+| 20 (default) | 13 | 7 | 10 |
+| 24 | 17 | 9 | 10 |
+| 28 | 21 | 13 | 13 |
+| 32 | 25 | 17 | 17 |
+| 40 | 33 | 23 / 22 | 23 / 22 |
 
-The same in a normal, a maximized and a fullscreen window. The look of the user's reference
-screenshot of 2026-12-14 ("вот как должно быть": card 19, tiles 11) is a setting of 27, between
-the menu's 26 (card 18, tiles 10) and 28 (card 20, tiles 12).
-
-These are the radii asked for. In the Squircle corner style, the default, every corner of these
-radii is superellipse(1.45) with a radius 1.2 times as large, which leaves the edges that far
-from the corner (squircles.md). The page card takes it through a mask on the web view's
-layer, and the floating card, which meets it corner to corner, takes the same shape.
+In Squircle, the default, a full corner uses `superellipse(1.55)` and reaches 1.6 times
+the base radius along the edge. Short rows ease towards round ends ([squircles](squircles.md)).
+The page card takes its shape through a mask on the web view's layer. The floating card
+uses the same shape.
 
 The cards had at least their own radius until 2026-12-12: every setting up to 18 gave the page
 card Helium's 10, and 0 left the "rounded frame" rounded (the user, "почему corner radius 0 все

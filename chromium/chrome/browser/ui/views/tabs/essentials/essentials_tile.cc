@@ -454,17 +454,23 @@ float GetHoverValue(const TabView& tab_view) {
 // loaded.
 void PaintWellOrPlate(gfx::Canvas* canvas,
                       const gfx::RRectF& shape,
+                      const SkPath& fill,
                       bool hibernated,
                       float hover,
                       const TileColors& colors) {
   cc::PaintFlags fill_flags;
   fill_flags.setAntiAlias(true);
-  cc::PaintFlags edge_flags;
-  edge_flags.setAntiAlias(true);
-  edge_flags.setStyle(cc::PaintFlags::kStroke_Style);
-  edge_flags.setStrokeWidth(kHairlineWidth);
-  const SkPath fill = GetPath(shape);
-  const SkPath edge = GetPath(shape, kHairlineWidth / 2);
+  // The tile mask supplies the outside edge for a single tile. Cut
+  // only the inside out of the fill so the mask is applied just once.
+  const auto paint_edge = [&](SkColor color) {
+    gfx::ScopedCanvas scoped_canvas(canvas);
+    canvas->ClipPath(GetPath(shape, kHairlineWidth), true,
+                     SkClipOp::kDifference);
+    cc::PaintFlags edge;
+    edge.setAntiAlias(true);
+    edge.setColor(color);
+    canvas->DrawPath(fill, edge);
+  };
 
   if (hibernated) {
     // The well is the surface, filled so that a tile dragged over another
@@ -475,10 +481,8 @@ void PaintWellOrPlate(gfx::Canvas* canvas,
                                        : kWellHoverAlphaLight)),
         colors));
     canvas->DrawPath(fill, fill_flags);
-    edge_flags.setColor(
-        WithAlpha(colors.foreground, colors.dark ? kWellHairlineAlphaDark
-                                                 : kWellHairlineAlphaLight));
-    canvas->DrawPath(edge, edge_flags);
+    paint_edge(WithAlpha(colors.foreground, colors.dark ? kWellHairlineAlphaDark
+                                                       : kWellHairlineAlphaLight));
     return;
   }
 
@@ -491,16 +495,14 @@ void PaintWellOrPlate(gfx::Canvas* canvas,
 
     // A highlight along the top edge: the plate minus itself moved down.
     gfx::ScopedCanvas scoped_canvas(canvas);
-    const SkPath& plate = fill;
     gfx::RRectF below = shape;
     below.Offset(0, kHairlineWidth);
-    canvas->ClipPath(plate, true);
     canvas->ClipPath(GetPath(below), true, SkClipOp::kDifference);
     cc::PaintFlags highlight_flags;
     highlight_flags.setAntiAlias(true);
     highlight_flags.setColor(
         WithAlpha(SK_ColorWHITE, kPlateHighlightAlphaDark));
-    canvas->DrawPath(plate, highlight_flags);
+    canvas->DrawPath(fill, highlight_flags);
     return;
   }
 
@@ -509,19 +511,19 @@ void PaintWellOrPlate(gfx::Canvas* canvas,
                 std::lerp(kPlateAlphaLight, kPlateHoverAlphaLight, hover)),
       colors));
   canvas->DrawPath(fill, fill_flags);
-  edge_flags.setColor(WithAlpha(SK_ColorBLACK, kPlateEdgeAlphaLight));
-  canvas->DrawPath(edge, edge_flags);
+  paint_edge(WithAlpha(SK_ColorBLACK, kPlateEdgeAlphaLight));
 }
 
 // Paints an inactive tile. Flat, loaded or not, its favicon says whether it
 // is asleep. With the depth effect it is Lumen's well or plate.
 void PaintTileFill(gfx::Canvas* canvas,
                    const gfx::RRectF& shape,
+                   const SkPath& fill,
                    bool hibernated,
                    float hover,
                    const TileColors& colors) {
   if (!UsesFlatTabRows()) {
-    PaintWellOrPlate(canvas, shape, hibernated, hover, colors);
+    PaintWellOrPlate(canvas, shape, fill, hibernated, hover, colors);
     return;
   }
   cc::PaintFlags flags;
@@ -531,20 +533,21 @@ void PaintTileFill(gfx::Canvas* canvas,
                 (colors.dark ? kTileAlphaDark : kTileAlphaLight) +
                     hover * kTileHoverAlpha),
       colors));
-  canvas->DrawPath(GetPath(shape), flags);
+  canvas->DrawPath(fill, flags);
 }
 
 // Paints the active tile tinted by its favicon's colour `tint`, as Zen does.
 // The fill's corners are the tile's less the rim, so the two are concentric.
 void PaintTintedActiveTile(gfx::Canvas* canvas,
                            const gfx::RRectF& shape,
+                           const SkPath& fill,
                            SkColor tint,
                            const TileColors& colors) {
   const bool dark = colors.dark;
   cc::PaintFlags flags;
   flags.setAntiAlias(true);
   flags.setColor(OverSurface(WithAlpha(tint, kTintRimAlpha), colors));
-  canvas->DrawPath(GetPath(shape), flags);
+  canvas->DrawPath(fill, flags);
   flags.setColor(dark ? kTintFillDark : kTintFillLight);
   canvas->DrawPath(GetPath(shape, kTintRimWidth), flags);
 }
@@ -720,7 +723,9 @@ bool PaintEssentialTile(TabView& tab_view, gfx::Canvas* canvas) {
     // is laid out. The clip changes after this paint: a new clip path
     // replaces the tile's mask layer, and the compositor is painting the
     // layers it listed, the old mask among them.
-    if (const SkPath clip = GetPath(shape); tab_view.clip_path() != clip) {
+    const SkPath clip = GetPath(shape);
+    const bool masked = tab_view.clip_path() == clip;
+    if (!masked) {
       base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
           FROM_HERE,
           base::BindOnce(
@@ -733,6 +738,9 @@ bool PaintEssentialTile(TabView& tab_view, gfx::Canvas* canvas) {
               },
               std::make_unique<views::ViewTracker>(&tab_view), clip));
     }
+    // Drawing the same antialiased edge under its mask squares the
+    // coverage. Paint to the bounds once the mask matches the tile.
+    const SkPath fill = masked ? SkPath::Rect(clip.getBounds()) : clip;
     const tabs::TabInterface* const tab = tab_view.GetTabInterface();
     if (tab_view.IsActive() || (tab && tab->IsSelected())) {
       // The active tile tinted by its favicon, else the same fill as the
@@ -742,7 +750,7 @@ bool PaintEssentialTile(TabView& tab_view, gfx::Canvas* canvas) {
               ? controller.GetFaviconLook(*color_provider, colors.dark).tint
               : std::nullopt;
       if (zelium::UsesSidebarSurface(tab_view) && tint) {
-        PaintTintedActiveTile(canvas, shape, *tint, colors);
+        PaintTintedActiveTile(canvas, shape, fill, *tint, colors);
       } else if (zelium::UsesSidebarSurface(tab_view)) {
         zelium::PaintSidebarCard(canvas, shape, *color_provider,
                                  tab_view.IsActive()
@@ -753,7 +761,7 @@ bool PaintEssentialTile(TabView& tab_view, gfx::Canvas* canvas) {
         tab_view.tab_styling()->PaintTab(canvas);
       }
     } else {
-      PaintTileFill(canvas, shape, ShowsHibernated(tab_view),
+      PaintTileFill(canvas, shape, fill, ShowsHibernated(tab_view),
                     GetHoverValue(tab_view), colors);
     }
   }
@@ -858,7 +866,7 @@ bool PaintEssentialSplitTile(SplitTabView& split_view, gfx::Canvas* canvas) {
   }
 
   // Hover is tracked by the split for both of its tiles.
-  PaintTileFill(canvas, shape, hibernated,
+  PaintTileFill(canvas, shape, GetPath(shape), hibernated,
                 GetHoverValue(*tiles.front()),
                 GetTileColors(split_view, *color_provider));
   return true;
