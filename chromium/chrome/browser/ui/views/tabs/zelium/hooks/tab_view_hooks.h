@@ -18,6 +18,7 @@
 
 class PinnedTabContainerView;
 class SplitTabView;
+class TabCloseButton;
 class TabIcon;
 class TabStripModel;
 class TabView;
@@ -101,6 +102,9 @@ void LayOutPinResetButton(const TabView& tab_view,
 void StartTabPress(views::View& tab, const ui::MouseEvent& event);
 void EndTabPress(views::View& tab);
 void CancelTabPress(views::View& tab);
+
+// zelium/tab_row_buttons.h
+void StyleTabRowCloseButton(TabCloseButton& button);
 
 // zelium/tab_style.h
 bool PaintSidebarTab(gfx::Canvas* canvas,

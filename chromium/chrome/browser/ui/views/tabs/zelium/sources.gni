@@ -17,6 +17,7 @@ zelium_tabs_headers = [
   "//chrome/browser/ui/views/tabs/zelium/hooks/tab_view_hooks.h",
   "//chrome/browser/ui/views/tabs/zelium/smooth_wheel_scroll.h",
   "//chrome/browser/ui/views/tabs/zelium/tab_press.h",
+  "//chrome/browser/ui/views/tabs/zelium/tab_row_buttons.h",
   "//chrome/browser/ui/views/tabs/zelium/tab_selection_reset.h",
 ]
 
@@ -39,6 +40,7 @@ zelium_tabs_sources = [
   "//chrome/browser/ui/views/tabs/zelium/strip_motion.cc",
   "//chrome/browser/ui/views/tabs/zelium/strip_motion.h",
   "//chrome/browser/ui/views/tabs/zelium/tab_press.cc",
+  "//chrome/browser/ui/views/tabs/zelium/tab_row_buttons.cc",
   "//chrome/browser/ui/views/tabs/zelium/tab_selection_reset.cc",
   "//chrome/browser/ui/views/tabs/zelium/tab_style.cc",
   "//chrome/browser/ui/views/tabs/zelium/tab_style.h",

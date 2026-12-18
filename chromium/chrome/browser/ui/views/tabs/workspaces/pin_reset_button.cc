@@ -28,6 +28,7 @@
 #include "chrome/browser/ui/tabs/workspaces/workspace_model.h"
 #include "chrome/browser/ui/views/frame/zelium/tab_rows.h"
 #include "chrome/browser/ui/views/tabs/common/tab_view.h"
+#include "chrome/browser/ui/views/tabs/zelium/tab_row_buttons.h"
 #include "chrome/grit/zelium_strings.h"
 #include "components/favicon/core/favicon_service.h"
 #include "components/favicon_base/favicon_types.h"
@@ -90,7 +91,6 @@ constexpr float kSlashAlpha = 0.3f;
 // Zen's "−" (".tab-reset-button"): a 12 DIP line 1.5 DIP thick.
 constexpr float kMinusLength = 12.0f;
 constexpr float kMinusThickness = 1.5f;
-constexpr int kMinusPlateRadius = 6;
 
 // Half the width the tilted slash covers.
 float SlashHalfSpan() {
@@ -212,12 +212,7 @@ class PinUnloadButton : public views::Button {
     const SkColor text = title_->GetEnabledColor();
     cc::PaintFlags flags;
     flags.setAntiAlias(true);
-    if (GetState() == STATE_HOVERED || GetState() == STATE_PRESSED) {
-      flags.setColor(WithAlpha(
-          text, GetState() == STATE_PRESSED ? kPressedAlpha : kHoverAlpha));
-      views::DrawSquircleRect(*canvas, gfx::RectF(GetLocalBounds()),
-                              kMinusPlateRadius, flags);
-    }
+    PaintTabRowButtonPlate(*canvas, *this, text);
     flags.setColor(text);
     const gfx::RectF bounds(GetLocalBounds());
     canvas->DrawRoundRect(
