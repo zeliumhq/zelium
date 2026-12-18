@@ -70,10 +70,10 @@ state.
   (`kZenModeVTSPadding`, 8), with nothing added: the two meet corner to corner under a bar across
   the top, and a floating card rounder than the page card shows the page's corner beside its own
   (tab-rows.md has the history). Its shadow has the same radius.
-- Expanded Essentials tiles, docked or floating, use `card - 8` from 18 DIP up. Below that,
-  both shapes scale by 10/18 with the toolbar on top. With the toolbar in the sidebar,
-  Squircle scales by 3/4 up to 10 DIP. Both stop at half the tile
-  height (`GetEssentialTileExpandedCornerRadius(view)`, [tab rows](tab-rows.md)).
+- Expanded Essentials tiles, docked or floating, are concentric with the floating card 8 DIP
+  inside it: `card - 8` in Round, and in Squircle the squircle that crosses the diagonal 8 DIP
+  from the card's, `card - 7` (`GetConcentricRadius()`). They stop at half the tile height (`GetEssentialTileExpandedCornerRadius(view)`,
+  [tab rows](tab-rows.md)).
 - The bar with the window buttons that slides over the page rounds what shows of the page card
   under it with the card's radius, and paints the card's outline and shadow there
   (compact-layout.md). So does the toolbar on top when it hides with the sidebar and slides over
@@ -82,16 +82,16 @@ state.
 These base radii apply in normal, maximized and fullscreen windows. The last row shows
 Comfortable / Compact where the height limit applies.
 
-| Setting | Page and floating card | Essentials, Round or top toolbar | Essentials, Squircle with sidebar toolbar |
+| Setting | Page and floating card | Essentials, Round | Essentials, Squircle |
 | --- | --- | --- | --- |
 | 0 | 0 | 0 | 0 |
-| 8 | 4 | 2 | 3 |
-| 12 | 6 | 3 | 5 |
-| 16 | 9 | 5 | 7 |
-| 20 (default) | 13 | 7 | 10 |
+| 8 | 4 | 0 | 0 |
+| 12 | 6 | 0 | 0 |
+| 16 | 9 | 1 | 2 |
+| 20 (default) | 13 | 5 | 6 |
 | 24 | 17 | 9 | 10 |
-| 28 | 21 | 13 | 13 |
-| 32 | 25 | 17 | 17 |
+| 28 | 21 | 13 | 14 |
+| 32 | 25 | 17 | 18 |
 | 40 | 33 | 23 / 22 | 23 / 22 |
 
 In Squircle, the default, a full corner uses `superellipse(1.55)` and reaches 1.6 times

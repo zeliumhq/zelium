@@ -75,15 +75,18 @@ circular. Otherwise, for a requested radius `r` and half the shorter side `m`:
   linearly to 1 at `r / m = 1` (`kRoundShare`). A parameter within 0.01 of 1 uses the
   rounded rectangle fast path. The reach stays independent of that interpolation so the
   corners of a 36 DIP tab with radius 11 reach 17.6 DIP along each edge.
-- Expanded Essentials have their own base radius in `GetTileRadius()`. The default frame
-  gives them 7 DIP with the toolbar on top or in Round, and 10 DIP with the toolbar
-  in the sidebar in Squircle. See [tab rows](tab-rows.md).
+- Expanded Essentials have their own base radius in `GetTileRadius()`, concentric with the
+  floating card 8 DIP inside it (`zelium::GetConcentricRadius()`). The default frame gives them 6
+  DIP in Squircle and 5 DIP in Round. See [tab rows](tab-rows.md).
 
 `Inset()`, `Offset()` and `Scale()` keep each corner's kind, so a hairline inside a card and a card
 drawn in pixels stay concentric with the card. `Concentric(rect, outer_radius, gap)` gives the
 shape of something `gap` inside a card with corners of `outer_radius`. With circles that is the
 radius `outer_radius - gap`. A squircle's corners are larger than their radius says, so the ones
-inside it have to be as much larger: Concentric() makes the outer shape and insets it.
+inside it have to be as much larger: Concentric() makes the outer shape and insets it. That keeps
+the gap along the edges, but the inset squircle crosses the diagonal 1.12 times the gap from the
+outer one. `zelium::GetConcentricRadius()` gives the radius whose squircle crosses it at the gap,
+for the Essentials tiles in the floating card.
 
 `DrawSquircleRect()`, `CreateSquircleBackground()` and `CreateSquircleBorder()` replace
 `DrawRoundRect()`, `CreateRoundedRectBackground()` and `CreateRoundedRectBorder()`. A shape whose

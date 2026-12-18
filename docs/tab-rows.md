@@ -167,17 +167,22 @@ The strip and its tiles follow the window corner setting.
 
 - The floating card has the page card's radius (`window-corners.md`), including when the sidebar
   is hidden or compact. The inset is 7 DIP, giving a 13 DIP card at the default 20 DIP.
-- For an expanded Essentials tile, `GetEssentialTileExpandedCornerRadius(view)` uses `card - 8`
-  once the card radius reaches 18 DIP. Below that, the top toolbar layout uses
-  `round(card * 10 / 18)` for both shapes, even when the toolbar slides out of view. With the
-  toolbar in the sidebar, Squircle uses `min(10, round(card * 3 / 4))` and Round keeps the
-  top toolbar formula.
-  Both go to zero at zero and are capped at half the tile height. The radius is the same
-  docked and floating. `TabRowStyleWatcher` repaints tiles when `kZeliumWindowCornerRadius`
-  or `kToolbarOnTopPref` changes, even with `rounded_frame` off. Without the sidebar surface the style supplies
-  11 or 12 DIP.
-- A tile in one of the card's corners would take, at that corner alone, the card's radius less
-  its inset, `max(dx, dy)` from the card's edges, up to half the tile's side, but never less than
+- An expanded Essentials tile is concentric with the floating card's corner, into which the first
+  tile sits 8 DIP from both edges (`GetEssentialTileExpandedCornerRadius(view)`,
+  `zelium::GetConcentricRadius()`): the gap between the two is as wide around the corner as along
+  the edges. In Round that is `card - 8`. A squircle's corner is no offset of another squircle, so
+  in Squircle the tile takes the squircle that crosses the diagonal 8 DIP from the card's, which
+  keeps the gap within 0.2 DIP of 8 along the whole corner: `card - 7`, 6 DIP in the default 13 DIP
+  card, where Round gives 5. The reach less the gap, `card - 5`, left the gap 0.9 DIP wider on the
+  diagonal, and the 7 DIP of the scaled formula before it 0.45 DIP wider (the user, 2026-12-18,
+  "разве не кривой радиус у essentials? concentric надо"). A tile corner that comes out under 6 DIP
+  is the circle that crosses the diagonal there, at most 5 DIP. The radius goes to 0 with the card
+  and stops at half the tile's height, and it is the same docked and floating, with the toolbar on
+  top or in the sidebar. `TabRowStyleWatcher` repaints tiles when `kZeliumWindowCornerRadius`
+  changes, even with `rounded_frame` off. Without the sidebar surface the style supplies 11 or 12
+  DIP.
+- A tile in one of the card's corners would take, at that corner alone, the radius concentric with
+  the card's for its inset, `max(dx, dy)` from the card's edges (`GetConcentricRadius()`), up to half the tile's side, but never less than
   its own radius (`zelium::GetCornersInStrip()`): one corner squarer than the other three looks
   chipped. An expanded tile's own radius is already that, so it applies to the icon-only strip's
   smaller tiles in a card with a large radius. The tile clips itself with that shape, worked out

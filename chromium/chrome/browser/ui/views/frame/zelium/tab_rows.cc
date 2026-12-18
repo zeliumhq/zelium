@@ -13,6 +13,7 @@
 #include "base/functional/bind.h"
 #include "base/memory/raw_ref.h"
 #include "base/memory/weak_ptr.h"
+#include "base/numerics/safe_conversions.h"
 #include "base/scoped_observation.h"
 #include "base/task/sequenced_task_runner.h"
 #include "chrome/browser/profiles/profile.h"
@@ -23,7 +24,6 @@
 #include "chrome/browser/ui/views/frame/zelium/glass_material.h"
 #include "chrome/browser/ui/views/frame/zelium/sidebar_metrics.h"
 #include "chrome/browser/ui/views/frame/zelium/sidebar_surface.h"
-#include "chrome/browser/ui/views/frame/zelium/toolbar_place.h"
 #include "chrome/browser/ui/views/frame/zelium/window_corners.h"
 #include "chrome/browser/ui/views/tabs/tab/tab_title.h"
 #include "chrome/browser/ui/views/tabs/vertical/vertical_new_tab_button.h"
@@ -46,7 +46,6 @@
 #include "ui/views/view_observer.h"
 #include "ui/views/view_utils.h"
 #include "ui/views/widget/widget.h"
-#include "ui/views/zelium_squircle.h"
 
 namespace zelium {
 
@@ -154,32 +153,19 @@ void RestyleTree(views::View& view) {
   view.InvalidateLayout();
 }
 
-// Keep the tile smaller than its surrounding card. The same radius
-// feeds the fill, mask, focus ring and drop slot, docked or floating.
+// The radius of an expanded tile in the window of `browser_view`, concentric
+// with the floating card's corner, into which the first tile sits
+// kSidebarEdgeInset from both edges (GetConcentricRadius()). The same docked
+// as floating, and no more than half the tile's height, so the fill, mask,
+// focus ring and drop slot all take it as it is.
 int GetTileRadius(const BrowserView* browser_view) {
   const TabRowMetrics& metrics = GetMetrics();
-  int radius = metrics.tile_corner_radius;
-  if (UsesSidebarSurface(browser_view)) {
-    const int card = GetFloatingSidebarCornerRadius(browser_view);
-    // At 18 DIP and above the 8 DIP inset leaves a full 10 DIP corner.
-    // The top toolbar leaves the tiles at the top of the strip. Keep
-    // their frame-relative radius even when the toolbar is hidden or the
-    // strip floats. Only a toolbar in the sidebar leaves room above the
-    // tiles for the larger squircle corners.
-    constexpr int kConcentricKnee = 18;
-    constexpr int kKneeTileRadius = kConcentricKnee - kSidebarEdgeInset;
-    if (card <= 0) {
-      radius = 0;
-    } else if (card >= kConcentricKnee) {
-      radius = card - kSidebarEdgeInset;
-    } else if (views::SquircleRect::UsesSquircles() &&
-               !browser_view->GetProfile()->GetPrefs()->GetBoolean(
-                   kToolbarOnTopPref)) {
-      radius = std::min(kKneeTileRadius, (3 * card + 2) / 4);
-    } else {
-      radius = (card * kKneeTileRadius + kConcentricKnee / 2) / kConcentricKnee;
-    }
-  }
+  const int radius =
+      UsesSidebarSurface(browser_view)
+          ? base::ClampRound(GetConcentricRadius(
+                GetFloatingSidebarCornerRadius(browser_view),
+                kSidebarEdgeInset))
+          : metrics.tile_corner_radius;
   return std::min(radius, metrics.tile_height / 2);
 }
 
@@ -207,8 +193,8 @@ class TabRowStyleWatcher : public views::ViewObserver {
                             base::Unretained(this)));
     // A tile in a corner of the window follows the pref even when the
     // tiles' own radius doesn't change with it, capped (GetCornersInStrip()).
-    pref_registrar_.AddMultiple(
-        {prefs::kZeliumWindowCornerRadius, kToolbarOnTopPref},
+    pref_registrar_.Add(
+        prefs::kZeliumWindowCornerRadius,
         base::BindRepeating(&TabRowStyleWatcher::ScheduleCornersRepaint,
                             base::Unretained(this)));
     view_observation_.Observe(&browser_view);
