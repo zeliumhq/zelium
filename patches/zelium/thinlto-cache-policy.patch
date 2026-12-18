@@ -1,0 +1,20 @@
+--- a/build/config/compiler/BUILD.gn
++++ b/build/config/compiler/BUILD.gn
+@@ -775,10 +775,14 @@
+     ]
+ 
+     if (thin_lto_enable_cache) {
+-      # Limit the size of the ThinLTO cache to the lesser of 10% of
+-      # available disk space, 40GB and 100000 files.
++      # zelium: limit the size of the ThinLTO cache to the lesser of half the
++      # available disk space, 40GB and a million files. The programs that an
++      # official build links share this cache and write more than 100000
++      # entries together; at 100000 files, the links that ended first pruned
++      # the entries, restored from the last build, that later links had yet
++      # to read.
+       cache_policy =
+-          "cache_size=10%:cache_size_bytes=40g:cache_size_files=100000"
++          "cache_size=50%:cache_size_bytes=40g:cache_size_files=1000000"
+       cache_dir = rebase_path("$root_out_dir/thinlto-cache", root_build_dir)
+       if (is_win) {
+         ldflags += [
