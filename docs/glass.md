@@ -11,8 +11,9 @@ compositor's blur), `chromium/ui/views/controls/menu/zelium_menu_glass.{h,cc}` (
 What floats over the page can be frosted glass instead of an opaque card: the page under it shows
 through, blurred and a little more vivid, with the surface's colour over it as a tint. It is the
 look of Arc's sidebar, from `design/glass-playground.html`, without its liquid refraction. The
-setting "Frosted glass" (Settings > Appearance > Layout > Window) turns it on and off, at once. It
-defaults to Arc frost, with "Window background" set to Blurred.
+toggle "Frosted glass" (Settings > Appearance > Layout > Window) turns it on and off, at once. It
+is on by default, and has one look. "Window background" below it sets the window's own glass,
+whether the toggle is on or not.
 
 ## What is glass
 
@@ -21,7 +22,7 @@ defaults to Arc frost, with "Window background" set to Blurred.
 - The powerbar's panel (powerbar.md).
 - The Ctrl+Tab preview (tab-cycling.md).
 
-- With a translucent window background on Wayland: the window
+- With a translucent window background on Wayland, whether "Frosted glass" is on or not: the window
   itself, the docked sidebar, the toolbar and the room around the page (below, "The window as
   glass"), and the bars that slide over the page there.
 - Where the compositor can blur behind a popup: the menus, the page's context menu and every other
@@ -45,7 +46,7 @@ Two parts, one in the compositor and one painted:
    glass.patch anti-aliases any bounds that are not a rect, as `SoftwareRenderer` always does.
 2. The view paints the glass over that (`PaintFrostedSurface()`):
    - the tint: the surface's colour, `kColorZeliumSidebar` for the sidebar and
-     `kColorOmniboxResultsBackground` for the powerbar and the preview, at the preset's alpha;
+     `kColorOmniboxResultsBackground` for the powerbar and the preview, at the glass's alpha;
    - the sheen: white from the top left corner, fading out 40% of the way along a 150° diagonal,
      as CSS's `linear-gradient(150deg, white, transparent 40%)`. Over dark glass that is 3.5% white,
      about eight levels spread over hundreds of pixels, and painted plain it came out as hard
@@ -87,15 +88,15 @@ under the card (floating_strip_shadow.cc) whose nine-patch is already empty unde
 `CustomCornersBackground::Paint()` paints the glass in place of the card's fill and outline while
 the card is glass (`PaintFrostedBackground()`): the hairline and the rim replace the outline.
 
-## Presets
+## The look
 
-`zelium.glass_preset`, the values of `zelium::GlassPreset`:
+| Blur (sigma, DIP) | Saturation | Tint, light / dark | Highlight |
+| --- | --- | --- | --- |
+| 40 | 1.3 | 72% / 76% | 0.25 |
 
-| Preset | Value | Blur (sigma, DIP) | Saturation | Tint, light / dark | Highlight |
-| --- | --- | --- | --- | --- | --- |
-| Arc frost (default) | 0 | 30 | 1.4 | 55% / 60% | 0.35 |
-| Subtle | 1 | 16 | 1.6 | 40% / 48% | 0.55 |
-| Heavy | 2 | 40 | 1.3 | 72% / 76% | 0.25 |
+Until 2026-12-18 these were the "Heavy" of three presets (`zelium.glass_preset`), beside "Arc
+frost" (30, 1.4, 55% / 60%, 0.35) and "Subtle" (16, 1.6, 40% / 48%, 0.55). The owner kept Heavy
+alone, and the pref is gone: a profile that still has it ignores it.
 
 A dark surface gets a little more tint, so light text keeps its contrast over a light page. The
 highlight is the playground's: the sheen is 18% of it over a light surface and 10% over a dark
@@ -109,10 +110,10 @@ Otherwise it is 1.
 ### The blur is CSS's
 
 `Layer::SetBackgroundBlur()` takes the Gaussian's sigma in DIP, as CSS's `blur()` takes its
-standard deviation, and the presets give the playground's numbers unchanged. Measured on
+standard deviation, and the glass gives the playground's numbers unchanged. Measured on
 2026-12-17 and 2026-12-18 on the test VM (software compositing, no GPU), with a page that has a
-CSS card of `backdrop-filter: blur(30px) saturate(1.4)` beside the floating sidebar card at Arc
-frost, over the same coloured stripes:
+CSS card of `backdrop-filter: blur(30px) saturate(1.4)` beside the floating sidebar card at the
+then Arc frost preset, over the same coloured stripes:
 
 - a Gaussian fitted to the blurred edges of the stripes gives the same width under both cards
   (43.5 and 44 px for the red channel);
@@ -120,7 +121,7 @@ frost, over the same coloured stripes:
 - near the card's own edge the CSS card's profile flattens and the layer's goes on falling: CSS
   mirrors the backdrop at the element's edge.
 
-So the presets are not scaled. A sharp step seen at a page element's right edge under the card
+So the numbers are not scaled. A sharp step seen at a page element's right edge under the card
 in an earlier capture did not show again with the card at rest. Under KWin the card's left and
 bottom edges blur in the window's light margin beside the page, which is what glass over that
 margin looks like.
@@ -130,24 +131,24 @@ margin looks like.
 The powerbar's list is read for a while, as Arc's command bar is, so its card has more of its
 colour than the sidebar's: `MakeGlassDense()` adds 13 points of tint over a light surface and 14
 over a dark one, to at most 92% (`PowerbarPanel::UpdateGlass()`). The blur, the saturation and
-the highlight stay the preset's.
+the highlight stay the glass's.
 
 ## The prefs and the setting
 
 | Pref | Type | Default |
 | --- | --- | --- |
 | `zelium.glass_enabled` | bool | true |
-| `zelium.glass_preset` | int | 0 (Arc frost) |
 | `zelium.glass_low_gpu` | bool | false |
-| `zelium.glass_window` | bool | true (counts only with `glass_enabled`) |
-| `zelium.glass_window_blur` | int | 0 (Blurred), 1 (Transparent), 2 (Blurred with KWin correction) |
+| `zelium.glass_window` | bool | true (whatever `glass_enabled` is) |
+| `zelium.glass_window_blur` | int | 0 (Blurred), 1 (Transparent); any other value, as the old 2 of "Blurred (KWin)", counts as 0 |
 | `zelium.glass_window_opacity` | int | 85 (the tint's opacity in percent, 25 to 100) |
 
 They are registered with the tab strip's prefs (`tab_strip_prefs.h`) and allowed in Settings
-(`zelium_prefs.h`). In Settings > Appearance > Window, the Frosted glass and Window
-background groups use native radios (`settings-pref-segments`). Off and Solid change only the
-existing enable prefs. Selecting a style sets its numeric pref before enabling it. This keeps
-old profiles working and leaves the opacity unchanged when switching backgrounds.
+(`zelium_prefs.h`). In Settings > Appearance > Window, "Frosted glass" is a toggle and "Reduced
+blur quality" shows under it while it is on. "Window background" is a row of its own with native
+radios (`settings-pref-segments`): Solid turns `zelium.glass_window` off, Transparent and Blurred
+set `zelium.glass_window_blur` before they turn it on. "Window opacity" shows under it unless it
+is Solid.
 
 `WatchGlassMaterial()` gives each browser window a watcher (`browser_view_parts.cc`, next to the
 corner style's). When a pref changes it keeps the new material and calls `Widget::ThemeChanged()`:
@@ -335,8 +336,10 @@ components.
 
 ## The window as glass
 
-On Wayland, a browser with Frosted glass and the sidebar surface can show the desktop
-through the sidebar, toolbar and margins around the page. Pages stay opaque. Fullscreen,
+On Wayland, a browser with the sidebar surface can show the desktop through the sidebar, toolbar
+and margins around the page, whether "Frosted glass" is on or not. Pages stay opaque. The bars
+that slide over the page there frost it with the glass's look either way
+(`GetWindowBarGlassLook()`). Fullscreen,
 X11 and other platforms keep the solid window. Each profile chooses a window background.
 
 - **Solid** turns off `zelium.glass_window`.
@@ -345,12 +348,15 @@ X11 and other platforms keep the solid window. Each profile chooses a window bac
 - **Blurred** requests blur in surface coordinates. It needs the compositor's
   `ext_background_effect_manager_v1` blur capability, Hyprland's own blur or the test switch
   `--zelium-force-window-glass`. Without these the background stays solid.
-- **Blurred (KWin)** uses the same region relative to the visible frame. Some effects interpret
-  surface coordinates this way, shifting the blur right and down by the client shadow insets.
-  Subtract the restored clip origin in DIP before scaling, only for the blur. Maximized
-  windows have no offset. The upstream fix for [KDE 529559](https://bugs.kde.org/show_bug.cgi?id=529559)
-  is scheduled for KWin 6.8.5. Better Blur DX 2.6.0 has its own mapping. Use Blurred on
-  compositors that already account for the shadow.
+
+On KDE Plasma (`base::nix::GetDesktopEnvironment()` says KDE 5 or 6), Blurred gives the blur region
+relative to the visible frame instead of the surface (`IsKWin()` in `window_glass.cc`). KWin's blur
+effect ([KDE 529559](https://bugs.kde.org/show_bug.cgi?id=529559)) and Better Blur DX read surface
+coordinates this way, which shifts the blur right and down by the client shadow's insets. The
+restored clip's origin in DIP is subtracted before scaling, for the blur alone. Maximized windows
+have no offset. Until 2026-12-18 this was a third choice, "Blurred (KWin)"; nobody on KWin wants the
+plain one now. The upstream fix is scheduled for KWin 6.8.5, and then KWin from that version on
+needs the plain region again.
 
 ### The protocol (`wayland-blur`)
 
@@ -476,12 +482,12 @@ follow the corners and no shadow is painted inside the window.
 ### Window opacity
 
 "Window opacity" (`zelium.glass_window_opacity`), a slider under "Window background", sets the
-opacity of the window's tint, from 25% to 100% in steps of 5 (`GetWindowGlassLook()`), whatever the
-glass style is. 100 is a solid window. The default is 85: at the presets' 40% to 76% the desktop
+opacity of the window's tint, from 25% to 100% in steps of 1 (`GetWindowGlassLook()`). 100 is a
+solid window. The default is 85: at the old presets' 40% to 76% the desktop
 showed through more than the owner wanted of a window. A value outside the range counts as the
 nearest end. Only the frame's tint takes it.
 The floating sidebar card, the powerbar, the Ctrl+Tab preview and the bars that frost the page
-under them keep the preset's tint: they lie over a page, which can be as light or as busy as
+under them keep the glass's own tint: they lie over a page, which can be as light or as busy as
 anything.
 
 The lower end keeps the sidebar's text readable over a desktop of middling brightness. Over a
@@ -490,7 +496,12 @@ the sidebar at about 3.7:1 and 4.6:1 against it, and 25% gives a little more. A 
 the dark theme's text clearer, a lighter one the light theme's.
 
 The slider (`settings-slider`) sets the pref at each step as it is dragged, and the frame takes
-each value as the other prefs of the glass do (below).
+each value as the other prefs of the glass do (below). Each of its 76 stops is a `SliderTick`
+labelled with its percent, which `cr-slider` shows over the knob while the pointer is on the
+slider or drags it. With plain numbers as ticks that label was empty, and zelium's padding drew
+it as a small blank box over the knob. The label is styled after Sonora's volume bubble
+(webui-design.patch): a popover with a hairline border, 18 px above the track's middle, which
+leaves 10 px of air over the knob, and no fade.
 
 ### Live
 
@@ -504,7 +515,7 @@ colours too and the frame repaints. Nothing changes in a `Layout()` but the regi
 ### Known limits
 
 - How strongly the desktop is blurred is the compositor's (KWin: System Settings > Desktop
-  Effects > Blur); the presets set the tint, and "Reduced blur quality" only the bars' and cards'
+  Effects > Blur); the glass sets the tint, and "Reduced blur quality" only the bars' and cards'
   own blur.
 - `BrowserView::FrameColorsChanged()` gives the widget the sidebar's colour for what shows before
   the views paint. On Linux `DesktopWindowTreeHostPlatform::SetBackgroundColor()` does nothing, so
@@ -522,8 +533,8 @@ test VM has no `ext-background-effect`: there `--zelium-force-window-glass` show
 translucent without a blur, which is enough for the painting and the regions.
 
 To check the KWin correction, compare the `wl_region.add` requests for the region passed
-to `set_blur_region` with `xdg_surface.set_window_geometry` at 100%. The Blurred (KWin)
-rectangles should match Blurred with the geometry origin subtracted, e.g. (16, 10) for
+to `set_blur_region` with `xdg_surface.set_window_geometry` at 100%. On KDE the rectangles
+should be those of another compositor with the geometry origin subtracted, e.g. (16, 10) for
 a restored window with the standard shadow and (0, 0) when maximized. Page opacity hints
 must match in both captures. Switching to Transparent clears the request with a null
 region. Starting in Transparent needs no effect object for the window.

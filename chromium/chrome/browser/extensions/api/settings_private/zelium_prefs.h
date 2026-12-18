@@ -29,7 +29,6 @@ inline void AllowlistSettingsPrefs(
   allowlist[prefs::kZeliumWindowCornerRadius] = PrefType::kNumber;
   allowlist[kCornerStylePref] = PrefType::kNumber;
   allowlist[kGlassEnabledPref] = PrefType::kBoolean;
-  allowlist[kGlassPresetPref] = PrefType::kNumber;
   allowlist[kGlassLowGpuPref] = PrefType::kBoolean;
   allowlist[kGlassWindowPref] = PrefType::kBoolean;
   allowlist[kGlassWindowBlurPref] = PrefType::kNumber;

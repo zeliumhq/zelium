@@ -44,8 +44,8 @@ class View;
 // docs/glass.md.
 namespace zelium {
 
-// How frosted glass looks over one surface: from the window's preset, and
-// lighter or darker as the surface is.
+// How frosted glass looks over one surface, lighter or darker as the surface
+// is.
 struct GlassLook {
   // The page under the glass is blurred by a Gaussian of this sigma, in DIP,
   // as CSS's blur() does.
@@ -82,8 +82,8 @@ struct GlassLook {
 void WatchGlassMaterial(BrowserView& browser_view);
 
 // Whether the profile of `browser_view` wants the window itself to be glass
-// (kGlassEnabledPref and kGlassWindowPref). Whether it is depends on more,
-// see IsWindowGlass() in window_glass.h.
+// (kGlassWindowPref), whatever kGlassEnabledPref is. Whether it is depends on
+// more, see IsWindowGlass() in window_glass.h.
 bool WantsWindowGlass(const BrowserView& browser_view);
 
 // How the compositor should blur the desktop behind a translucent window.
@@ -96,9 +96,17 @@ WindowBlur GetWindowBlur(const BrowserView& browser_view);
 std::optional<GlassLook> GetGlassLook(const views::View& view,
                                       SkColor surface);
 
+// The look of a bar of a window that is glass itself where the bar lies over
+// the page, as the top bar sliding in does, for a surface of `surface`: the
+// look GetGlassLook() gives, but while the window wants glass
+// (WantsWindowGlass()), whether what floats over the page is glass or not.
+std::optional<GlassLook> GetWindowBarGlassLook(const views::View& view,
+                                               SkColor surface);
+
 // The look of the glass of the window `view` is in, over the desktop, for a
-// surface of `surface`: GetGlassLook() with the tint at the opacity that
-// kGlassWindowOpacityPref asks for. None as GetGlassLook() gives none.
+// surface of `surface`: GetWindowBarGlassLook() with the tint at the opacity
+// that kGlassWindowOpacityPref asks for. None while the window wants no
+// glass.
 std::optional<GlassLook> GetWindowGlassLook(const views::View& view,
                                             SkColor surface);
 

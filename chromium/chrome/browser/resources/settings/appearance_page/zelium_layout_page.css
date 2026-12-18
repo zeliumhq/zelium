@@ -165,3 +165,9 @@
   max-width: 100%;
   padding-block: 7px;
 }
+
+/* Room over the opacity slider for its value bubble, which stands 18 px
+ * above the track's middle, so it clears the row above. */
+#glassWindowOpacity {
+  margin-top: 18px;
+}

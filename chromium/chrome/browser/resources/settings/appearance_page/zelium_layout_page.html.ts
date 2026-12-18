@@ -193,50 +193,43 @@ export function getHtml(this: ZeliumLayoutPageElement) {
         .options="${this.cornerStyleOptions_}">
     </settings-pref-segments>
   </div>
-  <div class="cr-row" id="glassPresetRow">
-    <div class="flex cr-padded-text">
-      <div>$i18n{zeliumGlass}</div>
-      <div class="cr-secondary-text">$i18n{zeliumGlassDescription}</div>
-    </div>
-    <settings-pref-segments id="glassPreset" label="$i18n{zeliumGlass}"
-        pref-key="zelium.glass_preset"
-        .options="${this.glassPresetOptions_}"
-        .enabledPref="${this.glassEnabledPref_}">
-    </settings-pref-segments>
-  </div>
+  <settings-toggle-button class="hr" id="glassEnabled"
+      pref-key="zelium.glass_enabled" label="$i18n{zeliumGlass}"
+      sub-label="$i18n{zeliumGlassDescription}">
+  </settings-toggle-button>
   ${this.glassEnabledPref_?.value ? html`
-    <div class="cr-row continuation" id="glassWindowRow">
-      <div class="flex cr-padded-text">
-        <div>$i18n{zeliumGlassWindow}</div>
-        <div class="cr-secondary-text">$i18n{zeliumGlassWindowDescription}</div>
-      </div>
-      <settings-pref-segments id="glassWindow" label="$i18n{zeliumGlassWindow}"
-          pref-key="zelium.glass_window_blur"
-          .options="${this.glassWindowBlurOptions_}"
-          .enabledPref="${this.glassWindowPref_}">
-      </settings-pref-segments>
-    </div>
-    ${this.glassWindowPref_?.value ? html`
-      <div class="cr-row continuation" id="glassWindowOpacityRow">
-        <div class="flex cr-padded-text">
-          <div>$i18n{zeliumGlassWindowOpacity}</div>
-          <div class="cr-secondary-text">
-            $i18n{zeliumGlassWindowOpacityDescription}
-          </div>
-        </div>
-        <settings-slider id="glassWindowOpacity"
-            pref-key="zelium.glass_window_opacity"
-            .ticks="${this.glassWindowOpacityTicks_}"
-            label-aria="$i18n{zeliumGlassWindowOpacity}"
-            label-min="$i18n{zeliumGlassWindowOpacityClear}"
-            label-max="$i18n{zeliumGlassWindowOpacityTinted}">
-        </settings-slider>
-      </div>
-    ` : ''}
     <settings-toggle-button class="continuation" id="glassLowGpu"
         pref-key="zelium.glass_low_gpu" label="$i18n{zeliumGlassLowGpu}"
         sub-label="$i18n{zeliumGlassLowGpuDescription}">
     </settings-toggle-button>
+  ` : ''}
+  <div class="cr-row" id="glassWindowRow">
+    <div class="flex cr-padded-text">
+      <div>$i18n{zeliumGlassWindow}</div>
+      <div class="cr-secondary-text">$i18n{zeliumGlassWindowDescription}</div>
+    </div>
+    <settings-pref-segments id="glassWindow" label="$i18n{zeliumGlassWindow}"
+        pref-key="zelium.glass_window_blur"
+        .options="${this.glassWindowBlurOptions_}"
+        .enabledPref="${this.glassWindowPref_}">
+    </settings-pref-segments>
+  </div>
+  ${this.glassWindowPref_?.value ? html`
+    <div class="cr-row continuation" id="glassWindowOpacityRow">
+      <div class="flex cr-padded-text">
+        <div>$i18n{zeliumGlassWindowOpacity}</div>
+        <div class="cr-secondary-text">
+          $i18n{zeliumGlassWindowOpacityDescription}
+        </div>
+      </div>
+      <settings-slider id="glassWindowOpacity"
+          pref-key="zelium.glass_window_opacity"
+          .ticks="${this.glassWindowOpacityTicks_}"
+          label-aria="$i18n{zeliumGlassWindowOpacity}"
+          label-min="$i18n{zeliumGlassWindowOpacityClear}"
+          label-max="$i18n{zeliumGlassWindowOpacityTinted}">
+      </settings-slider>
+    </div>
   ` : ''}
   <slot name="window"></slot>
 </settings-section>

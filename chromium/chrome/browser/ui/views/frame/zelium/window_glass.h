@@ -26,8 +26,8 @@ namespace views {
 class View;
 }  // namespace views
 
-// zelium: with frosted glass on and a translucent window (kGlassWindowPref),
-// a browser window with the sidebar surface (sidebar_surface.h) is glass
+// zelium: with a translucent window (kGlassWindowPref), whether frosted glass
+// is on or not, a browser window with the sidebar surface (sidebar_surface.h) is glass
 // itself on Wayland. The blurred modes rely on compositor support through
 // ext-background-effect-v1 (KDE Plasma 6.x), or Hyprland, which blurs
 // translucent windows of its own accord. The window is translucent all over
@@ -50,7 +50,7 @@ inline constexpr char kForceWindowGlassSwitch[] = "zelium-force-window-glass";
 
 // Whether the window of `browser_view`, or the one `view` is in, is glass
 // now: the platform supports the mode, it is not fullscreen, its profile
-// wants it (kGlassEnabledPref and kGlassWindowPref) and it has the sidebar
+// wants it (kGlassWindowPref) and it has the sidebar
 // surface. Follows the prefs and the surface at once, as IsOnFrostedGlass()
 // does. False for null and for views outside a browser window.
 bool IsWindowGlass(const BrowserView* browser_view);
@@ -92,8 +92,8 @@ void UpdateWindowGlassCorners(BrowserView* browser_view,
 
 // For OpaqueBrowserFrameView::OnPaint(): paints the glass of the window of
 // `frame` in `shape`, the frame's restored clip region or its bounds: the
-// sidebar surface's colour as the tint of the glass's preset at the window's
-// opacity (GetWindowGlassLook()), over what the compositor blurred. Returns
+// sidebar surface's colour as the glass's tint at the window's opacity
+// (GetWindowGlassLook()), over what the compositor blurred. Returns
 // whether the window is glass; paints nothing and returns false otherwise.
 bool PaintWindowGlass(gfx::Canvas& canvas,
                       const views::View& frame,

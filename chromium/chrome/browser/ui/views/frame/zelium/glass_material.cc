@@ -86,10 +86,11 @@ namespace {
 
 // What the prefs of a window's profile say (glass_prefs.h).
 struct GlassMaterial {
+  // What floats over the page is glass.
   bool enabled = true;
-  GlassPreset preset = GlassPreset::kArcFrost;
   bool low_gpu = false;
-  // The window itself is glass too, where it can be (window_glass.h).
+  // The window itself is glass, where it can be (window_glass.h), whether
+  // `enabled` is or not.
   bool window = true;
   WindowBlur window_blur = WindowBlur::kStandard;
   // The opacity of the window's tint, in percent.
@@ -101,23 +102,11 @@ struct GlassMaterial {
 GlassMaterial ReadGlassMaterial(const PrefService& prefs) {
   GlassMaterial material;
   material.enabled = prefs.GetBoolean(kGlassEnabledPref);
-  switch (prefs.GetInteger(kGlassPresetPref)) {
-    case static_cast<int>(GlassPreset::kSubtle):
-      material.preset = GlassPreset::kSubtle;
-      break;
-    case static_cast<int>(GlassPreset::kHeavy):
-      material.preset = GlassPreset::kHeavy;
-      break;
-    default:
-      material.preset = GlassPreset::kArcFrost;
-      break;
-  }
   material.low_gpu = prefs.GetBoolean(kGlassLowGpuPref);
   material.window = prefs.GetBoolean(kGlassWindowPref);
   const int blur = prefs.GetInteger(kGlassWindowBlurPref);
-  if (blur == static_cast<int>(WindowBlur::kOff) ||
-      blur == static_cast<int>(WindowBlur::kKWin)) {
-    material.window_blur = static_cast<WindowBlur>(blur);
+  if (blur == static_cast<int>(WindowBlur::kOff)) {
+    material.window_blur = WindowBlur::kOff;
   }
   material.window_opacity =
       std::clamp(prefs.GetInteger(kGlassWindowOpacityPref),
@@ -125,37 +114,19 @@ GlassMaterial ReadGlassMaterial(const PrefService& prefs) {
   return material;
 }
 
-// A preset, in the terms of design/glass-playground.html: the blur in DIP,
+// The glass, in the terms of design/glass-playground.html: the blur in DIP,
 // the saturation, the tint's opacity over a light and over a dark surface,
-// and the highlight, which the sheen and the rim are shares of.
-struct GlassPresetValues {
+// and the highlight, which the sheen and the rim are shares of. Little more
+// than the page's colours shows through. A dark surface gets a little more
+// tint, so light text keeps its contrast over a light page.
+struct GlassValues {
   float blur_sigma;
   float saturation;
   float tint_light;
   float tint_dark;
   float highlight;
 };
-
-// The playground's "frost": Arc's sidebar. A dark surface gets a little more
-// tint, so light text keeps its contrast over a light page.
-constexpr GlassPresetValues kArcFrostValues = {30.0f, 1.4f, 0.55f, 0.60f,
-                                               0.35f};
-// More of the page: less blur and tint, more highlight, between the
-// playground's "subtle" and "frost" so text stays readable on a busy page.
-constexpr GlassPresetValues kSubtleValues = {16.0f, 1.6f, 0.40f, 0.48f, 0.55f};
-// Less of the page: little more than its colours shows through.
-constexpr GlassPresetValues kHeavyValues = {40.0f, 1.3f, 0.72f, 0.76f, 0.25f};
-
-const GlassPresetValues& GetPresetValues(GlassPreset preset) {
-  switch (preset) {
-    case GlassPreset::kArcFrost:
-      return kArcFrostValues;
-    case GlassPreset::kSubtle:
-      return kSubtleValues;
-    case GlassPreset::kHeavy:
-      return kHeavyValues;
-  }
-}
+constexpr GlassValues kGlassValues = {40.0f, 1.3f, 0.72f, 0.76f, 0.25f};
 
 // The sheen and the rim as shares of the highlight: the playground's sheen
 // is white at 22% of it, and the task's Arc look 18%; a dark surface gets
@@ -180,7 +151,7 @@ constexpr float kQuality = 1.0f;
 constexpr float kLowGpuQuality = 0.33f;
 
 GlassLook MakeGlassLook(const GlassMaterial& material, bool dark) {
-  const GlassPresetValues& values = GetPresetValues(material.preset);
+  const GlassValues& values = kGlassValues;
   GlassLook look;
   look.blur_sigma = values.blur_sigma;
   look.saturation = values.saturation;
@@ -397,9 +368,18 @@ class GlassMaterialWatcher : public views::ViewObserver {
  public:
   explicit GlassMaterialWatcher(BrowserView& browser_view)
       : browser_view_(browser_view) {
-    pref_registrar_.Init(browser_view.GetProfile()->GetPrefs());
+    PrefService* const prefs = browser_view.GetProfile()->GetPrefs();
+    // A value no choice of Settings has, such as the 2 of the former
+    // "Blurred (KWin)", would leave none of them selected there. It counts as
+    // the default already (ReadGlassMaterial()).
+    const int blur = prefs->GetInteger(kGlassWindowBlurPref);
+    if (blur != static_cast<int>(WindowBlur::kStandard) &&
+        blur != static_cast<int>(WindowBlur::kOff)) {
+      prefs->ClearPref(kGlassWindowBlurPref);
+    }
+    pref_registrar_.Init(prefs);
     for (const char* const pref :
-         {kGlassEnabledPref, kGlassPresetPref, kGlassLowGpuPref,
+         {kGlassEnabledPref, kGlassLowGpuPref,
           kGlassWindowPref, kGlassWindowBlurPref, kGlassWindowOpacityPref}) {
       pref_registrar_.Add(pref,
                           base::BindRepeating(&GlassMaterialWatcher::Update,
@@ -616,14 +596,26 @@ void WatchGlassMaterial(BrowserView& browser_view) {
 
 namespace {
 
-// The material of the window `view` is in, if it is glass.
-const GlassMaterial* GetGlassMaterial(const views::View& view) {
+const GlassMaterial* FindGlassMaterial(const views::View& view) {
   const BrowserView* const browser_view = FindBrowserView(view);
   const GlassMaterialWatcher* const watcher =
       browser_view ? browser_view->GetProperty(kGlassMaterialWatcherKey)
                    : nullptr;
-  return watcher && watcher->material().enabled ? &watcher->material()
-                                                : nullptr;
+  return watcher ? &watcher->material() : nullptr;
+}
+
+// The material of the window `view` is in, if what floats over its pages is
+// glass.
+const GlassMaterial* GetGlassMaterial(const views::View& view) {
+  const GlassMaterial* const material = FindGlassMaterial(view);
+  return material && material->enabled ? material : nullptr;
+}
+
+// The material of the window `view` is in, if the window itself wants to be
+// glass. Independent of whether what floats over the pages is.
+const GlassMaterial* GetWindowMaterial(const views::View& view) {
+  const GlassMaterial* const material = FindGlassMaterial(view);
+  return material && material->window ? material : nullptr;
 }
 
 }  // namespace
@@ -631,7 +623,7 @@ const GlassMaterial* GetGlassMaterial(const views::View& view) {
 bool WantsWindowGlass(const BrowserView& browser_view) {
   const GlassMaterialWatcher* const watcher =
       browser_view.GetProperty(kGlassMaterialWatcherKey);
-  return watcher && watcher->material().enabled && watcher->material().window;
+  return watcher && watcher->material().window;
 }
 
 WindowBlur GetWindowBlur(const BrowserView& browser_view) {
@@ -649,9 +641,18 @@ std::optional<GlassLook> GetGlassLook(const views::View& view,
   return MakeGlassLook(*material, color_utils::IsDark(surface));
 }
 
+std::optional<GlassLook> GetWindowBarGlassLook(const views::View& view,
+                                               SkColor surface) {
+  const GlassMaterial* const material = GetWindowMaterial(view);
+  if (!material) {
+    return std::nullopt;
+  }
+  return MakeGlassLook(*material, color_utils::IsDark(surface));
+}
+
 std::optional<GlassLook> GetWindowGlassLook(const views::View& view,
                                             SkColor surface) {
-  const GlassMaterial* const material = GetGlassMaterial(view);
+  const GlassMaterial* const material = GetWindowMaterial(view);
   if (!material) {
     return std::nullopt;
   }
