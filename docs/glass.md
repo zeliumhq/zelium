@@ -59,7 +59,7 @@ Two parts, one in the compositor and one painted:
      before too, and over a dark page a tenth of a level. Until 2026-12-18 nothing was dithered
      (the user, "артефакты ... рисуются здесь на сайтбаре вместо блюра");
    - the rim: a line of white 1 DIP inside the edge, from the rim's alpha at the top to 40% of it at
-     the bottom;
+     the bottom, or at `GlassLook::rim_fade` below the top where a surface sets it (the powerbar);
    - the hairline: black on the edge itself, 1 DIP wide, which keeps the glass off a page as light
      as it is.
 

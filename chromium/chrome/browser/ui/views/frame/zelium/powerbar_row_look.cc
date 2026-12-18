@@ -43,6 +43,7 @@
 #include "ui/views/view.h"
 #include "ui/views/view_class_properties.h"
 #include "ui/views/view_utils.h"
+#include "ui/views/zelium_squircle.h"
 #include "url/gurl.h"
 
 namespace zelium {
@@ -70,14 +71,10 @@ namespace {
 // A row's icon is this far from the start of its highlight, and its text,
 // the host of a site's row, as far from the end; the title is this far after
 // the icon.
-constexpr int kRowPadding = 10;
+constexpr int kRowPadding = 12;
 constexpr int kIconGap = 10;
 // At least this much between a site's title and its host.
 constexpr int kHostGap = 16;
-// The highlight's radius. Its squircle reaches 18 DIP along a 36 DIP row,
-// close to the 16 that the card's corner of 24 leaves inside the rows' side
-// inset of 8.
-constexpr int kRowRadius = 12;
 // A chip at a row's end, the switch to an open tab: 22 DIP high with its
 // text in this style and Chromium's padding, 3 DIP above and below.
 constexpr views::style::TextStyle kButtonTextStyle =
@@ -338,7 +335,14 @@ int GetPowerbarRowEndInset(const views::View& cell, int value) {
 }
 
 float GetPowerbarRowRadius(const views::View& row, float radius) {
-  return HasPowerbarRowLook(row) ? kRowRadius : radius;
+  if (!HasPowerbarRowLook(row)) {
+    return radius;
+  }
+  // Concentric with the card's corner, the rows' side inset of 8 inside it.
+  // The card's squircle of 16 reaches 25.6 DIP, so the highlight's reaches
+  // 17.6, a radius of 11. The card's circle of 20 in the Round style leaves
+  // one of 12.
+  return views::SquircleRect::UsesSquircles() ? 11 : 12;
 }
 
 void UpdatePowerbarRowEnd(OmniboxMatchCellView& cell,

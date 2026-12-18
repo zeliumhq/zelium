@@ -79,7 +79,7 @@ constexpr base::TimeDelta kSitesWait = base::Milliseconds(80);
 // far larger than the rows under it (the user, 2026-12-18: "очень огромный
 // текст в поле ввода"). The text, and a keyword's chip before it, are in a
 // band this high in the middle of the field.
-constexpr int kFieldFontSize = 16;
+constexpr int kFieldFontSize = 17;
 constexpr int kFieldTextBandHeight = 32;
 
 // Whether the focus is in `location_bar`.
