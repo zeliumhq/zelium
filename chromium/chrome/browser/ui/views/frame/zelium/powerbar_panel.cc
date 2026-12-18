@@ -61,9 +61,10 @@ constexpr int kWindowMargin = 24;
 // Taller than the field is in a toolbar: it stands alone here. In the
 // classic look the field is inset in its part of the card
 // (GetPanelInsets()); in the default one it is the whole of that part, whose
-// text is larger (GetPowerbarFieldFont()) and has room above and below it.
+// text is larger (GetPowerbarFieldFont()) and has room above and below it,
+// as much as the classic field's height leaves.
 constexpr int kClassicFieldHeight = 48;
-constexpr int kFieldZoneHeight = 58;
+constexpr int kFieldZoneHeight = 48;
 // The default look's field keeps clear of the card's hairline.
 constexpr int kFieldInset = 1;
 // The sites listed under the empty field, and what they take: a row with the

@@ -117,7 +117,7 @@ bool HasPowerbarFieldLook(const LocationBarView& location_bar);
 float GetPowerbarFieldTopRadius(const LocationBarView& location_bar);
 
 // `font_list`, the font of the field's text in a toolbar, as the field has it
-// where it is now: 20 DIP in the default look's powerbar.
+// where it is now: 16 DIP in the default look's powerbar.
 gfx::FontList GetPowerbarFieldFont(const LocationBarView& location_bar,
                                    const gfx::FontList& font_list);
 
