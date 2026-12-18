@@ -829,7 +829,7 @@ diff --git a/ui/views/bubble/bubble_border.cc b/ui/views/bubble/bubble_border.cc
  #include "ui/wm/core/decoration_controller.h"
  
  namespace views {
-@@ -486,11 +487,28 @@ void BubbleBorder::Paint(const views::View& view, gfx::Canvas* canvas) {
+@@ -486,11 +487,29 @@ void BubbleBorder::Paint(const views::View& view, gfx::Canvas* canvas) {
  
    gfx::ScopedCanvas scoped(canvas);
    SkRRect r_rect = GetClientRect(view);
@@ -841,8 +841,9 @@ diff --git a/ui/views/bubble/bubble_border.cc b/ui/views/bubble/bubble_border.cc
 +  // zelium: the corners are the corner style's; a bubble with squircle ones
 +  // has its shadow and its 1 px stroke drawn as a path around them
 +  // (docs/squircles.md).
++  // A view with kCircularCornersKey, a menu, keeps Chromium's circles.
 +  if (SquircleRect shape(gfx::SkRectToRectF(r_rect.rect()), rounded_corners_);
-+      !shape.IsRoundedRect()) {
++      !shape.IsRoundedRect() && !view.GetProperty(kCircularCornersKey)) {
 +    canvas->ClipPath(shape.GetPath(), /*do_anti_alias=*/true,
 +                     SkClipOp::kDifference);
 +    if (ShouldDrawStroke()) {
@@ -863,7 +864,7 @@ diff --git a/ui/views/bubble/bubble_border.cc b/ui/views/bubble/bubble_border.cc
  
    if (visible_arrow_) {
      PaintVisibleArrow(view, canvas);
-@@ -726,8 +744,12 @@ bool BubbleBorder::ShouldDrawStroke() const {
+@@ -726,8 +745,12 @@ bool BubbleBorder::ShouldDrawStroke() const {
  
  void BubbleBorder::PaintNoShadow(const View& view, gfx::Canvas* canvas) {
    gfx::ScopedCanvas scoped(canvas);
@@ -878,7 +879,7 @@ diff --git a/ui/views/bubble/bubble_border.cc b/ui/views/bubble/bubble_border.cc
    canvas->sk_canvas()->drawColor(SkColors::kTransparent, SkBlendMode::kSrc);
  }
  
-@@ -784,8 +806,8 @@ void BubbleBackground::Paint(gfx::Canvas* canvas, views::View* view) const {
+@@ -784,8 +807,8 @@ void BubbleBackground::Paint(gfx::Canvas* canvas, views::View* view) const {
    gfx::RectF bounds(view->GetLocalBounds());
    bounds.Inset(gfx::InsetsF(border_->GetInsets()));
  
@@ -1036,30 +1037,6 @@ diff --git a/ui/views/controls/highlight_path_generator.cc b/ui/views/controls/h
  }
  
  std::optional<gfx::RRectF> HighlightPathGenerator::GetRoundRect(
-diff --git a/ui/views/controls/menu/menu_item_view.cc b/ui/views/controls/menu/menu_item_view.cc
---- a/ui/views/controls/menu/menu_item_view.cc
-+++ b/ui/views/controls/menu/menu_item_view.cc
-@@ -81,6 +81,7 @@
- #include "ui/views/view_guard.h"
- #include "ui/views/view_utils.h"
- #include "ui/views/widget/widget.h"
-+#include "ui/views/zelium_squircle.h"
- 
- namespace views {
- 
-@@ -1723,9 +1724,9 @@ void MenuItemView::PaintBackground(gfx::Canvas* canvas,
-       flags.setStyle(cc::PaintFlags::kFill_Style);
-       flags.setColor(
-           GetColorProvider()->GetColor(ui::kColorMenuItemBackgroundSelected));
--      const SkScalar radius = SkIntToScalar(config.item_corner_radius);
--      canvas->sk_canvas()->drawRoundRect(gfx::RectToSkRect(item_bounds), radius,
--                                         radius, flags);
-+      // In the corner style's shape (docs/squircles.md), as the menu's card.
-+      SquircleRect(gfx::RectF(item_bounds), config.item_corner_radius)
-+          .Draw(*canvas, flags);
-       return;
-     }
- 
 diff --git a/ui/views/controls/menu/menu_scroll_view_container.cc b/ui/views/controls/menu/menu_scroll_view_container.cc
 --- a/ui/views/controls/menu/menu_scroll_view_container.cc
 +++ b/ui/views/controls/menu/menu_scroll_view_container.cc
@@ -1071,40 +1048,16 @@ diff --git a/ui/views/controls/menu/menu_scroll_view_container.cc b/ui/views/con
  
  #if BUILDFLAG(IS_CHROMEOS)
  #include "chromeos/constants/chromeos_features.h"
-@@ -110,27 +111,22 @@ class MenuCardBackground : public Background {
-     bounds = gfx::RectF(
-         gfx::ToRoundedRect(gfx::ScaleRect(bounds, scale_x, scale_y)));
-     corners.Scale(scale);
-+    // Its corners as the corner style draws them (docs/squircles.md),
-+    // decided in pixels, which at a menu's radius is as in DIP.
-+    SquircleRect shape(bounds, corners);
+@@ -869,6 +870,9 @@ void MenuScrollViewContainer::CreateBubbleBorder() {
  
-     cc::PaintFlags flags;
-     flags.setAntiAlias(true);
-     flags.setStyle(cc::PaintFlags::kFill_Style);
-     flags.setColor(fill.ResolveToSkColor(color_provider));
--    canvas->sk_canvas()->drawRRect(SkRRect(gfx::RRectF(bounds, corners)),
--                                   flags);
-+    shape.Draw(*canvas->sk_canvas(), flags);
+   auto bubble_border = std::make_unique<BubbleBorder>(arrow_, shadow_type);
+   bubble_border->set_background_color(id);
++  // zelium: the card MenuCardBackground paints has circular corners in every
++  // corner style, and the border's shadow keeps to them (docs/squircles.md).
++  SetProperty(kCircularCornersKey, true);
  
-     const float hairline = std::max(std::ceil(scale - 0.5f), 1.f);
--    bounds.Inset(hairline / 2);
--    const auto inset = [hairline](float radius) {
--      return std::max(radius - hairline / 2, 0.f);
--    };
--    corners = gfx::RoundedCornersF(
--        inset(corners.upper_left()), inset(corners.upper_right()),
--        inset(corners.lower_right()), inset(corners.lower_left()));
-+    shape.Inset(hairline / 2);
-     flags.setStyle(cc::PaintFlags::kStroke_Style);
-     flags.setStrokeWidth(hairline);
-     flags.setColor(color_provider->GetColor(ui::kColorMenuBorder));
--    canvas->sk_canvas()->drawRRect(SkRRect(gfx::RRectF(bounds, corners)),
--                                   flags);
-+    shape.Draw(*canvas->sk_canvas(), flags);
-   }
- 
-  private:
+   const MenuConfig& menu_config = MenuConfig::instance();
+   bubble_border->set_md_shadow_elevation(
 diff --git a/ui/views/controls/native/native_view_host_aura.cc b/ui/views/controls/native/native_view_host_aura.cc
 --- a/ui/views/controls/native/native_view_host_aura.cc
 +++ b/ui/views/controls/native/native_view_host_aura.cc

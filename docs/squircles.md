@@ -187,8 +187,6 @@ In Chromium's files (`squircles.patch`):
 - `VerticalTabStyleViews::GetPath()`, the clip and hit-test path of a vertical tab, in DIP and in
   pixels;
 - `TabView`: the layer's enclosing radius and a new clip on a theme change;
-- menus: the card and its hairline, drawn on whole pixels as before (`MenuCardBackground`), and the
-  hover fill of an item;
 - omnibox and powerbar result rows (`OmniboxResultView::GetPopupCellBackground()`);
 - `ThemeSource::SendColorsCss()`, for the pages;
 - the page card, and every other web contents with rounded corners, through a mask (below);
@@ -293,3 +291,13 @@ the circular nine-patch; it is blurred too much for the difference to show.
 - A layer's fast rounded corners where a clip is enough, as `ClipViewToBackground()` for the tab
   organizer's panel.
 - What Chromium draws with its own `DrawRoundRect()` calls outside the classes above.
+- Native menus: the card, its hairline, its blur region and the hover fill of a row
+  (`MenuCardBackground`, `MenuScrollViewContainer::UpdateCardBlurRegion()`,
+  `MenuItemView::PaintBackground()`). At a scale of 1 or 1.25 a 10 DIP squircle's long start
+  smeared the 1 px hairline across two pixels for several rows, and the 6 DIP fill of a row had a
+  shelf of pixels at three quarters before its curve. The user found the corners uneven on
+  2026-12-18 ("из-за сквирклов неровные закругления") and chose round menus over the other fixes.
+  The bubble border paints after the card, so its shadow, clipped around a squircle, would lie
+  over the card's corners up to 0.63 DIP in. `MenuScrollViewContainer` sets
+  `views::kCircularCornersKey`, and `BubbleBorder::Paint()` then draws the shadow around the
+  card's circles.

@@ -301,6 +301,8 @@ bool SquircleRect::UsesSquircles() {
   return g_uses_squircles;
 }
 
+DEFINE_UI_CLASS_PROPERTY_KEY(bool, kCircularCornersKey, false)
+
 SquircleRect::SquircleRect() = default;
 
 SquircleRect::SquircleRect(const gfx::RectF& rect, float radius)
