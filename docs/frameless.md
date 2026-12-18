@@ -278,7 +278,8 @@ How it is done:
   Chromium's bubbles are) of elevation 12: the key shadow 12 DIP down and 24 wide, the ambient one
   12 wide all around at 40% of the colour, `kColorZeliumFloatingStripShadow` (black at 50% on a
   dark surface, 25% on a light one). The inside of the card is not drawn, as the card's background
-  may be translucent. The shadow is whole from the card's first column in the window on, and off
+  may be translucent. The hole's corners are as far along the edges as the card's squircle corners
+  reach (docs/squircles.md). The shadow is whole from the card's first column in the window on, and off
   while the card is all outside it.
 - The shadow's clip is its own. The layer in the strip's region is a clip layer as large as the
   browser view, which masks to its bounds, with the shadow's layer in it: on Wayland the widget

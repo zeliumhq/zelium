@@ -231,9 +231,20 @@ void SetMenuBlurRegion(Widget& menu_widget, const SkPath& card) {
   const ui::Compositor* const compositor = menu_widget.GetCompositor();
   const float scale = compositor ? compositor->device_scale_factor() : 1.0f;
   // Rects in whole DIP come back from Wayland's conversion into the
-  // surface's coordinates as they were, as the window's glass does it.
-  SkRegion region;
-  region.setPath(card, SkRegion(card.getBounds().roundOut()));
+  // surface's coordinates as they were, as the window's glass does it. The
+  // region keeps the DIP whose four corners all lie in the card, tested 1/16
+  // DIP inside the DIP so a straight edge on whole DIP keeps its row, since a
+  // DIP that only had its middle in the curve showed bare blur past the edge.
+  constexpr float kToCorner = 0.5f - 1.0f / 16;
+  const SkRegion clip(card.getBounds().roundOut());
+  SkRegion region(clip);
+  for (const float dx : {-kToCorner, kToCorner}) {
+    for (const float dy : {-kToCorner, kToCorner}) {
+      SkRegion corners;
+      corners.setPath(card.makeOffset(dx, dy), clip);
+      region.op(corners, SkRegion::kIntersect_Op);
+    }
+  }
   std::vector<gfx::Rect> region_px;
   for (SkRegion::Iterator it(region); !it.done(); it.next()) {
     region_px.push_back(
