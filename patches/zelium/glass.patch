@@ -176,6 +176,22 @@ diff --git a/chrome/browser/ui/views/toolbar/toolbar_button.cc b/chrome/browser/
        return color_provider->GetColor(kColorToolbarButtonIconInactive);
      case ButtonState::STATE_NORMAL:
        return color_provider->GetColor(kColorToolbarButtonIcon);
+diff --git a/components/viz/service/display/skia_renderer.cc b/components/viz/service/display/skia_renderer.cc
+--- a/components/viz/service/display/skia_renderer.cc
++++ b/components/viz/service/display/skia_renderer.cc
+@@ -985,7 +985,11 @@ void SkiaRenderer::DrawRPDQParams::ClearOutsideBackdropBounds(
+ 
+   if (backdrop_filter_bounds) {
+     canvas->save();
+-    canvas->clipPath(*backdrop_filter_bounds, SkClipOp::kDifference, aa);
++    // zelium: a shape that is not a rect, as a glass card's squircle, is
++    // anti-aliased whatever the quad's edges are: a quad on whole pixels has
++    // no anti-aliasing, and its curves crossed pixels in steps (glass.md).
++    canvas->clipPath(*backdrop_filter_bounds, SkClipOp::kDifference,
++                     aa || !backdrop_filter_bounds->isRect(nullptr));
+     canvas->clear(SK_ColorTRANSPARENT);
+     canvas->restore();
+   }
 diff --git a/ui/compositor/BUILD.gn b/ui/compositor/BUILD.gn
 --- a/ui/compositor/BUILD.gn
 +++ b/ui/compositor/BUILD.gn

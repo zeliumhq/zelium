@@ -36,7 +36,9 @@ Two parts, one in the compositor and one painted:
    `SetLayerBackdropSaturation()` (below) the saturation. The backdrop's bounds are the card's
    shape (`Layer::SetBackdropFilterBounds()`), so the room a card's shadow takes in its view is
    not blurred, and its corners stay sharp. `Layer::SetBackdropFilterQuality()` sets how many of
-   the page's pixels the blur reads.
+   the page's pixels the blur reads. viz's `SkiaRenderer` clipped those bounds with the quad's
+   own anti-aliasing, none for a quad on whole pixels, so a squircle's blur ended in steps;
+   glass.patch anti-aliases any bounds that are not a rect, as `SoftwareRenderer` always does.
 2. The view paints the glass over that (`PaintFrostedSurface()`):
    - the tint: the surface's colour, `kColorZeliumSidebar` for the sidebar and
      `kColorOmniboxResultsBackground` for the powerbar and the preview, at the preset's alpha;
