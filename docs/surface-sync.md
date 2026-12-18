@@ -70,3 +70,6 @@ between two loaded workspaces showed the new page in every frame of the slide, w
 background between.
 
 Not checked: Windows, X11, a tab whose saved frame was evicted, a dark theme.
+
+A switch to an unloaded tab with a heavy page still stalled after this, for a reason of its own:
+[`compositor-priority.md`](compositor-priority.md).
