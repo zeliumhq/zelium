@@ -196,7 +196,8 @@ SkColor GetSidebarRowBackgroundColor(const ui::ColorProvider& color_provider,
 // squircles or circles as the corner style says (views::SquircleRect).
 // `on_glass` when what is under the fill is frosted glass and not the opaque
 // surface (IsOnFrostedGlass(), glass_material.h): the wash is then left as
-// translucent as it is, so the glass shows through it, as Arc's rows do.
+// translucent as it is, so the glass shows through it, as Arc's rows do, and
+// the depth effect's active card is a pane of glass of its own.
 void PaintSidebarCard(gfx::Canvas* canvas,
                       const gfx::RectF& bounds,
                       float radius,
