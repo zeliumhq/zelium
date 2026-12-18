@@ -39,9 +39,19 @@ VIEWS_EXPORT void SetMenuGlassQuery(MenuGlassQuery query);
 bool IsMenuGlass(Widget& menu_widget);
 
 // Gives the surface of `menu_widget` the blur region of `card`, the card's
-// outline in the widget's DIP: the DIP whose middles lie inside it. Does
+// outline in the widget's DIP: the DIP whose middles lie inside it. The
+// surface gets it only while the menu is shown and done fading in. Does
 // nothing while the menu is not frosted.
 void SetMenuBlurRegion(Widget& menu_widget, const SkPath& card);
+
+// Call after `menu_widget` is shown. The compositor's blur can't be faded, so
+// a frosted menu's surface gets its blur region only once Chromium's fade-in
+// of the menu has ended, under a card that hides most of it.
+void OnMenuShown(Widget& menu_widget);
+
+// Call before `menu_widget` hides. Takes the blur away at once, so the menu
+// fades out over what is behind it.
+void OnMenuHiding(Widget& menu_widget);
 
 }  // namespace views
 

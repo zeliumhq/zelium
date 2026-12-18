@@ -95,6 +95,36 @@ diff --git a/ui/views/BUILD.gn b/ui/views/BUILD.gn
      "controls/message_box_view.cc",
      "controls/native/native_view_host.cc",
      "controls/native/native_view_host_rounded_corners.cc",
+diff --git a/ui/views/controls/menu/menu_host.cc b/ui/views/controls/menu/menu_host.cc
+--- a/ui/views/controls/menu/menu_host.cc
++++ b/ui/views/controls/menu/menu_host.cc
+@@ -31,6 +31,7 @@
+ #include "ui/views/controls/menu/menu_item_view.h"
+ #include "ui/views/controls/menu/menu_scroll_view_container.h"
+ #include "ui/views/controls/menu/submenu_view.h"
++#include "ui/views/controls/menu/zelium_menu_glass.h"
+ #include "ui/views/focus/focus_manager.h"
+ #include "ui/views/round_rect_painter.h"
+ #include "ui/views/views_delegate.h"
+@@ -257,6 +258,9 @@
+     return;
+   }
+ 
++  // zelium: a frosted menu's blur waits for its fade-in (docs/glass.md).
++  OnMenuShown(*this);
++
+   if (do_capture) {
+     MenuController* menu_controller =
+         submenu_->GetMenuItem()->GetMenuController();
+@@ -301,6 +305,8 @@
+   }
+   ignore_capture_lost_ = true;
+   ReleaseMenuHostCapture();
++  // zelium: and goes before its fade-out (docs/glass.md).
++  OnMenuHiding(*this);
+   Hide();
+   ignore_capture_lost_ = false;
+ }
 diff --git a/ui/views/controls/menu/menu_scroll_view_container.cc b/ui/views/controls/menu/menu_scroll_view_container.cc
 --- a/ui/views/controls/menu/menu_scroll_view_container.cc
 +++ b/ui/views/controls/menu/menu_scroll_view_container.cc

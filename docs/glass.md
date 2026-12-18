@@ -292,6 +292,17 @@ comes from the compositor, as the window's glass does:
   middles lie in it, so the shadow and the corners outside the curve stay unblurred. It does so as
   it joins a widget (a menu shown again at the same size gets no new bounds) and whenever its
   bounds change.
+- The surface gets that region only once the menu has faded in. Chromium fades a translucent
+  menu's window in over 150 ms and out again (wm's FADE visibility animation), and the compositor
+  blurs at full strength from the first frame that carries a region: the protocol has no strength
+  or opacity, and niri 26.04 draws a popup's blur without the popup's alpha. A region sent with the
+  first frame showed a bright, saturated blurred patch under a card still nearly transparent, a
+  flash as every menu opened (reported 2026-12-18, "в момент появления контекстного меню есть
+  вспышка"). So `MenuHost::ShowMenuHost()` calls `views::OnMenuShown()`, which keeps the region
+  back while the window's opacity animates and sends it in the frame after (`MenuBlur` in
+  `zelium_menu_glass.cc`), and `HideMenuHost()` calls `views::OnMenuHiding()`, which takes it away
+  as the fade-out starts. The menu fades over the sharp page as the opaque one did, and the blur
+  comes in under a card that already hides 82% of it.
 
 How strongly the compositor blurs is its own setting. The protocol has no radius, so Sonora's 8 px
 can't be asked for. With `--zelium-force-window-glass` a menu is frosted without the protocol too,
