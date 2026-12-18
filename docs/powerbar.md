@@ -208,6 +208,14 @@ has for desktop behind a feature that is off:
   field gets them (`AllowMostVisitedSitesSuggestions()`: the input's type is `EMPTY`): the
   powerbar, and an address field the user emptied. A click on the address in the toolbar opens
   no list.
+- A field emptied by erasing what was typed lists the sites again. Upstream asks for the
+  zero-prefix list only when the first edit empties the field
+  (`OmniboxEditModel::UpdateInput()`); later edits run the ordinary autocomplete, and its input
+  for empty text isn't a zero-prefix one, so the provider gave nothing and the card shrank to
+  the field alone, compact or not (2026-12-18, "если начать писать в Powerbar и потом стереть,
+  то пропадают подсказки"). The powerbar empties its field when it opens, so every edit there
+  is a later one. `OmniboxEditModel::StartAutocomplete()` now marks an input with no text as
+  a zero-prefix one (`INTERACTION_FOCUS`), the same input `StartZeroSuggestRequest()` builds.
 - `Powerbar::Show()` asks for them after it empties the field
   (`OmniboxEditModel::StartZeroSuggestRequest()`). The powerbar is over any page, so the
   omnibox's page class is `OTHER` while it is open (`ChromeOmniboxClient::GetPageClassification()`
