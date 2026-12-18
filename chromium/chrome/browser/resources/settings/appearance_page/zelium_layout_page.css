@@ -35,11 +35,11 @@
  * along the lower edge and the zoom at the far end. Where the field stands
  * in the bar, the layout's miniature shows. */
 .address-stage {
-corner-shape: var(--zl-corner-shape);
   --frame-inset: 4px;
   background: var(--zl-card);
   border-radius: var(--zl-radius-lg);
   box-shadow: inset 0 0 0 1px var(--zl-card-border);
+  corner-shape: var(--zl-corner-shape);
   margin-top: 4px;
   padding: var(--frame-inset);
 }
@@ -64,6 +64,10 @@ corner-shape: var(--zl-corner-shape);
       0 2px 6px rgb(0 0 0 / 6%);
   box-sizing: border-box;
   color: var(--zl-foreground);
+  /* The radius is the corner style's (zelium_tokens.css), 1.52 times the
+   * circle's for a squircle: without the shape it was a pill, rounder than
+   * the Round style's field. */
+  corner-shape: var(--zl-corner-shape);
   display: flex;
   flex: 0 1 340px;
   gap: 8px;
