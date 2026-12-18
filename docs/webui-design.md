@@ -171,8 +171,11 @@ directly.
   page, cr-view-manager runs no animation, so a tab, a subpage, the way back and search results
   show their final layout at once, and cr-collapse opens and closes at once too, which covers the
   expanding rows such as Additional permissions (they stay expandable, without the 300 ms height
-  transition). A switch slides its knob only under the pointer or the keyboard's focus, so a click
-  or Space still animates it. Verified in build 76 by script clicks on a sidebar tab, a subpage
+  transition). A switch slides its knob only under the pointer, under the keyboard's focus or when
+  the user flips it, so a click or Space still animates it. A click on a row's label or empty
+  space slides it too: cr-toggle sets `user-flipped_` when its state changes while a trusted
+  click or key event is still being dispatched, and leaves it off for a state the page sets on
+  its own, such as a pref that loads after the switch is drawn. Verified in build 76 by script clicks on a sidebar tab, a subpage
   link, a subpage's back button and an expand row, pausing every animation in the document and
   its shadow roots 50, 150 and 400 ms after the click and shooting that frozen frame: no
   animation was running and no view was closing, and the frames show the final layouts, light
