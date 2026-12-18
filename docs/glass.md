@@ -243,6 +243,18 @@ its fill, a `ToolbarButton` its icon (`UpdateIcon()`), and a view that set
 The text's colours do not change: they are worked out over the opaque surface
 (`GetSidebarRowBackgroundColor()`), which the tint is a translucent layer of.
 
+The text over glass is greyscale. Subpixel text samples the pixels under it and needs them
+opaque, and Chromium checks that after a `views::Label` paints: it walks up the label's parents
+to the first one with an opaque background or a layer, and a layer there that is not opaque
+stops the browser. Glass makes backgrounds translucent over such layers. The powerbar's field is
+transparent over its card, and its `LocationBarView` paints to a layer of its own that is not
+opaque. When typing brought up rich autocompletion's grey URL after the text, that label aborted
+the browser (2026-12-18). glass.patch changes `Label::PaintText()` to make the same walk before
+it draws and to turn subpixel rendering off for that paint wherever the walk ends on a layer that
+is not opaque. That covers every label on glass or on any other translucent layer, the address
+field's chips as they fade included. cc would have drawn that text greyscale anyway, since it
+turns LCD text off in a layer that is not opaque.
+
 Known limits: a row dragged over another shows it through, and the small plate under a tree
 tab's chevron (tab_tree_views.cc) stays opaque.
 

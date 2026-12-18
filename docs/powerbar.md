@@ -147,7 +147,8 @@ whether it is in a card at all, so a toolbar's suggestions are Chromium's in bot
   card's corners. Its focus ring is off in the powerbar (`IsInPowerbar()` in its predicate). A
   background it needs: the labels in the field (a keyword's chip, inline autocompletion) draw
   subpixel text and check that it is over something opaque; without one the keyword's chip hit
-  that check in the first build (`Label::PaintText()`, a DCHECK of the development build). A
+  that check in the first build (`Label::PaintText()`, a DCHECK of the development build). Over
+  glass the background is transparent, and those labels draw greyscale instead (glass.md). A
   keyword's chip keeps the toolbar's font; the text follows it as in a toolbar. The placeholder
   is "Search with <engine>", dimmed (`kColorOmniboxForegroundDisabled`), in both looks.
 - A row's texts (`SetPowerbarRowTexts()`, after `OmniboxMatchCellView::OnMatchUpdate()` set
