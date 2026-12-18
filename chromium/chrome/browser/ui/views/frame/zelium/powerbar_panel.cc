@@ -204,7 +204,10 @@ void PowerbarPlaceholder::OnPaint(gfx::Canvas* canvas) {
   if (field.IsEmpty()) {
     field = GetLocalBounds();
   }
-  canvas->DrawRoundRect(GetMirroredRect(field), radius_, flags);
+  // In the corner style's shape, as the field's own background
+  // (views::Painter, docs/squircles.md).
+  views::DrawSquircleRect(*canvas, gfx::RectF(GetMirroredRect(field)), radius_,
+                          flags);
 }
 
 void PowerbarPlaceholder::OnThemeChanged() {

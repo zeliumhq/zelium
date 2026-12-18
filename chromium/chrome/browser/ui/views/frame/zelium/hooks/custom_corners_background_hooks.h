@@ -5,10 +5,20 @@
 #ifndef CHROME_BROWSER_UI_VIEWS_FRAME_ZELIUM_HOOKS_CUSTOM_CORNERS_BACKGROUND_HOOKS_H_
 #define CHROME_BROWSER_UI_VIEWS_FRAME_ZELIUM_HOOKS_CUSTOM_CORNERS_BACKGROUND_HOOKS_H_
 
+#include <optional>
+
+#include "ui/views/zelium_squircle.h"
+
 class SkPath;
+
+namespace cc {
+class PaintFlags;
+}  // namespace cc
 
 namespace gfx {
 class Canvas;
+class RectF;
+class RoundedCornersF;
 }  // namespace gfx
 
 namespace views {
@@ -21,9 +31,23 @@ class View;
 namespace zelium {
 
 // glass_material.h
+std::optional<views::SquircleRect> GetFloatingCardShape(
+    const views::View& view,
+    const gfx::RectF& rect,
+    const gfx::RoundedCornersF& radii);
+bool PaintFloatingCardOutline(gfx::Canvas& canvas,
+                              const views::View& view,
+                              const gfx::RectF& rect,
+                              const gfx::RoundedCornersF& radii,
+                              bool top,
+                              bool right,
+                              bool bottom,
+                              bool left,
+                              const cc::PaintFlags& flags);
 bool PaintFrostedBackground(gfx::Canvas& canvas,
                             const views::View& view,
-                            const SkPath& shape);
+                            const SkPath& shape,
+                            const gfx::RoundedCornersF& radii);
 
 }  // namespace zelium
 

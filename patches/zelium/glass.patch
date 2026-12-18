@@ -28,19 +28,64 @@ diff --git a/chrome/browser/ui/views/frame/custom_corners_background.cc b/chrome
  #include "chrome/browser/ui/views/helium/native_frame_materials.h"
  #include "third_party/skia/include/core/SkPath.h"
  #include "third_party/skia/include/core/SkPathBuilder.h"
-@@ -418,6 +419,12 @@ void CustomCornersBackground::Paint(gfx::Canvas* canvas,
+@@ -50,6 +51,13 @@ int CornerToRadius(const CustomCornersBackground::Corner& corner,
+              : corner.radius.value_or(default_radius);
+ }
+ 
++// zelium: `radii` as the x radius of each corner.
++gfx::RoundedCornersF ToRoundedCorners(
++    const CustomCornersBackground::CornerRadii& radii) {
++  return gfx::RoundedCornersF(radii[0].x(), radii[1].x(), radii[2].x(),
++                              radii[3].x());
++}
++
+ SkVector CornerToRadiusVector(const CustomCornersBackground::Corner& corner,
+                               int default_radius) {
+   const int radius = CornerToRadius(corner, default_radius);
+@@ -201,6 +209,13 @@ SkPath CustomCornersBackground::GetBackgroundPath(const gfx::Rect& in_bounds,
+                            default_radius_),
+       CornerToRadiusVector(corners[VisualCorner::kBottomLeft],
+                            default_radius_)};
++  // zelium: the floating sidebar card has the corner style's corners
++  // (docs/squircles.md).
++  if (const std::optional<views::SquircleRect> card =
++          zelium::GetFloatingCardShape(*view_, gfx::RectF(in_bounds),
++                                       ToRoundedCorners(*radii))) {
++    return card->GetPath();
++  }
+   return SkPath::RRect(
+       SkRRect::MakeRectRadii(gfx::RectToSkRect(in_bounds), radii->data()));
+ }
+@@ -418,6 +433,13 @@ void CustomCornersBackground::Paint(gfx::Canvas* canvas,
    CornerRadii radii;
    const SkPath background_path =
        GetBackgroundPath(view_->GetLocalBounds(), &radii);
 +  // zelium: the floating sidebar card as frosted glass paints its tint,
 +  // sheen, rim and hairline over the page its layer blurs, in place of the
 +  // fill and the outline (docs/glass.md).
-+  if (zelium::PaintFrostedBackground(*canvas, *view, background_path)) {
++  if (zelium::PaintFrostedBackground(*canvas, *view, background_path,
++                                     ToRoundedCorners(radii))) {
 +    return;
 +  }
    const bool anti_alias = !radii[0].isZero() || !radii[1].isZero() ||
                            !radii[2].isZero() || !radii[3].isZero();
    // Anti-aliasing an axis-aligned rectangle at fractional pixel boundaries
+@@ -437,6 +459,15 @@ void CustomCornersBackground::Paint(gfx::Canvas* canvas,
+     stroke_flags.setStyle(cc::PaintFlags::kStroke_Style);
+     stroke_flags.setAntiAlias(true);
+ 
++    // zelium: around the floating sidebar card's corners in the corner style
++    // (docs/squircles.md).
++    if (zelium::PaintFloatingCardOutline(
++            *canvas, *view_, gfx::RectF(rect), ToRoundedCorners(radii),
++            outline.top, outline.trailing, outline.bottom, outline.leading,
++            stroke_flags)) {
++      return;
++    }
++
+     // Shrink the bounds and radii by half the stroke width.
+     const float kHalfStroke = views::Separator::kThickness * 0.5f;
+     gfx::RectF stroke_bounds(rect);
 diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
 --- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
 +++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
@@ -58,7 +103,7 @@ diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc b/c
 diff --git a/chrome/browser/ui/views/location_bar/location_bar_view.cc b/chrome/browser/ui/views/location_bar/location_bar_view.cc
 --- a/chrome/browser/ui/views/location_bar/location_bar_view.cc
 +++ b/chrome/browser/ui/views/location_bar/location_bar_view.cc
-@@ -1689,11 +1689,15 @@ void LocationBarView::RefreshBackground() {
+@@ -1722,11 +1722,15 @@ void LocationBarView::RefreshBackground() {
      border_color = SK_ColorTRANSPARENT;
    }
  

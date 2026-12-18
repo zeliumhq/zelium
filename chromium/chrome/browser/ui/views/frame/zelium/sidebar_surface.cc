@@ -24,7 +24,6 @@
 #include "third_party/skia/include/core/SkClipOp.h"
 #include "third_party/skia/include/core/SkPath.h"
 #include "third_party/skia/include/core/SkPathBuilder.h"
-#include "third_party/skia/include/core/SkRRect.h"
 #include "ui/base/class_property.h"
 #include "ui/color/color_provider.h"
 #include "ui/gfx/canvas.h"
@@ -543,9 +542,8 @@ void PaintPageShadow(gfx::Canvas* canvas,
                      const gfx::RectF& page,
                      float radius,
                      const ui::ColorProvider& color_provider) {
-  // Circular, as the page card is until it takes squircle corners too
-  // (docs/squircles.md): its shadow, PaintPageCardTops() and
-  // ContentsContainerOutline go with the card's clip.
+  // In the corner style, as the card's page is masked and
+  // ContentsContainerOutline strokes it (docs/squircles.md).
   cc::PaintFlags flags;
   flags.setAntiAlias(true);
   // The page covers the shape; only its shadow shows.
@@ -553,7 +551,7 @@ void PaintPageShadow(gfx::Canvas* canvas,
   flags.setLooper(gfx::CreateShadowDrawLooper(
       {gfx::ShadowValue(gfx::Vector2d(0, 2), 10,
                         color_provider.GetColor(kColorZeliumPageShadow))}));
-  canvas->DrawRoundRect(page, radius, flags);
+  views::SquircleRect(page, radius).Draw(*canvas, flags);
 }
 
 void PaintPageShadows(gfx::Canvas& canvas,
@@ -584,9 +582,8 @@ void PaintPageShadows(gfx::Canvas& canvas,
       const gfx::RectF card(page->GetMirroredBounds());
       gfx::ScopedCanvas scoped_canvas(&canvas);
       if (glass) {
-        canvas.sk_canvas()->clipRRect(
-            SkRRect::MakeRectXY(gfx::RectFToSkRect(card), radius, radius),
-            SkClipOp::kDifference, /*doAntiAlias=*/true);
+        canvas.ClipPath(views::SquircleRect(card, radius).GetPath(),
+                        /*do_anti_alias=*/true, SkClipOp::kDifference);
       }
       PaintPageShadow(&canvas, card, radius, *color_provider);
     }
@@ -605,8 +602,9 @@ void PaintPageCardTops(gfx::Canvas& canvas,
     return gfx::RectF(card.left, card.top, card.right - card.left,
                       card.radius + 3 * kPageShadowReach);
   };
-  const auto get_rrect = [](const gfx::RectF& rect, float radius) {
-    return SkRRect::MakeRectXY(gfx::RectFToSkRect(rect), radius, radius);
+  // In the corner style, as the page's mask and the card's outline are.
+  const auto get_shape = [](const gfx::RectF& rect, float radius) {
+    return views::SquircleRect(rect, radius).GetPath();
   };
   SkPathBuilder around;
   SkPathBuilder pages;
@@ -620,8 +618,8 @@ void PaintPageCardTops(gfx::Canvas& canvas,
     around.addRect(gfx::RectFToSkRect(room));
     gfx::RectF page = shape;
     page.Inset(card.page_inset);
-    pages.addRRect(get_rrect(page, card.page_radius));
-    shapes.addRRect(get_rrect(shape, card.radius));
+    pages.addPath(get_shape(page, card.page_radius));
+    shapes.addPath(get_shape(shape, card.radius));
   }
   gfx::ScopedCanvas scoped_canvas(&canvas);
   canvas.sk_canvas()->clipPath(around.detach(), SkClipOp::kIntersect, true);
@@ -648,10 +646,9 @@ void PaintPageCardTops(gfx::Canvas& canvas,
     flags.setStrokeWidth(kOutline);
     flags.setAntiAlias(true);
     flags.setColor(color_provider.GetColor(card.outline_color));
-    gfx::RectF outline = get_card(card);
+    views::SquircleRect outline(get_card(card), card.radius);
     outline.Inset(kOutline / 2);
-    canvas.DrawRoundRect(outline, std::max(0.0f, card.radius - kOutline / 2),
-                         flags);
+    outline.Draw(canvas, flags);
   }
 }
 

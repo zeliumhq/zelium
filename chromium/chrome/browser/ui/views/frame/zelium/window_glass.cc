@@ -51,6 +51,7 @@
 #include "ui/views/view.h"
 #include "ui/views/view_observer.h"
 #include "ui/views/widget/widget.h"
+#include "ui/views/zelium_squircle.h"
 
 #if BUILDFLAG(IS_LINUX)
 #include "ui/aura/window.h"
@@ -121,7 +122,8 @@ SkRegion GetPixelsIn(const SkRRect& rrect) {
 // the widget's coordinates, in DIP: the web contents in each page card, or
 // in the page that fills the contents area, less a square as large as the
 // card's corners at each corner of a card, which a corner radius that changes
-// before the region follows it stays within.
+// before the region follows it stays within. A squircle corner is as large
+// as it is drawn, kRadiusScale times its radius (docs/squircles.md).
 SkRegion GetOpaquePages(BrowserView& browser_view) {
   SkRegion pages;
   const MultiContentsView* const contents = browser_view.multi_contents_view();
@@ -139,8 +141,15 @@ SkRegion GetOpaquePages(BrowserView& browser_view) {
       continue;
     }
     SkRegion page_region(gfx::RectToSkIRect(bounds));
+    const int card_radius = GetPageCardRadiusOf(*page);
     const int radius = std::min(
-        {GetPageCardRadiusOf(*page), bounds.width() / 2, bounds.height() / 2});
+        {card_radius > 0
+             ? base::ClampCeil(views::SquircleRect(gfx::RectF(bounds),
+                                                   card_radius)
+                                   .radii()
+                                   .upper_left())
+             : card_radius,
+         bounds.width() / 2, bounds.height() / 2});
     if (radius > 0) {
       for (const SkIRect& corner :
            {SkIRect::MakeXYWH(bounds.x(), bounds.y(), radius, radius),
@@ -197,8 +206,8 @@ SkPath GetPageUnder(BrowserView& browser_view,
           &browser_view, &view,
           gfx::RectF(card.left, card.top, card.right - card.left, 0));
       shape.set_height(std::max(0.0f, area.bottom() - shape.y()));
-      builder.add(SkPath::RRect(SkRRect::MakeRectXY(gfx::RectFToSkRect(shape),
-                                                    card.radius, card.radius)),
+      // In the corner style, as the page's mask (docs/squircles.md).
+      builder.add(views::SquircleRect(shape, card.radius).GetPath(),
                   kUnion_SkPathOp);
     }
     if (!builder.resolve(&pages)) {

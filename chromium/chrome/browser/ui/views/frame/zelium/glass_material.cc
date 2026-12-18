@@ -42,6 +42,8 @@
 #include "ui/compositor/zelium_backdrop.h"
 #include "ui/gfx/canvas.h"
 #include "ui/gfx/color_utils.h"
+#include "ui/gfx/geometry/rect_f.h"
+#include "ui/gfx/geometry/rounded_corners_f.h"
 #include "ui/gfx/geometry/skia_conversions.h"
 #include "ui/gfx/scoped_canvas.h"
 #include "ui/gfx/shadow_value.h"
@@ -695,9 +697,60 @@ void PaintFloatingCard(gfx::Canvas& canvas,
   PaintFrostedSurface(canvas, shape, surface, *look);
 }
 
+std::optional<views::SquircleRect> GetFloatingCardShape(
+    const views::View& view,
+    const gfx::RectF& rect,
+    const gfx::RoundedCornersF& radii) {
+  if (!view.GetProperty(kFloatingStripGlassKey)) {
+    return std::nullopt;
+  }
+  return views::SquircleRect(rect, radii);
+}
+
+bool PaintFloatingCardOutline(gfx::Canvas& canvas,
+                              const views::View& view,
+                              const gfx::RectF& rect,
+                              const gfx::RoundedCornersF& radii,
+                              bool top,
+                              bool right,
+                              bool bottom,
+                              bool left,
+                              const cc::PaintFlags& flags) {
+  std::optional<views::SquircleRect> shape =
+      GetFloatingCardShape(view, rect, radii);
+  if (!shape) {
+    return false;
+  }
+  const float width = flags.getStrokeWidth();
+  shape->Inset(width / 2);
+  gfx::ScopedCanvas scoped_canvas(&canvas);
+  // A side without the outline runs on past the window's edge, square.
+  if (!top) {
+    canvas.ClipRect(gfx::RectF(rect.x(), rect.y(), rect.width(), width),
+                    SkClipOp::kDifference);
+  }
+  if (!right) {
+    canvas.ClipRect(
+        gfx::RectF(rect.right() - width, rect.y(), width, rect.height()),
+        SkClipOp::kDifference);
+  }
+  if (!bottom) {
+    canvas.ClipRect(
+        gfx::RectF(rect.x(), rect.bottom() - width, rect.width(), width),
+        SkClipOp::kDifference);
+  }
+  if (!left) {
+    canvas.ClipRect(gfx::RectF(rect.x(), rect.y(), width, rect.height()),
+                    SkClipOp::kDifference);
+  }
+  shape->Draw(canvas, flags);
+  return true;
+}
+
 bool PaintFrostedBackground(gfx::Canvas& canvas,
                             const views::View& view,
-                            const SkPath& shape) {
+                            const SkPath& shape,
+                            const gfx::RoundedCornersF& radii) {
   // The top bar over the page in a window of glass frosts the page alone.
   if (PaintTopBarGlass(canvas, view)) {
     return true;
@@ -714,7 +767,14 @@ bool PaintFrostedBackground(gfx::Canvas& canvas,
   if (!look) {
     return false;
   }
-  PaintFrostedSurface(canvas, shape, surface, *look);
+  // The floating card's squircle corners get the rim and the hairline too,
+  // concentric with them.
+  if (const std::optional<views::SquircleRect> card = GetFloatingCardShape(
+          view, gfx::RectF(view.GetLocalBounds()), radii)) {
+    PaintFrostedSurface(canvas, *card, surface, *look);
+  } else {
+    PaintFrostedSurface(canvas, shape, surface, *look);
+  }
   return true;
 }
 

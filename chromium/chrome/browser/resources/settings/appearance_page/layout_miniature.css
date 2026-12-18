@@ -117,10 +117,12 @@
 }
 
 /* The page is told from the surface by its fill alone, with no edge of its
- * own, and its corners are concentric with the window's. */
+ * own, and its corners are concentric with the window's, in the corner
+ * style's shape as the browser's page card. */
 .page {
   background: var(--zl-card);
-  border-radius: max(2px, var(--r) - var(--g));
+  border-radius: calc(max(2px, var(--r) - var(--g)) * var(--zl-corner-scale));
+  corner-shape: var(--zl-corner-shape);
   bottom: var(--g);
   left: var(--side);
   position: absolute;
@@ -136,7 +138,8 @@
 
 .field {
   background: var(--m-lift);
-  border-radius: calc(10 * var(--u));
+  border-radius: calc(10 * var(--u) * var(--zl-corner-scale));
+  corner-shape: var(--zl-corner-shape);
   display: block;
   flex: none;
   height: calc(32 * var(--u));
@@ -210,8 +213,9 @@
 }
 
 /* The tiles and the rows have the corner style's corners, as the browser's
- * own; the window, the page card and the address field keep round ones, as
- * theirs do for now (docs/squircles.md). */
+ * own, and so do the page card, the address field and the floating sidebar;
+ * only the window keeps round ones, which the desktop draws
+ * (docs/squircles.md). */
 .essentials i {
   background: var(--m-lift);
   border-radius: calc(10 * var(--u) * var(--zl-corner-scale));
@@ -264,7 +268,9 @@
 /* The floating sidebar has one even edge and a shadow that falls the same way
  * on all four sides, and corners concentric with the window's. */
 .win[float-side] .side {
-  border-radius: max(2px, var(--r) - var(--float));
+  border-radius: calc(max(2px, var(--r) - var(--float)) *
+      var(--zl-corner-scale));
+  corner-shape: var(--zl-corner-shape);
   bottom: var(--float);
   box-shadow: 0 0 0 1px var(--m-edge), 0 0 calc(14 * var(--u))
       var(--m-shadow);

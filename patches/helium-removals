@@ -232,6 +232,31 @@ zelium/sidebar-toolbar.patch chrome/browser/ui/views/toolbar/toolbar_view.cc
     if (vertical_tabs_collapse_button_) {
     prefs::kHeliumCenteredLocationBar, prefs,
     vertical_tabs_collapse_button_)) {
+zelium/squircles.patch chrome/browser/ui/views/frame/contents_container_outline.cc
+    SkPath path = GetPath(local_bounds, corner_radii);
+    SkPoint(local_bounds.right() - lower_right_radius,
+    SkPoint(local_bounds.right(), local_bounds.y() + upper_right_radius));
+    SkPoint(local_bounds.x() + upper_left_radius, local_bounds.y()));
+    SkPoint(local_bounds.x(), local_bounds.bottom() - lower_left_radius));
+    SkVector(lower_left_radius, lower_left_radius), 0.0f,
+    SkVector(upper_right_radius, upper_right_radius), 0.0f,
+    const float lower_left_radius = radii.lower_left();
+    const float lower_right_radius = radii.lower_right();
+    const float upper_left_radius = radii.upper_left();
+    const float upper_right_radius = radii.upper_right();
+    const gfx::RoundedCornersF corner_radii(
+    corner_radii_.lower_left() - half_thickness);
+    corner_radii_.lower_right() - half_thickness,
+    corner_radii_.upper_left() - half_thickness,
+    corner_radii_.upper_right() - half_thickness,
+    path.arcTo(SkVector(lower_right_radius, lower_right_radius), 0.0f,
+    path.arcTo(SkVector(upper_left_radius, upper_left_radius), 0.0f,
+    path.lineTo(local_bounds.right() - upper_right_radius, local_bounds.y());
+    path.lineTo(local_bounds.right(), local_bounds.bottom() - lower_right_radius);
+    path.lineTo(local_bounds.x() + lower_left_radius, local_bounds.bottom());
+    path.moveTo(local_bounds.x(), local_bounds.y() + upper_left_radius);
+zelium/squircles.patch chrome/browser/ui/views/omnibox/rounded_omnibox_results_frame.cc
+    const int corner_radius = 12;
 zelium/tab-ux.patch chrome/browser/helium_flag_entries.h
     "Enables autoscroll on middle click. Helium flag, Chromium feature.",
 zelium/tab-ux.patch chrome/browser/ui/tabs/tab_menu_model.cc

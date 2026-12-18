@@ -120,8 +120,9 @@ A hard-coded radius of 6 px or more is multiplied by `--zl-corner-scale`, as in
 `calc(8px * var(--zl-corner-scale))`. Pills (`999px`, `9999px`), circles (`50%`), toggles,
 checkboxes (4 px), avatars and radii under 6 px have no `corner-shape` and stay round.
 
-The layout picture in Settings draws the Essentials and the tab rows as squircles. The window, the
-page card, the floating sidebar and the address field stay round, as they are in the browser.
+The layout picture in Settings (`layout_miniature.css`) draws the Essentials, the tab rows, the page
+card, the floating sidebar and the address field as squircles, as the browser does. Only the window
+stays round: the desktop rounds it.
 
 ## What has squircle corners
 
@@ -139,7 +140,11 @@ Painted by zelium (`chromium/`):
   button's plate stays round;
 - the powerbar's card, with its shadow (`powerbar_panel.cc`);
 - the Ctrl+Tab preview: the card with its shadow, the selection and the thumbnails, concentric
-  (`tab_cycle_preview.cc`).
+  (`tab_cycle_preview.cc`);
+- the page card's shadow, its cutout from the shadow on glass, the strips that join its top to the
+  sidebar and its outline (`sidebar_surface.cc`), and the corner squares `window_glass.cc` leaves
+  out of the opaque region;
+- the powerbar's placeholder in the toolbar, in the address field's shape (`powerbar_panel.cc`).
 
 In Chromium's files (`squircles.patch`):
 
@@ -149,7 +154,10 @@ In Chromium's files (`squircles.patch`):
 - menus: the card and its hairline, drawn on whole pixels as before (`MenuCardBackground`), and the
   hover fill of an item;
 - omnibox and powerbar result rows (`OmniboxResultView::GetPopupCellBackground()`);
-- `ThemeSource::SendColorsCss()`, for the pages.
+- `ThemeSource::SendColorsCss()`, for the pages;
+- the page card, and every other web contents with rounded corners, through a mask (below);
+- `ContentsContainerOutline`, the page card's outline and the border of a captured tab;
+- Views' own shapes, below.
 
 Left alone:
 
@@ -158,21 +166,77 @@ Left alone:
 - the powerbar's input row, which is the card's own colour. Its placeholder in the toolbar is the
   address field's shape.
 
-## Not yet: Phase 4
+## The page card
 
-These stay circular for now:
+The page is a web contents in a `NativeViewHost`. Its layer clips it with rounded corners, which
+`ui::Layer` only draws as circles. `ApplySquircleMask()` (`zelium_squircle_mask.{h,cc}`) gives the
+layer a mask layer instead: a `ui::LayerTextured` as large as the layer that paints its
+`SquircleRect` in black, and the layer keeps no rounded corners of its own.
+`NativeViewHostAura::ApplyRoundedCorners()` calls it for every host whose corners are exact (not
+`kNativeViewHostFastRoundedCornersKey`), so the page card, the side panel's web views and the
+omnibox popup's WebUI all get it.
 
-- **The page card**, with `PaintPageShadow()`, `PaintPageCardTops()` and
-  `ContentsContainerOutline`. They are matched to the circle the web contents' layer clips to
-  (`docs/window-corners.md`). A squircle shadow or outline around a circular page would show the
-  gap.
-- **The floating sidebar card.** It sits corner to corner over the page card, with the page card's
-  inset and radius (`tab-rows.md`). It is painted by Chromium's `CustomCornersBackground` and
-  clipped by its layer. Changing it alone would break that match.
-- What Chromium paints: the address field (`LocationBarView`) and the powerbar's placeholder that
-  copies it, the omnibox popup (`RoundedOmniboxResultsFrame`), focus rings and ink drops
-  (highlight paths), the hover of the vertical new-tab button, bubbles and the window frame.
-- The window's outer corners, which the desktop rounds (KWin, Hyprland).
+- The mask is a property of the host, `views::SquircleMask`. It repaints only when the layer's
+  size, the radii or the corner style change. `SetMaskLayer()` hands it the layer's device scale
+  factor.
+- In the Round style, under 6 DIP and for a pill the mask is destroyed, and the layer gets its
+  circular corners back. `NativeViewDetaching()` destroys it with the native view it was on.
+- `CornerStyleWatcher::Update()` (`corner_style.cc`) sets every host's radii again
+  (`RefreshNativeViewCorners()`), so the page switches between the two styles live.
 
-Phase 4 is meant to give the page card squircle corners; its shadow, outline and the floating card
-then follow it.
+What is drawn around the page takes the same `SquircleRect(card, radius)`, so no corner shows a
+gap:
+
+- `PaintPageShadow()` draws the shadow from it. On glass, `PaintPageShadows()` cuts the card out of
+  the shadow with the squircle's path.
+- `PaintPageCardTops()` joins the card to the sidebar with the squircle's path, and strokes its
+  outline half a hairline inside it.
+- `ContentsContainerOutline::GetPath()` is the squircle, mirrored in RTL. The outline, and the
+  border of a captured tab that is drawn from the same path, follow it.
+- `window_glass.cc` leaves the card's corners out of the opaque region. A corner square's side is
+  the squircle's radius, which is 1.2 times the card's.
+
+## The floating sidebar card
+
+`CustomCornersBackground` paints the floating card (`custom_corners_background.cc`, in
+`glass.patch`). While the strip floats, the view has `kFloatingStripGlassKey`, and
+`zelium::GetFloatingCardShape()` turns its rect and radii into a `SquircleRect`:
+
+- `GetBackgroundPath()` returns its path, which the fill is painted in. The frosted paint takes
+  the same squircle (`PaintFrostedBackground()`), concentric for its rim and hairline.
+- `FloatingStripGlass::Update()` takes the backdrop blur's bounds from the same path, so the blur
+  stays inside the card and nothing reaches the shadow band of a CSD window.
+- `PaintFloatingCardOutline()` strokes the outline half the stroke inside the squircle. A side
+  without an outline is clipped out of the stroke.
+
+Docked, the strip has no such key and paints Chromium's shape. The floating card's shadow is still
+the circular nine-patch; it is blurred too much for the difference to show.
+
+## Views' own shapes
+
+`squircles.patch` changes the shapes Views draws for everyone. Every one of them goes through
+`SquircleRect`, so a corner under 6 DIP, a pill and the Round style stay what Chromium drew.
+
+- `RoundedRectBackground` and `RoundedRectBorder` (`background.cc`, `border.cc`), which
+  `CreateRoundedRectBackground()` and `CreateRoundedRectBorder()` make.
+- `BubbleBorder` and `BubbleBackground`: the shadow, the stroke and the fill of bubbles, menus
+  that use them and the omnibox popup.
+- `SolidRoundRectPainter` (`painter.cc`): the address field's background, which
+  `LocationBarView::CreateRoundRectBackground()` makes, and the omnibox popup's cutout. Its corners
+  are decided in DIP and drawn in pixels.
+- `HighlightPathGenerator::GetHighlightPath()`: a round rect's highlight path is its squircle.
+  - The ink drop's mask follows that path. `InkDropHost::AddInkDropClip()` only clips with a
+    layer's fast rounded corners when the shape is a round rect, so a squircle is masked.
+  - `FocusRing` needs a round rect (`GetRingRoundRect()` checks `isRRect`). When a generator's path
+    is not usable, the ring takes the round rect the generator made it from (`GetSquircleBase()`),
+    and `DrawRing()` draws the squircle of that round rect grown by the ring's offset, concentric
+    with the view's. The exported `views::GetHighlightPath()` keeps the squircle for the ink drop.
+- `RoundedOmniboxResultsFrame`: the host of the popup's contents has the squircle mask instead of
+  its layer's 12 DIP corners. The mask is applied again with each `Layout()`.
+
+## Left round
+
+- The window's outer corners, which the desktop rounds (KWin, Hyprland), and the window frame.
+- A layer's fast rounded corners where a clip is enough, as `ClipViewToBackground()` for the tab
+  organizer's panel.
+- What Chromium draws with its own `DrawRoundRect()` calls outside the classes above.

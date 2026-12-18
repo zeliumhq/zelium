@@ -10,9 +10,14 @@
 #include "base/functional/callback_forward.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "ui/gfx/shadow_value.h"
+#include "ui/views/zelium_squircle.h"
 
 class BrowserView;
 class SkPath;
+
+namespace cc {
+class PaintFlags;
+}  // namespace cc
 
 namespace gfx {
 class Canvas;
@@ -23,7 +28,6 @@ class Layer;
 }  // namespace ui
 
 namespace views {
-class SquircleRect;
 class View;
 }  // namespace views
 
@@ -186,14 +190,40 @@ SkColor GetGlassFieldWash(SkColor surface, double hover);
 // set.
 void UpdateFloatingStripGlass(views::View& strip, bool floating);
 
+// For CustomCornersBackground: the shape of `view`'s background, `rect` with
+// corners of `radii`, while `view` is the sidebar card floating over the page
+// (UpdateFloatingStripGlass()): its corners are the corner style's, as the
+// other cards over the page are, solid or glass (docs/squircles.md). None
+// for any other view, whose corners stay circular.
+std::optional<views::SquircleRect> GetFloatingCardShape(
+    const views::View& view,
+    const gfx::RectF& rect,
+    const gfx::RoundedCornersF& radii);
+
+// For CustomCornersBackground::Paint(): strokes the outline of the floating
+// sidebar card (GetFloatingCardShape()) in `rect` with corners of `radii`
+// with `flags`, along the sides that have it, and returns true; returns false
+// and paints nothing for any other view.
+bool PaintFloatingCardOutline(gfx::Canvas& canvas,
+                              const views::View& view,
+                              const gfx::RectF& rect,
+                              const gfx::RoundedCornersF& radii,
+                              bool top,
+                              bool right,
+                              bool bottom,
+                              bool left,
+                              const cc::PaintFlags& flags);
+
 // For CustomCornersBackground::Paint(): paints `view`'s background, whose
-// shape is `shape`, as frosted glass when the view is glass now
-// (UpdateFloatingStripGlass()), or is the top bar over the page of a window
-// of glass (PaintTopBarGlass(), window_glass.h), in place of its fill and its
-// outline, and returns true; returns false and paints nothing otherwise.
+// shape is `shape`, its local bounds with corners of `radii`, as frosted
+// glass when the view is glass now (UpdateFloatingStripGlass()), or is the
+// top bar over the page of a window of glass (PaintTopBarGlass(),
+// window_glass.h), in place of its fill and its outline, and returns true;
+// returns false and paints nothing otherwise.
 bool PaintFrostedBackground(gfx::Canvas& canvas,
                             const views::View& view,
-                            const SkPath& shape);
+                            const SkPath& shape,
+                            const gfx::RoundedCornersF& radii);
 
 }  // namespace zelium
 

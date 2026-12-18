@@ -48,9 +48,11 @@ Two parts, one in the compositor and one painted:
      as it is.
 
 The rim and the hairline are the shape inset by 1 and 2 DIP, concentric with it: a
-`views::SquircleRect` keeps its corners as it is inset (squircles.md), and the sidebar card's
-path, a rounded rect with circular corners (`CustomCornersBackground::GetBackgroundPath()`), is
-inset as an `SkRRect`.
+`views::SquircleRect` keeps its corners as it is inset (squircles.md). The floating sidebar card is
+one too: `PaintFrostedBackground()` takes its local bounds and radii and paints the squircle of
+`GetFloatingCardShape()`, the shape `CustomCornersBackground::GetBackgroundPath()` gives the
+backdrop's bounds too. A shape that is only a path, as the top bar's over the
+page, is inset as an `SkRRect`.
 
 The powerbar and the preview paint their shadows with the card cut out of them
 (`PaintFloatingCard()`), so the shadow does not darken the page seen through the glass. The

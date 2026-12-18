@@ -16,8 +16,10 @@
 #include "components/prefs/pref_change_registrar.h"
 #include "components/prefs/pref_service.h"
 #include "ui/base/class_property.h"
+#include "ui/views/controls/native/native_view_host.h"
 #include "ui/views/view.h"
 #include "ui/views/view_observer.h"
+#include "ui/views/view_utils.h"
 #include "ui/views/widget/widget.h"
 #include "ui/views/zelium_squircle.h"
 
@@ -36,6 +38,19 @@ namespace {
 bool ReadUsesSquircles(const PrefService& prefs) {
   return prefs.GetInteger(kCornerStylePref) !=
          static_cast<int>(CornerStyle::kRound);
+}
+
+// Has the native views in `view`, the pages above all, take their corners
+// again: a squircle corner through a mask, a circular one as their layer's
+// own (views::ApplySquircleMask(), NativeViewHostAura::ApplyRoundedCorners()).
+void RefreshNativeViewCorners(views::View& view) {
+  if (auto* const host = views::AsViewClass<views::NativeViewHost>(&view);
+      host && host->native_view()) {
+    host->SetNativeViewCornerRadii(host->GetNativeViewCornerRadii());
+  }
+  for (views::View* const child : view.children()) {
+    RefreshNativeViewCorners(*child);
+  }
 }
 
 }  // namespace
@@ -84,6 +99,7 @@ class CornerStyleWatcher : public views::ViewObserver {
       // the style (zelium_corner_style_css.h).
       widget->ThemeChanged();
     }
+    RefreshNativeViewCorners(*browser_view_);
     browser_view_->SchedulePaint();
   }
 
