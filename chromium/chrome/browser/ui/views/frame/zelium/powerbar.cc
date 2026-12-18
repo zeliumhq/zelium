@@ -25,6 +25,7 @@
 #include "chrome/browser/ui/location_bar/location_bar.h"
 #include "chrome/browser/ui/omnibox/omnibox_controller.h"
 #include "chrome/browser/ui/omnibox/omnibox_edit_model.h"
+#include "chrome/browser/ui/omnibox/omnibox_popup_view.h"
 #include "chrome/browser/ui/omnibox/omnibox_view.h"
 #include "chrome/browser/ui/omnibox/zelium/powerbar_state.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
@@ -74,6 +75,12 @@ namespace {
 // once from a window's second powerbar on; the first one asks the history
 // service, and the panel waits for that this long at most.
 constexpr base::TimeDelta kSitesWait = base::Milliseconds(80);
+
+// How long the rows of the card may wait for the providers still at work
+// after a key, see DeferPowerbarRowsUpdate(). As long as the first wait for
+// the sites: a provider slower than that, a search engine's suggestions over
+// the network, has the first pass drawn before it.
+constexpr base::TimeDelta kRowsWait = base::Milliseconds(80);
 
 // The default look's field text, a step above the rows' 14. Aster's 20 was
 // far larger than the rows under it (the user, 2026-12-18: "очень огромный
@@ -354,6 +361,7 @@ class Powerbar : public views::ViewObserver,
     settle_requests_.Clear();
     weak_factory_.InvalidateWeakPtrs();
     reveal_timer_.Stop();
+    rows_update_timer_.Stop();
     autocomplete_observation_.Reset();
     press_monitor_.reset();
     PowerbarPanel* const panel = GetPanel();
@@ -423,6 +431,29 @@ class Powerbar : public views::ViewObserver,
     }
   }
 
+  // The suggestions in the card changed, see DeferPowerbarRowsUpdate().
+  bool DeferRowsUpdate(const views::View& rows, bool results_done) {
+    if (!is_open() || !ArePowerbarRows(rows) || results_done) {
+      rows_update_timer_.Stop();
+      return false;
+    }
+    // The first wait counts, or keys faster than kRowsWait would keep the
+    // rows as they were for as long as they come.
+    if (!rows_update_timer_.IsRunning()) {
+      rows_update_timer_.Start(FROM_HERE, kRowsWait, this,
+                               &Powerbar::UpdateRows);
+    }
+    return true;
+  }
+
+  // Redraws the rows that DeferRowsUpdate() put off, from the results there
+  // are now.
+  void FlushRowsUpdate() {
+    if (rows_update_timer_.IsRunning()) {
+      UpdateRows();
+    }
+  }
+
   // The focus went somewhere else, or the window is no longer the active
   // one. Not within the focus change that tells of it.
   void OnAddressBlurred() { RequestSettle(SettleRequest::kBlurred); }
@@ -462,6 +493,9 @@ class Powerbar : public views::ViewObserver,
     if (!is_open() || !panel || !press_monitor_) {
       return;
     }
+    // A press on a row opens the match of its line: the rows show the
+    // results first.
+    FlushRowsUpdate();
     // A press beside the panel closes it, also where nothing takes the focus
     // from the field: the tab strip, the window's border. Presses on the
     // suggestions are within its bounds: it is under all of them.
@@ -620,6 +654,16 @@ class Powerbar : public views::ViewObserver,
     }
   }
 
+  void UpdateRows() {
+    rows_update_timer_.Stop();
+    LocationBarView* const location_bar =
+        lease_ ? lease_->location_bar() : nullptr;
+    if (OmniboxPopupView* const rows =
+            location_bar ? location_bar->GetOmniboxPopupView() : nullptr) {
+      rows->UpdatePopupAppearance();
+    }
+  }
+
   void UpdateBounds() {
     if (PowerbarPanel* const panel = GetPanel(); panel && browser_view_) {
       panel->SetBoundsInWindow(browser_view_->GetLocalBounds(),
@@ -647,6 +691,8 @@ class Powerbar : public views::ViewObserver,
   SettleRequests settle_requests_;
   // Ends the wait for the sites, see RequestSites().
   base::OneShotTimer reveal_timer_;
+  // Ends a wait of the rows for the providers, see DeferRowsUpdate().
+  base::OneShotTimer rows_update_timer_;
   // Says meanwhile when no sites are to come.
   base::ScopedObservation<AutocompleteController,
                           AutocompleteController::Observer>
@@ -772,6 +818,19 @@ void ReleasePowerbarRows(LocationBarView& location_bar, views::View& rows) {
   // The field may be back in the toolbar.
   if (Powerbar* const powerbar = GetPowerbar(GetBrowserView(location_bar))) {
     powerbar->ReleaseRows();
+  }
+}
+
+bool DeferPowerbarRowsUpdate(LocationBarView& location_bar,
+                             views::View& rows,
+                             bool results_done) {
+  Powerbar* const powerbar = GetPowerbar(GetBrowserView(location_bar));
+  return powerbar && powerbar->DeferRowsUpdate(rows, results_done);
+}
+
+void FlushPowerbarRowsUpdate(LocationBarView& location_bar) {
+  if (Powerbar* const powerbar = GetPowerbar(GetBrowserView(location_bar))) {
+    powerbar->FlushRowsUpdate();
   }
 }
 

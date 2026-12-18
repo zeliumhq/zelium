@@ -614,6 +614,33 @@ index b440b02..7724033 100644
  
      // Popup is now expanded and first item will be selected.
      UpdateAccessibleStates();
+@@ -627,6 +654,11 @@ void OmniboxPopupViewViews::OnWidgetDestroying(views::Widget* widget) {
+ void OmniboxPopupViewViews::OnSelectionChanged(
+     OmniboxPopupSelection old_selection,
+     OmniboxPopupSelection new_selection) {
++  // zelium: rows the powerbar put off updating show the results the new
++  // selection is in before a line is looked up.
++  if (location_bar_view_) {
++    zelium::FlushPowerbarRowsUpdate(*location_bar_view_);
++  }
+   // Do not invalidate the same line twice, in order to avoid redundant
+   // accessibility events.
+   if (old_selection.line != OmniboxPopupSelection::kNoMatch &&
+@@ -647,6 +679,14 @@ void OmniboxPopupViewViews::OnMatchIconUpdated(size_t match_index) {
+ }
+ 
+ void OmniboxPopupViewViews::OnContentsChanged() {
++  // zelium: the powerbar's card shows a keystroke's results once, when the
++  // providers are done, not the first pass for a frame before them.
++  if (location_bar_view_ &&
++      zelium::DeferPowerbarRowsUpdate(
++          *location_bar_view_, *this,
++          controller()->autocomplete_controller()->done())) {
++    return;
++  }
+   UpdatePopupAppearance();
+ }
+ 
 diff --git a/chrome/browser/ui/views/omnibox/omnibox_result_view.cc b/chrome/browser/ui/views/omnibox/omnibox_result_view.cc
 index 0570f8c..899cb09 100644
 --- a/chrome/browser/ui/views/omnibox/omnibox_result_view.cc
