@@ -152,3 +152,16 @@
 .address-field[progress] .progress {
   opacity: .8;
 }
+
+/* Each selection is a single control. Let it move below its label before
+ * wrapping longer translations inside the buttons. */
+.cr-row:has(> settings-pref-segments) {
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.cr-row:has(> settings-pref-segments) > .flex {
+  flex: 1 0 auto;
+  max-width: 100%;
+  padding-block: 7px;
+}

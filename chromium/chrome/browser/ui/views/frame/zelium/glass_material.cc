@@ -91,6 +91,7 @@ struct GlassMaterial {
   bool low_gpu = false;
   // The window itself is glass too, where it can be (window_glass.h).
   bool window = true;
+  WindowBlur window_blur = WindowBlur::kStandard;
   // The opacity of the window's tint, in percent.
   int window_opacity = kDefaultGlassWindowOpacity;
 
@@ -113,6 +114,11 @@ GlassMaterial ReadGlassMaterial(const PrefService& prefs) {
   }
   material.low_gpu = prefs.GetBoolean(kGlassLowGpuPref);
   material.window = prefs.GetBoolean(kGlassWindowPref);
+  const int blur = prefs.GetInteger(kGlassWindowBlurPref);
+  if (blur == static_cast<int>(WindowBlur::kOff) ||
+      blur == static_cast<int>(WindowBlur::kKWin)) {
+    material.window_blur = static_cast<WindowBlur>(blur);
+  }
   material.window_opacity =
       std::clamp(prefs.GetInteger(kGlassWindowOpacityPref),
                  kMinGlassWindowOpacity, kMaxGlassWindowOpacity);
@@ -391,7 +397,7 @@ class GlassMaterialWatcher : public views::ViewObserver {
     pref_registrar_.Init(browser_view.GetProfile()->GetPrefs());
     for (const char* const pref :
          {kGlassEnabledPref, kGlassPresetPref, kGlassLowGpuPref,
-          kGlassWindowPref, kGlassWindowOpacityPref}) {
+          kGlassWindowPref, kGlassWindowBlurPref, kGlassWindowOpacityPref}) {
       pref_registrar_.Add(pref,
                           base::BindRepeating(&GlassMaterialWatcher::Update,
                                               base::Unretained(this)));
@@ -623,6 +629,12 @@ bool WantsWindowGlass(const BrowserView& browser_view) {
   const GlassMaterialWatcher* const watcher =
       browser_view.GetProperty(kGlassMaterialWatcherKey);
   return watcher && watcher->material().enabled && watcher->material().window;
+}
+
+WindowBlur GetWindowBlur(const BrowserView& browser_view) {
+  const GlassMaterialWatcher* const watcher =
+      browser_view.GetProperty(kGlassMaterialWatcherKey);
+  return watcher ? watcher->material().window_blur : WindowBlur::kStandard;
 }
 
 std::optional<GlassLook> GetGlassLook(const views::View& view,

@@ -21,8 +21,9 @@ patches `settings-shortcut` and `compact-mode`. The design of the WebUI pages is
 | Corner shape | `zelium.corner_style` | (zelium's own) | Squircle, see squircles.md |
 | Raised tabs | `zelium.tab_depth` | (zelium's own) | on, see tab-rows.md |
 | Frosted glass | `zelium.glass_enabled` | (zelium's own) | on, see glass.md |
-| Transparent window (under Frosted glass) | `zelium.glass_window` | (zelium's own) | on, counts only with Frosted glass, see glass.md |
-| Window opacity (under Transparent window) | `zelium.glass_window_opacity` | (zelium's own) | 85% tint, see glass.md |
+| Window background (under Frosted glass) | `zelium.glass_window` | (zelium's own) | on, counts only with Frosted glass, see glass.md |
+| Desktop blur | `zelium.glass_window_blur` | Blurred (0). Transparent (1) skips the request. Blurred (KWin) (2) corrects the origin for older effects. |
+| Window opacity (under Window background) | `zelium.glass_window_opacity` | (zelium's own) | 85% tint, see glass.md |
 
 zelium's own "Window controls" (`zelium.window_controls`) is on, as the user has it.
 

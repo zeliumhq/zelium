@@ -22,6 +22,7 @@
 #include "cc/paint/paint_flags.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/color/chrome_color_id.h"
+#include "chrome/browser/ui/tabs/zelium/glass_prefs.h"
 #include "chrome/browser/ui/views/frame/browser_frame_view.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/frame/browser_widget.h"
@@ -265,18 +266,25 @@ class WindowGlass : public views::ViewObserver {
   ~WindowGlass() override = default;
 
   // Whether the platform window can be glass now.
-  bool IsAllowed() const { return supported_ && !fullscreen_; }
+  bool IsAllowed() const {
+    // A Wayland window can be translucent without a blur protocol.
+    return !fullscreen_ &&
+           (supported_ || (wayland_ && browser_view_ &&
+                           GetWindowBlur(*browser_view_) == WindowBlur::kOff));
+  }
 
   // Whether it is glass as the hints have it (UpdateState()).
   bool glass() const { return glass_; }
 
   // What the platform window tells the host, and the opaque region the host
   // worked out for it, which the window has while it isn't glass.
-  void SetHostHints(bool supported,
+  void SetHostHints(bool wayland,
+                    bool supported,
                     bool fullscreen,
                     float scale,
                     bool showing_frame,
                     const std::vector<gfx::Rect>& opaque_region) {
+    wayland_ = wayland;
     supported_ = supported;
     fullscreen_ = fullscreen;
     scale_ = scale;
@@ -325,9 +333,19 @@ class WindowGlass : public views::ViewObserver {
     const SkRegion inside = GetPixelsIn(clip);
     SkRegion opaque = GetOpaquePages(*browser_view_);
     opaque.op(inside, SkRegion::kIntersect_Op);
+    opaque_region = ToPixels(opaque, scale_, /*enclosing=*/false);
+    const WindowBlur mode = GetWindowBlur(*browser_view_);
+    if (mode == WindowBlur::kOff) {
+      return;
+    }
     SkRegion blur = inside;
     blur.op(opaque, SkRegion::kDifference_Op);
-    opaque_region = ToPixels(opaque, scale_, /*enclosing=*/false);
+    if (mode == WindowBlur::kKWin && showing_frame_) {
+      // KDE bug 529559 and Better Blur DX take the region from the visible
+      // frame origin, excluding the client shadow. Only the blur moves.
+      const SkIRect frame_bounds = clip.rect().round();
+      blur.translate(-frame_bounds.x(), -frame_bounds.y());
+    }
     blur_region = ToPixels(blur, scale_, /*enclosing=*/true);
   }
 
@@ -441,6 +459,7 @@ class WindowGlass : public views::ViewObserver {
 #endif
 
   raw_ptr<BrowserView> browser_view_;
+  bool wayland_ = false;
   bool supported_ = false;
   bool fullscreen_ = false;
   float scale_ = 1.0f;
@@ -601,8 +620,8 @@ void UpdateWindowGlassHints(BrowserView& browser_view,
       (blur && blur->SupportsBackgroundBlur()) ||
       base::CommandLine::ForCurrentProcess()->HasSwitch(
           kForceWindowGlassSwitch);
-  glass->SetHostHints(supported, fullscreen, scale, showing_frame,
-                      opaque_region);
+  glass->SetHostHints(blur != nullptr, supported, fullscreen, scale,
+                      showing_frame, opaque_region);
   const bool changed = glass->UpdateState();
   std::optional<std::vector<gfx::Rect>> blur_region;
   glass->GetRegions(opaque_region, blur_region);

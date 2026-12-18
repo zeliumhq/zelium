@@ -12,7 +12,7 @@ What floats over the page can be frosted glass instead of an opaque card: the pa
 through, blurred and a little more vivid, with the surface's colour over it as a tint. It is the
 look of Arc's sidebar, from `design/glass-playground.html`, without its liquid refraction. The
 setting "Frosted glass" (Settings > Appearance > Layout > Window) turns it on and off, at once. It
-is on by default, and so is "Transparent window" under it (below).
+defaults to Arc frost, with "Window background" set to Blurred.
 
 ## What is glass
 
@@ -21,11 +21,11 @@ is on by default, and so is "Transparent window" under it (below).
 - The powerbar's panel (powerbar.md).
 - The Ctrl+Tab preview (tab-cycling.md).
 
-- With "Transparent window" on, where the desktop's compositor can blur behind a window: the window
+- With a translucent window background on Wayland: the window
   itself, the docked sidebar, the toolbar and the room around the page (below, "The window as
   glass"), and the bars that slide over the page there.
 - Where the compositor can blur behind a popup: the menus, the page's context menu and every other
-  Views menu (below, "Frosted menus"), whether "Transparent window" is on or not.
+  Views menu (below, "Frosted menus"), regardless of the window background.
 
 What stays opaque: the pages, also the built-in ones (the new tab page, Settings), and bubbles;
 the docked sidebar, the frame and the toolbar where the window can't be glass; the menus where the
@@ -140,12 +140,14 @@ the highlight stay the preset's.
 | `zelium.glass_preset` | int | 0 (Arc frost) |
 | `zelium.glass_low_gpu` | bool | false |
 | `zelium.glass_window` | bool | true (counts only with `glass_enabled`) |
+| `zelium.glass_window_blur` | int | 0 (Blurred), 1 (Transparent), 2 (Blurred with KWin correction) |
 | `zelium.glass_window_opacity` | int | 85 (the tint's opacity in percent, 25 to 100) |
 
 They are registered with the tab strip's prefs (`tab_strip_prefs.h`) and allowed in Settings
-(`zelium_prefs.h`). The Window group of Settings > Appearance > Layout has the toggle; the preset,
-"Transparent window" and the quality toggle show under it while it is on, and "Window opacity"
-under "Transparent window" while that is on too (`zelium_layout_page.html.ts`).
+(`zelium_prefs.h`). In Settings > Appearance > Window, the Frosted glass and Window
+background groups use native radios (`settings-pref-segments`). Off and Solid change only the
+existing enable prefs. Selecting a style sets its numeric pref before enabling it. This keeps
+old profiles working and leaves the opacity unchanged when switching backgrounds.
 
 `WatchGlassMaterial()` gives each browser window a watcher (`browser_view_parts.cc`, next to the
 corner style's). When a pref changes it keeps the new material and calls `Widget::ThemeChanged()`:
@@ -319,24 +321,22 @@ components.
 
 ## The window as glass
 
-With glass on and "Transparent window" (`zelium.glass_window`, on by default, counts only while
-`zelium.glass_enabled` is on), a browser window with the sidebar surface is glass itself where the
-desktop's compositor blurs what is behind a window: the docked sidebar, the toolbar, the top bar
-and the room around the page show the desktop blurred, under the sidebar's colour as a tint. The
-pages stay opaque, the built-in ones too. `IsWindowGlass()` (`window_glass.h`) says whether a
-window is glass now:
+On Wayland, a browser with Frosted glass and the sidebar surface can show the desktop
+through the sidebar, toolbar and margins around the page. Pages stay opaque. Fullscreen,
+X11 and other platforms keep the solid window. Each profile chooses a window background.
 
-- the platform can blur behind it: the compositor announced `ext_background_effect_manager_v1`
-  with its `blur` capability, or it is Hyprland (`HYPRLAND_INSTANCE_SIGNATURE`), which blurs
-  translucent windows by its own rules, or the browser runs with `--zelium-force-window-glass`
-  (translucent, blurred or not, for trying it on another compositor);
-- it is not fullscreen;
-- the profile wants it (`WantsWindowGlass()`), and it has the sidebar surface.
-
-It is worked out as it is asked, from the prefs and the surface as they are now, as
-`IsOnFrostedGlass()` is. Elsewhere, on GNOME, KWin before the protocol, X11, Windows and macOS,
-the window stays exactly as solid as without glass, and what floats over the page keeps its own
-glass.
+- **Solid** turns off `zelium.glass_window`.
+- **Transparent** keeps the tint and opaque page hints, removes the window blur request and works
+  even without the blur protocol. A desktop rule that forces blur can still apply it.
+- **Blurred** requests blur in surface coordinates. It needs the compositor's
+  `ext_background_effect_manager_v1` blur capability, Hyprland's own blur or the test switch
+  `--zelium-force-window-glass`. Without these the background stays solid.
+- **Blurred (KWin)** uses the same region relative to the visible frame. Some effects interpret
+  surface coordinates this way, shifting the blur right and down by the client shadow insets.
+  Subtract the restored clip origin in DIP before scaling, only for the blur. Maximized
+  windows have no offset. The upstream fix for [KDE 529559](https://bugs.kde.org/show_bug.cgi?id=529559)
+  is scheduled for KWin 6.8.5. Better Blur DX 2.6.0 has its own mapping. Use Blurred on
+  compositors that already account for the shadow.
 
 ### The protocol (`wayland-blur`)
 
@@ -377,9 +377,9 @@ widget:
 - pages: the web contents of each page shown (`ContentsContainerView::GetContentsBounds()`, inside
   the card's outline), less a square as large as the card's corner radius at each of its corners.
 - opaque region: pages within inside, in pixels as the enclosed rects;
-- blur region: inside less the opaque region, in pixels as the enclosing rects. Rects in whole DIP
-  come back from Wayland's conversion as they were, so no strip is left unblurred along a page's
-  edge.
+- blur region for either blurred mode: inside less the opaque region, in pixels as the
+  enclosing rects. Rects in whole DIP come back from Wayland's conversion as they were, so
+  no strip is left unblurred along a page's edge.
 
 The squares keep the opaque region off the page's rounded corners whatever their radius; the blur
 goes under them, and under the card's outline and the page's corners.
@@ -451,7 +451,7 @@ follow the corners and no shadow is painted inside the window.
 
 ### Window opacity
 
-"Window opacity" (`zelium.glass_window_opacity`), a slider under "Transparent window", sets the
+"Window opacity" (`zelium.glass_window_opacity`), a slider under "Window background", sets the
 opacity of the window's tint, from 25% to 100% in steps of 5 (`GetWindowGlassLook()`), whatever the
 glass style is. 100 is a solid window. The default is 85: at the presets' 40% to 76% the desktop
 showed through more than the owner wanted of a window. A value outside the range counts as the
@@ -496,6 +496,13 @@ On KDE Plasma 6.8, `WAYLAND_DEBUG=1` shows the bind and `set_blur_region`, and
 `--vmodule=zelium_background_effect_manager=1` logs the capabilities. The nested KWin 6.3 of the
 test VM has no `ext-background-effect`: there `--zelium-force-window-glass` shows the window
 translucent without a blur, which is enough for the painting and the regions.
+
+To check the KWin correction, compare the `wl_region.add` requests for the region passed
+to `set_blur_region` with `xdg_surface.set_window_geometry` at 100%. The Blurred (KWin)
+rectangles should match Blurred with the geometry origin subtracted, e.g. (16, 10) for
+a restored window with the standard shadow and (0, 0) when maximized. Page opacity hints
+must match in both captures. Switching to Transparent clears the request with a null
+region. Starting in Transparent needs no effect object for the window.
 
 ### What builds again
 

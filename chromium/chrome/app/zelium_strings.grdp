@@ -61,17 +61,11 @@
   <message name="IDS_SETTINGS_ZELIUM_CORNER_STYLE_ROUND" desc="Name of the choice of corner shape where corners are plain quarter circles, as most apps draw them.">
     Round
   </message>
-  <message name="IDS_SETTINGS_ZELIUM_GLASS" desc="Label for the toggle that makes the panels floating over the web page translucent like frosted glass, so the page shows through them blurred. On by default.">
+  <message name="IDS_SETTINGS_ZELIUM_GLASS" desc="Label for the selector that makes the panels floating over the web page translucent like frosted glass, so the page shows through them blurred. On by default.">
     Frosted glass
   </message>
-  <message name="IDS_SETTINGS_ZELIUM_GLASS_DESCRIPTION" desc="Description for the toggle that makes the panels floating over the web page frosted glass: the sidebar while it floats over the page, the field that opens a new tab in the middle of the window, and the row of tab previews Ctrl+Tab shows.">
+  <message name="IDS_SETTINGS_ZELIUM_GLASS_DESCRIPTION" desc="Description for the selector that makes the panels floating over the web page frosted glass: the sidebar while it floats over the page, the field that opens a new tab in the middle of the window, and the row of tab previews Ctrl+Tab shows.">
     Blur the page behind the floating sidebar, the new tab field and the tab switcher instead of covering it.
-  </message>
-  <message name="IDS_SETTINGS_ZELIUM_GLASS_PRESET" desc="Label for the menu that chooses how frosted glass looks: how strongly it blurs the page behind it and how much of its own colour it adds.">
-    Glass style
-  </message>
-  <message name="IDS_SETTINGS_ZELIUM_GLASS_PRESET_DESCRIPTION" desc="Description for the menu that chooses how frosted glass looks.">
-    How much of the page shows through.
   </message>
   <message name="IDS_SETTINGS_ZELIUM_GLASS_PRESET_ARC_FROST" desc="Name of the default look of frosted glass, a strong blur with a light tint as in the Arc browser's sidebar. Arc is a product name and is not translated.">
     Arc frost
@@ -82,13 +76,28 @@
   <message name="IDS_SETTINGS_ZELIUM_GLASS_PRESET_HEAVY" desc="Name of the look of frosted glass that blurs the page more and tints it more, so little more than the page's colours shows through.">
     Heavy
   </message>
-  <message name="IDS_SETTINGS_ZELIUM_GLASS_WINDOW" desc="Label for the toggle, shown while frosted glass is on, that makes the browser window itself translucent: the sidebar and the edges around the web page show the desktop and the windows behind the browser, blurred. Web pages stay opaque.">
-    Transparent window
+  <message name="IDS_SETTINGS_ZELIUM_GLASS_WINDOW" desc="Label for the window background selector.">
+    Window background
   </message>
-  <message name="IDS_SETTINGS_ZELIUM_GLASS_WINDOW_DESCRIPTION" desc="Description for the toggle that makes the browser window translucent. Only some Linux desktops (KDE Plasma, Hyprland) can blur what is behind a window; on others the sidebar stays solid.">
-    Blur the desktop behind the sidebar and around the page. Pages stay opaque.
+  <message name="IDS_SETTINGS_ZELIUM_GLASS_WINDOW_SOLID" desc="Opaque window background.">
+    Solid
   </message>
-  <message name="IDS_SETTINGS_ZELIUM_GLASS_WINDOW_OPACITY" desc="Label for the slider, shown while the browser window is transparent, that sets how much of the sidebar's own colour lies over the blurred desktop behind the window: to the left more of the desktop shows through, to the right less.">
+  <message name="IDS_SETTINGS_ZELIUM_GLASS_WINDOW_CLEAR" desc="Translucent window without a desktop blur request.">
+    Transparent
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_GLASS_WINDOW_BLUR" desc="Translucent window with desktop blur.">
+    Blurred
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_GLASS_WINDOW_BLUR_KWIN" desc="Desktop blur with corrected alignment for affected KWin effects.">
+    Blurred (KWin)
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_GLASS_OFF" desc="Disable frosted glass.">
+    Off
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_GLASS_WINDOW_DESCRIPTION" desc="Help for the window background selector.">
+    Pages stay opaque. Choose Blurred (KWin) if the blur misses the window edges.
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_GLASS_WINDOW_OPACITY" desc="Label for the slider, shown while the browser window is transparent, that sets how much of the sidebar's own colour lies over the desktop behind the window: to the left more of the desktop shows through, to the right less.">
     Window opacity
   </message>
   <message name="IDS_SETTINGS_ZELIUM_GLASS_WINDOW_OPACITY_DESCRIPTION" desc="Description for the slider that sets how opaque the transparent browser window is.">

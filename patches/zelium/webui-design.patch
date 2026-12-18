@@ -1176,7 +1176,7 @@ diff --git a/chrome/browser/resources/settings/BUILD.gn b/chrome/browser/resourc
 index 1a251f8..68a9be5 100644
 --- a/chrome/browser/resources/settings/BUILD.gn
 +++ b/chrome/browser/resources/settings/BUILD.gn
-@@ -517,6 +517,26 @@ build_webui("build") {
+@@ -517,6 +517,28 @@ build_webui("build") {
      "tooltip_mixin.ts",
      "tooltip_mixin_lit.ts",
      "window_proxy.ts",
@@ -1188,6 +1188,8 @@ index 1a251f8..68a9be5 100644
 +    "appearance_page/miniature_cards.ts",
 +    "appearance_page/pref_chip.html.ts",
 +    "appearance_page/pref_chip.ts",
++    "appearance_page/pref_segments.html.ts",
++    "appearance_page/pref_segments.ts",
 +    "appearance_page/zelium_appearance_page.html.ts",
 +    "appearance_page/zelium_color_scheme_cards.ts",
 +    "appearance_page/zelium_layout_page.html.ts",
@@ -1203,11 +1205,12 @@ index 1a251f8..68a9be5 100644
    ]
  
    if (is_chromeos) {
-@@ -647,6 +667,11 @@ build_webui("build") {
+@@ -647,6 +669,12 @@ build_webui("build") {
      "appearance_page/appearance_page.css",
      "appearance_page/appearance_page_index.css",
      "appearance_page/home_url_input.css",
 +    "appearance_page/layout_miniature.css",
++    "appearance_page/pref_segments.css",
 +    "appearance_page/miniature_cards.css",
 +    "appearance_page/pref_chip.css",
 +    "appearance_page/zelium_layout_page.css",

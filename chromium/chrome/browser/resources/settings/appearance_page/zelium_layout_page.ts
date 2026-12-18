@@ -20,6 +20,7 @@ import '../controls/settings_toggle_button.js';
 import '../settings_page/settings_section.js';
 import './miniature_cards.js';
 import './pref_chip.js';
+import './pref_segments.js';
 
 import {PrefService} from '/shared/settings/prefs2/pref_service.js';
 import {PrefServiceObserverMixinLit} from '/shared/settings/prefs2/pref_service_observer_mixin_lit.js';
@@ -90,12 +91,9 @@ export class ZeliumLayoutPageElement extends
       showZoomIndicatorPref_: {type: Object},
       layoutCards_: {type: Array},
       windowCornerRadiusOptions_: {type: Array},
-      cornerStyleOptions_: {type: Array},
       glassEnabledPref_: {type: Object},
       glassWindowPref_: {type: Object},
-      glassPresetOptions_: {type: Array},
       glassWindowOpacityTicks_: {type: Array},
-      tabRowStyleOptions_: {type: Array},
       hideModeOptions_: {type: Array},
     };
   }
@@ -144,7 +142,7 @@ export class ZeliumLayoutPageElement extends
    * corners. The browser and its pages take a change at once
    * (docs/squircles.md).
    */
-  protected accessor cornerStyleOptions_: DropdownMenuOptionList = [
+  protected readonly cornerStyleOptions_ = [
     {value: 0, name: loadTimeData.getString('zeliumCornerStyleSquircle')},
     {value: 1, name: loadTimeData.getString('zeliumCornerStyleRound')},
   ];
@@ -153,10 +151,7 @@ export class ZeliumLayoutPageElement extends
   protected accessor glassEnabledPref_: PrefObject<boolean>|undefined =
       undefined;
 
-  /**
-   * `zelium.glass_window`: the window's opacity shows while the window is
-   * glass.
-   */
+  /** `zelium.glass_window`: show opacity for translucent backgrounds. */
   protected accessor glassWindowPref_: PrefObject<boolean>|undefined =
       undefined;
 
@@ -166,10 +161,20 @@ export class ZeliumLayoutPageElement extends
    * that shows more of the page and 2 for heavy glass that shows less. The
    * browser takes a change at once (docs/glass.md).
    */
-  protected accessor glassPresetOptions_: DropdownMenuOptionList = [
-    {value: 0, name: loadTimeData.getString('zeliumGlassPresetArcFrost')},
+  protected readonly glassPresetOptions_ = [
+    {value: null, name: loadTimeData.getString('zeliumGlassOff')},
     {value: 1, name: loadTimeData.getString('zeliumGlassPresetSubtle')},
+    {value: 0, name: loadTimeData.getString('zeliumGlassPresetArcFrost')},
     {value: 2, name: loadTimeData.getString('zeliumGlassPresetHeavy')},
+  ];
+
+  // WindowBlur in glass_prefs.h. The correction only affects the blur
+  // requested for the window, independently of the floating surfaces.
+  protected readonly glassWindowBlurOptions_ = [
+    {value: null, name: loadTimeData.getString('zeliumGlassWindowSolid')},
+    {value: 1, name: loadTimeData.getString('zeliumGlassWindowClear')},
+    {value: 0, name: loadTimeData.getString('zeliumGlassWindowBlur')},
+    {value: 2, name: loadTimeData.getString('zeliumGlassWindowBlurKWin')},
   ];
 
   protected accessor glassWindowOpacityTicks_: number[] = Array.from(
@@ -185,7 +190,7 @@ export class ZeliumLayoutPageElement extends
    * zelium::TabRowStyle: 0 for comfortable rows, the default, and 1 for
    * compact.
    */
-  protected accessor tabRowStyleOptions_: DropdownMenuOptionList = [
+  protected readonly tabRowStyleOptions_ = [
     {value: 0, name: loadTimeData.getString('zeliumTabHeightComfortable')},
     {value: 1, name: loadTimeData.getString('zeliumTabHeightCompact')},
   ];

@@ -86,10 +86,10 @@ export function getHtml(this: ZeliumLayoutPageElement) {
       <div>$i18n{zeliumTabHeight}</div>
       <div class="cr-secondary-text">$i18n{zeliumTabHeightDescription}</div>
     </div>
-    <settings-dropdown-menu id="tabRowStyle" label="$i18n{zeliumTabHeight}"
+    <settings-pref-segments id="tabRowStyle" label="$i18n{zeliumTabHeight}"
         pref-key="zelium.tab_row_style"
-        .menuOptions="${this.tabRowStyleOptions_}">
-    </settings-dropdown-menu>
+        .options="${this.tabRowStyleOptions_}">
+    </settings-pref-segments>
   </div>
   <settings-toggle-button class="hr" id="tabDepth"
       pref-key="zelium.tab_depth" label="$i18n{zeliumTabDepth}"
@@ -188,30 +188,34 @@ export function getHtml(this: ZeliumLayoutPageElement) {
       <div>$i18n{zeliumCornerStyle}</div>
       <div class="cr-secondary-text">$i18n{zeliumCornerStyleDescription}</div>
     </div>
-    <settings-dropdown-menu id="cornerStyle" label="$i18n{zeliumCornerStyle}"
+    <settings-pref-segments id="cornerStyle" label="$i18n{zeliumCornerStyle}"
         pref-key="zelium.corner_style"
-        .menuOptions="${this.cornerStyleOptions_}">
-    </settings-dropdown-menu>
+        .options="${this.cornerStyleOptions_}">
+    </settings-pref-segments>
   </div>
-  <settings-toggle-button class="hr" id="glassEnabled"
-      pref-key="zelium.glass_enabled" label="$i18n{zeliumGlass}"
-      sub-label="$i18n{zeliumGlassDescription}">
-  </settings-toggle-button>
-  ${this.glassEnabledPref_?.value ? html`
-    <div class="cr-row continuation" id="glassPresetRow">
-      <div class="flex cr-padded-text">
-        <div>$i18n{zeliumGlassPreset}</div>
-        <div class="cr-secondary-text">$i18n{zeliumGlassPresetDescription}</div>
-      </div>
-      <settings-dropdown-menu id="glassPreset" label="$i18n{zeliumGlassPreset}"
-          pref-key="zelium.glass_preset"
-          .menuOptions="${this.glassPresetOptions_}">
-      </settings-dropdown-menu>
+  <div class="cr-row" id="glassPresetRow">
+    <div class="flex cr-padded-text">
+      <div>$i18n{zeliumGlass}</div>
+      <div class="cr-secondary-text">$i18n{zeliumGlassDescription}</div>
     </div>
-    <settings-toggle-button class="continuation" id="glassWindow"
-        pref-key="zelium.glass_window" label="$i18n{zeliumGlassWindow}"
-        sub-label="$i18n{zeliumGlassWindowDescription}">
-    </settings-toggle-button>
+    <settings-pref-segments id="glassPreset" label="$i18n{zeliumGlass}"
+        pref-key="zelium.glass_preset"
+        .options="${this.glassPresetOptions_}"
+        .enabledPref="${this.glassEnabledPref_}">
+    </settings-pref-segments>
+  </div>
+  ${this.glassEnabledPref_?.value ? html`
+    <div class="cr-row continuation" id="glassWindowRow">
+      <div class="flex cr-padded-text">
+        <div>$i18n{zeliumGlassWindow}</div>
+        <div class="cr-secondary-text">$i18n{zeliumGlassWindowDescription}</div>
+      </div>
+      <settings-pref-segments id="glassWindow" label="$i18n{zeliumGlassWindow}"
+          pref-key="zelium.glass_window_blur"
+          .options="${this.glassWindowBlurOptions_}"
+          .enabledPref="${this.glassWindowPref_}">
+      </settings-pref-segments>
+    </div>
     ${this.glassWindowPref_?.value ? html`
       <div class="cr-row continuation" id="glassWindowOpacityRow">
         <div class="flex cr-padded-text">

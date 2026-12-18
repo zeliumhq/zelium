@@ -83,6 +83,10 @@ void WatchGlassMaterial(BrowserView& browser_view);
 // see IsWindowGlass() in window_glass.h.
 bool WantsWindowGlass(const BrowserView& browser_view);
 
+// How the compositor should blur the desktop behind a translucent window.
+enum class WindowBlur;
+WindowBlur GetWindowBlur(const BrowserView& browser_view);
+
 // The look of frosted glass over a surface of `surface`, its colour without
 // glass, in the window `view` is in; none while that window's material is
 // solid, or `view` is in no browser window.

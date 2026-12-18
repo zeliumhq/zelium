@@ -26,22 +26,21 @@ namespace views {
 class View;
 }  // namespace views
 
-// zelium: with frosted glass on and "Transparent window" (kGlassWindowPref),
+// zelium: with frosted glass on and a translucent window (kGlassWindowPref),
 // a browser window with the sidebar surface (sidebar_surface.h) is glass
-// itself, where the desktop's compositor blurs what is behind a window:
+// itself on Wayland. The blurred modes rely on compositor support through
 // ext-background-effect-v1 (KDE Plasma 6.x), or Hyprland, which blurs
 // translucent windows of its own accord. The window is translucent all over
-// but its pages, and tells the compositor so: the opaque region is the pages,
-// the blur region the rest of the window inside its frame's shadow and its
-// rounded corners. The frame paints the sidebar surface once, behind all of
-// it, as the tint of the glass's preset (PaintWindowGlass()); what painted
+// but its pages. The opaque region covers the pages and the optional blur
+// covers the rest, inside the shadow and rounded corners. The frame paints
+// the sidebar surface once at the chosen opacity (PaintWindowGlass()). What painted
 // the surface over that, ThemedBackground, paints nothing; the page cards'
 // shadows lie around the cards alone, and the rows, the tiles and the address
 // field take their washes over glass (IsOnFrostedGlass(), glass_material.h).
 // A bar that slides over the page frosts the page under it itself, as the
-// floating sidebar does. Without such a compositor, in fullscreen and on
-// other platforms the surface stays opaque, and what floats over the page
-// keeps its own glass. See docs/glass.md.
+// floating sidebar does. In fullscreen and on other platforms the surface
+// stays opaque. What floats over the page keeps its own glass.
+// See docs/glass.md.
 namespace zelium {
 
 // The command-line switch that takes the compositor's blur for there where
@@ -50,7 +49,7 @@ namespace zelium {
 inline constexpr char kForceWindowGlassSwitch[] = "zelium-force-window-glass";
 
 // Whether the window of `browser_view`, or the one `view` is in, is glass
-// now: the platform can blur behind it, it is not fullscreen, its profile
+// now: the platform supports the mode, it is not fullscreen, its profile
 // wants it (kGlassEnabledPref and kGlassWindowPref) and it has the sidebar
 // surface. Follows the prefs and the surface at once, as IsOnFrostedGlass()
 // does. False for null and for views outside a browser window.
@@ -64,8 +63,8 @@ bool IsWindowGlass(const views::View& view);
 // its rounded corners (a restored window with the client's frame), and
 // `opaque_region` the opaque region the host worked out, in pixels. While the
 // window is glass this makes the region the pages alone and gives the window
-// a blur region for the rest; otherwise it leaves the region as it is and
-// takes the blur away. When the window starts or stops being glass, all of it
+// a blur region for the rest in either blurred mode. Solid windows retain
+// their original opaque region. When the glass state changes, the window
 // takes its colours again (Widget::ThemeChanged()). From then on the regions
 // follow the pages as the layout moves them, until the next call.
 void UpdateWindowGlassHints(BrowserView& browser_view,

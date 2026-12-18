@@ -36,16 +36,25 @@ inline constexpr char kGlassLowGpuPref[] = "zelium.glass_low_gpu";
 
 // A boolean pref of the profile: while frosted glass is on, the window itself
 // is glass too, where the compositor blurs what is behind it: the docked
-// sidebar, the top bar and the margins around the page show the desktop
-// blurred, the page stays opaque. True by default; it only counts while
-// kGlassEnabledPref is on. "Transparent window". See docs/glass.md.
+// sidebar, the top bar and the margins around the page show the desktop.
+// Pages stay opaque. True by default; it only counts while
+// kGlassEnabledPref is on. See docs/glass.md.
 inline constexpr char kGlassWindowPref[] = "zelium.glass_window";
+
+// Only the desktop behind the window. Floating surfaces blur independently.
+// Older KWin effects expect the region relative to the visible frame.
+enum class WindowBlur {
+  kStandard = 0,
+  kOff = 1,
+  kKWin = 2,
+};
+inline constexpr char kGlassWindowBlurPref[] = "zelium.glass_window_blur";
 
 // An integer pref of the profile: the opacity of the window's own tint, in
 // percent, whatever kGlassPresetPref is. 100 is a solid window. Values outside
 // kMinGlassWindowOpacity to kMaxGlassWindowOpacity count as the nearest of
 // them. Only the window's glass takes it, not what floats over the page.
-// "Window opacity", under "Transparent window".
+// "Window opacity", under "Window background".
 inline constexpr char kGlassWindowOpacityPref[] = "zelium.glass_window_opacity";
 // At this the sidebar's text keeps a contrast of 3:1 over a mid-grey desktop
 // in either theme. See docs/glass.md.

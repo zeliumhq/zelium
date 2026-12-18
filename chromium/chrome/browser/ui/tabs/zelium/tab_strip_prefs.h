@@ -48,6 +48,8 @@ inline void RegisterTabStripPrefs(user_prefs::PrefRegistrySyncable* registry) {
                                 static_cast<int>(GlassPreset::kArcFrost));
   registry->RegisterBooleanPref(kGlassLowGpuPref, false);
   registry->RegisterBooleanPref(kGlassWindowPref, true);
+  registry->RegisterIntegerPref(kGlassWindowBlurPref,
+                                static_cast<int>(WindowBlur::kStandard));
   registry->RegisterIntegerPref(kGlassWindowOpacityPref,
                                 kDefaultGlassWindowOpacity);
   // See docs/top-bar.md.
