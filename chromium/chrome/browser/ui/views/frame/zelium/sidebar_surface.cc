@@ -5,6 +5,7 @@
 #include "chrome/browser/ui/views/frame/zelium/sidebar_surface.h"
 
 #include <algorithm>
+#include <cmath>
 #include <initializer_list>
 
 #include "base/numerics/safe_conversions.h"
@@ -314,30 +315,62 @@ int GetFloatingSidebarCornerRadius(const BrowserView* browser_view) {
   return GetPageCardRadius(browser_view);
 }
 
+float GetConcentricRadius(float outer_radius, float gap) {
+  using views::SquircleRect;
+  if (!SquircleRect::UsesSquircles() ||
+      outer_radius < SquircleRect::kMinRadius) {
+    return std::max(0.0f, outer_radius - gap);
+  }
+  // How far along each edge a corner crosses the diagonal, as a share of its
+  // reach, counted from where the corner starts: 1 - 0.5^(1/e) for the
+  // superellipse |x|^e + |y|^e = 1, 1 - sqrt(1/2) for a circle.
+  const float exponent = std::exp2(SquircleRect::kSuperellipseParameter);
+  const float squircle_share = 1.0f - std::pow(0.5f, 1.0f / exponent);
+  const float circle_share = 1.0f - std::sqrt(0.5f);
+  // The inner corner crosses the diagonal `gap` further in than the outer
+  // one, `gap / sqrt(2)` along each edge, measured from its own start `gap`
+  // in. A squircle whose reach is just the outer one's less the gap crosses
+  // it 1.12 times as far in, which widens the gap around the corner.
+  const float crossing =
+      outer_radius * SquircleRect::kRadiusScale * squircle_share +
+      gap * std::sqrt(0.5f) - gap;
+  const float radius = crossing / squircle_share / SquircleRect::kRadiusScale;
+  if (radius >= SquircleRect::kMinRadius) {
+    return radius;
+  }
+  return std::clamp(crossing / circle_share, 0.0f,
+                    SquircleRect::kMinRadius - 1);
+}
+
 gfx::RoundedCornersF GetCornersInStrip(const views::View& view,
                                        const gfx::RectF& bounds,
                                        float radius) {
   const BrowserView* const browser_view = GetBrowserViewOf(view);
   const float largest = std::min(bounds.width(), bounds.height()) / 2;
   // A corner `dx` and `dy` from the edges of a container rounded by
-  // `container_radius` is in the container's corner while both are less than
-  // that. It is concentric with the container's, but never squarer than the
+  // `container_radius` is in the container's corner while the corner
+  // concentric with the container's has any radius left. The window's corner,
+  // which the desktop rounds, is a circle, and the floating card's is drawn
+  // in the corner style (GetConcentricRadius()). It is never squarer than the
   // view's own, which for an expanded Essentials tile is already concentric
   // with the floating card (GetEssentialTileExpandedCornerRadius()): one
   // corner squarer than the other three looks chipped.
-  const auto in_corner = [&](float container_radius, float dx, float dy) {
+  const auto in_corner = [&](float container_radius, bool styled, float dx,
+                             float dy) {
     const float inset = std::max(dx, dy);
-    if (std::min(dx, dy) < 0 || inset >= container_radius) {
+    const float concentric = styled
+                                 ? GetConcentricRadius(container_radius, inset)
+                                 : container_radius - inset;
+    if (std::min(dx, dy) < 0 || concentric <= 0) {
       return radius;
     }
-    return std::clamp(container_radius - inset, std::min(radius, largest),
-                      largest);
+    return std::clamp(concentric, std::min(radius, largest), largest);
   };
   // The corners of `bounds` in a container at `container`, in `view`'s
   // coordinates; the rounder of those and `corners`.
   const auto round_in = [&](gfx::RoundedCornersF corners,
                             const gfx::RectF& container,
-                            float container_radius) {
+                            float container_radius, bool styled) {
     if (container_radius <= 0) {
       return corners;
     }
@@ -345,14 +378,18 @@ gfx::RoundedCornersF GetCornersInStrip(const views::View& view,
     const float top = bounds.y() - container.y();
     const float right = container.right() - bounds.right();
     const float bottom = container.bottom() - bounds.bottom();
-    corners.set_upper_left(std::max(corners.upper_left(),
-                                    in_corner(container_radius, left, top)));
-    corners.set_upper_right(std::max(corners.upper_right(),
-                                     in_corner(container_radius, right, top)));
-    corners.set_lower_right(std::max(
-        corners.lower_right(), in_corner(container_radius, right, bottom)));
-    corners.set_lower_left(std::max(corners.lower_left(),
-                                    in_corner(container_radius, left, bottom)));
+    corners.set_upper_left(
+        std::max(corners.upper_left(),
+                 in_corner(container_radius, styled, left, top)));
+    corners.set_upper_right(
+        std::max(corners.upper_right(),
+                 in_corner(container_radius, styled, right, top)));
+    corners.set_lower_right(
+        std::max(corners.lower_right(),
+                 in_corner(container_radius, styled, right, bottom)));
+    corners.set_lower_left(
+        std::max(corners.lower_left(),
+                 in_corner(container_radius, styled, left, bottom)));
     return corners;
   };
   gfx::RoundedCornersF corners(radius);
@@ -368,7 +405,8 @@ gfx::RoundedCornersF GetCornersInStrip(const views::View& view,
   // The browser view's corners are the window's (GetWindowCornerRadius()).
   gfx::RectF window(browser_view->GetLocalBounds());
   views::View::ConvertRectToTarget(browser_view, &view, &window);
-  corners = round_in(corners, window, GetWindowCornerRadius(browser_view));
+  corners = round_in(corners, window, GetWindowCornerRadius(browser_view),
+                     /*styled=*/false);
 
   // A sidebar put back from its card is a card until it is docked.
   const float look =
@@ -390,7 +428,7 @@ gfx::RoundedCornersF GetCornersInStrip(const views::View& view,
   // As the layout rounds the card as it docks.
   const float card_radius = static_cast<float>(
       base::ClampRound(GetFloatingSidebarCornerRadius(browser_view) * look));
-  return round_in(corners, card, card_radius);
+  return round_in(corners, card, card_radius, /*styled=*/true);
 }
 
 void RepaintCornersInStrip(views::View& region) {

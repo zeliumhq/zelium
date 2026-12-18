@@ -111,12 +111,23 @@ int GetPageCardRadiusOf(const views::View& page);
 // GetCornersInStrip()). See docs/tab-rows.md.
 int GetFloatingSidebarCornerRadius(const BrowserView* browser_view);
 
+// The radius to ask for a shape `gap` inside a card whose corners have
+// `outer_radius`, so the gap between the two is as wide around the corner as
+// along the edges. In the Round style that is `outer_radius - gap`. A
+// squircle's corner is no offset of another squircle, so the inner one is the
+// squircle that crosses the diagonal `gap` from the outer one, about
+// `outer_radius - 0.87 * gap`: the gap stays within 2% of `gap` along the
+// whole corner. An inner corner under views::SquircleRect::kMinRadius is
+// drawn as a circle and gets the circle that crosses the diagonal there, at
+// most a whole DIP under kMinRadius.
+float GetConcentricRadius(float outer_radius, float gap);
+
 // The corners of a shape at `bounds`, in `view`'s coordinates, in the
 // vertical tab strip: all of `radius`, except where the strip floats as a
 // card and the shape sits in one of the card's corners. That corner of the
-// shape is concentric with the card's: the card's radius less the shape's
-// distance from the card's edges, so the gap between the two is as wide
-// around the corner as along the edges, but never less than `radius`. An
+// shape is concentric with the card's (GetConcentricRadius() for the
+// shape's distance from the card's edges), so the gap between the two is as
+// wide around the corner as along the edges, but never less than `radius`. An
 // expanded Essentials tile's own radius is already the concentric one for
 // its place 8 DIP into the card's corner, so this only ever rounds the
 // smaller tiles of the icon-only strip, and a tile further from the card's
