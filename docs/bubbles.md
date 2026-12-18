@@ -90,6 +90,10 @@ bubble is open. Its ink drop clips to a round rect, as a toolbar button's does
 made the ink drop mask its ripple with a layer, and at a fractional scale such as 1.25 that mask let
 a column of the pressed ripple through beside the plate: a grey strip one pixel wide next to the page
 info icon while page info was open (the user, 2026-12-17). The hover highlight never showed it.
+The squircle corners brought the mask back, and the strip with it (2026-12-18):
+`InkDropHost::AddInkDropClip()` took the icon's round rect for a squircle and masked it. It now
+asks for the path the mask would draw, which for these icons is still the round rect, so they get
+the clip alone again (`docs/squircles.md`).
 
 ## Colours
 
