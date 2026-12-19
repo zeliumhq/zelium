@@ -66,8 +66,8 @@ int GetEssentialTileExpandedHeight();
 int GetEssentialTileExpandedCornerRadius();
 
 // One radius for the expanded grid, inset from the window when docked
-// or from the floating card, capped at half the tile height. A view
-// without the sidebar surface takes the style's own radius.
+// or from the floating card, at least 6 DIP and capped at half the tile
+// height. A view without the sidebar surface takes the style's own radius.
 int GetEssentialTileExpandedCornerRadius(const views::View& view);
 
 // The gap between two tiles, across and down: the room the strip's content

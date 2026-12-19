@@ -173,10 +173,17 @@ The strip and its tiles follow the window corner setting.
 - Floating, the grid is inset 8 DIP from the sidebar card. In Round the radius is
   `card - 8`. In Squircle, `GetConcentricRadius()` matches the diagonal gap to the edge
   gap. This gives 6 DIP on the default 13 DIP card, compared with 5 in Round.
+- Both radii are at least 6 DIP (`kMinTileCornerRadius`, the smallest squircle,
+  `SquircleRect::kMinRadius`) and at most half the tile height. Below 6 DIP
+  `GetConcentricRadius()` falls back to circles, which shrink fast: a window radius of 18
+  gives an 11 DIP card and a 5 DIP circle, which on 2026-12-19 looked like rectangles next
+  to the card's corner and the rows. A 6 DIP squircle there crosses the diagonal 8.9 DIP
+  from the card, against 8 along the edges; 7 DIP would cross it at 9.4. The floor also
+  keeps docked tiles rounded in a window with square corners.
 - While the card docks, `GetSidebarCardLook()` interpolates between the two grid radii.
-  Both stop at half the tile height. Without the sidebar surface the style supplies
-  11 or 12 DIP. `TabRowStyleWatcher` repaints the strip on a radius change even with
-  the rounded frame off. A tile updates its mask and layer clip together after painting.
+  Without the sidebar surface the style supplies 11 or 12 DIP. `TabRowStyleWatcher`
+  repaints the strip on a radius change even with the rounded frame off. A tile updates
+  its mask and layer clip together after painting.
 - History: from build 0090f5a the card had the tiles' radius plus the padding, 11 + 8 = 19 DIP in
   Comfortable and 20 in Compact, which kept the tiles concentric at any setting, the look
   settled on 2026-12-14. The page card under it kept following the setting

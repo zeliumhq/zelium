@@ -105,7 +105,8 @@ int GetPageCardRadiusOf(const views::View& page);
 // corner as the setting says, as the card is as far from the window's edges.
 // The two cards meet corner to corner under a bar, so neither may be rounder:
 // the other one's corner would show beside it. What sits in the card's
-// corners is concentric with it (GetEssentialTileExpandedCornerRadius()).
+// corners is concentric with it down to a floor
+// (GetEssentialTileExpandedCornerRadius()).
 // See docs/tab-rows.md.
 int GetFloatingSidebarCornerRadius(const BrowserView* browser_view);
 

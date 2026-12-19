@@ -154,24 +154,38 @@ void RestyleTree(views::View& view) {
   view.InvalidateLayout();
 }
 
-// Every corner in the grid follows the outermost tile's inset. During
-// docking, follow the same transition as the sidebar's card and padding.
+// The smallest radius an expanded tile takes: the smallest squircle. Below
+// it GetConcentricRadius() falls back to circles, which shrink fast: a
+// floating card at a window radius of 18 gave a 5 DIP circle, and the tiles
+// looked square beside the card's corner and the rows. A 6 DIP squircle
+// there keeps the diagonal gap within 1 DIP of the edge gap. The same floor
+// keeps docked tiles in a window with square corners from becoming
+// rectangles.
+constexpr int kMinTileCornerRadius =
+    static_cast<int>(views::SquircleRect::kMinRadius);
+
+// Every corner in the grid follows the outermost tile's inset, never under
+// kMinTileCornerRadius. During docking, follow the same transition as the
+// sidebar's card and padding.
 int GetTileRadius(const BrowserView* browser_view) {
   const TabRowMetrics& metrics = GetMetrics();
   if (!UsesSidebarSurface(browser_view)) {
     return metrics.tile_corner_radius;
   }
   const int limit = metrics.tile_height / 2;
-  const int docked = std::min(
-      limit, GetRadiusInWindowCorner(browser_view, kSidebarEdgeInset));
+  const auto fit = [limit](int radius) {
+    return std::min(limit, std::max(kMinTileCornerRadius, radius));
+  };
+  const int docked =
+      fit(GetRadiusInWindowCorner(browser_view, kSidebarEdgeInset));
   const float look =
       IsSidebarFloating(browser_view) ? 1.0f : GetSidebarCardLook(browser_view);
   if (look <= 0.0f) {
     return docked;
   }
-  const int floating = base::ClampRound(GetConcentricRadius(
-      GetFloatingSidebarCornerRadius(browser_view), kSidebarEdgeInset));
-  return base::ClampRound(std::lerp(docked, std::min(limit, floating), look));
+  const int floating = fit(base::ClampRound(GetConcentricRadius(
+      GetFloatingSidebarCornerRadius(browser_view), kSidebarEdgeInset)));
+  return base::ClampRound(std::lerp(docked, floating, look));
 }
 
 }  // namespace
