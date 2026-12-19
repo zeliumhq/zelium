@@ -22,6 +22,7 @@ zelium/frozen-websockets.patch
 zelium/ublock-sorted-files.patch
 zelium/thinlto-cache-policy.patch
 zelium/onboarding.patch
+zelium/import-lock-dialog.patch
 zelium/crash-reports.patch
 zelium/update-toggle.patch
 zelium/squircles.patch

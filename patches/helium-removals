@@ -192,6 +192,8 @@ zelium/frame.patch chrome/browser/ui/views/toolbar/toolbar_view.cc
     : IDS_COLLAPSE_VERTICAL_TABS;
     const int text_id = controller->IsCollapsed() ? IDS_EXPAND_VERTICAL_TABS
     controller->RequestCollapse(!controller->IsCollapsed());
+zelium/import-lock-dialog.patch chrome/browser/ui/views/importer/import_lock_dialog_view.cc
+    parent, parent_view)
 zelium/powerbar.patch chrome/browser/ui/views/frame/browser_view.cc
     if (omnibox_focused) {
 zelium/powerbar.patch chrome/browser/ui/views/omnibox/omnibox_match_cell_view.cc
