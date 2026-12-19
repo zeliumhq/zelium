@@ -45,6 +45,7 @@
 #include "third_party/skia/include/pathops/SkPathOps.h"
 #include "ui/base/class_property.h"
 #include "ui/color/color_provider.h"
+#include "ui/compositor/compositor.h"
 #include "ui/compositor/layer.h"
 #include "ui/compositor/zelium_backdrop.h"
 #include "ui/gfx/canvas.h"
@@ -52,6 +53,7 @@
 #include "ui/gfx/geometry/rect_f.h"
 #include "ui/gfx/geometry/rounded_corners_f.h"
 #include "ui/gfx/geometry/skia_conversions.h"
+#include "ui/gfx/geometry/vector2d_f.h"
 #include "ui/gfx/scoped_canvas.h"
 #include "ui/gfx/shadow_value.h"
 #include "ui/gfx/skia_paint_util.h"
@@ -361,6 +363,27 @@ std::optional<DockingCardGlass> GetDockingCardGlass(const views::View& strip,
   return glass;
 }
 
+// How much larger views records the paint of `view`, which has a layer, than
+// cc scales the layer's backdrop bounds. Views rounds the view's edges in its
+// parent to whole pixels (views::PaintInfo), so at 1.25 the two can end a
+// pixel apart at the right and bottom.
+gfx::Vector2dF GetPaintScaleOverLayerScale(const views::View& view) {
+  const ui::Layer* const layer = view.layer();
+  const ui::Compositor* const compositor =
+      layer ? layer->GetCompositor() : nullptr;
+  const gfx::Rect bounds = view.GetMirroredBounds();
+  if (!compositor || !compositor->is_pixel_canvas() || bounds.IsEmpty()) {
+    return gfx::Vector2dF(1.0f, 1.0f);
+  }
+  const float scale = layer->device_scale_factor();
+  const int width =
+      std::round(bounds.right() * scale) - std::round(bounds.x() * scale);
+  const int height =
+      std::round(bounds.bottom() * scale) - std::round(bounds.y() * scale);
+  return gfx::Vector2dF(width / (bounds.width() * scale),
+                        height / (bounds.height() * scale));
+}
+
 }  // namespace
 
 // Owned by the browser view, so it goes before the profile does.
@@ -492,6 +515,7 @@ class FloatingStripGlass : public views::ViewObserver {
       return;
     }
     size_ = strip->size();
+    paint_scale_ = GetPaintScaleOverLayerScale(*strip);
     strip->SetProperty(kGlassSurfaceKey, true);
     SkPath shape = background->GetBackgroundPath();
     std::optional<GlassLook> look =
@@ -510,6 +534,9 @@ class FloatingStripGlass : public views::ViewObserver {
         strip->SchedulePaint();
       }
     }
+    // The blur ends where the painted tint does, or the blurred page shows
+    // past the card's edge as a light line (docs/glass.md).
+    shape = shape.makeScale(paint_scale_.x(), paint_scale_.y());
     ApplyFrostedGlassToLayer(*strip->layer(), shape, look);
     if (glass != glass_) {
       glass_ = glass;
@@ -519,10 +546,13 @@ class FloatingStripGlass : public views::ViewObserver {
 
   // views::ViewObserver:
   void OnViewBoundsChanged(views::View* observed_view) override {
-    // The card moves on every frame of its slide: only a new size gives it a
-    // new shape. As it docks the part of it over the pages changes as either
+    // The card moves on every frame of its slide: only a new size, or a
+    // position that rounds its painted size another way, gives it a new
+    // shape. As it docks the part of it over the pages changes as either
     // moves, and once it no longer docks it takes its whole shape again.
-    if ((observed_view == strip_.get() && observed_view->size() != size_) ||
+    if ((observed_view == strip_.get() &&
+         (observed_view->size() != size_ ||
+          GetPaintScaleOverLayerScale(*observed_view) != paint_scale_)) ||
         docking_ || GetDockingCardGlass(*strip_, SkPath())) {
       Update();
     }
@@ -543,6 +573,8 @@ class FloatingStripGlass : public views::ViewObserver {
  private:
   raw_ptr<views::View> strip_;
   gfx::Size size_;
+  // GetPaintScaleOverLayerScale() of the strip at the last Update().
+  gfx::Vector2dF paint_scale_{1.0f, 1.0f};
   // Whether the card's layer has the glass's backdrop.
   bool glass_ = false;
   // Whether its backdrop was the part of it over the pages as it docks.
