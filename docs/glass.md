@@ -44,6 +44,12 @@ Two parts, one in the compositor and one painted:
    the page's pixels the blur reads. viz's `SkiaRenderer` clipped those bounds with the quad's
    own anti-aliasing, none for a quad on whole pixels, so a squircle's blur ended in steps;
    glass.patch anti-aliases any bounds that are not a rect, as `SoftwareRenderer` always does.
+   cc scales the bounds, given in DIP, by the device scale factor, while views records a layer's
+   paint at the size its edges round to in pixels (`views::PaintInfo`). At 1.25 the floating
+   card's blur ran up to a pixel past its painted bottom edge, and over a light page the blurred
+   page showed there as a light line under the card (the user, 2026-12-19, "белую полоску под
+   выдвижным сайдбаром на светлой странице"). The card's bounds are scaled to the painted size
+   (`GetPaintScaleOverLayerScale()`), and taken again when a move rounds that size another way.
 2. The view paints the glass over that (`PaintFrostedSurface()`):
    - the tint: the surface's colour, `kColorZeliumSidebar` for the sidebar and
      `kColorOmniboxResultsBackground` for the powerbar and the preview, at the glass's alpha;
