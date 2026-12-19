@@ -80,8 +80,8 @@ circular. Otherwise, for a requested radius `r` and half the shorter side `m`:
   Round keeps its 8 DIP radius. Comfortable and other sidebar controls keep their sizes.
 - Expanded Essentials share one radius across the grid. At the default frame radius this
   gives 12 DIP docked. Floating tiles follow the card's curvature 8 DIP inside it
-  (`zelium::GetConcentricRadius()`), giving 6 DIP in Squircle and 5 DIP in Round.
-  See [tab rows](tab-rows.md).
+  (`zelium::GetConcentricRadius()`), giving 6 DIP in Squircle and 5 DIP in Round at the
+  default. No tile goes under 6 DIP, the smallest squircle. See [tab rows](tab-rows.md).
 
 `Inset()`, `Offset()` and `Scale()` keep each corner's kind, so a hairline inside a card and a card
 drawn in pixels stay concentric with the card. `Concentric(rect, outer_radius, gap)` gives the

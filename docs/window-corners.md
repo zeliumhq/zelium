@@ -71,7 +71,8 @@ state.
 - Every corner in the expanded Essentials grid uses the same radius. Docked tiles follow
   the window radius with an 8 DIP inset. Floating tiles follow the card with the same
   inset, using `card - 8` in Round and matching the diagonal gap in Squircle
-  (`GetConcentricRadius()`). Both stop at half the tile height. See [tab rows](tab-rows.md).
+  (`GetConcentricRadius()`). Both are at least 6 DIP and at most half the tile height.
+  See [tab rows](tab-rows.md).
 - The bar with the window buttons that slides over the page rounds what shows of the page card
   under it with the card's radius, and paints the card's outline and shadow there
   (compact-layout.md). So does the toolbar on top when it hides with the sidebar and slides over
