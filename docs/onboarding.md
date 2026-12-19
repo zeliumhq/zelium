@@ -66,6 +66,20 @@ Two changes to `BUILD.gn` are for incremental builds, which Helium's own builds 
   hash: every rebuild left the last one's files in place, and the generated `.grd`, which lists
   everything there, went past the 48 resource IDs it has (`IdRangeOverflow` in grit).
 
+## The import lock dialog
+
+Patch `import-lock-dialog`. Importing from Zen or Firefox while it runs, or Chrome's extensions
+while Chrome runs, opens "Import profile still in use" over the page. Helium's importer (Brave's
+code) makes it a child widget of the page's native view, and a child widget takes its focus
+manager from the window above it. A crash on 2026-12-19 came from a page whose native view was in
+no window: the dialog had no focus manager, and `DialogClientView::SetupLayout()` dereferenced it
+as the dialog was built, in the onboarding's import step from Zen and from Chrome alike. It did
+not happen again on a fresh profile or on a copy of a long-used one.
+
+`ImportLockDialogView::Show()` now hangs the dialog from the page only when a window with a focus
+manager is above it, then tries the browser window, and with neither opens it as a window of its
+own, as Chromium's own importer does.
+
 ## Working on it
 
 The onboarding runs outside the browser with Vite's dev server, which is the fast way to change

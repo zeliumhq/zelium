@@ -1,0 +1,45 @@
+diff --git a/chrome/browser/ui/views/importer/import_lock_dialog_view.cc b/chrome/browser/ui/views/importer/import_lock_dialog_view.cc
+index ed79ffe..6d1b31c 100644
+--- a/chrome/browser/ui/views/importer/import_lock_dialog_view.cc
++++ b/chrome/browser/ui/views/importer/import_lock_dialog_view.cc
+@@ -15,9 +15,31 @@
+ #include "ui/gfx/native_ui_types.h"
+ #include "ui/views/controls/label.h"
+ #include "ui/views/layout/fill_layout.h"
++#include "ui/views/widget/widget.h"
+ 
+ using base::UserMetricsAction;
+ 
++namespace {
++
++// zelium: the native view the lock dialog hangs from. The dialog is a child
++// widget there and takes its focus manager from the window above it, so a page
++// that is in no window would leave it without one and crash building its
++// buttons. The browser window stands in for such a page, and with neither the
++// dialog opens as a window of its own (docs/onboarding.md).
++gfx::NativeView GetLockDialogParent(gfx::NativeView parent_view,
++                                    gfx::NativeWindow parent) {
++  for (gfx::NativeView view : {parent_view, parent}) {
++    const views::Widget* const window =
++        views::Widget::GetTopLevelWidgetForNativeView(view);
++    if (window && window->GetFocusManager()) {
++      return view;
++    }
++  }
++  return gfx::NativeView();
++}
++
++}  // namespace
++
+ namespace importer {
+ 
+ void ShowImportLockDialog(gfx::NativeWindow parent,
+@@ -49,7 +71,7 @@ void ImportLockDialogView::Show(gfx::NativeView parent_view,
+   views::DialogDelegate::CreateDialogWidget(
+       new ImportLockDialogView(std::move(callback), importer_lock_title_id,
+                                importer_lock_text_id),
+-      parent, parent_view)
++      parent, GetLockDialogParent(parent_view, parent))
+       ->Show();
+   base::RecordAction(UserMetricsAction("ImportLockDialogView_Shown"));
+ }
