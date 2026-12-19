@@ -22,7 +22,6 @@ class MultiContentsView;
 namespace gfx {
 class Canvas;
 class RectF;
-class RoundedCornersF;
 class RRectF;
 }  // namespace gfx
 
@@ -107,8 +106,8 @@ int GetPageCardRadiusOf(const views::View& page);
 // corner as the setting says, as the card is as far from the window's edges.
 // The two cards meet corner to corner under a bar, so neither may be rounder:
 // the other one's corner would show beside it. What sits in the card's
-// corners is concentric with it (GetEssentialTileExpandedCornerRadius(),
-// GetCornersInStrip()). See docs/tab-rows.md.
+// corners is concentric with it (GetEssentialTileExpandedCornerRadius()).
+// See docs/tab-rows.md.
 int GetFloatingSidebarCornerRadius(const BrowserView* browser_view);
 
 // The radius to ask for a shape `gap` inside a card whose corners have
@@ -122,25 +121,9 @@ int GetFloatingSidebarCornerRadius(const BrowserView* browser_view);
 // most a whole DIP under kMinRadius.
 float GetConcentricRadius(float outer_radius, float gap);
 
-// The corners of a shape at `bounds`, in `view`'s coordinates, in the
-// vertical tab strip: all of `radius`, except where the strip floats as a
-// card and the shape sits in one of the card's corners. That corner of the
-// shape is concentric with the card's (GetConcentricRadius() for the
-// shape's distance from the card's edges), so the gap between the two is as
-// wide around the corner as along the edges, but never less than `radius`. An
-// expanded Essentials tile's own radius is already the concentric one for
-// its place 8 DIP into the card's corner, so this only ever rounds the
-// smaller tiles of the icon-only strip, and a tile further from the card's
-// edges than that keeps its own. A sidebar put back from its card has the
-// card's corners as far as it still looks like it (GetSidebarCardLook()).
-// See docs/tab-rows.md.
-gfx::RoundedCornersF GetCornersInStrip(const views::View& view,
-                                       const gfx::RectF& bounds,
-                                       float radius);
-
 // Repaints everything in `region`, the vertical tab strip's region view,
 // after its card took another radius or it started or stopped floating:
-// what sits in the card's corners follows those (GetCornersInStrip()).
+// the whole Essentials grid follows the same radius.
 void RepaintCornersInStrip(views::View& region);
 
 // Whether the window of `browser_view`, or the one `view` is in, has the
@@ -216,8 +199,7 @@ void PaintSidebarCard(gfx::Canvas* canvas,
                       SidebarRowState state,
                       double hover,
                       bool on_glass);
-// The same for a shape whose corners may differ, such as a tile in a corner
-// of the floating card (GetCornersInStrip()).
+// The same for a tile with an existing shape.
 void PaintSidebarCard(gfx::Canvas* canvas,
                       const gfx::RRectF& shape,
                       const ui::ColorProvider& color_provider,

@@ -171,10 +171,13 @@ void SetOnGlassChanged(views::View& view, base::RepeatingClosure callback);
 // layer blurred: the surface's colour `surface` as a tint and the sheen.
 // Squircle glass has a light rim on dark glass or a dark hairline on light
 // glass. The powerbar and rounded glass have both, the rim just inside.
+// When a mask already supplies part of the outer edge, paint to `outer`
+// under it. The inner edge still follows the complete shape.
 void PaintFrostedSurface(gfx::Canvas& canvas,
                          const views::SquircleRect& shape,
                          SkColor surface,
-                         const GlassLook& look);
+                         const GlassLook& look,
+                         const views::SquircleRect* outer = nullptr);
 // The same in `shape`, a rect or a rounded rect with circular corners, as
 // CustomCornersBackground::GetBackgroundPath() gives. Any other shape gets
 // the tint and the sheen alone.

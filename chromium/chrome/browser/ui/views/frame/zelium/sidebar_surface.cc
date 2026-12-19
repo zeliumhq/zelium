@@ -139,7 +139,8 @@ GlassLook GetGlassDepthCardLook(bool dark) {
 void PaintDepthCard(gfx::Canvas* canvas,
                     const views::SquircleRect& shape,
                     SkColor fill,
-                    bool on_glass) {
+                    bool on_glass,
+                    const views::SquircleRect* outer) {
   const bool dark = color_utils::IsDark(fill);
   if (on_glass) {
     if (!dark) {
@@ -156,7 +157,8 @@ void PaintDepthCard(gfx::Canvas* canvas,
         dark ? color_utils::AlphaBlend(SK_ColorWHITE, fill,
                                        kGlassDepthCardLiftDark)
              : fill;
-    PaintFrostedSurface(*canvas, shape, tint, GetGlassDepthCardLook(dark));
+    PaintFrostedSurface(*canvas, shape, tint, GetGlassDepthCardLook(dark),
+                        outer);
     return;
   }
   cc::PaintFlags fill_flags;
@@ -166,7 +168,8 @@ void PaintDepthCard(gfx::Canvas* canvas,
     fill_flags.setLooper(gfx::CreateShadowDrawLooper(
         {gfx::ShadowValue(gfx::Vector2d(0, 1), 2, kDepthShadowLight)}));
   }
-  shape.Draw(*canvas, fill_flags);
+  const auto& paint_shape = outer ? *outer : shape;
+  paint_shape.Draw(*canvas, fill_flags);
 
   cc::PaintFlags edge_flags;
   edge_flags.setAntiAlias(true);
@@ -174,7 +177,7 @@ void PaintDepthCard(gfx::Canvas* canvas,
   if (dark) {
     // A highlight along the top edge: the card minus itself moved down.
     gfx::ScopedCanvas scoped_canvas(canvas);
-    const SkPath path = shape.GetPath();
+    const SkPath path = paint_shape.GetPath();
     views::SquircleRect below = shape;
     below.Offset(0, kHairlineWidth);
     canvas->ClipPath(below.GetPath(), true, SkClipOp::kDifference);
@@ -342,95 +345,6 @@ float GetConcentricRadius(float outer_radius, float gap) {
                     SquircleRect::kMinRadius - 1);
 }
 
-gfx::RoundedCornersF GetCornersInStrip(const views::View& view,
-                                       const gfx::RectF& bounds,
-                                       float radius) {
-  const BrowserView* const browser_view = GetBrowserViewOf(view);
-  const float largest = std::min(bounds.width(), bounds.height()) / 2;
-  // A corner `dx` and `dy` from the edges of a container rounded by
-  // `container_radius` is in the container's corner while the corner
-  // concentric with the container's has any radius left. The window's corner,
-  // which the desktop rounds, is a circle, and the floating card's is drawn
-  // in the corner style (GetConcentricRadius()). It is never squarer than the
-  // view's own, which for an expanded Essentials tile is already concentric
-  // with the floating card (GetEssentialTileExpandedCornerRadius()): one
-  // corner squarer than the other three looks chipped.
-  const auto in_corner = [&](float container_radius, bool styled, float dx,
-                             float dy) {
-    const float inset = std::max(dx, dy);
-    const float concentric = styled
-                                 ? GetConcentricRadius(container_radius, inset)
-                                 : container_radius - inset;
-    if (std::min(dx, dy) < 0 || concentric <= 0) {
-      return radius;
-    }
-    return std::clamp(concentric, std::min(radius, largest), largest);
-  };
-  // The corners of `bounds` in a container at `container`, in `view`'s
-  // coordinates; the rounder of those and `corners`.
-  const auto round_in = [&](gfx::RoundedCornersF corners,
-                            const gfx::RectF& container,
-                            float container_radius, bool styled) {
-    if (container_radius <= 0) {
-      return corners;
-    }
-    const float left = bounds.x() - container.x();
-    const float top = bounds.y() - container.y();
-    const float right = container.right() - bounds.right();
-    const float bottom = container.bottom() - bounds.bottom();
-    corners.set_upper_left(
-        std::max(corners.upper_left(),
-                 in_corner(container_radius, styled, left, top)));
-    corners.set_upper_right(
-        std::max(corners.upper_right(),
-                 in_corner(container_radius, styled, right, top)));
-    corners.set_lower_right(
-        std::max(corners.lower_right(),
-                 in_corner(container_radius, styled, right, bottom)));
-    corners.set_lower_left(
-        std::max(corners.lower_left(),
-                 in_corner(container_radius, styled, left, bottom)));
-    return corners;
-  };
-  gfx::RoundedCornersF corners(radius);
-  if (!browser_view) {
-    return corners;
-  }
-
-  // A docked sidebar has the window's corners: a tile right in one is
-  // concentric with the window's corner, which is far rounder than the
-  // floating card's the tiles' own radius goes by. Concentric with that
-  // card, the tile came out nearly square in the window's corner (the user,
-  // 2026-12-17, with a radius of 22: "здесь неправильные корнер-радиусы").
-  // The browser view's corners are the window's (GetWindowCornerRadius()).
-  gfx::RectF window(browser_view->GetLocalBounds());
-  views::View::ConvertRectToTarget(browser_view, &view, &window);
-  corners = round_in(corners, window, GetWindowCornerRadius(browser_view),
-                     /*styled=*/false);
-
-  // A sidebar put back from its card is a card until it is docked.
-  const float look =
-      IsSidebarFloating(browser_view) ? 1.0f : GetSidebarCardLook(browser_view);
-  if (look <= 0.0f) {
-    return corners;
-  }
-  const views::View* region = view.parent();
-  while (region && !views::IsViewClass<VerticalTabStripRegionView>(region)) {
-    region = region->parent();
-  }
-  if (!region) {
-    return corners;
-  }
-  // The card is the region's bounds, see
-  // VerticalTabStripRegionView::SetFloatingStyleForLayout().
-  gfx::RectF card(region->GetLocalBounds());
-  views::View::ConvertRectToTarget(region, &view, &card);
-  // As the layout rounds the card as it docks.
-  const float card_radius = static_cast<float>(
-      base::ClampRound(GetFloatingSidebarCornerRadius(browser_view) * look));
-  return round_in(corners, card, card_radius, /*styled=*/true);
-}
-
 void RepaintCornersInStrip(views::View& region) {
   region.SchedulePaint();
   for (views::View* const child : region.children()) {
@@ -546,6 +460,41 @@ SkColor GetSidebarRowBackgroundColor(const ui::ColorProvider& color_provider,
       color_provider.GetColor(kColorZeliumSidebar));
 }
 
+namespace {
+
+void PaintCard(gfx::Canvas* canvas,
+               const gfx::RRectF& shape,
+               const ui::ColorProvider& color_provider,
+               SidebarRowState state,
+               double hover,
+               bool on_glass,
+               const views::SquircleRect* outer) {
+  SkColor fill = GetRowFillColor(color_provider, state, hover);
+  if (SkColorGetA(fill) == SK_AlphaTRANSPARENT) {
+    return;
+  }
+  // Opaque, the wash over the surface, so that a row dragged over another
+  // hides it. Over glass the wash stays translucent: made opaque over the
+  // surface's colour it would cover the glass with that colour.
+  if (!on_glass) {
+    fill = color_utils::GetResultingPaintColor(
+        fill, color_provider.GetColor(kColorZeliumSidebar));
+  }
+  // The corners as the corner style draws them (docs/squircles.md), as the
+  // tab's clip path (VerticalTabStyleViews::GetPath()) has them.
+  const views::SquircleRect squircle(shape);
+  if (!UsesFlatTabRows() && state == SidebarRowState::kActive) {
+    PaintDepthCard(canvas, squircle, fill, on_glass, outer);
+    return;
+  }
+  cc::PaintFlags flags;
+  flags.setAntiAlias(true);
+  flags.setColor(fill);
+  (outer ? *outer : squircle).Draw(*canvas, flags);
+}
+
+}  // namespace
+
 void PaintSidebarRow(gfx::Canvas* canvas,
                      const gfx::RectF& bounds,
                      float radius,
@@ -553,8 +502,17 @@ void PaintSidebarRow(gfx::Canvas* canvas,
                      SidebarRowState state,
                      double hover,
                      bool on_glass) {
-  PaintSidebarCard(canvas, GetTabRowFillBounds(bounds), radius,
-                   color_provider, state, hover, on_glass);
+  const gfx::RectF fill = GetTabRowFillBounds(bounds);
+  // Compact's upper corners coincide with TabView's antialiased mask.
+  // Painting them again dims the rim where it leaves the straight edge.
+  // The bottom of the fill stops a DIP above the mask and needs its curve.
+  std::optional<views::SquircleRect> outer;
+  if (fill.y() == bounds.y() && views::SquircleRect::UsesSquircles() &&
+      radius == GetVerticalTabRowCornerRadius()) {
+    outer.emplace(fill, gfx::RoundedCornersF(0, 0, radius, radius));
+  }
+  PaintCard(canvas, gfx::RRectF(fill, radius), color_provider, state, hover,
+            on_glass, outer ? &*outer : nullptr);
 }
 
 void PaintSidebarCard(gfx::Canvas* canvas,
@@ -574,28 +532,7 @@ void PaintSidebarCard(gfx::Canvas* canvas,
                       SidebarRowState state,
                       double hover,
                       bool on_glass) {
-  SkColor fill = GetRowFillColor(color_provider, state, hover);
-  if (SkColorGetA(fill) == SK_AlphaTRANSPARENT) {
-    return;
-  }
-  // Opaque, the wash over the surface, so that a row dragged over another
-  // hides it. Over glass the wash stays translucent: made opaque over the
-  // surface's colour it would cover the glass with that colour.
-  if (!on_glass) {
-    fill = color_utils::GetResultingPaintColor(
-        fill, color_provider.GetColor(kColorZeliumSidebar));
-  }
-  // The corners as the corner style draws them (docs/squircles.md), as the
-  // tab's clip path (VerticalTabStyleViews::GetPath()) has them.
-  const views::SquircleRect squircle(shape);
-  if (!UsesFlatTabRows() && state == SidebarRowState::kActive) {
-    PaintDepthCard(canvas, squircle, fill, on_glass);
-    return;
-  }
-  cc::PaintFlags flags;
-  flags.setAntiAlias(true);
-  flags.setColor(fill);
-  squircle.Draw(*canvas, flags);
+  PaintCard(canvas, shape, color_provider, state, hover, on_glass, nullptr);
 }
 
 SkColor GetSidebarRowTextColor(const ui::ColorProvider& color_provider,

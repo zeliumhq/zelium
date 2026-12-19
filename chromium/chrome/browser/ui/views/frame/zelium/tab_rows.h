@@ -40,6 +40,9 @@ gfx::RectF GetTabRowFillBounds(const gfx::RectF& bounds);
 // The radius of a row's corners.
 int GetTabRowCornerRadius();
 
+// The tab itself uses a tighter squircle in Compact.
+int GetVerticalTabRowCornerRadius();
+
 // The room between a row's view and what is in it: where the favicon starts
 // and how far the close button is from the trailing edge.
 gfx::Insets GetTabRowContentsInsets();
@@ -62,17 +65,9 @@ bool ShowsCloseButtonOnActiveRow();
 int GetEssentialTileExpandedHeight();
 int GetEssentialTileExpandedCornerRadius();
 
-// The corner radius of an expanded Essentials tile in `view`'s window:
-// concentric with the corner of the sidebar's floating card, which has the
-// page card's radius and follows the Corner Radius setting
-// (GetFloatingSidebarCornerRadius()): the card's radius less the
-// kSidebarEdgeInset the first tile keeps from the card's edges, down to
-// square corners (the user, 2026-12-14). The same docked or floating, with
-// Helium's rounded frame on or off, so the tiles keep their shape as the
-// sidebar hides and comes back. No more than half the tile's height, which
-// that passes only at the setting's largest values. The style's own radius,
-// GetEssentialTileExpandedCornerRadius(), in a window without the sidebar
-// surface and for a view in none (a dragged tab).
+// One radius for the expanded grid, inset from the window when docked
+// or from the floating card, capped at half the tile height. A view
+// without the sidebar surface takes the style's own radius.
 int GetEssentialTileExpandedCornerRadius(const views::View& view);
 
 // The gap between two tiles, across and down: the room the strip's content

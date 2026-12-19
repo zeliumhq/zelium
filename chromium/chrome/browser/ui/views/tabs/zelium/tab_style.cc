@@ -64,8 +64,9 @@ void AdjustSidebarTabColors(const views::View& tab,
 }
 
 int GetTabStyleRadiusDelta(const views::View& tab) {
-  return GetEssentialTileCornerRadius(tab).value_or(GetTabRowCornerRadius()) -
-         GetLayoutConstant(LayoutConstant::kVerticalTabCornerRadius);
+  const int radius = GetEssentialTileCornerRadius(tab).value_or(
+      GetVerticalTabRowCornerRadius());
+  return radius - GetLayoutConstant(LayoutConstant::kVerticalTabCornerRadius);
 }
 
 }  // namespace zelium

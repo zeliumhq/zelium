@@ -70,29 +70,29 @@ state.
   (`kZenModeVTSPadding`, 8), with nothing added: the two meet corner to corner under a bar across
   the top, and a floating card rounder than the page card shows the page's corner beside its own
   (tab-rows.md has the history). Its shadow has the same radius.
-- Expanded Essentials tiles, docked or floating, are concentric with the floating card 8 DIP
-  inside it: `card - 8` in Round, and in Squircle the squircle that crosses the diagonal 8 DIP
-  from the card's, `card - 7` (`GetConcentricRadius()`). They stop at half the tile height (`GetEssentialTileExpandedCornerRadius(view)`,
-  [tab rows](tab-rows.md)).
+- Every corner in the expanded Essentials grid uses the same radius. Docked tiles follow
+  the window radius with an 8 DIP inset. Floating tiles follow the card with the same
+  inset, using `card - 8` in Round and matching the diagonal gap in Squircle
+  (`GetConcentricRadius()`). Both stop at half the tile height. See [tab rows](tab-rows.md).
 - The bar with the window buttons that slides over the page rounds what shows of the page card
   under it with the card's radius, and paints the card's outline and shadow there
   (compact-layout.md). So does the toolbar on top when it hides with the sidebar and slides over
   the page (frameless.md).
 
-These base radii apply in normal, maximized and fullscreen windows. The last row shows
+These base radii apply in normal, maximized and fullscreen windows. Paired values show
 Comfortable / Compact where the height limit applies.
 
-| Setting | Page and floating card | Essentials, Round | Essentials, Squircle |
-| --- | --- | --- | --- |
-| 0 | 0 | 0 | 0 |
-| 8 | 4 | 0 | 0 |
-| 12 | 6 | 0 | 0 |
-| 16 | 9 | 1 | 2 |
-| 20 (default) | 13 | 5 | 6 |
-| 24 | 17 | 9 | 10 |
-| 28 | 21 | 13 | 14 |
-| 32 | 25 | 17 | 18 |
-| 40 | 33 | 23 / 22 | 23 / 22 |
+| Setting | Page and floating card | Docked tiles | Floating, Round | Floating, Squircle |
+| --- | --- | --- | --- | --- |
+| 0 | 0 | 0 | 0 | 0 |
+| 8 | 4 | 4 | 0 | 0 |
+| 12 | 6 | 6 | 0 | 0 |
+| 16 | 9 | 8 | 1 | 2 |
+| 20 (default) | 13 | 12 | 5 | 6 |
+| 24 | 17 | 16 | 9 | 10 |
+| 28 | 21 | 20 | 13 | 14 |
+| 32 | 25 | 23 / 22 | 17 | 18 |
+| 40 | 33 | 23 / 22 | 23 / 22 | 23 / 22 |
 
 In Squircle, the default, a full corner uses `superellipse(1.55)` and reaches 1.6 times
 the base radius along the edge. Short rows ease towards round ends ([squircles](squircles.md)).

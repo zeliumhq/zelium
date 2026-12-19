@@ -40,7 +40,7 @@ float GetPlateRadius(const views::Button& button) {
   const float largest = std::min(plate.width(), plate.height()) / 2;
   const views::View* const row = button.parent();
   if (!row) {
-    return std::min<float>(GetTabRowCornerRadius(), largest);
+    return std::min<float>(GetVerticalTabRowCornerRadius(), largest);
   }
   const gfx::RectF fill =
       GetTabRowFillBounds(gfx::RectF(row->GetLocalBounds()));
@@ -50,7 +50,8 @@ float GetPlateRadius(const views::Button& button) {
   const float dy =
       std::min(bounds.y() - fill.y(), fill.bottom() - bounds.bottom());
   const float gap = std::max({dx, dy, 0.0f});
-  return std::min(GetConcentricRadius(GetTabRowCornerRadius(), gap), largest);
+  return std::min(GetConcentricRadius(GetVerticalTabRowCornerRadius(), gap),
+                  largest);
 }
 
 // The close button's background: the plate under its glyph. It repaints the

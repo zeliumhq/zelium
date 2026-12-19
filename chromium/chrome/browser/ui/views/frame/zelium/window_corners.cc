@@ -11,9 +11,7 @@
 #include "base/memory/raw_ptr.h"
 #include "base/scoped_observation.h"
 #include "chrome/browser/profiles/profile.h"
-#include "chrome/browser/ui/views/frame/browser_native_widget.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
-#include "chrome/browser/ui/views/frame/browser_widget.h"
 #include "chrome/browser/ui/views/frame/multi_contents_view.h"
 #include "chrome/common/pref_names.h"
 #include "components/prefs/pref_change_registrar.h"
@@ -21,7 +19,6 @@
 #include "ui/base/class_property.h"
 #include "ui/views/view.h"
 #include "ui/views/view_observer.h"
-#include "ui/views/views_delegate.h"
 
 namespace zelium {
 
@@ -108,19 +105,6 @@ int GetRadiusInWindowCorner(const BrowserView* browser_view, int gap) {
     return radius - gap;
   }
   return (radius * gap + knee / 2) / knee;
-}
-
-int GetWindowCornerRadius(const BrowserView* browser_view) {
-  const BrowserWidget* const widget =
-      browser_view ? browser_view->browser_widget() : nullptr;
-  if (!widget || !widget->browser_native_widget() ||
-      !widget->browser_native_widget()->UseCustomFrame() ||
-      widget->IsMaximized() || widget->IsFullscreen() ||
-      views::ViewsDelegate::GetInstance()->WindowManagerProvidesTitleBar(
-          /*maximized=*/false)) {
-    return 0;
-  }
-  return std::max(0, GetRadiusOfPref(*browser_view));
 }
 
 void WatchWindowCorners(BrowserView& browser_view) {
