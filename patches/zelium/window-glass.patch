@@ -1,0 +1,165 @@
+diff --git a/chrome/browser/ui/views/frame/BUILD.gn b/chrome/browser/ui/views/frame/BUILD.gn
+--- a/chrome/browser/ui/views/frame/BUILD.gn
++++ b/chrome/browser/ui/views/frame/BUILD.gn
+@@ -1003,6 +1003,10 @@ source_set("browser_view") {
+       "//ui/aura",
+     ]
+   }
++  if (is_linux) {
++    # zelium: the window's glass, zelium/window_glass.cc.
++    deps += [ "//ui/platform_window" ]
++  }
+   if (is_chromeos) {
+     deps += [
+       ":browser_frame_view_chromeos",
+diff --git a/chrome/browser/ui/views/frame/browser_desktop_window_tree_host_linux.cc b/chrome/browser/ui/views/frame/browser_desktop_window_tree_host_linux.cc
+--- a/chrome/browser/ui/views/frame/browser_desktop_window_tree_host_linux.cc
++++ b/chrome/browser/ui/views/frame/browser_desktop_window_tree_host_linux.cc
+@@ -17,6 +17,7 @@
+ #include "chrome/browser/ui/views/frame/browser_native_widget_aura_linux.h"
+ #include "chrome/browser/ui/views/frame/browser_view.h"
+ #include "chrome/browser/ui/views/frame/safe_invoke/safe_invoke.h"
++#include "chrome/browser/ui/views/frame/zelium/hooks/browser_desktop_window_tree_host_linux_hooks.h"
+ #include "chrome/browser/ui/views/tabs/dragging/tab_drag_controller.h"
+ #include "chrome/browser/ui/views/tabs/tab_strip.h"
+ #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
+@@ -183,7 +184,9 @@ void BrowserDesktopWindowTreeHostLinux::UpdateFrameHints() {
+   if (ui::OzonePlatform::GetInstance()->IsWindowCompositingSupported()) {
+     // Set the opaque region.
+     std::vector<gfx::Rect> opaque_region;
+-    if (IsShowingFrame(native_widget_->UseCustomFrame(), window_state)) {
++    const bool showing_frame =
++        IsShowingFrame(native_widget_->UseCustomFrame(), window_state);
++    if (showing_frame) {
+       opaque_region =
+           views::GetRestoredOpaqueRegion(view->GetRestoredClipRegion(), scale,
+                                          view->GetTranslucentTopAreaHeight());
+@@ -196,6 +199,14 @@ void BrowserDesktopWindowTreeHostLinux::UpdateFrameHints() {
+       opaque_region.push_back(
+           gfx::ScaleToEnclosingRect(opaque_region_dip, scale));
+     }
++    // zelium: a window of glass is opaque where its pages are, and the
++    // compositor blurs what is behind the rest (window_glass.h).
++    if (browser_view_) {
++      zelium::UpdateWindowGlassHints(
++          *browser_view_, *window, scale, showing_frame,
++          window_state == ui::PlatformWindowState::kFullScreen,
++          opaque_region);
++    }
+     window->SetOpaqueRegion(opaque_region);
+   }
+ 
+diff --git a/chrome/browser/ui/views/frame/browser_frame_view_linux.cc b/chrome/browser/ui/views/frame/browser_frame_view_linux.cc
+--- a/chrome/browser/ui/views/frame/browser_frame_view_linux.cc
++++ b/chrome/browser/ui/views/frame/browser_frame_view_linux.cc
+@@ -8,6 +8,7 @@
+ #include "chrome/browser/ui/views/chrome_layout_provider.h"
+ #include "chrome/browser/ui/views/frame/browser_native_widget_aura_linux.h"
+ #include "chrome/browser/ui/views/frame/browser_view.h"
++#include "chrome/browser/ui/views/frame/zelium/hooks/browser_frame_view_linux_hooks.h"
+ #include "ui/base/hit_test.h"
+ #include "ui/base/metadata/metadata_impl_macros.h"
+ #include "ui/gfx/geometry/insets_f.h"
+@@ -56,9 +57,12 @@ SkRRect BrowserFrameViewLinux::GetRestoredClipRegion() const {
+           ? gfx::InsetsF(layout_->RestoredMirroredFrameBorderInsets())
+           : gfx::InsetsF();
+   float radius = GetRestoredCornerRadiusDip();
+-  return views::GetRestoredClipRegion(
+-      gfx::RectF(GetLocalBounds()), border,
+-      gfx::RoundedCornersF(radius, radius, 0, 0));
++  gfx::RoundedCornersF corners(radius, radius, 0, 0);
++  // zelium: a window of glass is translucent to its edge, and as round as the
++  // desktop rounds it.
++  zelium::UpdateWindowGlassCorners(GetBrowserView(), corners);
++  return views::GetRestoredClipRegion(gfx::RectF(GetLocalBounds()), border,
++                                      corners);
+ }
+ 
+ // static
+diff --git a/chrome/browser/ui/views/frame/opaque_browser_frame_view.cc b/chrome/browser/ui/views/frame/opaque_browser_frame_view.cc
+--- a/chrome/browser/ui/views/frame/opaque_browser_frame_view.cc
++++ b/chrome/browser/ui/views/frame/opaque_browser_frame_view.cc
+@@ -44,6 +44,7 @@
+ #include "ui/gfx/canvas.h"
+ #include "ui/gfx/font_list.h"
+ #include "ui/gfx/geometry/rect_conversions.h"
++#include "ui/gfx/geometry/skia_conversions.h"
+ #include "ui/gfx/image/canvas_image_source.h"
+ #include "ui/gfx/image/image.h"
+ #include "ui/gfx/image/image_skia.h"
+@@ -682,13 +683,20 @@ void OpaqueBrowserFrameView::OnPaint(gfx::Canvas* canvas) {
+         GetCaptionColor(BrowserFrameActiveState::kUseCurrent));
+     window_title_->SetBackgroundColor(frame_color);
+   }
+-  frame_background_->set_frame_color(frame_color);
++  // zelium: a window of glass has no frame colour nor a theme's images: the
++  // glass is all of its surface, painted once below (window_glass.h). The
++  // frame paints its shadow and its edge alone.
++  const bool window_glass = zelium::IsWindowGlass(GetBrowserView());
++  frame_background_->set_frame_color(window_glass ? SK_ColorTRANSPARENT
++                                                  : frame_color);
+   frame_background_->set_use_custom_frame(UseCustomFrame());
+   frame_background_->set_is_active(active);
+-  frame_background_->set_theme_image(GetFrameImage());
++  frame_background_->set_theme_image(window_glass ? gfx::ImageSkia()
++                                                  : GetFrameImage());
+   frame_background_->set_theme_image_inset(
+       GetBrowserView()->GetThemeOffsetFromBrowserView());
+-  frame_background_->set_theme_overlay_image(GetFrameOverlayImage());
++  frame_background_->set_theme_overlay_image(
++      window_glass ? gfx::ImageSkia() : GetFrameOverlayImage());
+ 
+   int top_area_height = GetTopAreaHeight();
+   auto* helium_controller =
+@@ -732,6 +740,12 @@ void OpaqueBrowserFrameView::OnPaint(gfx::Canvas* canvas) {
+   } else {
+     PaintRestoredFrameBorder(canvas);
+   }
++  if (window_glass) {
++    zelium::PaintWindowGlass(
++        *canvas, *this,
++        IsFrameCondensed() ? SkPath::Rect(gfx::RectToSkRect(GetLocalBounds()))
++                           : SkPath::RRect(GetRestoredClipRegion()));
++  }
+ 
+   // The window icon and title are painted by their respective views.
+   /* TODO(pkasting):  If this window is active, we should also draw a drop
+diff --git a/chrome/browser/ui/views/frame/themed_background.cc b/chrome/browser/ui/views/frame/themed_background.cc
+--- a/chrome/browser/ui/views/frame/themed_background.cc
++++ b/chrome/browser/ui/views/frame/themed_background.cc
+@@ -10,7 +10,7 @@
+ #include "chrome/browser/ui/color/chrome_color_id.h"
+ #include "chrome/browser/ui/views/frame/browser_view.h"
+ #include "chrome/browser/ui/views/frame/top_container_view.h"
+-#include "chrome/browser/ui/views/frame/zelium/hooks/common_hooks.h"
++#include "chrome/browser/ui/views/frame/zelium/hooks/themed_background_hooks.h"
+ #include "chrome/browser/ui/views/helium/native_frame_materials.h"
+ #include "chrome/browser/ui/views/tabs/tab_strip.h"
+ #include "chrome/grit/theme_resources.h"
+@@ -113,7 +113,12 @@ void ThemedBackground::PaintBackground(gfx::Canvas* canvas,
+                                        const views::View* view,
+                                        const BrowserView* browser_view,
+                                        ThemeChoice theme_choice) {
+-  // zelium: the sidebar surface is all the chrome around the page.
++  // zelium: the sidebar surface is all the chrome around the page. In a
++  // window of glass the frame paints it once, behind all of it
++  // (window_glass.h).
++  if (zelium::IsWindowGlass(browser_view)) {
++    return;
++  }
+   if (zelium::UsesSidebarSurface(browser_view)) {
+     canvas->DrawColor(view->GetColorProvider()->GetColor(kColorZeliumSidebar));
+     return;
+@@ -135,7 +140,11 @@ std::optional<SkColor> ThemedBackground::GetBackgroundColor(
+   if (helium::ShouldUseNativeFrameMaterials(browser_view)) {
+     return std::nullopt;
+   }
+-  // zelium: see PaintBackground().
++  // zelium: see PaintBackground(). Glass has no colour of its own, as native
++  // frame materials don't.
++  if (zelium::IsWindowGlass(browser_view)) {
++    return std::nullopt;
++  }
+   if (zelium::UsesSidebarSurface(browser_view)) {
+     return view->GetColorProvider()->GetColor(kColorZeliumSidebar);
+   }

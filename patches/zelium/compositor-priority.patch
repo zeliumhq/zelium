@@ -1,0 +1,29 @@
+diff --git a/content/browser/compositor/viz_process_transport_factory.cc b/content/browser/compositor/viz_process_transport_factory.cc
+index 60ccb97..47da25d 100644
+--- a/content/browser/compositor/viz_process_transport_factory.cc
++++ b/content/browser/compositor/viz_process_transport_factory.cc
+@@ -75,6 +75,10 @@ namespace {
+ // child process client id.
+ constexpr uint32_t kBrowserClientId = 0u;
+ 
++// zelium: puts every compositor of the browser on the UI thread's input queue.
++// --disable-features=ZeliumCompositorPriority gives Chromium's default back.
++BASE_FEATURE(kZeliumCompositorPriority, base::FEATURE_ENABLED_BY_DEFAULT);
++
+ #if BUILDFLAG(IS_OZONE)
+ // TODO(b/581771255): Kill switch, remove once M159 hits Stable.
+ BASE_FEATURE(kSkipWaitForRootCompositorFrameSinkDestruction,
+@@ -278,6 +282,13 @@ VizProcessTransportFactory::GetHostFrameSinkManager() {
+ 
+ scoped_refptr<base::SingleThreadTaskRunner>
+ VizProcessTransportFactory::GetCompositorTaskRunner() {
++  // zelium: a window's compositor runs ahead of the UI thread's default queue,
++  // as Android's does. A page loading its subresources through an extension's
++  // webRequest proxy floods that queue with thousands of small tasks, and the
++  // window's frames waited behind them through every animation of the shell.
++  if (base::FeatureList::IsEnabled(kZeliumCompositorPriority)) {
++    return GetUIThreadTaskRunner({BrowserTaskType::kUserInput});
++  }
+   if (!base::FeatureList::IsEnabled(
+           features::kPrioritizeCompositorTaskRunnerOnStartup) ||
+       GetContentClient()->browser()->IsBrowserStartupComplete()) {

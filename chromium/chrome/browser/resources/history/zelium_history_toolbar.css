@@ -1,0 +1,83 @@
+/* Copyright 2026 The zelium Authors
+ * You can use, redistribute, and/or modify this source code under
+ * the terms of the GPL-3.0 license that can be found in the LICENSE file. */
+
+/* #css_wrapper_metadata_start
+ * #type=style-lit
+ * #import=./history_toolbar.css.js
+ * #include=history-toolbar
+ * #css_wrapper_metadata_end */
+
+/* The bar is a page header: the title, the search field at the far
+ * end and a ghost button that opens "Delete browsing data". A selection does
+ * not cover it. It shows a floating bar at the bottom of the window instead:
+ * the count, the actions and the button that clears it. */
+:host-context([zelium-ui]) {
+  border-bottom: 1px solid var(--zl-border);
+}
+
+:host-context([zelium-ui]) cr-toolbar {
+  --cr-toolbar-center-basis: 0;
+  --cr-toolbar-center-justify: flex-end;
+  --cr-toolbar-field-margin: 0;
+  --cr-toolbar-field-width: 280px;
+  --cr-toolbar-header-font-size: 14px;
+  --cr-toolbar-header-white-space: nowrap;
+  --cr-toolbar-height: 51px;
+  --cr-toolbar-left-spacer-width: auto;
+  min-width: 0;
+  padding-inline: 4px;
+}
+
+:host-context([zelium-ui]) #clearBrowsingData {
+  --cr-button-background-color: transparent;
+  --cr-button-border: 1px solid transparent;
+  --cr-button-hover-background-color: var(--zl-ghost-hover);
+  --cr-button-shadow: none;
+  --cr-button-text-color: var(--zl-muted-foreground);
+  margin-inline-start: -4px;
+}
+
+:host-context([zelium-ui]) #clearBrowsingData:hover {
+  --cr-button-text-color: var(--zl-foreground);
+}
+
+:host-context([zelium-ui]) cr-toolbar-selection-overlay {
+  --cr-toolbar-field-margin: 0;
+  --cr-toolbar-selection-overlay-padding: 0;
+  --cr-toolbar-selection-overlay-slot-gap: 8px;
+  background: var(--zl-popover);
+  border: none;
+  border-radius: var(--zl-radius-lg);
+  corner-shape: var(--zl-corner-shape);
+  bottom: 20px;
+  box-shadow: var(--zl-shadow-lg);
+  box-sizing: border-box;
+  color: var(--zl-popover-foreground);
+  font-size: 13px;
+  height: 40px;
+  left: 50%;
+  padding-block: 0;
+  padding-inline: 14px 6px;
+  position: fixed;
+  right: auto;
+  top: auto;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  z-index: 10;
+}
+
+:host-context([zelium-ui]) cr-toolbar-selection-overlay::part(clearIcon) {
+  --cr-icon-button-icon-size: 16px;
+  color: var(--zl-muted-foreground);
+  height: 28px;
+  margin-inline: 8px 0;
+  order: 1;
+  width: 28px;
+}
+
+:host-context([zelium-ui]) cr-toolbar-selection-overlay cr-button {
+  --cr-button-height: var(--zl-control-height-sm);
+  font-size: 12px;
+  padding: 0 10px;
+}

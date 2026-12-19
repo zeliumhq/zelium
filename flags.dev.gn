@@ -1,0 +1,16 @@
+# The development build's GN args, merged over Helium's flags.gn and flags.linux.gn (see
+# docs/development.md). Fast incremental builds (component build, no LTO, no PGO, no symbols);
+# releases keep Helium's official configuration.
+is_official_build=false
+is_component_build=true
+is_debug=false
+dcheck_always_on=false
+symbol_level=0
+blink_symbol_level=0
+v8_symbol_level=0
+chrome_pgo_phase=0
+target_cpu="x64"
+# No grammatical-gender copies of the locale paks: Chromium picks them on Android only
+# (ResourceBundle has a TODO for the other platforms), and without them a changed string repacks
+# one pak per locale instead of four.
+translate_genders=false

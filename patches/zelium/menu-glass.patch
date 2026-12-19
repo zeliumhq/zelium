@@ -1,0 +1,217 @@
+diff --git a/ui/ozone/platform/wayland/host/wayland_popup.cc b/ui/ozone/platform/wayland/host/wayland_popup.cc
+--- a/ui/ozone/platform/wayland/host/wayland_popup.cc
++++ b/ui/ozone/platform/wayland/host/wayland_popup.cc
+@@ -5,6 +5,7 @@
+ #include "ui/ozone/platform/wayland/host/wayland_popup.h"
+ 
+ #include <optional>
++#include <utility>
+ 
+ #include "base/logging.h"
+ #include "base/numerics/safe_conversions.h"
+@@ -23,6 +24,7 @@
+ #include "ui/ozone/platform/wayland/host/wayland_subsurface.h"
+ #include "ui/ozone/platform/wayland/host/xdg_popup.h"
+ #include "ui/ozone/platform/wayland/host/xdg_surface.h"
++#include "ui/ozone/platform/wayland/host/zelium_background_effect_manager.h"
+ 
+ namespace ui {
+ 
+@@ -338,9 +340,25 @@
+ 
+   state->window_scale = parent_window()->applied_state().window_scale;
+   shadow_type_ = properties.shadow_type;
++  // zelium: see docs/glass.md.
++  SetZeliumBackgroundBlurExtension(this, this);
+   return true;
+ }
+ 
++// zelium: the compositor's blur behind a frosted menu, see docs/glass.md.
++// Only the protocol counts: Hyprland, which blurs a translucent toplevel of
++// its own accord, leaves popups sharp unless told otherwise.
++bool WaylandPopup::SupportsBackgroundBlur() const {
++  const ZeliumBackgroundEffectManager* const manager =
++      connection()->zelium_background_effect_manager();
++  return manager && manager->SupportsBlur();
++}
++
++void WaylandPopup::SetBackgroundBlurRegion(
++    std::optional<std::vector<gfx::Rect>> region_px) {
++  root_surface()->set_background_blur_region(std::move(region_px));
++}
++
+ WaylandPopup* WaylandPopup::AsWaylandPopup() {
+   return this;
+ }
+diff --git a/ui/ozone/platform/wayland/host/wayland_popup.h b/ui/ozone/platform/wayland/host/wayland_popup.h
+--- a/ui/ozone/platform/wayland/host/wayland_popup.h
++++ b/ui/ozone/platform/wayland/host/wayland_popup.h
+@@ -7,13 +7,16 @@
+ 
+ #include "base/memory/weak_ptr.h"
+ #include "ui/ozone/platform/wayland/host/wayland_window.h"
++#include "ui/platform_window/extensions/zelium_background_blur_extension.h"
+ 
+ namespace ui {
+ 
+ class WaylandConnection;
+ class XdgPopup;
+ 
+-class WaylandPopup final : public WaylandWindow {
++class WaylandPopup final : public WaylandWindow,
++                           // zelium: a frosted menu, see docs/glass.md.
++                           public ZeliumBackgroundBlurExtension {
+  public:
+   WaylandPopup(PlatformWindowDelegate* delegate,
+                WaylandConnection* connection,
+@@ -47,6 +50,11 @@
+   bool IsVisible() const override;
+   void SetBoundsInDIP(const gfx::Rect& bounds) override;
+ 
++  // ZeliumBackgroundBlurExtension:
++  bool SupportsBackgroundBlur() const override;
++  void SetBackgroundBlurRegion(
++      std::optional<std::vector<gfx::Rect>> region_px) override;
++
+  private:
+   // Creates a popup window, which is visible as a menu window.
+   bool CreateShellPopup();
+diff --git a/ui/views/BUILD.gn b/ui/views/BUILD.gn
+--- a/ui/views/BUILD.gn
++++ b/ui/views/BUILD.gn
+@@ -225,6 +225,7 @@
+     "controls/menu/menu_separator.h",
+     "controls/menu/menu_types.h",
+     "controls/menu/submenu_view.h",
++    "controls/menu/zelium_menu_glass.h",
+     "controls/message_box_view.h",
+     "controls/native/native_view_host.h",
+     "controls/native/native_view_host_mac.h",
+@@ -494,6 +495,7 @@
+     "controls/menu/menu_scroll_view_container.cc",
+     "controls/menu/menu_separator.cc",
+     "controls/menu/submenu_view.cc",
++    "controls/menu/zelium_menu_glass.cc",
+     "controls/message_box_view.cc",
+     "controls/native/native_view_host.cc",
+     "controls/native/native_view_host_rounded_corners.cc",
+diff --git a/ui/views/controls/menu/menu_host.cc b/ui/views/controls/menu/menu_host.cc
+--- a/ui/views/controls/menu/menu_host.cc
++++ b/ui/views/controls/menu/menu_host.cc
+@@ -31,6 +31,7 @@
+ #include "ui/views/controls/menu/menu_item_view.h"
+ #include "ui/views/controls/menu/menu_scroll_view_container.h"
+ #include "ui/views/controls/menu/submenu_view.h"
++#include "ui/views/controls/menu/zelium_menu_glass.h"
+ #include "ui/views/focus/focus_manager.h"
+ #include "ui/views/round_rect_painter.h"
+ #include "ui/views/views_delegate.h"
+@@ -257,6 +258,9 @@
+     return;
+   }
+ 
++  // zelium: a frosted menu's blur waits for its fade-in (docs/glass.md).
++  OnMenuShown(*this);
++
+   if (do_capture) {
+     MenuController* menu_controller =
+         submenu_->GetMenuItem()->GetMenuController();
+@@ -301,6 +305,8 @@
+   }
+   ignore_capture_lost_ = true;
+   ReleaseMenuHostCapture();
++  // zelium: and goes before its fade-out (docs/glass.md).
++  OnMenuHiding(*this);
+   Hide();
+   ignore_capture_lost_ = false;
+ }
+diff --git a/ui/views/controls/menu/menu_scroll_view_container.cc b/ui/views/controls/menu/menu_scroll_view_container.cc
+--- a/ui/views/controls/menu/menu_scroll_view_container.cc
++++ b/ui/views/controls/menu/menu_scroll_view_container.cc
+@@ -46,6 +46,7 @@
+ #include "ui/views/controls/menu/menu_controller.h"
+ #include "ui/views/controls/menu/menu_item_view.h"
+ #include "ui/views/controls/menu/submenu_view.h"
++#include "ui/views/controls/menu/zelium_menu_glass.h"
+ #include "ui/views/controls/scrollbar/base_scroll_bar_thumb.h"
+ #include "ui/views/layout/box_layout.h"
+ #include "ui/views/layout/flex_layout.h"
+@@ -53,6 +54,7 @@
+ #include "ui/views/view.h"
+ #include "ui/views/view_class_properties.h"
+ #include "ui/views/view_decoration.h"
++#include "ui/views/widget/widget.h"
+ #include "ui/views/zelium_squircle.h"
+ 
+ #if BUILDFLAG(IS_CHROMEOS)
+@@ -115,7 +117,16 @@ class MenuCardBackground : public Background {
+     cc::PaintFlags flags;
+     flags.setAntiAlias(true);
+     flags.setStyle(cc::PaintFlags::kFill_Style);
+-    flags.setColor(fill.ResolveToSkColor(color_provider));
++    SkColor fill_color = fill.ResolveToSkColor(color_provider);
++    // zelium: a frosted menu's card lets the blur behind it show through,
++    // as Sonora's does (zelium_menu_glass.h).
++    if (Widget* const widget = view->GetWidget();
++        border_ && widget && IsMenuGlass(*widget)) {
++      fill_color = SkColorSetA(
++          fill_color, static_cast<U8CPU>(std::lround(SkColorGetA(fill_color) *
++                                                     kMenuGlassFillOpacity)));
++    }
++    flags.setColor(fill_color);
+     canvas->sk_canvas()->drawRRect(SkRRect(gfx::RRectF(bounds, corners)),
+                                    flags);
+ 
+@@ -777,6 +788,30 @@ void MenuScrollViewContainer::OnBoundsChanged(
+         any_scroll_button_visible ? 0
+                                   : background_rounded_corners_.lower_right());
+   }
++
++  UpdateCardBlurRegion();
++}
++
++void MenuScrollViewContainer::AddedToWidget() {
++  UpdateCardBlurRegion();
++}
++
++void MenuScrollViewContainer::UpdateCardBlurRegion() {
++  Widget* const widget = GetWidget();
++  if (!widget || !HasBubbleBorder() || !GetBorder() ||
++      use_ash_system_ui_layout_) {
++    return;
++  }
++  // The card MenuCardBackground paints, inside the bubble border's shadow.
++  // Its corners are circles in every corner style (docs/squircles.md).
++  gfx::RectF card(GetLocalBounds());
++  card.Inset(gfx::InsetsF(GetBorder()->GetInsets()));
++  gfx::Point origin;
++  View::ConvertPointToWidget(this, &origin);
++  card.Offset(origin.x(), origin.y());
++  SetMenuBlurRegion(
++      *widget,
++      SkPath::RRect(SkRRect(gfx::RRectF(card, background_rounded_corners_))));
+ }
+ 
+ void MenuScrollViewContainer::DidScrollToTop() {
+diff --git a/ui/views/controls/menu/menu_scroll_view_container.h b/ui/views/controls/menu/menu_scroll_view_container.h
+--- a/ui/views/controls/menu/menu_scroll_view_container.h
++++ b/ui/views/controls/menu/menu_scroll_view_container.h
+@@ -86,6 +86,7 @@
+  protected:
+   // View override.
+   void OnBoundsChanged(const gfx::Rect& previous_bounds) override;
++  void AddedToWidget() override;
+ 
+  private:
+   friend class MenuScrollView;
+@@ -110,6 +111,10 @@
+ 
+   BubbleBorder::Arrow BubbleBorderTypeFromAnchor(MenuAnchorPosition anchor);
+ 
++  // zelium: gives a frosted menu's surface the card's outline as its blur
++  // region (zelium_menu_glass.h), as the menu is shown and resized.
++  void UpdateCardBlurRegion();
++
+   // Returns the last item in the menu if it is of type HIGHLIGHTED.
+   MenuItemView* GetFootnote() const;
+ 

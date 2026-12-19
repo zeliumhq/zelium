@@ -1,0 +1,104 @@
+/* Copyright 2026 The zelium Authors
+ * You can use, redistribute, and/or modify this source code under
+ * the terms of the GPL-3.0 license that can be found in the LICENSE file. */
+
+/* #css_wrapper_metadata_start
+ * #type=style-lit
+ * #css_wrapper_metadata_end */
+
+:host {
+  display: block;
+  margin-inline-start: auto;
+  max-width: 100%;
+}
+
+.group {
+  background: color-mix(in oklab, var(--zl-foreground) 5%, transparent);
+  border-radius: var(--zl-radius-md);
+  box-shadow: inset 0 0 0 1px var(--zl-card-border);
+  box-sizing: border-box;
+  corner-shape: var(--zl-corner-shape);
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+}
+
+label {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  position: relative;
+}
+
+input {
+  cursor: pointer;
+  height: 100%;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  position: absolute;
+  width: 100%;
+}
+
+span {
+  align-items: center;
+  border-radius: calc(var(--zl-radius-md) - 2px);
+  color: var(--zl-muted-foreground);
+  corner-shape: var(--zl-corner-shape);
+  display: flex;
+  flex: 1;
+  font-size: 12px;
+  font-weight: 500;
+  justify-content: center;
+  line-height: 16px;
+  min-height: 24px;
+  overflow-wrap: anywhere;
+  padding: 0 10px;
+  text-align: center;
+}
+
+input:enabled:hover + span {
+  background: var(--zl-hover);
+  color: var(--zl-foreground);
+}
+
+input:checked + span,
+input:checked:hover + span {
+  background: var(--zl-card);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 14%), 0 0 0 1px var(--zl-card-border);
+  color: var(--zl-foreground);
+}
+
+@media (prefers-color-scheme: dark) {
+  .group {
+    background: var(--zl-background);
+  }
+
+  input:checked + span,
+  input:checked:hover + span {
+    background: color-mix(in oklab, var(--zl-foreground) 13%, var(--zl-card));
+  }
+}
+
+input:focus-visible + span {
+  box-shadow: var(--zl-focus-ring);
+}
+
+input:disabled {
+  cursor: default;
+}
+
+input:disabled + span {
+  opacity: .5;
+}
+
+@media (forced-colors: active) {
+  input:checked + span {
+    outline: 2px solid Highlight;
+  }
+
+  input:focus-visible + span {
+    outline: 1px dashed CanvasText;
+    outline-offset: -3px;
+  }
+}

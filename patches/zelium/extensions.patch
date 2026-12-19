@@ -1,0 +1,646 @@
+diff --git a/chrome/browser/ui/views/chrome_layout_provider.cc b/chrome/browser/ui/views/chrome_layout_provider.cc
+index 2270a61..c4b166a 100644
+--- a/chrome/browser/ui/views/chrome_layout_provider.cc
++++ b/chrome/browser/ui/views/chrome_layout_provider.cc
+@@ -142,7 +142,8 @@ int ChromeLayoutProvider::GetDistanceMetric(int metric) const {
+               GetDistanceMetric(DISTANCE_EXTENSIONS_MENU_BUTTON_ICON_SIZE)) /
+              2;
+     case DISTANCE_EXTENSIONS_MENU_BUTTON_MARGIN:
+-      return 12;
++      // zelium: rows 36 DIP tall, not 44, see docs/extensions-menu.md.
++      return 8;
+     case DISTANCE_EXTENSIONS_MENU_LABEL_ICON_SPACING:
+       return 4;
+     case DISTANCE_RELATED_CONTROL_HORIZONTAL_SMALL:
+diff --git a/chrome/browser/ui/views/extensions/extension_popup.cc b/chrome/browser/ui/views/extensions/extension_popup.cc
+index be3944c..949039b 100644
+--- a/chrome/browser/ui/views/extensions/extension_popup.cc
++++ b/chrome/browser/ui/views/extensions/extension_popup.cc
+@@ -4,6 +4,8 @@
+ 
+ #include "chrome/browser/ui/views/extensions/extension_popup.h"
+ 
++#include <optional>
++
+ #include "base/check.h"
+ #include "base/functional/bind.h"
+ #include "base/memory/raw_ptr.h"
+@@ -19,11 +21,14 @@
+ #include "content/public/browser/web_contents.h"
+ #include "ui/base/metadata/metadata_impl_macros.h"
+ #include "ui/base/mojom/dialog_button.mojom.h"
++#include "ui/display/screen.h"
+ #include "ui/gfx/geometry/insets.h"
+ #include "ui/gfx/geometry/rounded_corners_f.h"
+ #include "ui/views/border.h"
++#include "ui/views/bubble/bubble_border.h"
+ #include "ui/views/bubble/bubble_dialog_delegate_view.h"
+ #include "ui/views/bubble/bubble_frame_view.h"
++#include "ui/views/bubble/bubble_keep_in_window.h"
+ #include "ui/views/controls/native/native_view_host.h"
+ #include "ui/views/layout/fill_layout.h"
+ #include "ui/views/style/platform_style.h"
+@@ -180,6 +185,50 @@ gfx::Size ExtensionPopup::GetMinBounds() {
+ }
+ 
+ gfx::Size ExtensionPopup::GetMaxBounds() {
++  // zelium: a popup kept in its window, as one opened from the toolbar in the
++  // sidebar is, mirrors its arrow to whichever side of its button has room
++  // (docs/compact-layout.md), so it may take the room of any corner the
++  // window leaves it. Chromium measured only toward its arrow without the
++  // offscreen adjustment Linux doesn't have, 97 DIP left of a button at the
++  // window's left edge, and nothing at all under Wayland. The button and its
++  // window are in the same coordinates under Wayland too. See
++  // docs/extensions-menu.md.
++  if (const std::optional<gfx::Rect> window =
++          views::GetWindowBoundsForKeptBubbles(GetAnchorView())) {
++    const gfx::Rect anchor_rect = GetAnchorRect();
++    gfx::Rect available = *window;
++#if BUILDFLAG(IS_OZONE)
++    const bool global_screen_coordinates =
++        ui::OzonePlatform::GetInstance()
++            ->GetPlatformProperties()
++            .supports_global_screen_coordinates;
++#else
++    const bool global_screen_coordinates = true;
++#endif
++    if (global_screen_coordinates) {
++      const gfx::Rect work_area =
++          display::Screen::Get()
++              ->GetDisplayNearestPoint(anchor_rect.CenterPoint())
++              .work_area();
++      if (work_area.Intersects(available)) {
++        available.Intersect(work_area);
++      }
++    }
++    // The shadow around the card stays inside too, or the frame would mirror
++    // a popup that fills one side to the other.
++    available.Inset(views::BubbleBorder::GetBorderAndShadowInsets());
++    gfx::Size max_size;
++    for (const views::BubbleBorder::Arrow arrow :
++         {views::BubbleBorder::TOP_LEFT, views::BubbleBorder::TOP_RIGHT,
++          views::BubbleBorder::BOTTOM_LEFT, views::BubbleBorder::BOTTOM_RIGHT}) {
++      max_size.SetToMax(BubbleDialogDelegate::GetAvailableSpaceToPlaceBubble(
++          arrow, anchor_rect, available));
++    }
++    max_size.SetToMin(kMaxSize);
++    max_size.SetToMax(kMinSize);
++    return max_size;
++  }
++
+ #if BUILDFLAG(IS_OZONE)
+   // Some platforms like wayland don't allow clients to know the global
+   // coordinates of the window. This means in those platforms we have no way to
+@@ -270,7 +319,9 @@ ExtensionPopup::ExtensionPopup(
+       deferred_close_weak_ptr_factory_(this) {
+   g_last_popup_for_testing = this;
+   SetButtons(static_cast<int>(ui::mojom::DialogButton::kNone));
+-  set_use_round_corners(false);
++  // zelium: the popup keeps the rounded card of a bubble, 10 DIP
++  // (docs/bubbles.md), and AddedToWidget() rounds the page's corners with it.
++  // Chromium drew it square.
+ 
+   set_margins(gfx::Insets());
+   SetLayoutManager(std::make_unique<views::FillLayout>());
+diff --git a/chrome/browser/ui/views/extensions/extensions_menu_button.cc b/chrome/browser/ui/views/extensions/extensions_menu_button.cc
+index 1fe43ab..b2ca9df 100644
+--- a/chrome/browser/ui/views/extensions/extensions_menu_button.cc
++++ b/chrome/browser/ui/views/extensions/extensions_menu_button.cc
+@@ -17,6 +17,23 @@
+ #include "ui/gfx/geometry/insets.h"
+ #include "ui/views/border.h"
+ #include "ui/views/controls/button/button.h"
++#include "ui/views/controls/highlight_path_generator.h"
++
++namespace {
++
++// zelium: the row's geometry (extensions_menu_view.cc,
++// docs/extensions-menu.md). The row stands 4 DIP in from the card's side and
++// its fill is rounded at 6, with 2 DIP between rows and 4 before the pin. The
++// 16 DIP icon in the middle of its 28 DIP box has its ink on the rail, 12 DIP
++// from the card's side, and the name starts 40 DIP from it, where the label
++// under the separator does.
++constexpr int kZeliumRowInset = 4;
++constexpr int kZeliumRowRadius = 6;
++constexpr int kZeliumIconX = 6;
++constexpr int kZeliumLabelX = 40;
++constexpr int kZeliumLabelEnd = 8;
++
++}  // namespace
+ 
+ ExtensionsMenuButton::ExtensionsMenuButton(BrowserWindowInterface* browser,
+                                            ToolbarActionViewModel* model)
+@@ -33,6 +50,9 @@ ExtensionsMenuButton::~ExtensionsMenuButton() = default;
+ 
+ void ExtensionsMenuButton::AddedToWidget() {
+     ConfigureBubbleMenuItem(this, 0);
++  // zelium: a rounded fill, see above.
++  views::InstallRoundRectHighlightPathGenerator(
++      this, gfx::Insets::TLBR(1, 0, 1, kZeliumRowInset), kZeliumRowRadius);
+   UpdateState();
+ }
+ 
+@@ -54,7 +74,12 @@ void ExtensionsMenuButton::UpdateState() {
+     const int vertical_inset =
+         provider->GetDistanceMetric(DISTANCE_EXTENSIONS_MENU_BUTTON_MARGIN) -
+         provider->GetDistanceMetric(DISTANCE_EXTENSIONS_MENU_ICON_SPACING);
+-    SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(vertical_inset, 0)));
++    // zelium: the icon's ink and the name where the rest of the menu has
++    // them, see above.
++    SetBorder(views::CreateEmptyBorder(
++        gfx::Insets::TLBR(vertical_inset, kZeliumIconX - kZeliumRowInset,
++                          vertical_inset, kZeliumLabelEnd)));
++    SetImageLabelSpacing(kZeliumLabelX - kZeliumIconX - icon_size);
+ }
+ 
+ content::WebContents* ExtensionsMenuButton::GetCurrentWebContents() const {
+diff --git a/chrome/browser/ui/views/extensions/extensions_menu_item_view.cc b/chrome/browser/ui/views/extensions/extensions_menu_item_view.cc
+index 1a2736b..6c7f29d 100644
+--- a/chrome/browser/ui/views/extensions/extensions_menu_item_view.cc
++++ b/chrome/browser/ui/views/extensions/extensions_menu_item_view.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "chrome/browser/ui/views/extensions/extensions_menu_item_view.h"
+ 
++#include <iterator>
+ #include <memory>
+ #include <string>
+ #include <utility>
+@@ -38,6 +39,7 @@
+ #include "ui/views/accessibility/view_accessibility.h"
+ #include "ui/views/border.h"
+ #include "ui/views/controls/button/menu_button_controller.h"
++#include "ui/views/controls/highlight_path_generator.h"
+ #include "ui/views/layout/flex_layout_types.h"
+ #include "ui/views/layout/layout_types.h"
+ #include "ui/views/metadata/view_factory.h"
+@@ -53,6 +55,66 @@ namespace {
+ constexpr int EXTENSION_CONTEXT_MENU = 13;
+ constexpr int EXTENSION_PINNING = 14;
+ 
++// zelium: the pin and the menu button are 28 DIP controls with the rounded
++// square fill of a row. The menu button ends where the row does, 4 DIP from
++// the card's side as every fill in the menu, so its corners are concentric
++// with the card's as the rows' are (extensions_menu_view.cc,
++// docs/extensions-menu.md).
++constexpr int kZeliumControlSize = 28;
++constexpr int kZeliumRowRadius = 6;
++// zelium: the pin is drawn at 18 DIP in its 28 DIP control, so its ink is
++// 14 DIP tall, between the menu button's 12 DIP of dots and the extension's
++// 16 DIP icon. At the menus' 20 DIP it was 15 and outweighed both.
++constexpr int kZeliumPinIconSize = 18;
++
++// zelium: the pin of a pinned extension, Material's "keep"
++// (chrome/app/vector_icons/keep.icon) filled: its outline without the hole
++// inside. An extension that isn't pinned has the outline (UpdatePinButton()).
++// clang-format off
++constexpr gfx::PathElement kZeliumKeepFilledPath[] = {
++    gfx::CANVAS_DIMENSIONS, 20,
++    gfx::FILL_RULE_NONZERO,
++    gfx::MOVE_TO, 13, 4.5f,
++    gfx::V_LINE_TO, 10,
++    gfx::R_LINE_TO, 1.77f, 1.77f,
++    gfx::R_CUBIC_TO, 0.07f, 0.07f, 0.13f, 0.15f, 0.17f, 0.24f,
++    gfx::R_CUBIC_TO, 0.04f, 0.09f, 0.06f, 0.19f, 0.06f, 0.3f,
++    gfx::R_V_LINE_TO, 0.43f,
++    gfx::R_ARC_TO, 0.73f, 0.73f, 0, 0, 1, -0.21f, 0.54f,
++    gfx::R_ARC_TO, 0.73f, 0.73f, 0, 0, 1, -0.53f, 0.21f,
++    gfx::R_H_LINE_TO, -3.5f,
++    gfx::R_V_LINE_TO, 4.63f,
++    gfx::R_CUBIC_TO, 0, 0.21f, -0.07f, 0.39f, -0.21f, 0.54f,
++    gfx::R_ARC_TO, 0.71f, 0.71f, 0, 0, 1, -0.53f, 0.22f,
++    gfx::R_CUBIC_TO, -0.21f, 0, -0.39f, -0.07f, -0.53f, -0.21f,
++    gfx::R_ARC_TO, 0.73f, 0.73f, 0, 0, 1, -0.22f, -0.53f,
++    gfx::V_LINE_TO, 13.5f,
++    gfx::R_H_LINE_TO, -3.5f,
++    gfx::R_CUBIC_TO, -0.21f, 0, -0.39f, -0.07f, -0.53f, -0.21f,
++    gfx::ARC_TO, 0.73f, 0.73f, 0, 0, 1, 5, 12.75f,
++    gfx::R_V_LINE_TO, -0.43f,
++    gfx::R_CUBIC_TO, 0, -0.11f, 0.02f, -0.21f, 0.06f, -0.3f,
++    gfx::R_ARC_TO, 0.87f, 0.87f, 0, 0, 1, 0.17f, -0.24f,
++    gfx::LINE_TO, 7, 10,
++    gfx::V_LINE_TO, 4.5f,
++    gfx::R_H_LINE_TO, -0.25f,
++    gfx::R_CUBIC_TO, -0.21f, 0, -0.39f, -0.07f, -0.53f, -0.21f,
++    gfx::ARC_TO, 0.71f, 0.71f, 0, 0, 1, 6, 3.75f,
++    gfx::R_CUBIC_TO, 0, -0.21f, 0.07f, -0.39f, 0.22f, -0.53f,
++    gfx::ARC_TO, 0.73f, 0.73f, 0, 0, 1, 6.75f, 3,
++    gfx::R_H_LINE_TO, 6.5f,
++    gfx::R_CUBIC_TO, 0.21f, 0, 0.39f, 0.07f, 0.54f, 0.22f,
++    gfx::R_CUBIC_TO, 0.14f, 0.14f, 0.22f, 0.32f, 0.22f, 0.53f,
++    gfx::R_CUBIC_TO, 0, 0.21f, -0.07f, 0.39f, -0.21f, 0.54f,
++    gfx::R_ARC_TO, 0.73f, 0.73f, 0, 0, 1, -0.53f, 0.22f,
++    gfx::CLOSE};
++// clang-format on
++constexpr gfx::VectorIconRep kZeliumKeepFilledReps[] = {
++    {kZeliumKeepFilledPath}};
++constexpr gfx::VectorIcon kZeliumKeepFilledIcon = {
++    kZeliumKeepFilledReps, std::size(kZeliumKeepFilledReps),
++    "zelium::KeepFilledIcon"};
++
+ std::u16string GetPinButtonTooltip(bool is_force_pinned, bool is_pinned) {
+   int tooltip_id = IDS_EXTENSIONS_PIN_TO_TOOLBAR;
+   if (is_force_pinned) {
+@@ -116,6 +178,8 @@ ExtensionMenuItemView::ExtensionMenuItemView(
+ 
+   const int icon_size = ChromeLayoutProvider::Get()->GetDistanceMetric(
+       DISTANCE_EXTENSIONS_MENU_BUTTON_ICON_SIZE);
++  // zelium: the padding round a 20 DIP icon in a 28 DIP control.
++  const int control_padding = (kZeliumControlSize - icon_size) / 2;
+ 
+   auto builder =
+       views::Builder<ExtensionMenuItemView>(this)
+@@ -124,6 +188,8 @@ ExtensionMenuItemView::ExtensionMenuItemView(
+           .SetNotifyEnterExitOnChild(true)
+           .SetOrientation(views::LayoutOrientation::kHorizontal)
+           .SetIgnoreDefaultMainAxisMargins(true)
++          // zelium: the 28 DIP controls centred in the 36 DIP row.
++          .SetCrossAxisAlignment(views::LayoutAlignment::kCenter)
+           .AddChildren(
+               views::Builder<ExtensionsMenuButton>(
+                   std::make_unique<ExtensionsMenuButton>(browser_,
+@@ -139,9 +205,7 @@ ExtensionMenuItemView::ExtensionMenuItemView(
+                       views::Button::PressedCallback(), std::u16string()))
+                   .CopyAddressTo(&context_menu_button_)
+                   .SetID(EXTENSION_CONTEXT_MENU)
+-                  .SetBorder(views::CreateEmptyBorder(
+-                      ChromeLayoutProvider::Get()->GetDistanceMetric(
+-                          DISTANCE_EXTENSIONS_MENU_BUTTON_MARGIN)))
++                  .SetBorder(views::CreateEmptyBorder(control_padding))
+                   .SetTooltipText(l10n_util::GetStringUTF16(
+                       IDS_EXTENSIONS_MENU_CONTEXT_MENU_TOOLTIP))
+                   .SetAccessibleName(l10n_util::GetStringFUTF16(
+@@ -174,8 +238,7 @@ ExtensionMenuItemView::ExtensionMenuItemView(
+             .CopyAddressTo(&pin_button_)
+             .SetID(EXTENSION_PINNING)
+             .SetBorder(views::CreateEmptyBorder(
+-                ChromeLayoutProvider::Get()->GetDistanceMetric(
+-                    DISTANCE_EXTENSIONS_MENU_BUTTON_MARGIN))),
++                (kZeliumControlSize - kZeliumPinIconSize) / 2)),
+         index);
+ 
+     // By default, the button's accessible description is set to the button's
+@@ -194,6 +257,16 @@ ExtensionMenuItemView::ExtensionMenuItemView(
+ 
+   std::move(builder).BuildChildren();
+ 
++  // zelium: rounded squares rather than HoverButton's rectangles.
++  for (views::View* const control :
++       {static_cast<views::View*>(context_menu_button_),
++        static_cast<views::View*>(pin_button_)}) {
++    if (control) {
++      views::InstallRoundRectHighlightPathGenerator(control, gfx::Insets(),
++                                                    kZeliumRowRadius);
++    }
++  }
++
+   SetupContextMenuButton();
+ }
+ 
+@@ -213,23 +286,30 @@ void ExtensionMenuItemView::UpdatePinButton(bool is_force_pinned,
+   pin_button_->SetEnabled(!is_force_pinned &&
+                           !browser_->GetProfile()->IsOffTheRecord());
+ 
+-  // Update the icon based on whether the extension is pinned.
+-  const gfx::VectorIcon& icon =
+-      is_pinned
+-          ? features::IsRoundedIconsEnabled() ? kKeepOffIcon : kKeepOffOldIcon
+-      : features::IsRoundedIconsEnabled() ? kKeepIcon
+-                                          : kKeepOldIcon;
++  // zelium: the glyph and its colour show the state rather than the action
++  // (docs/extensions-menu.md): a pinned extension has the pin filled in the
++  // text's colour (kColorExtensionMenuPinButtonIcon), one that isn't the
++  // outline, muted, which takes the pinned colour under the pointer. Chromium
++  // showed a struck-out pin while pinned, 16 DIP of ink in the accent's blue.
++  const gfx::VectorIcon& icon = is_pinned ? kZeliumKeepFilledIcon : kKeepIcon;
+   const ui::ColorId icon_color_id =
+-      is_pinned ? kColorExtensionMenuPinButtonIcon : kColorExtensionMenuIcon;
++      is_pinned
++          ? static_cast<ui::ColorId>(kColorExtensionMenuPinButtonIcon)
++          : static_cast<ui::ColorId>(ui::kColorMenuItemForegroundSecondary);
+   const ui::ColorId disabled_icon_color_id =
+       is_pinned ? kColorExtensionMenuPinButtonIconDisabled
+                 : kColorExtensionMenuIconDisabled;
+-  const int icon_size = ChromeLayoutProvider::Get()->GetDistanceMetric(
+-      DISTANCE_EXTENSIONS_MENU_BUTTON_ICON_SIZE);
++  const int icon_size = kZeliumPinIconSize;
+ 
+   pin_button_->SetImageModel(
+       views::Button::STATE_NORMAL,
+       ui::ImageModel::FromVectorIcon(icon, icon_color_id, icon_size));
++  for (const views::Button::ButtonState state :
++       {views::Button::STATE_HOVERED, views::Button::STATE_PRESSED}) {
++    pin_button_->SetImageModel(
++        state, ui::ImageModel::FromVectorIcon(
++                   icon, kColorExtensionMenuPinButtonIcon, icon_size));
++  }
+   pin_button_->SetImageModel(
+       views::Button::STATE_DISABLED,
+       ui::ImageModel::FromVectorIcon(icon, disabled_icon_color_id, icon_size));
+diff --git a/chrome/browser/ui/views/extensions/extensions_menu_view.cc b/chrome/browser/ui/views/extensions/extensions_menu_view.cc
+index 3bbfbd1..7395c0f 100644
+--- a/chrome/browser/ui/views/extensions/extensions_menu_view.cc
++++ b/chrome/browser/ui/views/extensions/extensions_menu_view.cc
+@@ -34,6 +34,7 @@
+ #include "ui/gfx/geometry/insets.h"
+ #include "ui/views/accessibility/view_accessibility.h"
+ #include "ui/views/border.h"
++#include "ui/views/controls/highlight_path_generator.h"
+ #include "ui/views/controls/label.h"
+ #include "ui/views/controls/scroll_view.h"
+ #include "ui/views/controls/separator.h"
+@@ -52,6 +53,34 @@ ExtensionsMenuView* g_extensions_dialog = nullptr;
+ 
+ constexpr int EXTENSIONS_SETTINGS_ID = 42;
+ 
++// zelium: the menu's geometry, that of zelium's settings and menus
++// (docs/extensions-menu.md). The card is 268 DIP wide, a list of the
++// extensions with no title over it, and text and icons start and end on a
++// rail 12 DIP in from its sides. A row is 36 DIP tall and washes 4 DIP in from
++// them, rounded at 6 so the fill's corners are concentric with the card's 10;
++// the first row's fill starts 4 DIP under the card's top as the last one's
++// ends 4 DIP over its bottom.
++constexpr int kZeliumMenuWidth = 268;
++constexpr int kZeliumRail = 12;
++constexpr int kZeliumRowHeight = 36;
++constexpr int kZeliumRowInset = 4;
++constexpr int kZeliumRowRadius = 6;
++// The height of the label over the extensions that request access, as tall
++// as a row's 28 DIP buttons.
++constexpr int kZeliumLabelHeight = 28;
++// Where the labels of the rows start: the rail's 12 DIP after the ink of a
++// 16 DIP icon on the rail.
++constexpr int kZeliumRowLabelX = kZeliumRail + 16 + kZeliumRail;
++
++// A hairline between the rails, with 3 DIP above it and 4 below as a menu's
++// separator has, `side` DIP in from the view it is added to.
++std::unique_ptr<views::Separator> CreateZeliumSeparator(int side) {
++  auto separator = std::make_unique<views::Separator>();
++  separator->SetBorder(views::CreateEmptyBorder(
++      gfx::Insets::TLBR(kZeliumRowInset - 1, side, kZeliumRowInset, side)));
++  return separator;
++}
++
+ bool CompareExtensionMenuItemViews(const ExtensionMenuItemView* a,
+                                    const ExtensionMenuItemView* b) {
+   return base::i18n::ToLower(a->view_model()->GetActionName()) <
+@@ -102,7 +131,11 @@ ExtensionsMenuView::ExtensionsMenuView(
+   set_margins(gfx::Insets(0));
+ 
+   SetButtons(static_cast<int>(ui::mojom::DialogButton::kNone));
+-  SetShowCloseButton(true);
++  // zelium: no title and no close button over the list. The menu closes as
++  // the other toolbar bubbles do, on a click outside it or Escape, and the
++  // title is still its accessible name (GetAccessibleWindowTitle()).
++  SetShowCloseButton(false);
++  SetShowTitle(false);
+   SetTitle(IDS_EXTENSIONS_MENU_TITLE);
+ 
+   // ExtensionsMenuView::GetAccessibleWindowTitle always returns an empty
+@@ -123,10 +156,13 @@ ExtensionsMenuView::ExtensionsMenuView(
+     set_highlight_button_when_shown(false);
+   }
+ 
+-  set_fixed_width(views::LayoutProvider::Get()->GetDistanceMetric(
+-      views::DISTANCE_BUBBLE_PREFERRED_WIDTH));
++  // zelium: 268 DIP rather than 320, and the first row's fill starts 4 DIP
++  // under the card's top as the last one's ends 4 DIP over its bottom, as a
++  // menu's do. A row's fill is 1 DIP inside it.
++  set_fixed_width(kZeliumMenuWidth);
+   SetLayoutManager(std::make_unique<views::BoxLayout>(
+-      views::BoxLayout::Orientation::kVertical));
++      views::BoxLayout::Orientation::kVertical,
++      gfx::Insets::VH(kZeliumRowInset - 1, 0)));
+   Populate();
+ }
+ 
+@@ -165,7 +201,8 @@ void ExtensionsMenuView::Populate() {
+   scroll_view->SetContents(std::move(extension_buttons));
+   AddChildView(std::move(scroll_view));
+ 
+-  AddChildView(std::make_unique<views::Separator>());
++  // zelium: the separator runs between the rails, as a menu's does.
++  footer_separator_ = AddChildView(CreateZeliumSeparator(kZeliumRail));
+ 
+   // TODO(pbos): Consider moving this a footnote view (::SetFootnoteView()).
+   // If so this needs to be created before being added to a widget, constructor
+@@ -175,19 +212,21 @@ void ExtensionsMenuView::Populate() {
+       base::BindRepeating(&chrome::ShowExtensions, browser_, std::string()));
+ 
+   ChromeLayoutProvider* provider = ChromeLayoutProvider::Get();
+-  views::LayoutProvider* layout_provider = views::LayoutProvider::Get();
+-
+-  const gfx::Insets dialog_insets =
+-      layout_provider->GetInsetsMetric(views::InsetsMetric::INSETS_DIALOG);
+-  // TODO(emiliapaz): Note that `DISTANCE_EXTENSIONS_MENU_ICON_SPACING` relies
+-  // on CreateBubbleMenuItem() using the same inset as
+-  // `DISTANCE_EXTENSIONS_MENU_BUTTON_MARGIN`.
+-  const int icon_spacing =
+-      provider->GetDistanceMetric(DISTANCE_EXTENSIONS_MENU_ICON_SPACING);
+-
+-  footer->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(
+-      footer->GetInsets().top(), dialog_insets.left() + icon_spacing)));
+-  footer->SetImageLabelSpacing(footer->GetImageLabelSpacing() + icon_spacing);
++
++  // zelium: a row like an extension's, its fill 4 DIP in from the card's
++  // sides. The gear's 20 DIP box has 2 DIP round its ink, so the ink stands
++  // on the rail, and the label starts where an extension's name does. See
++  // docs/extensions-menu.md.
++  const int footer_icon_size =
++      provider->GetDistanceMetric(DISTANCE_EXTENSIONS_MENU_BUTTON_ICON_SIZE);
++  const int footer_icon_x = kZeliumRail - 2;
++  const int footer_vertical = (kZeliumRowHeight - footer_icon_size) / 2;
++  footer->SetBorder(views::CreateEmptyBorder(gfx::Insets::TLBR(
++      footer_vertical, footer_icon_x, footer_vertical, kZeliumRail)));
++  footer->SetImageLabelSpacing(kZeliumRowLabelX - footer_icon_x -
++                               footer_icon_size);
++  views::InstallRoundRectHighlightPathGenerator(
++      footer.get(), gfx::Insets::VH(1, kZeliumRowInset), kZeliumRowRadius);
+   footer->SetImageModel(views::Button::STATE_NORMAL,
+                         ui::ImageModel::FromVectorIcon(
+                             features::IsRoundedIconsEnabled()
+@@ -213,44 +252,41 @@ void ExtensionsMenuView::Populate() {
+ 
+ std::unique_ptr<views::View>
+ ExtensionsMenuView::CreateExtensionButtonsContainer() {
+-  views::LayoutProvider* layout_provider = views::LayoutProvider::Get();
+-  const gfx::Insets dialog_insets =
+-      layout_provider->GetInsetsMetric(views::InsetsMetric::INSETS_DIALOG);
+-
+   auto extension_buttons = std::make_unique<views::View>();
+   extension_buttons->SetLayoutManager(std::make_unique<views::BoxLayout>(
+       views::BoxLayout::Orientation::kVertical));
+   // Horizontal dialog margins are added inside the scroll view contents to have
+   // the scroll bar by the dialog border.
++  // zelium: the rows wash 4 DIP in from the card's sides; the text of the
++  // sections takes the rest of the rail itself.
+   extension_buttons->SetBorder(
+-      views::CreateEmptyBorder(gfx::Insets::VH(0, dialog_insets.left())));
+-
+-  auto create_section = [&extension_buttons](Section* section) {
++      views::CreateEmptyBorder(gfx::Insets::VH(0, kZeliumRowInset)));
++
++  // zelium: one list of the extensions in the order of their names. Only the
++  // extensions that request access to the site stand apart, first, under a
++  // label and with a hairline after them (docs/extensions-menu.md). Chromium
++  // put every group under a heading and two lines about it, which with
++  // nothing requesting access told nothing but filled the menu.
++  auto create_section = [&extension_buttons](Section* section, bool labeled) {
+     auto container = std::make_unique<views::View>();
+     section->container = container.get();
+     container->SetLayoutManager(std::make_unique<views::BoxLayout>(
+         views::BoxLayout::Orientation::kVertical));
+ 
+-    // Add an emphasized short header explaining the section.
+-    auto header = std::make_unique<views::Label>(
+-        l10n_util::GetStringUTF16(section->header_string_id),
+-        ChromeTextContext::CONTEXT_DIALOG_BODY_TEXT_SMALL,
+-        views::style::STYLE_EMPHASIZED);
+-    header->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+-    header->SetBorder(views::CreateEmptyBorder(
+-        gfx::Insets::TLBR(ChromeLayoutProvider::Get()->GetDistanceMetric(
+-                              views::DISTANCE_CONTROL_LIST_VERTICAL),
+-                          0, 0, 0)));
+-    container->AddChildView(std::move(header));
+-
+-    // Add longer text that explains the section in more detail.
+-    auto description = std::make_unique<views::Label>(
+-        l10n_util::GetStringUTF16(section->description_string_id),
+-        ChromeTextContext::CONTEXT_DIALOG_BODY_TEXT_SMALL,
+-        views::style::STYLE_PRIMARY);
+-    description->SetMultiLine(true);
+-    description->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+-    container->AddChildView(std::move(description));
++    if (labeled) {
++      // A short muted label on the rail, on a line as tall as a row's
++      // buttons.
++      auto header = std::make_unique<views::Label>(
++          l10n_util::GetStringUTF16(section->header_string_id),
++          ChromeTextContext::CONTEXT_DIALOG_BODY_TEXT_SMALL,
++          views::style::STYLE_SECONDARY);
++      header->SetHorizontalAlignment(gfx::ALIGN_LEFT);
++      const int vertical =
++          std::max(0, (kZeliumLabelHeight - header->GetLineHeight()) / 2);
++      header->SetBorder(views::CreateEmptyBorder(
++          gfx::Insets::VH(vertical, kZeliumRail - kZeliumRowInset)));
++      container->AddChildView(std::move(header));
++    }
+ 
+     // Add a (currently empty) section for the menu items of the section.
+     auto menu_items = std::make_unique<views::View>();
+@@ -266,9 +302,13 @@ ExtensionsMenuView::CreateExtensionButtonsContainer() {
+     extension_buttons->AddChildView(std::move(container));
+   };
+ 
+-  create_section(&has_access_);
+-  create_section(&wants_access_);
+-  create_section(&cant_access_);
++  create_section(&wants_access_, /*labeled=*/true);
++  requests_separator_ = extension_buttons->AddChildView(
++      CreateZeliumSeparator(kZeliumRail - kZeliumRowInset));
++  requests_separator_->SetVisible(false);
++  create_section(&has_access_, /*labeled=*/false);
++  // Empty: the extensions that can't access the site join `has_access_`.
++  create_section(&cant_access_, /*labeled=*/false);
+ 
+   return extension_buttons;
+ }
+@@ -278,7 +318,9 @@ ExtensionsMenuView::Section* ExtensionsMenuView::GetSectionForSiteInteraction(
+   Section* section = nullptr;
+   switch (site_interaction) {
+     case extensions::SitePermissionsHelper::SiteInteraction::kNone:
+-      section = &cant_access_;
++      // zelium: in one list with the extensions that have access, see
++      // CreateExtensionButtonsContainer().
++      section = &has_access_;
+       break;
+     case extensions::SitePermissionsHelper::SiteInteraction::kWithheld:
+     case extensions::SitePermissionsHelper::SiteInteraction::kActiveTab:
+@@ -358,6 +400,16 @@ void ExtensionsMenuView::UpdateSectionVisibility() {
+   update_section(&has_access_);
+   update_section(&wants_access_);
+   update_section(&cant_access_);
++
++  // zelium: the hairline after the requests only when other extensions
++  // follow them, and the one over "Manage extensions" only under extensions.
++  if (requests_separator_) {
++    requests_separator_->SetVisible(wants_access_.container->GetVisible() &&
++                                    has_access_.container->GetVisible());
++  }
++  if (footer_separator_) {
++    footer_separator_->SetVisible(!extensions_menu_items_.empty());
++  }
+ }
+ 
+ void ExtensionsMenuView::Update() {
+@@ -371,7 +423,8 @@ void ExtensionsMenuView::Update() {
+           auto* menu_item = GetAsMenuItemView(view);
+           auto site_interaction =
+               menu_item->view_model()->GetSiteInteraction(web_contents);
+-          if (site_interaction == section->site_interaction) {
++          // zelium: a section may hold more than one kind of access.
++          if (GetSectionForSiteInteraction(site_interaction) == section) {
+             continue;
+           }
+           views_to_move.push_back(menu_item);
+@@ -435,8 +488,9 @@ void ExtensionsMenuView::SanityCheck() {
+ }
+ 
+ std::u16string ExtensionsMenuView::GetAccessibleWindowTitle() const {
+-  // The title is already spoken via the call to SetTitle().
+-  return std::u16string();
++  // zelium: the title isn't shown (see the constructor), so the menu is named
++  // by it here instead.
++  return GetWindowTitle();
+ }
+ 
+ void ExtensionsMenuView::OnTabChangedAt(tabs::TabInterface* tab,
+diff --git a/chrome/browser/ui/views/extensions/extensions_menu_view.h b/chrome/browser/ui/views/extensions/extensions_menu_view.h
+index 5bd3bd2..7745f5b 100644
+--- a/chrome/browser/ui/views/extensions/extensions_menu_view.h
++++ b/chrome/browser/ui/views/extensions/extensions_menu_view.h
+@@ -182,6 +182,11 @@ class ExtensionsMenuView : public views::BubbleDialogDelegateView,
+   Section cant_access_;
+   Section wants_access_;
+   Section has_access_;
++
++  // zelium: the hairline after the extensions that request access, and the
++  // one over "Manage extensions" (docs/extensions-menu.md).
++  raw_ptr<views::View> requests_separator_ = nullptr;
++  raw_ptr<views::View> footer_separator_ = nullptr;
+ };
+ 
+ #endif  // CHROME_BROWSER_UI_VIEWS_EXTENSIONS_EXTENSIONS_MENU_VIEW_H_
+diff --git a/chrome/browser/ui/views/extensions/extensions_toolbar_desktop.cc b/chrome/browser/ui/views/extensions/extensions_toolbar_desktop.cc
+index 21ac57f..5cf2a52 100644
+--- a/chrome/browser/ui/views/extensions/extensions_toolbar_desktop.cc
++++ b/chrome/browser/ui/views/extensions/extensions_toolbar_desktop.cc
+@@ -150,7 +150,11 @@ ExtensionsToolbarDesktop::DropInfo::DropInfo(
+ ExtensionsToolbarDesktop::ExtensionsToolbarDesktop(
+     BrowserWindowInterface* browser,
+     DisplayMode display_mode)
+-    : ToolbarIconContainerView(/*uses_highlight=*/true),
++    // zelium: no outline around the extensions on hover, which Chromium
++    // drops too once kExtensionsMenuAccessControl is on; in the sidebar's
++    // zones it was also left behind when the strip moved. See
++    // docs/extensions-menu.md.
++    : ToolbarIconContainerView(/*uses_highlight=*/false),
+       browser_(browser),
+       model_(ToolbarActionsModel::Get(browser_->GetProfile())),
+       display_mode_(display_mode),
+diff --git a/chrome/browser/ui/webui/extensions/extensions_ui_prefs.cc b/chrome/browser/ui/webui/extensions/extensions_ui_prefs.cc
+index aab4857..1d53695 100644
+--- a/chrome/browser/ui/webui/extensions/extensions_ui_prefs.cc
++++ b/chrome/browser/ui/webui/extensions/extensions_ui_prefs.cc
+@@ -13,8 +13,10 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
+   registry->RegisterBooleanPref(
+       prefs::kExtensionsUIDeveloperMode, false,
+       user_prefs::PrefRegistrySyncable::SYNCABLE_PREF);
++  // zelium: a new extension waits in the extensions menu for the user to pin
++  // it, see docs/extensions-menu.md.
+   registry->RegisterBooleanPref(
+-      prefs::kExtensionsPinnedByDefault, true,
++      prefs::kExtensionsPinnedByDefault, false,
+       user_prefs::PrefRegistrySyncable::SYNCABLE_PREF);
+ }
+ 

@@ -1,0 +1,47 @@
+# Copyright 2026 The zelium Authors
+# You can use, redistribute, and/or modify this source code under
+# the terms of the GPL-3.0 license that can be found in the LICENSE file.
+
+# zelium's own files of the tab strip's views. They are built as part of
+# //chrome/browser/ui/views/tabs/common, whose BUILD.gn adds the first list to
+# the sources of "common" and the second to those of "impl". A new file is
+# listed here and nowhere else.
+zelium_tabs_headers = [
+  "//chrome/browser/ui/views/tabs/essentials/essentials_grid.h",
+  "//chrome/browser/ui/views/tabs/essentials/essentials_tile.h",
+  "//chrome/browser/ui/views/tabs/tree/tab_tree_views.h",
+  "//chrome/browser/ui/views/tabs/workspaces/pin_reset_button.h",
+  "//chrome/browser/ui/views/tabs/workspaces/workspace_menu.h",
+  "//chrome/browser/ui/views/tabs/workspaces/workspace_strip.h",
+  "//chrome/browser/ui/views/tabs/zelium/hooks/tab_strip_hooks.h",
+  "//chrome/browser/ui/views/tabs/zelium/hooks/tab_view_hooks.h",
+  "//chrome/browser/ui/views/tabs/zelium/smooth_wheel_scroll.h",
+  "//chrome/browser/ui/views/tabs/zelium/tab_press.h",
+  "//chrome/browser/ui/views/tabs/zelium/tab_row_buttons.h",
+  "//chrome/browser/ui/views/tabs/zelium/tab_selection_reset.h",
+]
+
+zelium_tabs_sources = [
+  "//chrome/browser/ui/views/tabs/essentials/essentials_grid.cc",
+  "//chrome/browser/ui/views/tabs/essentials/essentials_tile.cc",
+  "//chrome/browser/ui/views/tabs/tree/tab_tree_views.cc",
+  "//chrome/browser/ui/views/tabs/workspaces/pin_reset_button.cc",
+  "//chrome/browser/ui/views/tabs/workspaces/workspace_menu.cc",
+  "//chrome/browser/ui/views/tabs/workspaces/workspace_strip.cc",
+  "//chrome/browser/ui/views/tabs/workspaces/workspace_strip_input.cc",
+  "//chrome/browser/ui/views/tabs/workspaces/workspace_strip_internal.h",
+  "//chrome/browser/ui/views/tabs/workspaces/workspace_strip_layout.cc",
+  "//chrome/browser/ui/views/tabs/workspaces/workspace_strip_switch.cc",
+  "//chrome/browser/ui/views/tabs/workspaces/workspace_strip_views.cc",
+  "//chrome/browser/ui/views/tabs/workspaces/workspace_strip_views.h",
+  "//chrome/browser/ui/views/tabs/zelium/hooks/tab_drag_controller_hooks.h",
+  "//chrome/browser/ui/views/tabs/zelium/hooks/tab_hooks.cc",
+  "//chrome/browser/ui/views/tabs/zelium/smooth_wheel_scroll.cc",
+  "//chrome/browser/ui/views/tabs/zelium/strip_motion.cc",
+  "//chrome/browser/ui/views/tabs/zelium/strip_motion.h",
+  "//chrome/browser/ui/views/tabs/zelium/tab_press.cc",
+  "//chrome/browser/ui/views/tabs/zelium/tab_row_buttons.cc",
+  "//chrome/browser/ui/views/tabs/zelium/tab_selection_reset.cc",
+  "//chrome/browser/ui/views/tabs/zelium/tab_style.cc",
+  "//chrome/browser/ui/views/tabs/zelium/tab_style.h",
+]

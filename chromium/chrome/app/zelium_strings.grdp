@@ -1,0 +1,496 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Strings of zelium's own features, the messages of zelium_strings.grd.
+     Strings that zelium changes in place stay in the files that Chromium and
+     Helium define them in. -->
+<grit-part>
+  <!-- Essentials: the tab context menu -->
+  <message name="IDS_ZELIUM_ADD_TO_ESSENTIALS" desc="The label of the tab context menu item that makes the selected tabs Essentials, the app tiles at the top of the sidebar that every window shares.">
+    Add to Essentials
+  </message>
+  <message name="IDS_ZELIUM_REMOVE_FROM_ESSENTIALS" desc="The label of the tab context menu item that turns the selected Essentials back into normal tabs.">
+    Remove from Essentials
+  </message>
+  <message name="IDS_ZELIUM_ESSENTIALS_COUNT" desc="Shown at the end of the 'Add to Essentials' tab context menu item once the profile has nearly as many Essentials as it can have: how many it has, out of how many it can have.">
+    <ph name="COUNT">$1<ex>10</ex></ph> / <ph name="MAX">$2<ex>12</ex></ph>
+  </message>
+  <message name="IDS_ZELIUM_ESSENTIAL_OPEN_IN_NEW_TAB" desc="The label of the Essential context menu item that opens the pages of the selected Essentials in normal tabs. [ICU Syntax]">
+    {NUM_TABS, plural, =1 {Open in new tab} other {Open in new tabs}}
+  </message>
+  <message name="IDS_ZELIUM_ESSENTIAL_EDIT_HOME" desc="The label of the Essential context menu item that opens a dialog to change the Essential's home page, the page it returns to.">
+    Edit home page…
+  </message>
+  <message name="IDS_ZELIUM_ESSENTIAL_UNLOAD" desc="The label of the Essential context menu item that unloads the selected Essentials to save memory. They stay in the sidebar and load again when they are opened.">
+    Unload
+  </message>
+  <message name="IDS_ZELIUM_ESSENTIAL_LOAD_IN_BACKGROUND" desc="The label of the Essential context menu item that loads an unloaded Essential without switching to it.">
+    Load in background
+  </message>
+
+  <!-- Essentials: the home page dialog -->
+  <message name="IDS_ZELIUM_EDIT_ESSENTIAL_HOME_TITLE" desc="The title of the dialog that changes the home page of an Essential.">
+    Edit home page
+  </message>
+  <message name="IDS_ZELIUM_EDIT_ESSENTIAL_HOME_LABEL" desc="The label of the text field for the address of an Essential's home page.">
+    URL
+  </message>
+  <message name="IDS_ZELIUM_EDIT_ESSENTIAL_HOME_SAVE" desc="The button that saves the new home page of an Essential.">
+    Save
+  </message>
+
+  <!-- Essentials: the location bar -->
+  <message name="IDS_ZELIUM_ESSENTIAL_HOME_TOOLTIP" desc="The tooltip and accessible name of the location bar button that takes an Essential that navigated away from its home page back to it. The placeholder is the home page's address without its scheme.">
+    Back to this Essential's home page (<ph name="URL">$1<ex>mail.example.com/inbox</ex></ph>)
+  </message>
+
+  <!-- Settings -->
+  <message name="IDS_SETTINGS_ZELIUM_WINDOW_CORNER_RADIUS" desc="Label for the menu that sets how round the desktop makes the corners of the browser window, so that the browser can round what is near them to match.">
+    Window corner radius
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_WINDOW_CORNER_RADIUS_DESCRIPTION" desc="Description for the menu that sets how round the desktop makes the corners of the browser window.">
+    How round your desktop makes the window's corners. The floating sidebar and the page are rounded to match.
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_CORNER_STYLE" desc="Label for the menu that chooses the shape of the rounded corners the browser draws on its tabs, cards, menus and buttons: squircles (corners that curve smoothly into the edges, like a superellipse) or plain round ones (quarter circles).">
+    Corner shape
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_CORNER_STYLE_DESCRIPTION" desc="Description for the menu that chooses the shape of the rounded corners the browser draws. A squircle is a rounded square whose corners curve smoothly into its edges.">
+    The shape of the corners of tabs, cards, menus and buttons. Squircles curve smoothly into their edges.
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_CORNER_STYLE_SQUIRCLE" desc="Name of the choice of corner shape where corners are squircles: a rounded square whose corners curve smoothly into its edges, as a superellipse does. The default.">
+    Squircle
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_CORNER_STYLE_ROUND" desc="Name of the choice of corner shape where corners are plain quarter circles, as most apps draw them.">
+    Round
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_GLASS" desc="Label for the toggle that makes the panels floating over the web page translucent like frosted glass, so the page shows through them blurred. On by default.">
+    Frosted glass
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_GLASS_DESCRIPTION" desc="Description for the toggle that makes the panels floating over the web page frosted glass: the sidebar while it floats over the page, the field that opens a new tab in the middle of the window, and the row of tab previews Ctrl+Tab shows.">
+    Blur the page behind the floating sidebar, the new tab field and the tab switcher instead of covering it.
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_GLASS_WINDOW" desc="Label for the choice of the browser window's own background, independent of frosted glass: solid, transparent, or transparent with the desktop behind it blurred. Web pages stay opaque.">
+    Window background
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_GLASS_WINDOW_SOLID" desc="Opaque window background.">
+    Solid
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_GLASS_WINDOW_CLEAR" desc="Translucent window without a desktop blur request.">
+    Transparent
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_GLASS_WINDOW_BLUR" desc="Translucent window with desktop blur.">
+    Blurred
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_GLASS_WINDOW_DESCRIPTION" desc="Description for the choice of the window's background: unless it is solid, the sidebar and the edges around the web page show the desktop and the windows behind the browser. Web pages stay opaque.">
+    Show the desktop behind the sidebar and around the page. Pages stay opaque.
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_GLASS_WINDOW_OPACITY" desc="Label for the slider, shown while the browser window is transparent, that sets how much of the sidebar's own colour lies over the desktop behind the window: to the left more of the desktop shows through, to the right less.">
+    Window opacity
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_GLASS_WINDOW_OPACITY_DESCRIPTION" desc="Description for the slider that sets how opaque the transparent browser window is.">
+    How much of the desktop shows through the sidebar and around the page.
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_GLASS_WINDOW_OPACITY_CLEAR" desc="Label under the left end of the window opacity slider, where the window is at its most transparent and the desktop shows through most.">
+    Clear
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_GLASS_WINDOW_OPACITY_TINTED" desc="Label under the right end of the window opacity slider, where the window has the most of the sidebar's own colour over the desktop.">
+    Tinted
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_GLASS_LOW_GPU" desc="Label for the toggle that makes frosted glass cheaper to draw by blurring a smaller copy of the page.">
+    Reduced blur quality
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_GLASS_LOW_GPU_DESCRIPTION" desc="Description for the toggle that makes frosted glass cheaper to draw, for computers with slow graphics.">
+    Blur a smaller copy of the page. Easier on slower graphics.
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_TOOLBAR_ON_TOP_DESCRIPTION" desc="Description for the toggle that puts the toolbar in a bar across the top of the window instead of inside the vertical tab strip.">
+    Keep navigation, the address field and extensions in a bar across the top of the window, and only tabs in the sidebar.
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_POWERBAR_COMPACT" desc="Label for the toggle that makes the powerbar (the address field that opens in the middle of the window for a new tab) open as a field alone, without a list of frequently visited sites under it.">
+    Compact powerbar
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_POWERBAR_COMPACT_DESCRIPTION" desc="Description for the toggle that makes the powerbar open without the list of frequently visited sites.">
+    Open the new tab field alone, without the sites you visit most under it.
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_POWERBAR_CLASSIC" desc="Label for the toggle that gives the powerbar (the address field that opens in the middle of the window for a new tab) its older look: a wider, denser card with a search icon in the field and each site's address shown inline before its title.">
+    Classic powerbar
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_POWERBAR_CLASSIC_DESCRIPTION" desc="Description for the toggle that gives the powerbar its older, denser look.">
+    Use the older, denser powerbar with a search icon in the field and inline addresses.
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_DIM_UNLOADED_TABS" desc="Label for the toggle that makes the icon of a tab that is not loaded (it was put to sleep, or restored and not opened yet) look faded and grey.">
+    Dim unloaded tabs
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_DIM_UNLOADED_TABS_DESCRIPTION" desc="Description for the toggle that makes the icons of tabs that are not loaded look faded and grey.">
+    Show the icon of a tab that isn't loaded faded and grey.
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_TAB_HEIGHT" desc="Label for the dropdown that sets how tall the tabs in the vertical tab strip in the sidebar are.">
+    Tab height
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_TAB_HEIGHT_DESCRIPTION" desc="Description for the dropdown that sets how tall the tabs in the sidebar are and how close together they sit.">
+    How tall the tabs in the sidebar are and how close together they sit.
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMFORTABLE" desc="Name of the default choice of tab height: taller tabs in the sidebar with more room between them.">
+    Comfortable
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_TREE_TABS" desc="Label for the toggle that shows the tabs in the sidebar as a tree, where a tab opened from a page nests under the tab of that page.">
+    Tree-style tabs
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_TREE_TABS_DESCRIPTION" desc="Description for the toggle that shows the tabs in the sidebar as a tree. Lines join a tab to the tabs nested under it, and a tab with nested tabs can be folded to hide them.">
+    Tabs opened from a page nest under it, with lines between them, and can be folded away.
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_TAB_DEPTH" desc="Label for the toggle that draws the active tab and the Essentials (pinned sites shown as tiles) in the sidebar raised, with an edge, a highlight and a soft shadow, instead of flat.">
+    Raised tabs
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_TAB_DEPTH_DESCRIPTION" desc="Description for the toggle that draws the active tab and the Essentials in the sidebar raised instead of flat.">
+    Give the active tab and the Essentials an edge and a soft shadow, so they stand up from the sidebar.
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMPACT" desc="Name of the choice of tab height with shorter tabs in the sidebar, closer together.">
+    Compact
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_DIM_UNLOADED_ESSENTIALS" desc="Label for the toggle that makes the icon of an Essential (a pinned site shown as a tile in the sidebar) that is not loaded look faded and grey.">
+    Dim unloaded Essentials
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_DIM_UNLOADED_ESSENTIALS_DESCRIPTION" desc="Description for the toggle that makes the icons of Essentials that are not loaded look faded and grey.">
+    Show the icon of an Essential that isn't loaded faded and grey.
+  </message>
+
+  <!-- Settings: the Appearance page -->
+  <message name="IDS_SETTINGS_ZELIUM_LAYOUT_ONLY_SIDEBAR" desc="Name of one of the two browser layouts in the layout picker of the Appearance settings: the toolbar, the address field and the window buttons are inside the sidebar that holds the tabs, and nothing runs across the top of the window.">
+    Only sidebar
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_LAYOUT_ONLY_SIDEBAR_DESCRIPTION" desc="Description of the 'Only sidebar' browser layout, read by screen readers after its name.">
+    Keep navigation, the address field and the window buttons in the sidebar, and give the page the full height of the window.
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_COMPACT_MODE_DESCRIPTION" desc="Description under the 'Compact mode' toggle of the Appearance settings. Compact mode hides the sidebar, the top bar or both, as the two settings under it choose: each hides never, in compact mode or always. 'In compact mode' is one of their choices.">
+    Hide the panels set to hide in compact mode until you point at the edge of the window
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_HIDE_SIDEBAR" desc="Label of a setting under 'Compact mode' in the Appearance settings that chooses when the sidebar, the vertical strip with the tabs, hides: never, in compact mode or always.">
+    Hide the sidebar
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_HIDE_SIDEBAR_DESCRIPTION" desc="Description under 'Hide the sidebar'. A hidden sidebar slides back in when the pointer reaches the edge of the window on the sidebar's side.">
+    It shows again when you point at the edge of the window on its side
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_HIDE_TOP_BAR" desc="Label of a setting under 'Compact mode' in the Appearance settings that chooses when the toolbar across the top of the window hides: never, in compact mode or always.">
+    Hide the top bar
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_HIDE_TOP_BAR_DESCRIPTION" desc="Description under 'Hide the top bar'. A hidden top bar slides down over the page, without moving it, when the pointer reaches the top edge of the window. It only works in the layout with the toolbar across the top.">
+    It shows again over the page when you point at the top edge of the window. For the layout with the top toolbar.
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_HIDE_NEVER" desc="One of the choices of 'Hide the sidebar' and 'Hide the top bar' in the Appearance settings: the panel never hides.">
+    Never
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_HIDE_IN_COMPACT_MODE" desc="One of the choices of 'Hide the sidebar' and 'Hide the top bar' in the Appearance settings: the panel hides while compact mode is on.">
+    In compact mode
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_HIDE_ALWAYS" desc="One of the choices of 'Hide the sidebar' and 'Hide the top bar' in the Appearance settings: the panel is always hidden until the pointer reaches its edge of the window.">
+    Always
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_SYSTEM_TITLE_BAR" desc="Short label of the toggle chip under the layout picker that has the desktop draw the window's title bar, with its minimize, maximize and close buttons, and its borders, in place of the browser's own frame. Its full name is Chromium's 'Use system title bar and borders'.">
+    System title bar
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_SYSTEM_TITLE_BAR_DESCRIPTION" desc="Tooltip of the 'System title bar' chip.">
+    Let the desktop draw the title bar, with its window buttons, and the window's borders.
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_WINDOW_CONTROLS" desc="Short label of the toggle chip under the layout picker that shows the browser's own minimize, maximize and close buttons. Off, the window has none and is closed and moved with keys or the desktop's own ways.">
+    Window controls
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_WINDOW_CONTROLS_DESCRIPTION" desc="Tooltip of the 'Window controls' chip. Says where the buttons are: in the sidebar when it is on their side of the window, in the top toolbar when there is one, and otherwise in a bar that slides over the page when the pointer reaches the top edge of the window.">
+    Minimize, maximize and close. In the sidebar on their side of the window, in the top toolbar, or else in a bar that slides in at the top edge of the window.
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_LAYOUT_TOP_TOOLBAR" desc="Name of one of the two browser layouts in the layout picker of the Appearance settings: a toolbar runs across the top of the window with navigation, the address field, extensions and the window buttons, and the sidebar below it holds only tabs.">
+    Sidebar and top toolbar
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_SIDEBAR_ON_RIGHT" desc="Label of the toggle in the Sidebar group of the Appearance settings that puts the sidebar (the vertical tab strip) on the right side of the browser window instead of the left.">
+    Sidebar on the right
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_ROUNDED_FRAME" desc="Short label of the toggle chip under the layout picker that shows the web page as a card with rounded corners and room around it. Its full name is 'Show a rounded frame around web contents'.">
+    Rounded frame
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_SIDEBAR_AT_EDGE" desc="Label for the toggle that brings a hidden sidebar back when the pointer reaches the edge of the window the sidebar is on.">
+    Show the hidden sidebar at the window's edge
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_SIDEBAR_AT_EDGE_DESCRIPTION" desc="Description for the toggle that brings a hidden sidebar back at the window's edge.">
+    While the sidebar is hidden, moving the pointer to its edge of the window brings it back as a card over the page.
+  </message>
+  <if expr="is_macosx">
+    <message name="IDS_SETTINGS_ZELIUM_SIDEBAR_SHORTCUT" desc="Label for the toggle that turns on the keyboard shortcut that hides the sidebar and shows it again. The placeholder is the shortcut.">
+      Use <ph name="SHORTCUT">⌘+S<ex>⌘+S</ex></ph> to hide and show the sidebar
+    </message>
+  </if>
+  <if expr="not is_macosx">
+    <message name="IDS_SETTINGS_ZELIUM_SIDEBAR_SHORTCUT" desc="Label for the toggle that turns on the keyboard shortcut that hides the sidebar and shows it again. The placeholder is the shortcut.">
+      Use <ph name="SHORTCUT">Ctrl+S<ex>Ctrl+S</ex></ph> to hide and show the sidebar
+    </message>
+  </if>
+  <message name="IDS_SETTINGS_ZELIUM_GROUP_SIDEBAR" desc="Small heading over the group of Appearance settings about the sidebar, the vertical strip that holds the tabs.">
+    Sidebar
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_GROUP_TABS" desc="Small heading over the group of Appearance settings about how tabs look.">
+    Tabs
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_GROUP_ADDRESS_BAR" desc="Small heading over the group of Appearance settings about the address bar.">
+    Address bar
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_GROUP_WINDOW" desc="Small heading over the group of Appearance settings about the browser window: its corners, its title bar and the side panel.">
+    Window
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_GROUP_TOOLBAR" desc="Small heading over the group of Appearance settings about the toolbar: its buttons, the home button and the bookmarks bar.">
+    Toolbar
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_GROUP_FONTS" desc="Small heading over the group of Appearance settings about the font size, the fonts and the zoom of web pages.">
+    Fonts and zoom
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_ADDRESS_CENTERED_BAR" desc="Short label of the toggle chip under the picture of the address bar that keeps the address bar in the middle of the window in the layout with the toolbar across the top. Its full name is 'Address bar in the middle of the window'.">
+    Centered bar
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_ADDRESS_CENTERED_BAR_NAME" desc="Full name of the 'Centered bar' chip, which screen readers read in place of its short label.">
+    Address bar in the middle of the window
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_ADDRESS_CENTERED_BAR_DESCRIPTION" desc="Tooltip of the 'Centered bar' chip. It only works in the layout with the toolbar across the top.">
+    Keep the address bar in the middle of the window, whatever is beside it. For the layout with the top toolbar.
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_ADDRESS_CENTERED" desc="Short label of the toggle chip under the picture of the address bar that puts the address in the middle of the address bar. Its full name is 'Address in the middle of the address bar'.">
+    Centered URL
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_ADDRESS_CENTERED_NAME" desc="Full name of the 'Centered URL' chip, which screen readers read in place of its short label.">
+    Address in the middle of the address bar
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_ADDRESS_MINIMAL_URL" desc="Short label of the toggle chip under the picture of the address bar that shows only the name of the site instead of the whole address. Its full name is 'Minimal URL in the address bar'.">
+    Minimal URL
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_ADDRESS_LOADING_PROGRESS" desc="Short label of the toggle chip under the picture of the address bar that shows how far a page has loaded as a line in the address bar. Its full name is 'Show loading progress in the address bar'.">
+    Loading progress
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_ADDRESS_ZOOM_INDICATOR" desc="Short label of the toggle chip under the picture of the address bar that shows the zoom of the page as a percentage in the address bar. Its full name is 'Show the zoom indicator in the address bar'.">
+    Zoom indicator
+  </message>
+
+  <!-- Settings: the names of the areas in the sidebar of chrome://settings -->
+  <message name="IDS_SETTINGS_ZELIUM_MENU_GROUP_BROWSER" desc="The small heading over the group of items in the settings sidebar about how the browser works day to day: General, Search engine, Downloads, Languages and Profiles.">
+    Browser
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_MENU_GROUP_LOOK" desc="The small heading over the group of items in the settings sidebar about how the browser looks and reads: Appearance and Accessibility. A noun, as in 'the look of the browser'.">
+    Look
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_MENU_GROUP_SAFETY" desc="The small heading over the group of items in the settings sidebar about keeping the user safe on the web: Privacy and security, and Site settings. It must not repeat a word of the items under it.">
+    Safety
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_MENU_GROUP_ADVANCED" desc="The small heading over the group of items in the settings sidebar about the computer the browser runs on and its upkeep: Performance, System and Reset settings. It must not repeat a word of the items under it.">
+    Advanced
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_MENU_PRIVACY" desc="The label of the item in the settings sidebar that opens the Privacy and security page. It stands under the Safety heading, which says the rest, so it is as short as the language allows, one word where it can be. The page keeps its full name as its heading.">
+    Privacy
+  </message>
+
+  <!-- Startup boost: see docs/startup-boost.md -->
+  <message name="IDS_SETTINGS_ZELIUM_STARTUP_BOOST" desc="Label of the toggle on the System page of settings that keeps the browser running in the background after its last window closes, so that it opens faster next time. Named after the same feature of Microsoft Edge.">
+    Startup boost
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_STARTUP_BOOST_DESCRIPTION" desc="Second line under the 'Startup boost' toggle on the System page of settings, saying what the toggle does.">
+    After you close the last window, Zelium restarts in the background so it opens faster. Quit Zelium to stop it.
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_STARTUP_BOOST_AT_LOGIN" desc="Label of the toggle under 'Startup boost' on the System page of settings that also starts the browser in the background, without a window, when the user signs in to the computer. Off and greyed out while Startup boost is off.">
+    Start in background at login
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_STARTUP_BOOST_AT_LOGIN_DESCRIPTION" desc="Second line under the 'Start in background at login' toggle on the System page of settings, saying what the toggle does. 'Desktop session' is the user's session on the computer, from signing in to signing out.">
+    Preload Zelium in the background when you sign in to your desktop session.
+  </message>
+  <message name="IDS_ZELIUM_STARTUP_BOOST_AUTOSTART_COMMENT" desc="Description of the entry that starts the browser in the background at login, which desktops show in their list of programs that start with the session (as KDE's Autostart settings or GNOME Tweaks do), next to the browser's name.">
+    Preloads Zelium in the background so it opens faster
+  </message>
+
+  <!-- The browser language (Linux): see docs/language-switch.md -->
+  <message name="IDS_SETTINGS_ZELIUM_BROWSER_LANGUAGE" desc="Label of the menu at the top of the Languages page of settings that picks the language of the browser's own interface: its menus, settings and messages. It does not change the languages websites get, which the list of preferred languages under it sets.">
+    Browser language
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_BROWSER_LANGUAGE_DESCRIPTION" desc="Description of the 'Browser language' menu on the Languages page of settings, saying what it changes and when.">
+    The language of Zelium's menus, settings and messages. Websites still get your preferred languages below. Changes apply after a restart.
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_BROWSER_LANGUAGE_MANAGED" desc="Description of the 'Browser language' menu on the Languages page of settings while the menu is greyed out because the language was fixed when the browser started, by the --lang command-line switch or by a policy. '--lang' is the name of the switch and stays as it is.">
+    Set by the --lang command-line switch or by a policy, and cannot be changed here.
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_BROWSER_LANGUAGE_SYSTEM" desc="The first option of the 'Browser language' menu on the Languages page of settings: use the language of the operating system, as its LANGUAGE and LANG settings give it. The placeholder is the name of that language in that language itself.">
+    System: <ph name="LANGUAGE">$1<ex>English (United States)</ex></ph>
+  </message>
+
+  <!-- Workspaces (Spaces): see docs/workspaces.md -->
+  <message name="IDS_ZELIUM_WORKSPACE_DEFAULT_NAME" desc="The name of a workspace the user has not named yet, the group of tabs the sidebar shows at a time. Workspaces are called Spaces in the interface.">
+    Space
+  </message>
+  <message name="IDS_ZELIUM_WORKSPACE_NEW_TAB" desc="The label of the row at the top of a Space's tabs that opens a new tab.">
+    New Tab
+  </message>
+  <message name="IDS_ZELIUM_WORKSPACE_CREATE" desc="The label of the menu item and the tooltip of the plus button at the foot of the sidebar that create a new Space, a group of tabs the sidebar shows at a time.">
+    Create Space
+  </message>
+  <message name="IDS_ZELIUM_NEW_TAB_AT_TOP" desc="The label of the item in the context menu of the sidebar's New Tab row that puts the row above the tabs of the Space. Sentence case, as the menu's other items.">
+    Show above tabs
+  </message>
+  <message name="IDS_ZELIUM_NEW_TAB_AT_BOTTOM" desc="The label of the item in the context menu of the sidebar's New Tab row that puts the row below the tabs of the Space. Sentence case, as the menu's other items.">
+    Show below tabs
+  </message>
+  <message name="IDS_ZELIUM_NEW_TAB_HIDE" desc="The label of the item in the context menu of the sidebar's New Tab row that hides the row. The New tab switch of the toolbar customization list shows it again.">
+    Hide this button
+  </message>
+  <message name="IDS_ZELIUM_WORKSPACE_CHANGE_NAME" desc="The label of the Space context menu item that lets the user type a new name for the Space.">
+    Change Name…
+  </message>
+  <message name="IDS_ZELIUM_WORKSPACE_CHANGE_ICON" desc="The label of the Space context menu item that opens a picker of emoji for the Space's icon.">
+    Change Icon…
+  </message>
+  <message name="IDS_ZELIUM_WORKSPACE_UNLOAD" desc="The label of the Space context menu item that unloads every tab of the Space to free memory, keeping the tabs.">
+    Unload Space
+  </message>
+  <message name="IDS_ZELIUM_WORKSPACE_UNLOAD_OTHERS" desc="The label of the Space context menu item that unloads the tabs of every other Space, keeping the tabs.">
+    Unload All Other Spaces
+  </message>
+  <message name="IDS_ZELIUM_WORKSPACE_DELETE" desc="The label of the Space context menu item that deletes the Space and closes its tabs.">
+    Delete Space
+  </message>
+  <message name="IDS_ZELIUM_WORKSPACE_DELETE_TITLE" desc="The title of the dialog that asks before a Space is deleted.">
+    Delete Space?
+  </message>
+  <message name="IDS_ZELIUM_WORKSPACE_DELETE_MESSAGE" desc="The text of the dialog that asks before a Space is deleted with all its tabs.">
+    Are you sure you want to delete <ph name="NAME">$1<ex>Work</ex></ph>? This action cannot be undone.
+  </message>
+  <message name="IDS_ZELIUM_WORKSPACE_DELETE_CONFIRM" desc="The button of the dialog that deletes the Space.">
+    Delete
+  </message>
+  <message name="IDS_ZELIUM_WORKSPACE_CREATE_TITLE" desc="The heading of the form in the sidebar that creates a new Space.">
+    Create a Space
+  </message>
+  <message name="IDS_ZELIUM_WORKSPACE_CREATE_SUBTITLE" desc="The line under the heading of the form that creates a new Space.">
+    Spaces are used to organize your tabs and sessions.
+  </message>
+  <message name="IDS_ZELIUM_WORKSPACE_NAME_PLACEHOLDER" desc="Placeholder of the field for the name of a new Space.">
+    Space Name
+  </message>
+  <message name="IDS_ZELIUM_WORKSPACE_CREATE_BUTTON" desc="The main button of the form that creates a new Space.">
+    Create Space
+  </message>
+  <message name="IDS_ZELIUM_WORKSPACE_CANCEL" desc="The button of the form that creates a new Space that gives up and goes back.">
+    Cancel
+  </message>
+  <message name="IDS_ZELIUM_WORKSPACE_ICON_NONE" desc="The item of the Space icon picker that removes the icon, so the Space shows a dot.">
+    No icon
+  </message>
+  <message name="IDS_ZELIUM_WORKSPACE_ICON_SEARCH" desc="The placeholder of the search field at the top of the Space icon picker, which filters its emoji by name.">
+    Search emoji
+  </message>
+  <message name="IDS_ZELIUM_WORKSPACE_ICON_NO_RESULTS" desc="Shown in the Space icon picker in place of the emoji when none matches the search.">
+    No emoji found
+  </message>
+  <message name="IDS_ZELIUM_TAB_MOVE_TO_WORKSPACE" desc="The label of the tab context menu item with a submenu of the other Spaces, to move the tab to one of them.">
+    Move to Space
+  </message>
+  <message name="IDS_ZELIUM_TAB_RESET_PINNED" desc="The label of the tab context menu item that takes a pinned tab back to the page it was pinned with.">
+    Reset Pinned Tab
+  </message>
+  <message name="IDS_ZELIUM_PIN_RESET_TOOLTIP" desc="Tooltip and accessible name of the button at the start of a pinned tab's row in the sidebar, shown once the tab left the page it was pinned with. A click takes the tab back to that page.">
+    Reset pinned tab
+  </message>
+  <message name="IDS_ZELIUM_PIN_UNLOAD_TOOLTIP" desc="Tooltip and accessible name of the minus button at the end of a loaded pinned tab's row in the sidebar, in place of the close button. A click unloads the tab to free memory and switches to another tab; the tab stays pinned.">
+    Unload tab
+  </message>
+  <message name="IDS_ZELIUM_PIN_RESET_HOME" desc="Small caption under the title of a pinned tab's row while the pointer is on the button that takes the tab back to the page it was pinned with.">
+    Back to pinned URL
+  </message>
+  <message name="IDS_ZELIUM_PIN_RESET_SEPARATE" desc="Small caption under the title of a pinned tab's row while the pointer is on its reset button with Ctrl held: the click then keeps the current page in a new tab and takes the pinned tab back to its page.">
+    Separate from pinned tab
+  </message>
+  <message name="IDS_ZELIUM_TAB_REPLACE_PINNED_URL" desc="The label of the tab context menu item that makes the page a pinned tab shows the page it goes back to.">
+    Replace Pinned URL with Current
+  </message>
+  <message name="IDS_ZELIUM_TAB_RENAME" desc="The label of the tab context menu item that lets the user type a name for the tab, shown instead of the page's title.">
+    Rename…
+  </message>
+  <message name="IDS_ZELIUM_TAB_BACK_TO_PINNED" desc="Shown under the title of a pinned tab that left its page, while the pointer is on the button that takes it back.">
+    Back to pinned url
+  </message>
+  <message name="IDS_ZELIUM_TAB_UNLOAD_PINNED" desc="Tooltip of the button on a pinned tab that unloads it and shows another tab.">
+    Unload and switch to tab
+  </message>
+
+  <!-- Menus: shorter labels in place of Chromium's long ones, see
+       docs/menus.md. Menus take them only in English for now. -->
+  <message name="IDS_ZELIUM_MENU_OPEN_LINK_INCOGNITO" desc="The short label of the page context menu item that opens the link in an incognito window.">
+    Open link in incognito
+  </message>
+  <message name="IDS_ZELIUM_MENU_TRANSLATE_SELECTION" desc="The short label of the page context menu item that translates the selected text.">
+    Translate selection
+  </message>
+  <message name="IDS_ZELIUM_MENU_SEARCH_IMAGE" desc="The short label of the page context menu item that searches the web for the image under the pointer.">
+    Search image
+  </message>
+  <message name="IDS_ZELIUM_MENU_SEARCH_REGION" desc="The short label of the page context menu item that lets the user pick an area of the page and searches the web for what is in it.">
+    Search part of page
+  </message>
+  <message name="IDS_ZELIUM_MENU_SEARCH_VIDEO_FRAME" desc="The short label of the page context menu item that searches the web for the frame of the video under the pointer.">
+    Search video frame
+  </message>
+  <message name="IDS_ZELIUM_MENU_CREATE_QR_CODE" desc="The short label of the page context menu item that makes a QR code for the page or the image.">
+    Create QR code
+  </message>
+  <message name="IDS_ZELIUM_MENU_COPY_LINK_TO_HIGHLIGHT" desc="The short label of the page context menu item that copies a link to the selected text, which highlights it when opened.">
+    Copy link to highlight
+  </message>
+  <message name="IDS_ZELIUM_MENU_MANAGE_SEARCH" desc="The short label of the address field context menu item that opens the settings of search engines and site search.">
+    Manage search…
+  </message>
+  <message name="IDS_ZELIUM_MENU_PASTE_AND_SEARCH" desc="The short label of the address field context menu item that pastes the text on the clipboard and searches for it.">
+    Paste and search
+  </message>
+  <message name="IDS_ZELIUM_MENU_MOVE_TO_ANOTHER_WINDOW" desc="The short label of the tab context menu submenu that moves the selected tabs to another open window.">
+    Move to another window
+  </message>
+  <message name="IDS_ZELIUM_MENU_MOVE_TO_NEW_WINDOW" desc="The short label of the tab context menu item that moves the selected tabs to a new window.">
+    Move to new window
+  </message>
+  <message name="IDS_ZELIUM_MENU_ADD_TO_NEW_GROUP" desc="The short label of the tab context menu item that puts the selected tabs in a new tab group.">
+    Add to new group
+  </message>
+  <message name="IDS_ZELIUM_MENU_ADD_TO_GROUP" desc="The short label of the tab context menu submenu that puts the selected tabs in an existing tab group.">
+    Add to group
+  </message>
+  <message name="IDS_ZELIUM_MENU_ADD_TO_SPLIT_VIEW" desc="The short label of the tab context menu item that puts the active tab in a new split view.">
+    Add to split view
+  </message>
+  <message name="IDS_ZELIUM_MENU_SPLIT_WITH_CURRENT_TAB" desc="The short label of the tab context menu item that opens a split view of this tab and the active tab.">
+    Split with current tab
+  </message>
+  <message name="IDS_ZELIUM_MENU_MOVE_INTO_SPLIT_VIEW" desc="The short label of the tab context menu submenu that moves the tab into the split view of the active tab, in place of one of its sides.">
+    Move into split view
+  </message>
+  <message name="IDS_ZELIUM_MENU_CLOSE_MULTIPLE" desc="The label of the tab context menu submenu that holds the items closing several tabs at once: the other tabs, the tabs above (or to the left of) the tab and the tabs below (or to the right of) it.">
+    Close multiple
+  </message>
+
+  <!-- The sidebar's context menu, for a right click on its empty room, see
+       docs/menus.md. Sentence case, as Chromium's items in the same menu. -->
+  <message name="IDS_ZELIUM_SIDEBAR_MENU_NEW_SPLIT_VIEW" desc="The short label of the item of the sidebar's context menu that opens a split view of the active tab and a new tab beside it. The sidebar is the vertical strip that holds the tabs.">
+    New split view
+  </message>
+  <message name="IDS_ZELIUM_SIDEBAR_MENU_CREATE_SPACE" desc="The label of the item of the sidebar's context menu that creates a new workspace.">
+    Create space
+  </message>
+  <message name="IDS_ZELIUM_SIDEBAR_MENU_HIDE_SIDEBAR" desc="The label of the item of the sidebar's context menu that hides the sidebar, the vertical strip that holds the tabs.">
+    Hide sidebar
+  </message>
+  <message name="IDS_ZELIUM_SIDEBAR_MENU_SHOW_SIDEBAR" desc="The label of the item of the sidebar's context menu that shows the sidebar again while it is hidden and floating at the window's edge.">
+    Show sidebar
+  </message>
+  <message name="IDS_ZELIUM_SIDEBAR_MENU_TOOLBAR_ON_TOP" desc="The label of the check item of the sidebar's context menu that puts the toolbar (navigation buttons, the address field and the extensions) in a bar across the top of the window instead of inside the sidebar.">
+    Toolbar on top
+  </message>
+  <message name="IDS_ZELIUM_SIDEBAR_MENU_SETTINGS" desc="The label of the item of the sidebar's context menu that opens the Appearance settings, where the sidebar's settings are.">
+    Sidebar settings
+  </message>
+
+  <!-- Address bar placeholder: shorter than Chromium's
+       "Search <engine> or type a URL". Used in English only for now, as the
+       menus' short labels are. -->
+  <message name="IDS_ZELIUM_OMNIBOX_PLACEHOLDER_SHORT" desc="Short placeholder shown in the narrow address field inside the vertical sidebar when empty.">
+    Search
+  </message>
+  <message name="IDS_ZELIUM_OMNIBOX_PLACEHOLDER_WITH_ENGINE" desc="Placeholder shown in the wide address field (top toolbar and powerbar) when empty, naming the default search engine.">
+    Search with <ph name="SEARCH_ENGINE">$1<ex>DuckDuckGo</ex></ph>
+  </message>
+</grit-part>

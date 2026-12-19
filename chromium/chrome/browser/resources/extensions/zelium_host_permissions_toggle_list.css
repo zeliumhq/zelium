@@ -1,0 +1,67 @@
+/* Copyright 2026 The zelium Authors
+ * You can use, redistribute, and/or modify this source code under
+ * the terms of the GPL-3.0 license that can be found in the LICENSE file. */
+
+/* #css_wrapper_metadata_start
+ * #type=style-lit
+ * #import=./host_permissions_toggle_list.css.js
+ * #include=host-permissions-toggle-list
+ * #css_wrapper_metadata_end */
+
+/* Site access with switches, for an extension that asks for named sites
+ * (docs/webui-design.md, Extensions). These rules follow
+ * host_permissions_toggle_list.css and replace single declarations of its
+ * rules. The details page pulls this list over its section's padding
+ * (zelium_detail_view.css), so the switches are rows of the card from edge to
+ * edge: a hairline over each, the name on the rail and the switch ending on
+ * it, the last row closing the section. Extensions' newer site controls keep
+ * Chromium's layout. */
+
+/* The description stands muted under the section's title, its help link 6 px
+ * after the last word as settings puts an info mark after a name. Chromium
+ * set it in the text's own color 12 px under the title, with the link at the
+ * far end of the line, where the switches are. */
+:host(:not([enable-enhanced-site-controls])) #section-heading {
+  color: var(--cr-secondary-text-color);
+  display: block;
+  margin-top: 0;
+  padding: 0 var(--cr-section-padding) var(--cr-section-vertical-padding);
+}
+
+#section-heading a {
+  color: var(--zl-faint);
+  display: inline-flex;
+  margin-inline-start: 2px;
+  vertical-align: -2px;
+}
+
+#section-heading a:hover {
+  color: var(--zl-foreground);
+}
+
+cr-icon {
+  --iron-icon-height: 14px;
+  --iron-icon-width: 14px;
+}
+
+/* No ring is left on the link after a click. */
+:host-context([webui-refresh-2026]) a:focus:not(:focus-visible) {
+  outline: none;
+}
+
+:host(:not([enable-enhanced-site-controls])) .toggle-section {
+  border-top: var(--cr-separator-line);
+  color: var(--cr-primary-text-color);
+  padding: 0 var(--cr-section-padding);
+}
+
+/* The sites keep the rail, where Chromium indented them 32 px. A site's name
+ * dims with its switch while the switch above allows every site, as the name
+ * of a setting that cannot be changed does. */
+:host(:not([enable-enhanced-site-controls])) .site-toggle {
+  margin-inline-start: 0;
+}
+
+:host(:not([enable-enhanced-site-controls])) .host-toggle[disabled] {
+  color: var(--cr-secondary-text-color);
+}

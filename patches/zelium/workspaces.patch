@@ -1,0 +1,1141 @@
+diff --git a/chrome/browser/sessions/session_restore.cc b/chrome/browser/sessions/session_restore.cc
+index dcc386a..87408ed 100644
+--- a/chrome/browser/sessions/session_restore.cc
++++ b/chrome/browser/sessions/session_restore.cc
+@@ -76,6 +76,8 @@
+ #include "chrome/browser/ui/startup/startup_browser_creator.h"
+ #include "chrome/browser/ui/startup/startup_tab.h"
+ #include "chrome/browser/ui/startup/startup_types.h"
++#include "chrome/browser/ui/tabs/workspaces/empty_tab.h"
++#include "chrome/browser/ui/tabs/workspaces/workspace_model.h"
+ #include "chrome/browser/ui/tabs/saved_tab_groups/saved_tab_group_utils.h"
+ #include "chrome/browser/ui/tabs/tab_enums.h"
+ #include "chrome/browser/ui/tabs/tab_group_model.h"
+@@ -158,8 +160,9 @@ bool HasSingleNewTabPage(BrowserWindowInterface* browser) {
+   }
+   content::WebContents* active_tab =
+       browser->GetTabStripModel()->GetWebContentsAt(0);
++  // zelium: the empty tab stands in for the New Tab page.
+   return active_tab->GetURL() == chrome::ChromeUINewTabURLAsGURL() ||
+-         search::IsInstantNTP(active_tab);
++         search::IsInstantNTP(active_tab) || zelium::IsEmptyTab(active_tab);
+ }
+ 
+ // Records the difference in the number of tabs and windows for a given type.
+@@ -594,7 +597,10 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
+         // No tab browsers were created and no URLs were supplied on the command
+         // line, or only the What's New page is specified at startup and may or
+         // may not add a tab. Open the new tab page.
+-        startup_tabs_.emplace_back(chrome::ChromeUINewTabURLAsGURL());
++        // zelium: or show the window's empty tab, see docs/empty-tab.md.
++        if (!zelium::ShowEmptyTab(*browser->GetTabStripModel())) {
++          startup_tabs_.emplace_back(chrome::ChromeUINewTabURLAsGURL());
++        }
+       }
+       AppendURLsToBrowser(browser, startup_tabs_);
+       browser->GetWindow()->Show();
+@@ -1104,7 +1110,14 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
+     // base::Time) can be mapped onto the TimeTicks timeline WebContents wants.
+     const base::Time now = base::Time::Now();
+     const base::TimeTicks now_ticks = base::TimeTicks::Now();
+-    const bool restoring_into_empty_browser = initial_tab_count == 0;
++    // zelium: a window that showed its empty tab shows it again, and its tabs
++    // are restored behind it unloaded. See docs/empty-tab.md.
++    const bool shows_empty_tab =
++        initial_tab_count == 0 &&
++        zelium::TakeRestoredEmptyTab(browser->GetSessionID()) &&
++        zelium::ShowEmptyTab(*browser->GetTabStripModel());
++    const bool restoring_into_empty_browser =
++        initial_tab_count == 0 && !shows_empty_tab;
+     int next_insertion_index = initial_tab_count;
+     auto restore_tab_at_index = [&](int source_index, int insertion_index,
+                                     bool select) {
+@@ -1155,6 +1168,14 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
+       browser->GetTabStripModel()->RestoreSplit(
+           split_id, tab_indices, split_tabs::SplitTabVisualData());
+     }
++
++    // zelium: no selected tab was restored to show the window.
++    if (shows_empty_tab) {
++      if (browser != browser_) {
++        did_show_browser = true;
++      }
++      ShowBrowser(browser, browser->GetTabStripModel()->active_index());
++    }
+   }
+ 
+   // |tab_index| is constrained to the pinned region for pinned tabs.
+@@ -1443,6 +1464,11 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
+         waap::CreateBrowserWindowAndRecordCreationSource(
+             std::move(params), waap::NewWindowCreationSource::kSessionRestore);
+     g_is_any_session_restored = true;
++    // zelium: the window shows the workspace it showed.
++    if (browser_window) {
++      zelium::WorkspaceModel::StashRestoredWindowState(
++          browser_window->GetSessionID(), extra_data);
++    }
+     return browser_window;
+   }
+ 
+diff --git a/chrome/browser/sessions/session_service_base.cc b/chrome/browser/sessions/session_service_base.cc
+index ebd8c4f..f1f56c9 100644
+--- a/chrome/browser/sessions/session_service_base.cc
++++ b/chrome/browser/sessions/session_service_base.cc
+@@ -38,6 +38,7 @@
+ #include "chrome/browser/ui/tabs/tab_group_model.h"
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
+ #include "chrome/browser/ui/tabs/tree/tab_tree_model.h"
++#include "chrome/browser/ui/tabs/workspaces/workspace_model.h"
+ #include "chrome/browser/ui/tabs/tab_strip_model_selection_state.h"
+ #include "chrome/browser/ui/tabs/vertical_tab_strip_state_controller.h"
+ #include "chrome/browser/ui/ui_features.h"
+@@ -691,6 +692,12 @@ void SessionServiceBase::BuildCommandsForTab(
+     command_storage_manager()->AppendRebuildCommand(
+         sessions::CreateAddTabExtraDataCommand(session_id, key, value));
+   }
++  // zelium: and so are the tab's workspace and its pinned state there.
++  for (const auto& [key, value] :
++       zelium::WorkspaceModel::GetSessionExtraData(tab)) {
++    command_storage_manager()->AppendRebuildCommand(
++        sessions::CreateAddTabExtraDataCommand(session_id, key, value));
++  }
+ 
+   // Record the association between the sessionStorage namespace and the tab.
+   content::SessionStorageNamespaceHandle* session_storage_namespace =
+@@ -809,6 +816,13 @@ void SessionServiceBase::BuildCommandsForBrowser(
+             tabs::VerticalTabStripStateController::kUncollapsedWidthKey,
+             base::NumberToString(controller->GetUncollapsedWidth())));
+   }
++  // zelium: the workspace the window shows.
++  for (const auto& [key, value] :
++       zelium::WorkspaceModel::GetWindowExtraData(tab_strip)) {
++    command_storage_manager()->AppendRebuildCommand(
++        sessions::CreateAddWindowExtraDataCommand(browser->GetSessionID(), key,
++                                                  value));
++  }
+ 
+   int index = 0;
+   for (const tabs::TabInterface* tab_interface : *tab_strip) {
+diff --git a/chrome/browser/ui/browser_commands.cc b/chrome/browser/ui/browser_commands.cc
+index e745fc0..6d21dfe 100644
+--- a/chrome/browser/ui/browser_commands.cc
++++ b/chrome/browser/ui/browser_commands.cc
+@@ -114,6 +114,8 @@
+ #include "chrome/browser/ui/status_bubble.h"
+ #include "chrome/browser/ui/tab_contents/core_tab_helper.h"
+ #include "chrome/browser/ui/tab_dialogs.h"
++#include "chrome/browser/ui/tabs/workspaces/empty_tab.h"
++#include "chrome/browser/ui/tabs/workspaces/workspace_model.h"
+ #include "chrome/browser/ui/tabs/back_to_opener/back_to_opener_controller.h"
+ #include "chrome/browser/ui/tabs/features.h"
+ #include "chrome/browser/ui/tabs/helium_pins_util.h"
+@@ -606,6 +608,13 @@ bool IsTabSelectable(
+     return false;
+   }
+ 
++  // zelium: nor a tab of another workspace than the one shown.
++  if (zelium::WorkspaceModel* workspaces =
++          zelium::WorkspaceModel::ForModel(model);
++      workspaces && workspaces->IsHidden(tab)) {
++    return false;
++  }
++
+   // Do not select the tab if it is not part of the focused state.
+   if (focused_group.has_value() &&
+       !tabs::TabStripModelSelectionState::IsTabValidInFocusedGroup(
+@@ -1007,7 +1016,10 @@ BrowserWindowInterface* OpenEmptyWindow(Profile* profile,
+ 
+   // Startup tabs could be created during browser creation. Add an empty tab
+   // only if no tabs are created.
+-  if (browser->GetTabStripModel()->empty()) {
++  // zelium: the window's empty tab, else a New Tab page. See
++  // docs/empty-tab.md.
++  if (browser->GetTabStripModel()->empty() &&
++      !zelium::ShowEmptyTab(*browser->GetTabStripModel())) {
+     AddTabAt(browser, GURL(), -1, true);
+   }
+ 
+@@ -1629,6 +1641,15 @@ void SelectNumberedTab(BrowserWindowInterface* browser,
+                        int index,
+                        TabStripUserGestureDetails gesture_detail) {
+   TabStripModel* model = browser->GetTabStripModel();
++  // zelium: Ctrl+1 to Ctrl+8 show the workspaces, see docs/workspaces.md.
++  // Alt+1 to Alt+8 select tabs.
++  if (zelium::WorkspaceModel* workspaces =
++          zelium::NumberKeysSelectTabs()
++              ? nullptr
++              : zelium::WorkspaceModel::ForModel(model)) {
++    workspaces->ActivateAt(index);
++    return;
++  }
+   std::optional<tab_groups::TabGroupId> focused_group =
+       model->GetFocusedGroup();
+   int visible_count = 0;
+@@ -1649,6 +1670,14 @@ void SelectNumberedTab(BrowserWindowInterface* browser,
+ void SelectLastTab(BrowserWindowInterface* browser,
+                    TabStripUserGestureDetails gesture_detail) {
+   TabStripModel* model = browser->GetTabStripModel();
++  // zelium: Ctrl+9 shows the ninth workspace, as Ctrl+1 the first.
++  if (zelium::WorkspaceModel* workspaces =
++          zelium::NumberKeysSelectTabs()
++              ? nullptr
++              : zelium::WorkspaceModel::ForModel(model)) {
++    workspaces->ActivateAt(8);
++    return;
++  }
+   std::optional<tab_groups::TabGroupId> focused_group =
+       model->GetFocusedGroup();
+   for (tabs::TabInterface* tab : std::views::reverse(*model)) {
+diff --git a/chrome/browser/ui/browser_live_tab_context.cc b/chrome/browser/ui/browser_live_tab_context.cc
+index 6c32d22..c0fcae7 100644
+--- a/chrome/browser/ui/browser_live_tab_context.cc
++++ b/chrome/browser/ui/browser_live_tab_context.cc
+@@ -39,6 +39,7 @@
+ #include "chrome/browser/ui/tabs/tab_strip_model_selection_state.h"
+ #include "chrome/browser/ui/tabs/tree/tab_tree_model.h"
+ #include "chrome/browser/ui/tabs/tree/tab_tree_restore.h"
++#include "chrome/browser/ui/tabs/workspaces/workspace_model.h"
+ #include "chrome/browser/ui/ui_features.h"
+ #include "chrome/browser/ui/window_metadata/window_metadata_controller.h"
+ #include "chrome/browser/web_applications/web_app_helpers.h"
+@@ -219,6 +220,8 @@ std::map<std::string, std::string> BrowserLiveTabContext::GetExtraDataForTab(
+       tab->GetContents()));
+   extra_data.merge(
+       zelium::TabTreeModel::GetHistoryExtraData(tab->GetContents()));
++  extra_data.merge(
++      zelium::WorkspaceModel::GetSessionExtraData(tab->GetContents()));
+ 
+   return extra_data;
+ }
+diff --git a/chrome/browser/ui/browser_tab_strip_model_delegate.cc b/chrome/browser/ui/browser_tab_strip_model_delegate.cc
+index 636c457..01ba89b 100644
+--- a/chrome/browser/ui/browser_tab_strip_model_delegate.cc
++++ b/chrome/browser/ui/browser_tab_strip_model_delegate.cc
+@@ -11,7 +11,9 @@
+ #include "base/functional/bind.h"
+ #include "base/functional/callback.h"
+ #include "base/functional/callback_helpers.h"
++#include "base/location.h"
+ #include "base/metrics/user_metrics.h"
++#include "base/task/sequenced_task_runner.h"
+ #include "build/build_config.h"
+ #include "chrome/browser/glic/public/glic_keyed_service.h"
+ #include "chrome/browser/glic/public/service/glic_instance_coordinator.h"
+@@ -39,6 +41,8 @@
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
+ #include "chrome/browser/ui/tabs/tab_utils.h"
+ #include "chrome/browser/ui/tabs/tree/tab_tree_model.h"
++#include "chrome/browser/ui/tabs/workspaces/empty_tab.h"
++#include "chrome/browser/ui/tabs/workspaces/workspace_model.h"
+ #include "chrome/browser/ui/ui_features.h"
+ #include "chrome/browser/ui/unload_controller.h"
+ #include "chrome/browser/ui/user_education/browser_user_education_interface.h"
+@@ -108,6 +112,27 @@ BrowserTabStripModelDelegate::~BrowserTabStripModelDelegate() = default;
+ std::vector<tabs::TabHandle>
+ BrowserTabStripModelDelegate::HandleUserClosingTabs(
+     std::vector<tabs::TabHandle> tab_handles) {
++  // zelium: the empty tab takes the place of the last tab, and closing it
++  // closes the window, as in Zen. See docs/empty-tab.md.
++  if (zelium::PrepareUserClose(*browser_->GetTabStripModel(), tab_handles)) {
++    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
++        FROM_HERE, base::BindOnce(
++                       [](base::WeakPtr<BrowserWindowInterface> browser) {
++                         if (browser) {
++                           chrome::CloseWindow(browser.get());
++                         }
++                       },
++                       browser_->GetWeakPtr()));
++    return {};
++  }
++  // zelium: a tab pinned in its workspace unloads rather than closes, see
++  // docs/workspaces.md.
++  if (workspace_model_) {
++    tab_handles = workspace_model_->InterceptClosingPins(std::move(tab_handles));
++    if (tab_handles.empty()) {
++      return tab_handles;
++    }
++  }
+   return helium_pins::HandleUserClosingTabs(browser_, std::move(tab_handles));
+ }
+ 
+@@ -178,6 +203,12 @@ void BrowserTabStripModelDelegate::WillAddWebContents(
+     tab_tree_model_ =
+         std::make_unique<zelium::TabTreeModel>(browser_->GetTabStripModel());
+   }
++  // Workspaces are for normal windows; an app's or a popup's tabs have none.
++  if (!workspace_model_ &&
++      browser_->GetType() == BrowserWindowInterface::TYPE_NORMAL) {
++    workspace_model_ =
++        std::make_unique<zelium::WorkspaceModel>(browser_->GetTabStripModel());
++  }
+ }
+ 
+ int BrowserTabStripModelDelegate::GetDragActions() const {
+diff --git a/chrome/browser/ui/browser_tab_strip_model_delegate.h b/chrome/browser/ui/browser_tab_strip_model_delegate.h
+index c3a73ee..c59e06d 100644
+--- a/chrome/browser/ui/browser_tab_strip_model_delegate.h
++++ b/chrome/browser/ui/browser_tab_strip_model_delegate.h
+@@ -28,6 +28,7 @@ enum class SplitTabCreatedSource;
+ 
+ namespace zelium {
+ class TabTreeModel;
++class WorkspaceModel;
+ }  // namespace zelium
+ 
+ namespace chrome {
+@@ -117,6 +118,8 @@ class BrowserTabStripModelDelegate : public TabStripModelDelegate {
+ 
+   // zelium's tab tree for the browser's strip, created with its first tab.
+   std::unique_ptr<zelium::TabTreeModel> tab_tree_model_;
++  // zelium's workspaces of the browser's strip, created with its first tab.
++  std::unique_ptr<zelium::WorkspaceModel> workspace_model_;
+ 
+   // The following factory is used to close the frame at a later time.
+   base::WeakPtrFactory<BrowserTabStripModelDelegate> weak_factory_{this};
+diff --git a/chrome/browser/ui/browser_tabrestore.cc b/chrome/browser/ui/browser_tabrestore.cc
+index d646908..8b29dee 100644
+--- a/chrome/browser/ui/browser_tabrestore.cc
++++ b/chrome/browser/ui/browser_tabrestore.cc
+@@ -27,6 +27,7 @@
+ #include "chrome/browser/ui/tabs/tab_enums.h"
+ #include "chrome/browser/ui/tabs/tab_group_model.h"
+ #include "chrome/browser/ui/tabs/tree/tab_tree_model.h"
++#include "chrome/browser/ui/tabs/workspaces/workspace_model.h"
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
+ #include "chrome/browser/ui/webui_browser/webui_browser.h"
+ #include "chrome/common/buildflags.h"
+@@ -114,6 +115,7 @@ std::unique_ptr<WebContents> CreateRestoredTab(
+   helium_pins::HeliumPinsTabController::StashRestoredState(web_contents.get(),
+                                                            extra_data);
+   zelium::TabTreeModel::StashRestoredState(web_contents.get(), extra_data);
++  zelium::WorkspaceModel::StashRestoredState(web_contents.get(), extra_data);
+ 
+   std::vector<std::unique_ptr<NavigationEntry>> entries =
+       ContentSerializedNavigationBuilder::ToNavigationEntries(
+diff --git a/chrome/browser/ui/navigator/browser_navigator.cc b/chrome/browser/ui/navigator/browser_navigator.cc
+index d9427ea..26efc4e 100644
+--- a/chrome/browser/ui/navigator/browser_navigator.cc
++++ b/chrome/browser/ui/navigator/browser_navigator.cc
+@@ -48,6 +48,7 @@
+ #include "chrome/browser/ui/tabs/tab_enums.h"
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
+ #include "chrome/browser/ui/tabs/tab_strip_user_gesture_details.h"
++#include "chrome/browser/ui/tabs/workspaces/empty_tab.h"
+ #include "chrome/browser/ui/toasts/api/toast_id.h"
+ #include "chrome/browser/ui/toasts/toast_controller.h"
+ #include "chrome/browser/ui/views/frame/browser_view.h"
+@@ -582,6 +583,11 @@ void NormalizeDisposition(NavigateParams* params) {
+       params->disposition == ui::mojom::WindowOpenDisposition::kCurrentTab) {
+     params->disposition = ui::mojom::WindowOpenDisposition::kNewForegroundTab;
+   }
++  // zelium: nothing loads in the empty tab, see docs/empty-tab.md.
++  if (params->disposition == ui::mojom::WindowOpenDisposition::kCurrentTab &&
++      zelium::IsEmptyTab(params->source_contents)) {
++    params->disposition = ui::mojom::WindowOpenDisposition::kNewForegroundTab;
++  }
+ 
+   switch (params->disposition) {
+     case ui::mojom::WindowOpenDisposition::kNewBackgroundTab:
+diff --git a/chrome/browser/ui/startup/startup_browser_creator_impl.cc b/chrome/browser/ui/startup/startup_browser_creator_impl.cc
+index 9a853a8..4678aed 100644
+--- a/chrome/browser/ui/startup/startup_browser_creator_impl.cc
++++ b/chrome/browser/ui/startup/startup_browser_creator_impl.cc
+@@ -55,6 +55,7 @@
+ #include "chrome/browser/ui/tabs/shared_tab_group_version_upgrade_modal.h"
+ #include "chrome/browser/ui/tabs/tab_enums.h"
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
++#include "chrome/browser/ui/tabs/workspaces/empty_tab.h"
+ #include "chrome/browser/ui/toasts/api/toast_id.h"
+ #include "chrome/browser/ui/toasts/toast_controller.h"
+ #include "chrome/browser/ui/ui_features.h"
+@@ -69,6 +70,7 @@
+ #include "components/prefs/pref_service.h"
+ #include "content/public/browser/storage_partition.h"
+ #include "content/public/common/content_switches.h"
++#include "content/public/common/url_constants.h"
+ #include "ui/base/mojom/window_open_disposition.mojom.h"
+ #include "ui/base/page_transition_types.h"
+ #include "url/gurl.h"
+@@ -399,6 +401,20 @@ BrowserWindowInterface* StartupBrowserCreatorImpl::OpenTabsInBrowser(
+     }
+ #endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
+ 
++    // zelium: the window shows its empty tab instead of a New Tab page. As
++    // it takes the first tab's place, pinned tabs after it stay unloaded. See
++    // docs/empty-tab.md.
++    if (tab.url.SchemeIs(content::kChromeUIScheme) &&
++        tab.url.host() == chrome::kChromeUINewTabHost &&
++        !process_headless_commands &&
++        zelium::UsesEmptyTab(browser->GetProfile())) {
++      if (first_tab && !browser->GetTabStripModel()->GetActiveWebContents()) {
++        zelium::ShowEmptyTab(*browser->GetTabStripModel());
++      }
++      first_tab = false;
++      continue;
++    }
++
+     // Headless mode is restricted to only one url in the command line, so
+     // just grab the first one assuming it's the target.
+     if (first_tab && process_headless_commands) {
+@@ -486,7 +502,10 @@ BrowserWindowInterface* StartupBrowserCreatorImpl::OpenTabsInBrowser(
+   if (!browser->GetTabStripModel()->GetActiveWebContents() &&
+       !process_headless_commands) {
+     // TODO(sky): this is a work around for 110909. Figure out why it's needed.
+-    if (!browser->GetTabStripModel()->count()) {
++    // zelium: the window shows its empty tab rather than a New Tab page or an
++    // unloaded tab, see docs/empty-tab.md.
++    if (zelium::ShowEmptyTab(*browser->GetTabStripModel())) {
++    } else if (!browser->GetTabStripModel()->count()) {
+       chrome::AddTabAt(browser, GURL(), -1, true);
+     } else {
+       browser->GetTabStripModel()->ActivateTabAt(0);
+diff --git a/chrome/browser/ui/tabs/BUILD.gn b/chrome/browser/ui/tabs/BUILD.gn
+index 43608fe..379ebca 100644
+--- a/chrome/browser/ui/tabs/BUILD.gn
++++ b/chrome/browser/ui/tabs/BUILD.gn
+@@ -443,6 +443,10 @@ if (!is_android) {
+       "features.h",
+       "tree/tab_tree_model.h",
+       "tree/tab_tree_restore.h",
++      "workspaces/empty_tab.h",
++      "workspaces/workspace_model.h",
++      "workspaces/workspace_tab_menu.h",
++      "zelium/workspace_prefs.h",
+       "helium_pins_navigation_throttle.h",
+       "helium_pins_drag_tracker.h",
+       "helium_pins_list.h",
+@@ -523,6 +527,9 @@ if (!is_android) {
+       "//chrome/browser/ui/essentials/essentials_util.cc",
+       "tree/tab_tree_model.cc",
+       "tree/tab_tree_restore.cc",
++      "workspaces/empty_tab.cc",
++      "workspaces/workspace_model.cc",
++      "workspaces/workspace_tab_menu.cc",
+       "helium_pins_navigation_throttle.cc",
+       "helium_pins_drag_tracker.cc",
+       "helium_pins_list.cc",
+diff --git a/chrome/browser/ui/tabs/helium_pins_util.cc b/chrome/browser/ui/tabs/helium_pins_util.cc
+index f6f5bba..0c22aa3 100644
+--- a/chrome/browser/ui/tabs/helium_pins_util.cc
++++ b/chrome/browser/ui/tabs/helium_pins_util.cc
+@@ -28,6 +28,8 @@
+ #include "chrome/browser/ui/tabs/tab_close_types_data.h"
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
+ #include "chrome/browser/ui/tabs/tab_utils.h"
++#include "chrome/browser/ui/tabs/workspaces/empty_tab.h"
++#include "chrome/browser/ui/tabs/workspaces/workspace_model.h"
+ #include "chrome/common/pref_names.h"
+ #include "components/performance_manager/public/performance_manager.h"
+ #include "components/prefs/pref_service.h"
+@@ -109,6 +111,11 @@ tabs::TabInterface* FindReplacementTab(
+         WouldShowHibernatedPin(*model, index)) {
+       continue;
+     }
++    // zelium: nor are the tabs of other workspaces or the empty tab, see
++    // docs/empty-tab.md.
++    if (zelium::IsHiddenByWorkspace(*model, index)) {
++      continue;
++    }
+ 
+     if (!best || rank(tab) > rank(best)) {
+       best = tab;
+@@ -246,6 +253,8 @@ bool ActivateReplacementTab(BrowserWindowInterface* browser,
+ 
+   if (tabs::TabInterface* replacement = FindReplacementTab(model, closing)) {
+     model->ActivateTab(replacement);
++  } else if (zelium::ShowEmptyTab(*model)) {
++    // zelium: the window shows its empty tab and stays open.
+   } else if (keep_window || HasLoadedPin(model, closing) ||
+              KeepsWindowsWithoutTabs()) {
+     chrome::AddTabAt(browser, GURL(), /*index=*/-1, /*foreground=*/true);
+diff --git a/chrome/browser/ui/tabs/tab_menu_model.cc b/chrome/browser/ui/tabs/tab_menu_model.cc
+index 9683dd0..9539627 100644
+--- a/chrome/browser/ui/tabs/tab_menu_model.cc
++++ b/chrome/browser/ui/tabs/tab_menu_model.cc
+@@ -2,6 +2,7 @@
+ // Use of this source code is governed by a BSD-style license that can be
+ // found in the LICENSE file.
+ 
++#include "chrome/browser/ui/tabs/workspaces/workspace_tab_menu.h"
+ #include "chrome/browser/ui/tabs/tab_menu_model.h"
+ 
+ #include <algorithm>
+@@ -486,6 +487,10 @@ void TabMenuModel::Build(tabs::TabHandle context_tab) {
+     }
+   }
+ 
++  // zelium: moving to another workspace, see docs/workspaces.md.
++  zelium::AddMoveToWorkspaceItem(*this, *tab_strip_, context_tab,
++                                 zelium_workspace_submenu_);
++
+   if (ExistingWindowSubMenuModel::ShouldShowSubmenu(tab_strip_->profile())) {
+     // Create submenu with existing windows
+     add_to_existing_window_submenu_ = ExistingWindowSubMenuModel::Create(
+@@ -522,6 +527,8 @@ void TabMenuModel::Build(tabs::TabHandle context_tab) {
+                                     : IDS_TAB_CXMENU_COPY_URLS);
+ 
+   AddSeparator(ui::NORMAL_SEPARATOR);
++  // zelium: pinning in the workspace, see docs/workspaces.md.
++  zelium::AddWorkspacePinItems(*this, *tab_strip_, context_tab);
+   bool will_pin = tab_strip_->WillContextMenuPin(context_tab);
+   AddItemWithStringId(
+       TabStripModel::CommandTogglePinned,
+@@ -538,6 +545,8 @@ void TabMenuModel::Build(tabs::TabHandle context_tab) {
+             ui::kColorMenuIcon, ui::SimpleMenuModel::kDefaultIconSize));
+   }
+   zelium::UpdateEssentialsPinItem(*this, *tab_strip_, context_tab);
++  // zelium: renaming the tab, see docs/workspaces.md.
++  zelium::AddWorkspaceRenameItem(*this, *tab_strip_, context_tab);
+ 
+   // Pinned URL actions for a single persistent pin. A pin in the active split
+   // is selected together with its partner.
+@@ -758,6 +767,10 @@ bool TabMenuModel::IsEnabledAt(size_t index) const {
+           GetCommandIdAt(index), *tab_strip_, tab_interface_.get())) {
+     return *enabled;
+   }
++  if (const std::optional<bool> enabled = zelium::IsWorkspaceTabCommandEnabled(
++          GetCommandIdAt(index), *tab_strip_, tab_interface_.get())) {
++    return *enabled;
++  }
+ #if BUILDFLAG(ENABLE_EXTENSIONS)
+   if (auto* matcher = GetMatcherIfExtension(index)) {
+     return matcher->IsCommandIdEnabled(GetCommandIdAt(index));
+@@ -788,6 +801,10 @@ void TabMenuModel::ActivatedAt(size_t index, int event_flags) {
+                                        tab_interface_.get())) {
+     return;
+   }
++  if (zelium::ExecuteWorkspaceTabCommand(GetCommandIdAt(index), *tab_strip_,
++                                         tab_interface_.get())) {
++    return;
++  }
+ #if BUILDFLAG(ENABLE_EXTENSIONS)
+   if (auto* matcher = GetMatcherIfExtension(index)) {
+     content::WebContents* web_contents =
+diff --git a/chrome/browser/ui/tabs/tab_menu_model.h b/chrome/browser/ui/tabs/tab_menu_model.h
+index c3b9500..d084cf9 100644
+--- a/chrome/browser/ui/tabs/tab_menu_model.h
++++ b/chrome/browser/ui/tabs/tab_menu_model.h
+@@ -107,6 +107,8 @@ class TabMenuModel : public ui::SimpleMenuModel {
+   std::unique_ptr<ui::SimpleMenuModel> swap_with_split_submenu_;
+   std::unique_ptr<ui::SimpleMenuModel> arrange_split_view_submenu_;
+   std::unique_ptr<ui::SimpleMenuModel> split_mute_submenu_;
++  // zelium: "Move to Space".
++  std::unique_ptr<ui::SimpleMenuModel> zelium_workspace_submenu_;
+   std::unique_ptr<ui::SimpleMenuModel> glic_tab_sub_menu_model_;
+   std::unique_ptr<ui::SimpleMenuModel> contextual_tasks_tab_sub_menu_model_;
+   std::unique_ptr<ui::SimpleMenuModel> send_tab_to_self_submenu_;
+diff --git a/chrome/browser/ui/tabs/tab_strip_model.cc b/chrome/browser/ui/tabs/tab_strip_model.cc
+index 0ac0ac8..c45dd82 100644
+--- a/chrome/browser/ui/tabs/tab_strip_model.cc
++++ b/chrome/browser/ui/tabs/tab_strip_model.cc
+@@ -77,6 +77,8 @@
+ #include "chrome/browser/ui/tabs/tab_strip_model_observer.h"
+ #include "chrome/browser/ui/tabs/tab_strip_user_gesture_details.h"
+ #include "chrome/browser/ui/tabs/tab_utils.h"
++#include "chrome/browser/ui/tabs/workspaces/empty_tab.h"
++#include "chrome/browser/ui/tabs/workspaces/workspace_model.h"
+ #include "chrome/browser/ui/tabs/vertical_tab_strip_metrics.h"
+ #include "chrome/browser/ui/tabs/vertical_tab_strip_state_controller.h"
+ #include "chrome/browser/ui/tabs/zelium/tab_strip_model_hooks.h"
+@@ -1480,6 +1482,10 @@ void TabStripModel::CloseAllTabsInGroup(const tab_groups::TabGroupId& group,
+                        index >= static_cast<int>(group_range.end())) &&
+                       !helium_pins::WouldShowHibernatedPin(*this, index);
+   }
++  // zelium: the window's empty tab takes its place, see docs/empty-tab.md.
++  if (!has_replacement && zelium::ShowEmptyTab(*this)) {
++    has_replacement = true;
++  }
+   if (!has_replacement) {
+     delegate_->AddTabAt(GURL(), -1, /*foreground=*/true);
+   }
+@@ -1970,6 +1976,12 @@ void TabStripModel::AddTab(std::unique_ptr<tabs::TabModel> tab,
+     tree->PlaceNewTab(tab.get(), transition, add_types, requested_index, index,
+                       group);
+   }
++  // zelium: and the workspace keeps it among its own tabs.
++  if (zelium::WorkspaceModel* workspaces =
++          zelium::WorkspaceModel::ForModel(this)) {
++    workspaces->PlaceNewTab(tab.get(), (add_types & ADD_PINNED) != 0, index,
++                            group);
++  }
+ 
+   // Prevent the tab from being inserted at an index that would make the group
+   // non-contiguous. Most commonly, the new-tab button always attempts to insert
+@@ -4981,6 +4993,10 @@ void TabStripModel::SelectMRUTab(TabRelativeDirection direction,
+       mru_cycle_list_.push_back(i);
+     }
+     zelium::EraseSkippedTabs(*this, mru_cycle_list_);
++    // zelium: Ctrl+Tab stays in the workspace the window shows.
++    std::erase_if(mru_cycle_list_, [this](int i) {
++      return i != active_index() && zelium::IsHiddenByWorkspace(*this, i);
++    });
+ 
+     std::sort(mru_cycle_list_.begin(), mru_cycle_list_.end(),
+               [this](int a, int b) {
+@@ -5025,7 +5041,8 @@ void TabStripModel::SelectRelativeTab(TabRelativeDirection direction,
+ 
+   auto is_tab_invalid = [this, &focused_group](int i) {
+     // Do not select the tab if it is in a collapsed group.
+-    if (IsTabCollapsed(i) || zelium::SkipsInTabCycle(*this, i)) {
++    if (IsTabCollapsed(i) || zelium::SkipsInTabCycle(*this, i) ||
++        zelium::IsHiddenByWorkspace(*this, i)) {
+       return true;
+     }
+ 
+@@ -6550,9 +6567,11 @@ std::optional<int> TabStripModel::DetermineNewSelectedIndex(
+   // caller deems selectable. `focused_group` restricts the candidates to the
+   // tabs the user is allowed to activate while that group is focused; when it
+   // is nullopt every tab outside the block is a candidate.
++  // zelium: the tabs of the workspace the window shows come first.
++  bool in_workspace = true;
+   auto find_candidate =
+-      [this, &block_tabs, start_index, block_size,
+-       &tab_or_collection](std::optional<tab_groups::TabGroupId> focused_group)
++      [this, &block_tabs, start_index, block_size, &tab_or_collection,
++       &in_workspace](std::optional<tab_groups::TabGroupId> focused_group)
+       -> std::optional<int> {
+     // Focus mode is the only restriction that applies to a tab which is
+     // otherwise a legitimate selection, so it is kept separate from the
+@@ -6567,7 +6586,10 @@ std::optional<int> TabStripModel::DetermineNewSelectedIndex(
+     };
+ 
+     // Hibernated pins aren't loaded just to take the place of a closed tab.
+-    auto is_eligible = [this, &is_valid_for_focus](int index) {
++    auto is_eligible = [this, &is_valid_for_focus, &in_workspace](int index) {
++      if (in_workspace && zelium::IsHiddenByWorkspace(*this, index)) {
++        return false;
++      }
+       return !IsTabCollapsed(index) && is_valid_for_focus(index) &&
+              !helium_pins::WouldShowHibernatedPin(*this, index);
+     };
+@@ -6654,6 +6676,10 @@ std::optional<int> TabStripModel::DetermineNewSelectedIndex(
+   // ending so retry across all tabs.
+   const std::optional<tab_groups::TabGroupId> focused_group = GetFocusedGroup();
+   std::optional<int> new_selected_index = find_candidate(focused_group);
++  if (!new_selected_index.has_value()) {
++    in_workspace = false;
++    new_selected_index = find_candidate(focused_group);
++  }
+   if (!new_selected_index.has_value() && focused_group.has_value()) {
+     new_selected_index = find_candidate(std::nullopt);
+   }
+diff --git a/chrome/browser/ui/toolbar/chrome_location_bar_model_delegate.cc b/chrome/browser/ui/toolbar/chrome_location_bar_model_delegate.cc
+index 321aabc..d2195a3 100644
+--- a/chrome/browser/ui/toolbar/chrome_location_bar_model_delegate.cc
++++ b/chrome/browser/ui/toolbar/chrome_location_bar_model_delegate.cc
+@@ -16,6 +16,7 @@
+ #include "chrome/browser/search_engines/template_url_service_factory.h"
+ #include "chrome/browser/ssl/chrome_security_state_util.h"
+ #include "chrome/browser/ui/login/login_tab_helper.h"
++#include "chrome/browser/ui/tabs/workspaces/empty_tab.h"
+ #include "chrome/common/pref_names.h"
+ #include "chrome/common/url_constants.h"
+ #include "chrome/common/webui_url_constants.h"
+@@ -97,6 +98,10 @@ bool ChromeLocationBarModelDelegate::ShouldDisplayURL() const {
+   // - The view-source test must come before the NTP test because of the case
+   //   of view-source:chrome://newtab, which should display its URL despite what
+   //   chrome://newtab says.
++  // zelium: the empty tab has no URL to show, see docs/empty-tab.md.
++  if (zelium::IsEmptyTab(GetActiveWebContents())) {
++    return false;
++  }
+   content::NavigationEntry* entry = GetNavigationEntry();
+   if (!entry || entry->IsInitialEntry()) {
+     return true;
+diff --git a/chrome/browser/ui/views/frame/base_tab_strip_region_view.cc b/chrome/browser/ui/views/frame/base_tab_strip_region_view.cc
+index e30c694..06b12aa 100644
+--- a/chrome/browser/ui/views/frame/base_tab_strip_region_view.cc
++++ b/chrome/browser/ui/views/frame/base_tab_strip_region_view.cc
+@@ -34,6 +34,7 @@
+ #include "chrome/browser/ui/views/tabs/common/unpinned_tab_container_view.h"
+ #include "chrome/browser/ui/views/tabs/essentials/essentials_grid.h"
+ #include "chrome/browser/ui/views/tabs/shared/tab_strip_observer.h"
++#include "chrome/browser/ui/views/tabs/workspaces/workspace_strip.h"
+ #include "components/tab_groups/tab_group_id.h"
+ #include "components/tabs/public/tab_group.h"
+ #include "components/tabs/public/tab_interface.h"
+@@ -501,7 +502,12 @@ TabDragTarget* BaseTabStripRegionView::GetTabDragTarget(
+     return nullptr;
+   }
+   gfx::Rect tab_strip_draggable_bounds = GetTabStripDraggableBounds();
+-  if (!tab_strip_draggable_bounds.Contains(point_in_screen)) {
++  // zelium: and on the way to the workspaces' dots, where a dragged tab
++  // switches the workspace.
++  if (!tab_strip_draggable_bounds.Contains(point_in_screen) &&
++      !zelium::IsInWorkspaceDragArea(*drag_handler_->GetTabStripModel(),
++                                     tab_strip_draggable_bounds,
++                                     point_in_screen)) {
+     return nullptr;
+   }
+ 
+diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+index 611802d..0da0b67 100644
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -6347,6 +6347,9 @@ bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
+             SidePanelOpenTrigger::kReadAnythingKeyboardShortcut));
+   }
+ 
++  // zelium: Alt+number selects tabs, Ctrl+number shows workspaces.
++  const base::ScopedClosureRunner number_keys =
++      zelium::SelectTabsWithNumberKeys(accelerator.IsAltDown());
+   return chrome::ExecuteCommandWithContext(
+       browser_.get(), command_id, std::move(context), accelerator.time_stamp());
+ }
+diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
+index ed9db21..c5a7157 100644
+--- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
++++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
+@@ -180,6 +180,22 @@ VerticalTabStripRegionView::VerticalTabStripRegionView(
+       views::kMarginsKey,
+       gfx::Insets::TLBR(kBottomContainerGap, region_horizontal_padding,
+                         0, region_horizontal_padding));
++  // zelium: a normal window has its "New Tab" row at the top of the
++  // workspace's tabs, see docs/workspaces.md.
++  bottom_button_container_->SetVisible(
++      browser_view->browser()->GetType() !=
++      BrowserWindowInterface::TYPE_NORMAL);
++  // zelium: the workspaces' dots and plus while the toolbar, whose foot has
++  // them otherwise, is on top of the window. A child of the region, as the
++  // toolbar in it is, and not of the content area, whose bottom padding it
++  // would add to its own: LayOutStripAroundToolbar() puts it where the
++  // toolbar's foot would be. Before the resize area, which takes events over
++  // it at the strip's edge.
++  if (browser_view->browser()->GetType() ==
++      BrowserWindowInterface::TYPE_NORMAL) {
++    AddChildView(zelium::CreateWorkspaceFoot(
++        this, browser_view->browser()->GetTabStripModel()));
++  }
+ 
+   gemini_button_ =
+       content_area_view_->AddChildView(std::make_unique<views::View>());
+@@ -1013,22 +1029,24 @@ gfx::Rect VerticalTabStripRegionView::GetTabStripDraggableBounds() const {
+   // tab strip's max size, saving space for the bottom button container and
+   // padding.
+   gfx::Rect tab_strip_draggable_bounds = tab_strip_view()->GetBoundsInScreen();
++  // zelium: a hidden bottom container, as a normal window's is, keeps no room.
++  const int bottom_container_height =
++      bottom_button_container_->GetVisible()
++          ? bottom_button_container_->GetMinimumSize().height()
++          : 0;
+   tab_strip_draggable_bounds.set_height(
+-      GetBoundsInScreen().bottom() -
+-      bottom_button_container_->GetMinimumSize().height() -
++      GetBoundsInScreen().bottom() - bottom_container_height -
+       GetLayoutConstant(
+           LayoutConstant::kVerticalTabStripUncollapsedVerticalPadding) -
+       tab_strip_draggable_bounds.y());
+-  // zelium: the toolbar's foot is below the tabs and takes the padding's
+-  // place, as in the layout.
+-  if (const views::View* const toolbar = zelium::FindSidebarToolbar(*this)) {
+-    const int foot =
+-        zelium::GetSidebarToolbarInsets(*toolbar).bottom() -
+-        GetLayoutConstant(
+-            LayoutConstant::kVerticalTabStripUncollapsedVerticalPadding);
+-    tab_strip_draggable_bounds.set_height(tab_strip_draggable_bounds.height() -
+-                                          std::max(0, foot));
+-  }
++  // zelium: the strip's foot, the toolbar's or the workspaces' own, is below
++  // the tabs and takes the padding's place, as in the layout.
++  const int foot =
++      zelium::GetSidebarFootReservedHeight(*this) -
++      GetLayoutConstant(
++          LayoutConstant::kVerticalTabStripUncollapsedVerticalPadding);
++  tab_strip_draggable_bounds.set_height(tab_strip_draggable_bounds.height() -
++                                        std::max(0, foot));
+   return tab_strip_draggable_bounds;
+ }
+ 
+diff --git a/chrome/browser/ui/views/tab_contents/BUILD.gn b/chrome/browser/ui/views/tab_contents/BUILD.gn
+index d7798cc..dce9898 100644
+--- a/chrome/browser/ui/views/tab_contents/BUILD.gn
++++ b/chrome/browser/ui/views/tab_contents/BUILD.gn
+@@ -29,6 +29,7 @@ source_set("tab_contents") {
+     "//components/tabs:public",
+     "//components/web_modal",
+     "//ui/base",
++    "//ui/views/controls/webview",
+   ]
+ 
+   if (use_aura) {
+diff --git a/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_focus_helper.cc b/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_focus_helper.cc
+index b031e0e..c449b1d 100644
+--- a/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_focus_helper.cc
++++ b/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_focus_helper.cc
+@@ -15,8 +15,10 @@
+ #include "components/web_modal/web_contents_modal_dialog_manager.h"
+ #include "content/public/browser/render_widget_host_view.h"
+ #include "content/public/browser/web_contents.h"
++#include "ui/views/controls/webview/webview.h"
+ #include "ui/views/focus/focus_manager.h"
+ #include "ui/views/view_class_properties.h"
++#include "ui/views/view_utils.h"
+ #include "ui/views/widget/widget.h"
+ 
+ namespace {
+@@ -31,6 +33,22 @@ bool IsInWebUIToolbar(views::View* view_to_check) {
+   return false;
+ }
+ 
++// zelium: returns the WebView among `view` and its descendants that shows
++// `contents`, if one does.
++views::WebView* FindWebViewShowing(views::View* view,
++                                   const content::WebContents* contents) {
++  if (auto* const web_view = views::AsViewClass<views::WebView>(view);
++      web_view && web_view->web_contents() == contents) {
++    return web_view;
++  }
++  for (views::View* const child : view->children()) {
++    if (views::WebView* const found = FindWebViewShowing(child, contents)) {
++      return found;
++    }
++  }
++  return nullptr;
++}
++
+ }  // namespace
+ 
+ ChromeWebContentsViewFocusHelper::ChromeWebContentsViewFocusHelper(
+@@ -53,6 +71,28 @@ bool ChromeWebContentsViewFocusHelper::Focus() {
+     }
+   }
+ 
++  // zelium: a page without a renderer, such as the empty tab, has no view
++  // to take the keyboard focus. The WebView that shows it holds the focus
++  // instead, as any other view would, or nothing in the window is focused
++  // and no shortcut works. See docs/empty-tab.md.
++  if (!GetWebContents().GetRenderWidgetHostView()) {
++    views::FocusManager* const focus_manager = GetFocusManager();
++    views::Widget* const widget = GetTopLevelWidget();
++    views::WebView* const web_view =
++        focus_manager && widget
++            ? FindWebViewShowing(widget->GetRootView(), &GetWebContents())
++            : nullptr;
++    if (!web_view) {
++      return false;
++    }
++    // Focusing the WebView calls back in here once it is the focused view.
++    if (focus_manager->GetFocusedView() != web_view) {
++      web_view->RequestFocus();
++    }
++    focus_manager->ClearNativeFocus();
++    return true;
++  }
++
+   // Don't forward the focus to the modal dialog during the focus restoration.
+   // Otherwise, the browser window could fail to activate. See
+   // TabDialogManagerDesktopWidgetUiTest.ActivateBrowserWindowWhenModalIsActive.
+diff --git a/chrome/browser/ui/views/tabs/common/dragged_tabs_container.cc b/chrome/browser/ui/views/tabs/common/dragged_tabs_container.cc
+index c481751..1b83121 100644
+--- a/chrome/browser/ui/views/tabs/common/dragged_tabs_container.cc
++++ b/chrome/browser/ui/views/tabs/common/dragged_tabs_container.cc
+@@ -23,6 +23,7 @@
+ #include "chrome/browser/ui/views/tabs/common/tab_strip_view.h"
+ #include "chrome/browser/ui/views/tabs/dragging/drag_session_data.h"
+ #include "chrome/browser/ui/views/tabs/dragging/tab_drag_target.h"
++#include "chrome/browser/ui/views/tabs/workspaces/workspace_strip.h"
+ #include "content/public/browser/navigation_controller.h"
+ #include "ui/compositor/layer.h"
+ #include "ui/gfx/geometry/point.h"
+@@ -763,6 +764,11 @@ std::vector<const views::View*> DraggedTabsContainer::GetDraggingViews() const {
+ void DraggedTabsContainer::HandleTabDragInContainer(
+     const gfx::Rect& dragged_tab_bounds,
+     const gfx::Point& point_in_container) {
++  // zelium: while the strip slides to another workspace the dragged tabs stay
++  // where they are, and join it under the pointer once it is still.
++  if (zelium::IsWorkspaceDragHeld(*GetDragHandler().GetTabStripModel())) {
++    return;
++  }
+   // Only reorder tabs if the drag has moved beyond a minimum threshold since
+   // the last move to prevent rapid jitter and oscillation.
+   if (drag_axes_ == DragAxes::kHorizontalOnly &&
+diff --git a/chrome/browser/ui/views/tabs/common/tab_drag_handler.cc b/chrome/browser/ui/views/tabs/common/tab_drag_handler.cc
+index e78118f..2f28ce0 100644
+--- a/chrome/browser/ui/views/tabs/common/tab_drag_handler.cc
++++ b/chrome/browser/ui/views/tabs/common/tab_drag_handler.cc
+@@ -33,6 +33,7 @@
+ #include "chrome/browser/ui/views/tabs/dragging/helium_pins_drag_util.h"
+ #include "chrome/browser/ui/views/tabs/dragging/tab_drag_controller.h"
+ #include "chrome/browser/ui/views/tabs/shared/tab_strip_types.h"
++#include "chrome/browser/ui/views/tabs/workspaces/workspace_strip.h"
+ #include "chrome/browser/ui/views/tabs/zelium/hooks/tab_view_hooks.h"
+ #include "components/tab_groups/tab_group_id.h"
+ #include "components/tabs/public/split_tab_collection.h"
+@@ -342,6 +343,10 @@ bool TabDragHandler::ContinueDrag(views::View& event_source_view,
+   // zelium: after the drag moved the tabs, find their level in the tab tree.
+   if (IsDragging()) {
+     zelium::UpdateTabTreeDrag(*tab_strip_model_, screen_location);
++    // zelium: above a workspace's line the tabs are pinned in it, below it not.
++    if (!IsDraggingGroups()) {
++      zelium::UpdateWorkspaceDrag(*tab_strip_model_, screen_location);
++    }
+   }
+   return true;
+ }
+@@ -358,6 +363,12 @@ void TabDragHandler::EndDrag(EndDragReason reason) {
+     return;
+   }
+ 
++  // zelium: a drop while the strip slides to another workspace lands there
++  // once the columns are still. Letting go also loses the capture.
++  if (IsDragging() && zelium::DeferWorkspaceDrop(*tab_strip_model_, reason)) {
++    return;
++  }
++
+   // Let TabDragController decide whether this reason should actually end the
+   // drag (e.g. capture loss while dragging a detached window) and destroy
+   // itself when appropriate.
+@@ -878,10 +889,13 @@ void TabDragHandler::StartedDragging(const std::vector<views::View*>& views) {
+       !drag_data.group_header_drag_data_.has_value()) {
+     zelium::StartTabTreeDrag(*tab_strip_model_);
+   }
++  // zelium: a dragged tab may go to another workspace.
++  zelium::StartWorkspaceDrag(*tab_strip_model_);
+ }
+ 
+ void TabDragHandler::DraggedTabsDetached() {
+   zelium::EndTabTreeDrag(*tab_strip_model_, /*dropped=*/false);
++  zelium::EndWorkspaceDrag(*tab_strip_model_);
+   expand_on_hover_lock_.reset();
+   scroll_synchronizers_.clear();
+   detached_drag_range_ = gfx::Range();
+@@ -889,6 +903,7 @@ void TabDragHandler::DraggedTabsDetached() {
+ 
+ void TabDragHandler::StoppedDragging() {
+   zelium::EndTabTreeDrag(*tab_strip_model_, /*dropped=*/true);
++  zelium::EndWorkspaceDrag(*tab_strip_model_);
+   expand_on_hover_lock_.reset();
+   scroll_synchronizers_.clear();
+ 
+@@ -991,6 +1006,7 @@ const TabCollectionNode* TabDragHandler::GetNodeForTabGroup(
+ 
+ void TabDragHandler::ResetDragState() {
+   zelium::EndTabTreeDrag(*tab_strip_model_, /*dropped=*/false);
++  zelium::EndWorkspaceDrag(*tab_strip_model_);
+   drag_controller_.reset();
+   scroll_synchronizers_.clear();
+   detached_drag_range_ = gfx::Range();
+diff --git a/chrome/browser/ui/views/tabs/common/tab_strip_collection_controller.cc b/chrome/browser/ui/views/tabs/common/tab_strip_collection_controller.cc
+index a7b241f..c491480 100644
+--- a/chrome/browser/ui/views/tabs/common/tab_strip_collection_controller.cc
++++ b/chrome/browser/ui/views/tabs/common/tab_strip_collection_controller.cc
+@@ -51,6 +51,7 @@
+ #include "chrome/browser/ui/views/tabs/groups/tab_group_editor_bubble_view.h"
+ #include "chrome/browser/ui/views/tabs/horizontal/horizontal_tab_closing_helper.h"
+ #include "chrome/browser/ui/views/tabs/tab/tab_context_menu_controller.h"
++#include "chrome/browser/ui/views/tabs/workspaces/workspace_strip.h"
+ #include "chrome/grit/generated_resources.h"
+ #include "components/tab_groups/tab_group_id.h"
+ #include "components/tabs/public/tab_collection_types.h"
+@@ -1156,5 +1157,10 @@ bool TabStripCollectionController::ShouldAnimateLayout() const {
+   if (focus_transition_.has_value()) {
+     return false;
+   }
++  // zelium: the columns of a workspace switch during a drag move with the
++  // slide alone, see workspace_strip.h.
++  if (!is_animating_layout_change_ && zelium::IsWorkspaceDragHeld(*model_)) {
++    return false;
++  }
+   return is_animating_layout_change_ || drag_handler_->IsDragging();
+ }
+diff --git a/chrome/browser/ui/views/tabs/common/tab_strip_view.cc b/chrome/browser/ui/views/tabs/common/tab_strip_view.cc
+index eef2136..e6c6cb8 100644
+--- a/chrome/browser/ui/views/tabs/common/tab_strip_view.cc
++++ b/chrome/browser/ui/views/tabs/common/tab_strip_view.cc
+@@ -33,6 +33,7 @@
+ #include "chrome/browser/ui/views/tabs/common/tab_strip_utils.h"
+ #include "chrome/browser/ui/views/tabs/common/tab_strip_view_layout.h"
+ #include "chrome/browser/ui/views/tabs/common/unpinned_tab_container_view.h"
++#include "chrome/browser/ui/views/tabs/workspaces/workspace_strip.h"
+ #include "chrome/browser/ui/views/tabs/horizontal/horizontal_tab_strip_overflow_indicator_view.h"
+ #include "chrome/browser/ui/views/tabs/horizontal/tab_scroll_button_container.h"
+ #include "chrome/browser/ui/views/tabs/hovercard/tab_hover_card_controller.h"
+@@ -272,6 +273,13 @@ TabStripView::TabStripView(TabCollectionNode* collection_node)
+   if (orientation_ == TabStripOrientation::kVertical) {
+     zelium::SetUpVerticalTabStrip(this, collection_node->GetController(),
+                                   unpinned_tabs_scroll_view_);
++    // zelium: the workspaces, see docs/workspaces.md.
++    zelium::InstallWorkspaceStrip(this,
++                                  collection_node->GetController()
++                                      ->GetBrowserView()
++                                      ->browser()
++                                      ->GetTabStripModel(),
++                                  collection_node->GetController());
+   }
+ 
+   collection_node->set_remove_child_from_node(base::BindRepeating(
+diff --git a/chrome/browser/ui/views/tabs/common/tab_view.cc b/chrome/browser/ui/views/tabs/common/tab_view.cc
+index 6a284e1..f3eb7bc 100644
+--- a/chrome/browser/ui/views/tabs/common/tab_view.cc
++++ b/chrome/browser/ui/views/tabs/common/tab_view.cc
+@@ -56,6 +56,7 @@
+ #include "chrome/browser/ui/views/tabs/tab/tab_icon.h"
+ #include "chrome/browser/ui/views/tabs/tab/tab_title.h"
+ #include "chrome/browser/ui/views/tabs/tab_style_views.h"
++#include "chrome/browser/ui/views/tabs/workspaces/workspace_strip.h"
+ #include "chrome/browser/ui/views/tabs/zelium/hooks/tab_view_hooks.h"
+ #include "chrome/browser/ui/window_metadata/window_metadata_controller.h"
+ #include "chrome/common/buildflags.h"
+@@ -370,6 +371,12 @@ TabView::TabView(TabCollectionNode* collection_node)
+ 
+   title_->SetProperty(views::kElementIdentifierKey, kVerticalTabTitleElementId);
+   SetProperty(views::kElementIdentifierKey, kTabElementId);
++  // zelium: the reset button of a tab pinned in its workspace, see
++  // pin_reset_button.h, and the plate of the row's buttons, tab_row_buttons.h.
++  if (orientation_ == TabStripOrientation::kVertical) {
++    zelium::InstallPinResetButton(*this, *title_);
++    zelium::StyleTabRowCloseButton(*close_button_);
++  }
+   // Layout manager must be set after child views are created because the
+   // vertical layout stores pointers to those children.
+   SetLayoutManager(CreateTabViewLayout(orientation_));
+@@ -1343,6 +1350,8 @@ void TabView::UpdateTabData(const tabs::TabData& data) {
+   SetHoverCardDataFrom(tab_data_);
+   // zelium: an Essentials tile shows hibernation, attention and media.
+   zelium::UpdateEssentialTile(*this, *icon_, collapsed_);
++  // zelium: and a pinned tab away from its home its reset button.
++  zelium::UpdatePinResetButton(*this);
+ }
+ 
+ void TabView::SetDataForTesting(const tabs::TabData& data) {
+@@ -1358,6 +1367,8 @@ void TabView::UpdateTitle(std::u16string title,
+   } else {
+     title = WindowMetadataController::FormatTitleForDisplay(title);
+   }
++  // zelium: a title the user gave the tab, see docs/workspaces.md.
++  title = zelium::GetWorkspaceTabTitle(*this, std::move(title));
+   title_->SetText(title);
+ }
+ 
+diff --git a/chrome/browser/ui/views/tabs/common/tab_view_vertical_layout.cc b/chrome/browser/ui/views/tabs/common/tab_view_vertical_layout.cc
+index e7bc2c5..58796f2 100644
+--- a/chrome/browser/ui/views/tabs/common/tab_view_vertical_layout.cc
++++ b/chrome/browser/ui/views/tabs/common/tab_view_vertical_layout.cc
+@@ -113,6 +113,9 @@ views::ProposedLayout TabViewVerticalLayout::CalculateProposedLayout(
+ 
+   // zelium: Essentials tiles keep their favicon and show alerts under it.
+   zelium::LayOutEssentialTile(TabView(), TabView().collapsed_, layouts);
++  // zelium: a pinned tab away from its home has its reset button.
++  zelium::LayOutPinResetButton(TabView(), TabView().icon_, TabView().title_,
++                               TabView().close_button_, layouts);
+ 
+   return layouts;
+ }
+diff --git a/chrome/browser/ui/views/tabs/common/unpinned_tab_container_view_vertical_layout.cc b/chrome/browser/ui/views/tabs/common/unpinned_tab_container_view_vertical_layout.cc
+index 276037d..9f11c7b 100644
+--- a/chrome/browser/ui/views/tabs/common/unpinned_tab_container_view_vertical_layout.cc
++++ b/chrome/browser/ui/views/tabs/common/unpinned_tab_container_view_vertical_layout.cc
+@@ -12,6 +12,7 @@
+ #include "chrome/browser/ui/views/tabs/common/tab_collection_node.h"
+ #include "chrome/browser/ui/views/tabs/common/tab_group_view.h"
+ #include "chrome/browser/ui/views/tabs/common/unpinned_tab_container_view.h"
++#include "chrome/browser/ui/views/tabs/workspaces/workspace_strip.h"
+ #include "chrome/browser/ui/views/tabs/zelium/hooks/tab_strip_hooks.h"
+ #include "components/tab_groups/tab_group_id.h"
+ #include "ui/gfx/geometry/rect.h"
+@@ -82,6 +83,14 @@ UnpinnedTabContainerViewVerticalLayout::CalculateProposedLayout(
+   const int horizontal_padding =
+       GetLayoutConstant(LayoutConstant::kVerticalTabStripHorizontalPadding);
+ 
++  // zelium: each workspace shown is a column of its own rows, see
++  // workspace_strip.h.
++  zelium::WorkspaceColumns columns(
++      UnpinnedTabContainerView(), horizontal_padding,
++      size_bounds.width().is_bounded()
++          ? std::max(0, size_bounds.width().value() - 2 * horizontal_padding)
++          : 0);
++
+   for (auto* child : children) {
+     int x =
+         views::AsViewClass<TabGroupView>(child) &&
+@@ -117,25 +126,52 @@ UnpinnedTabContainerViewVerticalLayout::CalculateProposedLayout(
+     auto drag_data =
+         UnpinnedTabContainerView().GetVisualDataForDraggedView(*child);
+     bool should_show_child = IsChildVisibleInContainer(focused_group_id, child);
++    // zelium: a row shows in the column of its workspace, unless collapsed
++    // pinned tabs hide it.
++    const std::optional<int> column =
++        columns.enabled() ? columns.ColumnOf(child) : std::optional<int>(0);
++    if (!column || columns.IsRowFolded(child)) {
++      should_show_child = false;
++    }
++    const int row_y = columns.enabled() && column
++                          ? columns.NextRowY(*column, child)
++                          : height;
++    // zelium: a dragged row the strip carries to another workspace stays
++    // under the pointer.
++    const int column_x =
++        columns.enabled() && column ? columns.XOffset(*column, child) : 0;
+ 
+     if (!should_show_child) {
+-      // zelium: rows of a folding branch stay visible while they shrink.
++      // zelium: rows of a folding branch, and folding pinned tabs, stay
++      // visible while they shrink.
+       layouts.child_layouts.emplace_back(
+-          child, zelium::IsTabTreeRowFolding(child),
+-          gfx::Rect(x, drag_data ? drag_data->offset.y() : height,
++          child,
++          column && (zelium::IsTabTreeRowFolding(child) ||
++                     zelium::IsWorkspaceRowFolding(child)),
++          gfx::Rect(x + column_x, drag_data ? drag_data->offset.y() : row_y,
+                     bounds.width(), 0));
+       continue;
+     }
+ 
+-    bounds.set_y(drag_data ? drag_data->offset.y() : height);
++    bounds.set_y(drag_data ? drag_data->offset.y() : row_y);
++    width = std::max(width, bounds.width() + bounds.x());
++    bounds.Offset(column_x, 0);
+     layouts.child_layouts.emplace_back(child, true, bounds);
+     height += bounds.height() + kTabVerticalPadding;
+-    width = std::max(width, bounds.width() + bounds.x());
++    if (columns.enabled()) {
++      columns.AddRow(*column, bounds.height() + kTabVerticalPadding);
++    }
+   }
+ 
+   if (height > 0) {
+     height -= kTabVerticalPadding;
+   }
++  // zelium: the columns' headers, lines and "New Tab" rows. The tallest column
++  // is the container's height.
++  if (columns.enabled()) {
++    height = columns.Finish(layouts);
++    width = std::max(width, columns.GetWidth());
++  }
+ 
+   if (UnpinnedTabContainerView().IsHandlingDrag()) {
+     dragged_view_bottom =
+diff --git a/chrome/browser/ui/views/tabs/dragging/tab_drag_controller.cc b/chrome/browser/ui/views/tabs/dragging/tab_drag_controller.cc
+index 18b694d..29fc464 100644
+--- a/chrome/browser/ui/views/tabs/dragging/tab_drag_controller.cc
++++ b/chrome/browser/ui/views/tabs/dragging/tab_drag_controller.cc
+@@ -321,6 +321,11 @@ class EventTracker : public ui::EventObserver {
+   // ui::EventObserver:
+   void OnEvent(const ui::Event& event) override {
+     if (event.IsKeyEvent()) {
++      // zelium: Ctrl+1 to Ctrl+9 take the dragged tabs to another workspace.
++      if (zelium::KeepsTabDragAtKey(TabDragController::GetSourceContext(),
++                                    *event.AsKeyEvent())) {
++        return;
++      }
+       if (event.AsKeyEvent()->key_code() == ui::VKEY_ESCAPE &&
+           revert_drag_callback_) {
+         std::move(revert_drag_callback_).Run();
+diff --git a/ui/views/controls/webview/webview.cc b/ui/views/controls/webview/webview.cc
+index 285126b..6556c04 100644
+--- a/ui/views/controls/webview/webview.cc
++++ b/ui/views/controls/webview/webview.cc
+@@ -358,6 +358,12 @@ bool WebView::SkipDefaultKeyEventProcessing(const ui::KeyEvent& event) {
+   // We'll first give the page a chance to process the key events.  If it does
+   // not process them, they'll be returned to us and we'll treat them as
+   // accelerators then.
++  // zelium: a page without a renderer, such as the empty tab, never hands the
++  // keys back, so the accelerators are looked up here. See
++  // docs/empty-tab.md.
++  if (IsWebContentsAlive() && !web_contents()->GetRenderWidgetHostView()) {
++    return false;
++  }
+   return IsWebContentsAlive();
+ }
+ 

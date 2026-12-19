@@ -1,0 +1,199 @@
+diff --git a/chrome/browser/devtools/devtools_ui_bindings.cc b/chrome/browser/devtools/devtools_ui_bindings.cc
+index eac49f0..5e43a76 100644
+--- a/chrome/browser/devtools/devtools_ui_bindings.cc
++++ b/chrome/browser/devtools/devtools_ui_bindings.cc
+@@ -203,12 +203,13 @@ std::string_view GetUserColorSource(Profile* profile) {
+   if (profile) {
+     if (const auto* theme_service =
+             ThemeServiceFactory::GetForProfile(profile->GetOriginalProfile())) {
+-      if (theme_service->GetIsGrayscale()) {
++      // zelium: the baseline is Helium's grey theme (docs/themes.md), unless
++      // a theme (an extension's, GTK, Qt) paints over it.
++      if (theme_service->GetIsGrayscale() ||
++          (theme_service->GetIsBaseline() &&
++           !theme_service->GetThemeSupplier())) {
+         return "baseline-grayscale";
+       }
+-      if (theme_service->GetIsBaseline()) {
+-        return "baseline-default";
+-      }
+       return "dynamic";
+     }
+   }
+diff --git a/chrome/browser/themes/theme_service.cc b/chrome/browser/themes/theme_service.cc
+index d234854..5934dd8 100644
+--- a/chrome/browser/themes/theme_service.cc
++++ b/chrome/browser/themes/theme_service.cc
+@@ -536,6 +536,16 @@ void ThemeService::UseDefaultTheme() {
+     base::RecordAction(base::UserMetricsAction("Themes_Reset"));
+   }
+ 
++  // zelium: InitFromPrefs comes here on every start for a profile on the
++  // default theme, before the service is ready, and Helium's line below would
++  // then turn the baseline, the "Helium" colour of the picker
++  // (docs/themes.md), back into zelium's grey one each time. Before ready_
++  // nothing else here does anything: ClearThemeData and NotifyThemeChanged
++  // return at once.
++  if (!ready_) {
++    return;
++  }
++
+   ClearThemeData(/*reset_all_settings=*/true);
+   profile_->GetPrefs()->SetBoolean(prefs::kGrayscaleThemeEnabled, true);
+ 
+diff --git a/chrome/browser/ui/webui/cr_components/theme_color_picker/theme_color_picker_handler.cc b/chrome/browser/ui/webui/cr_components/theme_color_picker/theme_color_picker_handler.cc
+index 200197c..cc03bc4 100644
+--- a/chrome/browser/ui/webui/cr_components/theme_color_picker/theme_color_picker_handler.cc
++++ b/chrome/browser/ui/webui/cr_components/theme_color_picker/theme_color_picker_handler.cc
+@@ -194,6 +194,11 @@ void ThemeColorPickerHandler::UpdateTheme() {
+     theme->colors_managed_by_policy = false;
+   }
+   theme->has_third_party_theme = theme_service_->UsingExtensionTheme();
++  // zelium: the condition of ThemeService::GetColorProviderKey() for a
++  // desktop theme, which is not Helium's theme though it has no colour.
++  theme->is_system_theme =
++      theme_service_->UsingSystemTheme() &&
++      theme_service_->IsSystemThemeDistinctFromDefaultTheme();
+ 
+   theme->is_dark_mode = theme_service_->BrowserUsesDarkColors();
+   client_->SetTheme(std::move(theme));
+diff --git a/ui/color/sys_color_mixer.cc b/ui/color/sys_color_mixer.cc
+index d0eae34..00c9d33 100644
+--- a/ui/color/sys_color_mixer.cc
++++ b/ui/color/sys_color_mixer.cc
+@@ -422,7 +422,13 @@ void AddSysColorMixer(ColorProvider* provider, const ColorProviderKey& key) {
+ 
+   // If grayscale is specified the design intention is to apply the grayscale
+   // overrides over the baseline palette.
+-  if (key.user_color_source == ColorProviderKey::UserColorSource::kGrayscale) {
++  // zelium: the baseline is Helium's grey theme as well. Grayscale is zelium's
++  // own theme on top of it and the baseline Helium's as it was, the "Helium"
++  // colour of "Customize Chrome" (docs/themes.md).
++  // An extension theme is on the baseline too and keeps Chromium's palette.
++  if (key.user_color_source == ColorProviderKey::UserColorSource::kGrayscale ||
++      (key.user_color_source == ColorProviderKey::UserColorSource::kBaseline &&
++       !key.custom_theme)) {
+     AddGrayscaleSysColorOverrides(mixer, key);
+   } else if (key.user_color_source ==
+                  ColorProviderKey::UserColorSource::kAccent &&
+diff --git a/ui/webui/resources/cr_components/theme_color_picker/color_utils.ts b/ui/webui/resources/cr_components/theme_color_picker/color_utils.ts
+index c37f007..4da33d7 100644
+--- a/ui/webui/resources/cr_components/theme_color_picker/color_utils.ts
++++ b/ui/webui/resources/cr_components/theme_color_picker/color_utils.ts
+@@ -52,6 +52,20 @@ export const DARK_BASELINE_GREY_COLOR: Color = {
+   base: {value: 0xff757575},
+ };
+ 
++// zelium: its own theme, the grey one (docs/themes.md): Zen's surface over
++// the primary colour of zelium's controls, from zelium_color_mixer.cc.
++export const LIGHT_ZELIUM_COLOR: Color = {
++  background: {value: 0xff171717},
++  foreground: {value: 0xffebebeb},
++  base: {value: 0xffc7c7c7},
++};
++
++export const DARK_ZELIUM_COLOR: Color = {
++  background: {value: 0xffe6e6e6},
++  foreground: {value: 0xff1b1b1b},
++  base: {value: 0xff757575},
++};
++
+ export enum ColorType {
+   NONE,
+   DEFAULT,
+diff --git a/ui/webui/resources/cr_components/theme_color_picker/theme_color_picker.html.ts b/ui/webui/resources/cr_components/theme_color_picker/theme_color_picker.html.ts
+index 82a694d..6761731 100644
+--- a/ui/webui/resources/cr_components/theme_color_picker/theme_color_picker.html.ts
++++ b/ui/webui/resources/cr_components/theme_color_picker/theme_color_picker.html.ts
+@@ -12,17 +12,28 @@ export function getHtml(this: ThemeColorPickerElement) {
+ <!-- TODO(crbug.com/40881996): Make grid adaptive. -->
+ <cr-grid columns="${this.columns}" role="radiogroup"
+     aria-label="${this.i18n('colorsContainerLabel')}">
++  <!-- zelium: its own theme first, then Helium's as it was, by their
++       names, which are not translated (docs/themes.md). -->
+   <cr-theme-color id="greyDefaultColor"
+       .backgroundColor="${this.greyDefaultColor_.background}"
+       .baseColor="${this.greyDefaultColor_.base}"
+       .foregroundColor="${this.greyDefaultColor_.foreground}"
+-      title="${this.i18n('greyDefaultColorName')}"
+-      aria-label="${this.i18n('greyDefaultColorName')}" role="radio"
++      title="Zelium" aria-label="Zelium" role="radio"
+       ?checked="${this.isGreyDefaultColorSelected_}"
+       aria-checked="${this.isGreyDefaultColorSelected_}"
+       tabindex="${this.tabIndex_(this.isGreyDefaultColorSelected_)}"
+       @click="${this.onGreyDefaultColorClick_}">
+   </cr-theme-color>
++  <cr-theme-color id="defaultColor"
++      .backgroundColor="${this.defaultColor_.background}"
++      .baseColor="${this.defaultColor_.base}"
++      .foregroundColor="${this.defaultColor_.foreground}"
++      title="Helium" aria-label="Helium" role="radio"
++      ?checked="${this.isDefaultColorSelected_}"
++      aria-checked="${this.isDefaultColorSelected_}"
++      tabindex="${this.tabIndex_(this.isDefaultColorSelected_)}"
++      @click="${this.onDefaultColorClick_}">
++  </cr-theme-color>
+   ${this.colors_.map((item, index) => html`
+     <cr-theme-color class="chrome-color" .backgroundColor="${item.background}"
+         .baseColor="${item.base}" .foregroundColor="${item.foreground}"
+diff --git a/ui/webui/resources/cr_components/theme_color_picker/theme_color_picker.mojom b/ui/webui/resources/cr_components/theme_color_picker/theme_color_picker.mojom
+index 133b3f9..62f4618 100644
+--- a/ui/webui/resources/cr_components/theme_color_picker/theme_color_picker.mojom
++++ b/ui/webui/resources/cr_components/theme_color_picker/theme_color_picker.mojom
+@@ -35,6 +35,9 @@ struct Theme {
+   ui.mojom.BrowserColorVariant browser_color_variant;
+   // True if following the OS theme.
+   bool follow_device_theme;
++  // zelium: true if the browser paints with a desktop theme (GTK, Qt), which
++  // is neither of zelium's chips (docs/themes.md).
++  bool is_system_theme;
+ };
+ 
+ struct ChromeColor {
+diff --git a/ui/webui/resources/cr_components/theme_color_picker/theme_color_picker.ts b/ui/webui/resources/cr_components/theme_color_picker/theme_color_picker.ts
+index d628247..a1c3b05 100644
+--- a/ui/webui/resources/cr_components/theme_color_picker/theme_color_picker.ts
++++ b/ui/webui/resources/cr_components/theme_color_picker/theme_color_picker.ts
+@@ -17,7 +17,7 @@ import type {BrowserColorVariant} from '//resources/mojo/ui/base/mojom/themes.mo
+ 
+ import {EMPTY_COLOR} from './color_utils.js';
+ import type {Color, SelectedColor} from './color_utils.js';
+-import {ColorType, DARK_BASELINE_BLUE_COLOR, DARK_BASELINE_GREY_COLOR, LIGHT_BASELINE_BLUE_COLOR, LIGHT_BASELINE_GREY_COLOR} from './color_utils.js';
++import {ColorType, DARK_BASELINE_GREY_COLOR, DARK_ZELIUM_COLOR, LIGHT_BASELINE_GREY_COLOR, LIGHT_ZELIUM_COLOR} from './color_utils.js';
+ import type {ThemeColorElement} from './theme_color.js';
+ import {getCss} from './theme_color_picker.css.js';
+ import {getHtml} from './theme_color_picker.html.js';
+@@ -134,16 +134,17 @@ export class ThemeColorPickerElement extends ThemeColorPickerElementBase {
+     }
+   }
+ 
++  // zelium: the default colour is Helium's grey theme as it was, and the grey
++  // one zelium's own theme over it (docs/themes.md).
+   private computeDefaultColor_(): Color {
+     assert(this.theme_);
+-      return this.theme_.isDarkMode ? DARK_BASELINE_BLUE_COLOR :
+-                                      LIGHT_BASELINE_BLUE_COLOR;
++    return this.theme_.isDarkMode ? DARK_BASELINE_GREY_COLOR :
++                                    LIGHT_BASELINE_GREY_COLOR;
+   }
+ 
+   private computeGreyDefaultColor_(): Color {
+     assert(this.theme_);
+-    return this.theme_.isDarkMode ? DARK_BASELINE_GREY_COLOR :
+-                                    LIGHT_BASELINE_GREY_COLOR;
++    return this.theme_.isDarkMode ? DARK_ZELIUM_COLOR : LIGHT_ZELIUM_COLOR;
+   }
+ 
+   private computeSelectedColor_(): SelectedColor {
+@@ -153,6 +154,11 @@ export class ThemeColorPickerElement extends ThemeColorPickerElementBase {
+     if (this.theme_.followDeviceTheme) {
+       return {type: ColorType.CUSTOM};
+     }
++    // zelium: a desktop theme has no colour of its own here, and is neither
++    // of zelium's chips, the default one (Helium) in particular.
++    if (this.theme_.isSystemTheme) {
++      return {type: ColorType.NONE};
++    }
+     if (this.theme_.isGreyBaseline) {
+       return {type: ColorType.GREY};
+     }

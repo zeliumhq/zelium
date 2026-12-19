@@ -1,0 +1,35 @@
+diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
+index 9b863a7..8d7bb4a 100644
+--- a/chrome/browser/chrome_content_browser_client.cc
++++ b/chrome/browser/chrome_content_browser_client.cc
+@@ -1745,8 +1745,14 @@ void ChromeContentBrowserClient::RegisterProfilePrefs(
+                                 true);
+   registry->RegisterBooleanPref(prefs::kSharedWorkerExtendedLifetimeEnabled,
+                                 true);
++  // zelium: a page keeps its WebSockets when it is frozen. Helium freezes
++  // background tabs (InfiniteTabsFreezing), and with this pref on, every freeze
++  // closed the page's WebSockets as if it had gone into the back/forward cache.
++  // Off, a page with an open WebSocket is kept out of that cache instead, as
++  // it was before Chrome let such pages in. The policy of the same name still
++  // sets it.
+   registry->RegisterBooleanPref(
+-      policy::policy_prefs::kBackForwardCacheForWebSocketsAllowed, true);
++      policy::policy_prefs::kBackForwardCacheForWebSocketsAllowed, false);
+   registry->RegisterBooleanPref(
+       prefs::kServiceWorkerToControlSrcdocIframeEnabled, true);
+   registry->RegisterBooleanPref(policy::policy_prefs::kBuiltInAIAPIsEnabled,
+diff --git a/chrome/browser/chrome_content_browser_client_unittest.cc b/chrome/browser/chrome_content_browser_client_unittest.cc
+index 1c77cc2..dee97a0 100644
+--- a/chrome/browser/chrome_content_browser_client_unittest.cc
++++ b/chrome/browser/chrome_content_browser_client_unittest.cc
+@@ -1930,8 +1930,9 @@ TEST_F(ChromeContentBrowserClientSwitchTest, LegacyTechReportEnabled) {
+ 
+ TEST_F(ChromeContentBrowserClientSwitchTest,
+        AllowBackForwardCacheForWebSocketsDefault) {
++  // zelium: the pref is off by default (docs/frozen-websockets.md).
+   base::CommandLine result = FetchCommandLineSwitchesForRendererProcess();
+-  EXPECT_FALSE(result.HasSwitch(
++  EXPECT_TRUE(result.HasSwitch(
+       blink::switches::kDisableBackForwardCacheForWebSockets));
+ }
+ 

@@ -1,0 +1,272 @@
+/* Copyright 2026 The zelium Authors
+ * You can use, redistribute, and/or modify this source code under
+ * the terms of the GPL-3.0 license that can be found in the LICENSE file. */
+
+/* #css_wrapper_metadata_start
+ * #type=style-lit
+ * #import=./detail_view.css.js
+ * #include=detail-view
+ * #css_wrapper_metadata_end */
+
+/* zelium's details of an extension (docs/webui-design.md, Extensions). These
+ * rules follow detail_view.css and replace single declarations of its rules.
+ * The header holds what Chromium gave a row each: the switch ends the name's
+ * line and the description stands under the name without a heading. The
+ * version, the size and the source share one row below it, and the rows of
+ * settings follow on the card's 12 px rail. */
+
+/* The back button and the icon are 28 px squares 8 px from the card's top and
+ * start, the name beside them on their line and the description under the
+ * name, and the switch at the end of the line on the rail where the switches
+ * of the rows below end. The description reaches under the switch. */
+#header {
+  display: grid;
+  grid-template-areas:
+      'back icon name controls'
+      '. . description description';
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  height: auto;
+}
+
+#closeButton {
+  grid-area: back;
+}
+
+/* As large as the back button, 8 px after it and 12 px before the name, as a
+ * settings subpage's title icon stands. */
+#icon {
+  grid-area: icon;
+  height: 28px;
+  margin-inline-end: 12px;
+  margin-inline-start: 8px;
+  width: 28px;
+}
+
+#name {
+  font-size: 15px;
+  font-weight: 600;
+  grid-area: name;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+/* Muted under the name, its line 12 px over the card's hairline with the
+ * header's own 8 px, and ending on the rail. */
+#description {
+  color: var(--cr-secondary-text-color);
+  grid-area: description;
+  line-height: 20px;
+  margin-inline-end: 4px;
+  margin-top: -2px;
+  padding-bottom: 4px;
+  text-wrap: pretty;
+  user-select: text;
+}
+
+/* The buttons of Developer mode, the policy marks and the switch, 8 px apart,
+ * the last ending on the rail. */
+#header-controls {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  grid-area: controls;
+  margin-inline-end: 4px;
+  margin-inline-start: 12px;
+}
+
+/* "On" or "Off" in words only where no switch says it: a crashed extension
+ * shows Reload in its place, a blocked one nothing. */
+#enable-state {
+  color: var(--cr-secondary-text-color);
+  font-weight: 500;
+}
+
+#enable-state.enabled-text {
+  color: var(--cr-primary-text-color);
+}
+
+/* The version, the size, the source, and the ID in Developer mode, as a muted
+ * label over its value, side by side in one row on the rail. A cell that does
+ * not fit wraps to a line of its own rather than squeezing the others. */
+#details {
+  padding: var(--cr-section-vertical-padding) var(--cr-section-padding);
+}
+
+#details dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+  margin: 0;
+}
+
+#details dl > div {
+  min-width: 0;
+}
+
+#details dt {
+  color: var(--cr-secondary-text-color);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+#details dd {
+  font-variant-numeric: tabular-nums;
+  line-height: 20px;
+  margin: 0;
+  user-select: text;
+}
+
+/* As tall while the size loads as once it is there. */
+#size {
+  min-height: 20px;
+}
+
+/* The ID is data, set in the monospace face a size down so it reads as tall
+ * as the values beside it; a narrow window breaks it instead of letting it
+ * run out of the card. */
+#extension-id {
+  font-family: var(--zl-font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+#load-path {
+  color: var(--cr-secondary-text-color);
+  line-height: 20px;
+  margin-top: 8px;
+  user-select: text;
+}
+
+/* The lists (the permissions and their details, the inspectable views, the
+ * dependent extensions) put a muted dot on the rail, centered on the first
+ * line, and the text 12 px after it, the items 2 px apart. Chromium's disc
+ * stood 5 px past the rail and the text 20 px past it. */
+ul {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  list-style: none;
+  padding-inline-start: 0;
+}
+
+li {
+  padding-inline-start: 12px;
+  position: relative;
+}
+
+li::before {
+  background-color: var(--zl-faint);
+  border-radius: 50%;
+  content: '';
+  height: 4px;
+  inset-inline-start: 0;
+  position: absolute;
+  top: 8px;
+  width: 4px;
+}
+
+li > ul {
+  margin-top: 2px;
+}
+
+/* Site access with a select is one row of settings, as Allow in Incognito
+ * is: the section's title and the prompt under it at the start, the select
+ * at the end on the rail, centered on the two lines, and the sites of "On
+ * specific sites" under them as rows of the card. The element's wrappers give
+ * their children to this grid (zelium_runtime_host_permissions.css). Chromium
+ * put the select on a line of its own 12 px under the title, its end on the
+ * card's edge. */
+.section:has(> .section-content >
+    extensions-runtime-host-permissions:not([enable-enhanced-site-controls])) {
+  align-items: center;
+  column-gap: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.section:has(> .section-content >
+    extensions-runtime-host-permissions:not([enable-enhanced-site-controls]))
+    > .section-content,
+extensions-runtime-host-permissions:not([enable-enhanced-site-controls]) {
+  display: contents;
+}
+
+/* Site access with switches: the list reaches over the section's padding, so
+ * its switches are rows of the card from edge to edge, the last closing the
+ * section (zelium_host_permissions_toggle_list.css). */
+extensions-host-permissions-toggle-list:not([enable-enhanced-site-controls]) {
+  display: block;
+  margin: 0 calc(-1 * var(--cr-section-padding))
+      calc(-1 * var(--cr-section-vertical-padding));
+}
+
+/* A warning is a row of the card: its icon on the rail beside the first line,
+ * the text 8 px after it and a button ending on the rail. The text has 12 px
+ * above and below it, and a button 28 px tall 8 px from a one-line row's
+ * edges. Chromium's 44 px rows left a warning of two lines 2 px above and
+ * below. A warning's button is the primary one, as Reload of a crashed
+ * extension in the header is; Chromium's rule that made it blue text is gone
+ * from detail_view.css. */
+.warning,
+#allowlist-warning {
+  align-items: flex-start;
+  min-height: 20px;
+  padding-block: var(--cr-section-vertical-padding);
+}
+
+.warning-icon {
+  height: 16px;
+  margin-block: 2px;
+  width: 16px;
+}
+
+.warning cr-button {
+  margin-block: -4px;
+  margin-inline-start: 12px;
+}
+
+/* The banners of the safety check and of the end of MV2 stand on the muted
+ * surface and keep the rail: the icon on it beside the title, the text 12 px
+ * after the icon, the buttons 8 px apart with the last ending on the rail.
+ * Chromium kept 15 px from the card's edges, the icon's glyph 21 px, and left
+ * a 2 px strip of the card over the banner. */
+.message-container {
+  background-color: var(--zl-muted);
+  margin-top: 0;
+  padding: var(--cr-section-vertical-padding) var(--cr-section-padding);
+}
+
+.message-container cr-icon {
+  margin-top: 2px;
+  padding: 0;
+}
+
+.message-text {
+  margin-inline-start: 12px;
+}
+
+.keep-button {
+  margin-inline: 12px 8px;
+}
+
+/* Values can be copied, and the page is an app that keeps the arrow over its
+ * buttons. */
+.section-content {
+  user-select: text;
+}
+
+.actionable {
+  cursor: default;
+}
+
+/* A row's external-link mark and arrow end on the rail, where the switches
+ * end, as in settings (zelium_cards.ts): the button's own -8 px margin puts
+ * the end of its 16 px glyph's box on the rail, and the glyph stands 1.4 px
+ * (external-link) and 5.4 px (chevron-right) inside the box. */
+cr-link-row::part(icon) {
+  margin-inline-end: -13px;
+}
+
+cr-link-row[external]::part(icon) {
+  margin-inline-end: -9px;
+}

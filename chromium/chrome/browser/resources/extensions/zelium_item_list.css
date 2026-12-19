@@ -1,0 +1,33 @@
+/* Copyright 2026 The zelium Authors
+ * You can use, redistribute, and/or modify this source code under
+ * the terms of the GPL-3.0 license that can be found in the LICENSE file. */
+
+/* #css_wrapper_metadata_start
+ * #type=style-lit
+ * #import=./item_list.css.js
+ * #include=item-list
+ * #css_wrapper_metadata_end */
+
+/* zelium's look of the list of extensions. These rules follow item_list.css
+ * and replace single declarations of its rules. */
+#content-wrapper {
+  padding: 24px 32px 64px;
+}
+
+.empty-list-message {
+  color: var(--zl-muted-foreground);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+/* The name over the cards is the page's heading, as in settings. */
+.section-header {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 28px;
+  margin-bottom: 14px;
+  margin-top: 0;
+  padding-bottom: 0;
+  padding-top: 0;
+}

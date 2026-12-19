@@ -1,0 +1,32 @@
+/* Copyright 2026 The zelium Authors
+ * You can use, redistribute, and/or modify this source code under
+ * the terms of the GPL-3.0 license that can be found in the LICENSE file. */
+
+/* #css_wrapper_metadata_start
+ * #type=style-lit
+ * #import=./app.css.js
+ * #include=app
+ * #css_wrapper_metadata_end */
+
+/* The page has no sidebar. Chromium's stays in the page and never shows. */
+#contentSideBar {
+  display: none;
+}
+
+/* A scrollbar takes its room only while the list scrolls. The list's empty
+ * state is placed against this container. */
+:host-context([zelium-ui]) #tabsScrollContainer {
+  position: relative;
+  scrollbar-gutter: auto;
+}
+
+/* The note of a managed browser is a quiet line over the list's card,
+ * level with the text in its rows. */
+:host-context([zelium-ui]) managed-footnote {
+  border: none;
+  font-size: 12px;
+  justify-content: flex-start;
+  line-height: 20px;
+  padding: 16px calc(var(--history-column-gutter) + 1px +
+      var(--history-row-padding)) 0;
+}

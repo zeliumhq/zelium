@@ -1,0 +1,387 @@
+/* Copyright 2026 The zelium Authors
+ * You can use, redistribute, and/or modify this source code under
+ * the terms of the GPL-3.0 license that can be found in the LICENSE file. */
+
+/* #css_wrapper_metadata_start
+ * #type=vars-lit
+ * #scheme=relative
+ * #css_wrapper_metadata_end */
+
+/* zelium's design tokens, a neutral palette in
+ * Linear's density, the look of design/webui.html. cr_elements read the --zl-*
+ * tokens directly, so every WebUI gets the same controls. A page that sets the
+ * zelium-ui attribute on its <html> also maps Chromium's --cr-* and --color-*
+ * variables onto the tokens, which turns the page's own styles and the
+ * browser's color pipeline into the same palette. cr_shared_vars.css imports
+ * this file, so its sheet comes first. The page mappings outrank
+ * cr_shared_vars' html rules and colors.css' html:not(#z) by specificity, not
+ * by order. */
+
+@font-face {
+  font-display: swap;
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 100 900;
+  src: url(//resources/inter/inter-variable.woff2) format('woff2');
+}
+
+html {
+  /* The corners of 6 px or more are squircles, CSS's superellipse(1.55) as
+   * the browser's own surfaces draw them (views::SquircleRect), each 60%
+   * larger than its circle was. Settings > Appearance > "Corner shape" makes
+   * them round, through colors.css' html:not(#z), which outranks this rule.
+   * A rule with such a radius adds corner-shape: var(--zl-corner-shape); a
+   * pill, a circle and a smaller radius stay round. See docs/squircles.md. */
+  --zl-corner-shape: superellipse(1.55);
+  --zl-corner-scale: 1.6;
+  --zl-radius-sm: 4px;
+  --zl-radius-md: calc(6px * var(--zl-corner-scale));
+  --zl-radius-lg: calc(10px * var(--zl-corner-scale));
+  --zl-radius-xl: calc(12px * var(--zl-corner-scale));
+  /* A row is one line of text (20 px) with 12 px above and below it, the
+   * same 12 px a card keeps at its sides (--cr-section-padding in settings),
+   * and a control in it has 8 px above and below. */
+  --zl-control-height: 28px;
+  --zl-control-height-sm: 26px;
+  --zl-row-height: 44px;
+  /* How far a row's hover fill reaches past the row on each side. Rows sit
+   * in cards, so their fill stays inside. */
+  --zl-row-bleed: 0px;
+
+  --zl-background: #f7f7f7;
+  --zl-foreground: #171717;
+  --zl-card: #fff;
+  --zl-card-foreground: var(--zl-foreground);
+  --zl-popover: #fff;
+  --zl-popover-foreground: var(--zl-foreground);
+  --zl-primary: #171717;
+  --zl-primary-foreground: #fafafa;
+  --zl-secondary: #f4f4f4;
+  --zl-secondary-foreground: var(--zl-foreground);
+  --zl-muted: #f4f4f4;
+  --zl-muted-foreground: #6b6b6b;
+  --zl-faint: #9a9a9a;
+  --zl-accent: rgb(0 0 0 / 5%);
+  --zl-accent-foreground: var(--zl-foreground);
+  --zl-hover: rgb(0 0 0 / 3.5%);
+  --zl-destructive: #dc2626;
+  --zl-border: #e5e5e5;
+  /* The edge of a card that holds a group of rows, and the hairline between
+   * the rows inside it. */
+  --zl-card-border: #e3e3e3;
+  --zl-row-border: #efefef;
+  --zl-input: #e2e2e2;
+  --zl-ring: rgb(0 0 0 / 14%);
+  --zl-selection: color-mix(in oklab, #5e6ad2 8%, transparent);
+  --zl-sidebar: #efefef;
+  --zl-sidebar-foreground: var(--zl-foreground);
+  --zl-sidebar-muted-foreground: var(--zl-muted-foreground);
+  --zl-sidebar-accent: rgb(0 0 0 / 6%);
+  --zl-sidebar-accent-foreground: var(--zl-foreground);
+  --zl-sidebar-border: #e2e2e2;
+  --zl-sidebar-ring: var(--zl-ring);
+
+  --zl-control-background: var(--zl-card);
+  --zl-control-background-hover: var(--zl-muted);
+  --zl-outline-background: var(--zl-card);
+  --zl-outline-background-hover: var(--zl-muted);
+  --zl-outline-border: var(--zl-input);
+  --zl-switch-track-off: #e3e3e3;
+  --zl-switch-thumb-off: #fff;
+  --zl-switch-thumb-on: #fff;
+  --zl-ghost-hover: var(--zl-hover);
+  --zl-overlay: rgb(0 0 0 / 40%);
+
+  --zl-font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --zl-font-mono: ui-monospace, monospace;
+
+  --zl-shadow-xs: 0 1px 2px rgb(0 0 0 / 4%);
+  --zl-shadow-sm: 0 1px 2px rgb(0 0 0 / 4%);
+  --zl-shadow-md: 0 4px 16px rgb(0 0 0 / 8%), 0 0 0 1px rgb(0 0 0 / 4%);
+  --zl-shadow-lg: 0 16px 48px rgb(0 0 0 / 16%), 0 0 0 1px rgb(0 0 0 / 6%);
+
+  /* The focus ring of a control and its outline form. Both clear while
+   * the last input came from the pointer (zelium_pointer_focus.ts), so a
+   * control the page focuses after a click shows no ring. */
+  --zl-focus-ring: 0 0 0 3px var(--zl-ring);
+  --zl-focus-outline: var(--zl-ring);
+  /* The ring of a text field, which shows whatever moved the focus there. */
+  --zl-input-focus-ring: 0 0 0 3px var(--zl-ring);
+  /* The mark behind which a description waits, for a mask: a disc with the
+   * "i" cut out of it. lucide's outlined info icon was a ring 1 px wide at
+   * the mark's 14 px, which a zoom under 100 % left under a device pixel at a
+   * fraction of one, thicker on one side than on the other; a filled disc
+   * stays round. */
+  --zl-icon-info: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath fill-rule=%22evenodd%22 d=%22M12 2a10 10 0 1 1 0 20a10 10 0 1 1 0-20zM10.9 10.5h2.2v7h-2.2zM12 6a1.4 1.4 0 1 1 0 2.8a1.4 1.4 0 1 1 0-2.8z%22/%3E%3C/svg%3E');
+  --zl-focus-ring-destructive: 0 0 0 3px
+      color-mix(in oklab, var(--zl-destructive) 20%, transparent);
+  /* lucide's icons for masks, as cr_icons_lit.css draws its .icon-* classes. */
+  --zl-icon-arrow-left: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.75%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22m12 19-7-7 7-7M19 12H5%22/%3E%3C/svg%3E');
+  --zl-icon-arrow-right: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.75%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M5 12h14m-7-7 7 7-7 7%22/%3E%3C/svg%3E');
+  --zl-icon-arrow-up: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.75%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22m5 12 7-7 7 7M12 19V5%22/%3E%3C/svg%3E');
+  --zl-icon-chevron-down: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.75%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22m6 9 6 6 6-6%22/%3E%3C/svg%3E');
+  --zl-icon-chevron-up: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.75%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22m18 15-6-6-6 6%22/%3E%3C/svg%3E');
+  --zl-icon-chevron-right: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.75%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22m9 18 6-6-6-6%22/%3E%3C/svg%3E');
+  --zl-icon-circle-x: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.75%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%2210%22/%3E%3Cpath d=%22m15 9-6 6m0-6 6 6%22/%3E%3C/svg%3E');
+  --zl-icon-copy: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.75%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Crect width=%2214%22 height=%2214%22 x=%228%22 y=%228%22 rx=%222%22/%3E%3Cpath d=%22M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2%22/%3E%3C/svg%3E');
+  --zl-icon-ellipsis-vertical: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.75%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%221%22/%3E%3Ccircle cx=%2212%22 cy=%225%22 r=%221%22/%3E%3Ccircle cx=%2212%22 cy=%2219%22 r=%221%22/%3E%3C/svg%3E');
+  --zl-icon-external-link: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.75%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6%22/%3E%3C/svg%3E');
+  --zl-icon-eye: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.75%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0%22/%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%223%22/%3E%3C/svg%3E');
+  --zl-icon-eye-off: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.75%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M10.73 5.08A10.43 10.43 0 0 1 12 5c4.7 0 8.6 2.98 9.94 6.65a1 1 0 0 1 0 .7 10.75 10.75 0 0 1-1.44 2.49M14.08 14.16a3 3 0 0 1-4.24-4.24M17.48 17.5a10.75 10.75 0 0 1-15.42-5.15 1 1 0 0 1 0-.7 10.75 10.75 0 0 1 4.45-5.14M2 2l20 20%22/%3E%3C/svg%3E');
+  --zl-icon-file: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.75%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7ZM14 2v4a2 2 0 0 0 2 2h4%22/%3E%3C/svg%3E');
+  --zl-icon-folder-open: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.75%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2%22/%3E%3C/svg%3E');
+  --zl-icon-pencil: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.75%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z%22/%3E%3C/svg%3E');
+  --zl-icon-rotate-cw: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.75%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8M21 3v5h-5%22/%3E%3C/svg%3E');
+  --zl-icon-search: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.75%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Ccircle cx=%2211%22 cy=%2211%22 r=%228%22/%3E%3Cpath d=%22m21 21-4.3-4.3%22/%3E%3C/svg%3E');
+  --zl-icon-settings: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.75%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z%22/%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%223%22/%3E%3C/svg%3E');
+  --zl-icon-trash: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.75%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2%22/%3E%3C/svg%3E');
+  --zl-icon-x: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%221.75%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M18 6 6 18M6 6l12 12%22/%3E%3C/svg%3E');
+  /* The chevron of a native <select> (md_select_lit.css). */
+  --zl-select-arrow: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2216%22 height=%2216%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23737373%22 stroke-opacity=%22.5%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22m6 9 6 6 6-6%22/%3E%3C/svg%3E');
+}
+
+/* Dark is Zen's default dark theme (docs/tab-rows.md): the sidebar is the
+ * surface of the browser's own sidebar, #1b1b1b, so the settings sidebar
+ * reads as part of it. The page is a shade deeper and the cards a shade
+ * lighter, so a group stands up from the page. */
+@media (prefers-color-scheme: dark) {
+  html {
+    --zl-background: #161616;
+    --zl-foreground: #e6e6e6;
+    --zl-card: #1e1e1e;
+    --zl-popover: #222;
+    --zl-primary: #e6e6e6;
+    --zl-primary-foreground: #161616;
+    --zl-secondary: #262626;
+    --zl-muted: #242424;
+    --zl-muted-foreground: #9c9c9c;
+    --zl-faint: #6c6c6c;
+    --zl-accent: rgb(255 255 255 / 7%);
+    --zl-hover: rgb(255 255 255 / 4%);
+    --zl-destructive: #e5484d;
+    --zl-border: #2a2a2a;
+    --zl-card-border: #2c2c2c;
+    --zl-row-border: #272727;
+    --zl-input: #343434;
+    --zl-ring: rgb(255 255 255 / 20%);
+    --zl-sidebar: #1b1b1b;
+    --zl-sidebar-accent: rgb(255 255 255 / 9%);
+    --zl-sidebar-border: #262626;
+
+    --zl-switch-track-off: #3a3a3a;
+    --zl-switch-thumb-off: var(--zl-foreground);
+    --zl-switch-thumb-on: var(--zl-primary-foreground);
+    --zl-overlay: rgb(0 0 0 / 60%);
+    --zl-select-arrow: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2216%22 height=%2216%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23a1a1a1%22 stroke-opacity=%22.5%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22m6 9 6 6 6-6%22/%3E%3C/svg%3E');
+
+    --zl-shadow-xs: none;
+    --zl-shadow-sm: none;
+    --zl-shadow-md: 0 4px 16px rgb(0 0 0 / 50%), 0 0 0 1px rgb(255 255 255 / 6%);
+    --zl-shadow-lg: 0 16px 48px rgb(0 0 0 / 60%), 0 0 0 1px rgb(255 255 255 / 7%);
+  }
+}
+
+/* The last input came from the pointer (zelium_pointer_focus.ts). */
+html[zelium-pointer] {
+  --zl-focus-ring: 0 0 transparent;
+  --zl-focus-ring-destructive: 0 0 transparent;
+  --zl-focus-outline: transparent;
+}
+
+/* Pages that use zelium's design throughout. colors.css declares the
+ * browser's colors on html:not(#z), so the mapping needs the same id-level
+ * specificity to win over it. */
+html[zelium-ui]:not(#z) {
+  background: var(--zl-background);
+  color: var(--zl-foreground);
+  color-scheme: light dark;
+
+  /* Chromium's shared variables. */
+  --cr-primary-text-color: var(--zl-foreground);
+  --cr-secondary-text-color: var(--zl-muted-foreground);
+  --cr-title-text-color: var(--zl-foreground);
+  --cr-link-color: var(--zl-foreground);
+  --cr-card-background-color: var(--zl-card);
+  --cr-card-border-radius: var(--zl-radius-lg);
+  --cr-card-shadow: var(--zl-shadow-sm);
+  --cr-separator-color: var(--zl-border);
+  --cr-separator-line: 1px solid transparent;
+  --cr-hairline: 1px solid var(--zl-border);
+  --cr-scrollable-border-color: var(--zl-border);
+  --cr-hover-background-color: var(--zl-hover);
+  --cr-hover-on-subtle-background-color: var(--zl-ghost-hover);
+  --cr-hover-on-prominent-background-color: transparent;
+  --cr-active-background-color: var(--zl-accent);
+  --cr-active-neutral-on-subtle-background-color: var(--zl-accent);
+  --cr-active-on-primary-background-color: transparent;
+  --cr-focus-outline-color: var(--zl-focus-outline);
+  --cr-focus-outline-inverse-color: var(--zl-focus-outline);
+  --cr-focused-item-color: var(--zl-accent);
+  --cr-checked-color: var(--zl-primary);
+  --cr-menu-background-color: var(--zl-popover);
+  --cr-menu-background-focus-color: var(--zl-accent);
+  --cr-menu-background-sheen: transparent;
+  --cr-menu-shadow: var(--zl-shadow-md);
+  --cr-form-field-label-color: var(--zl-foreground);
+  --cr-iph-anchor-highlight-color:
+      color-mix(in oklab, var(--zl-ring) 20%, transparent);
+  --cr-shadow-color: rgb(0 0 0);
+  --cr-fallback-color-primary: var(--zl-primary);
+  --cr-fallback-color-on-primary: var(--zl-primary-foreground);
+  --cr-fallback-color-error: var(--zl-destructive);
+  --cr-fallback-color-surface: var(--zl-background);
+  --cr-fallback-color-on-surface: var(--zl-foreground);
+  --cr-fallback-color-on-surface-subtle: var(--zl-muted-foreground);
+  --cr-fallback-color-on-surface-variant: var(--zl-muted-foreground);
+  --cr-fallback-color-neutral-outline: var(--zl-input);
+  --cr-fallback-color-tonal-outline: var(--zl-input);
+  --cr-fallback-color-divider: var(--zl-border);
+  --cr-fallback-color-disabled-foreground:
+      color-mix(in oklab, var(--zl-foreground) 50%, transparent);
+  --cr-fallback-color-disabled-background: var(--zl-muted);
+  --cr-section-padding: 0px;
+  --cr-section-vertical-padding: 12px;
+  --cr-section-min-height: var(--zl-row-height);
+  --cr-section-two-line-min-height: var(--zl-row-height);
+  --cr-section-indent-width: 32px;
+  --cr-button-height: var(--zl-control-height);
+  --cr-centered-card-max-width: 640px;
+  --cr-centered-card-width-percentage: 1;
+  --cr-icon-size: 16px;
+  --cr-icon-color: var(--zl-muted-foreground);
+  --iron-icon-fill-color: currentColor;
+  --md-background-color: var(--zl-background);
+
+  /* The browser's color pipeline (chrome://theme/colors.css). */
+  --color-primary-foreground: var(--zl-foreground);
+  --color-secondary-foreground: var(--zl-muted-foreground);
+  --color-link-foreground-default: var(--zl-foreground);
+  --color-sys-primary: var(--zl-primary);
+  --color-sys-on-primary: var(--zl-primary-foreground);
+  --color-sys-primary-container: var(--zl-secondary);
+  --color-sys-on-primary-container: var(--zl-secondary-foreground);
+  --color-sys-secondary: var(--zl-muted-foreground);
+  --color-sys-secondary-container: var(--zl-secondary);
+  --color-sys-on-secondary-container: var(--zl-secondary-foreground);
+  --color-sys-tonal-container: var(--zl-secondary);
+  --color-sys-on-tonal-container: var(--zl-secondary-foreground);
+  --color-sys-surface: var(--zl-background);
+  --color-sys-surface1: var(--zl-card);
+  --color-sys-surface2: var(--zl-card);
+  --color-sys-surface-container: var(--zl-muted);
+  --color-sys-on-surface: var(--zl-foreground);
+  --color-sys-on-surface-variant: var(--zl-muted-foreground);
+  --color-sys-light-on-surface-variant: var(--zl-muted-foreground);
+  --color-sys-on-surface-subtle: var(--zl-muted-foreground);
+  --color-sys-divider: var(--zl-border);
+  --color-sys-error: var(--zl-destructive);
+  --color-sys-shadow: rgb(0 0 0);
+  --color-sys-state-hover: var(--zl-ghost-hover);
+  --color-sys-state-hover-on-subtle: var(--zl-ghost-hover);
+  --color-sys-state-hover-on-prominent: transparent;
+  --color-sys-state-pressed: var(--zl-accent);
+  --color-sys-state-ripple-primary: transparent;
+  --color-sys-state-ripple-neutral-on-subtle: transparent;
+  --color-sys-state-focus-ring: var(--zl-ring);
+  --color-sys-state-focus-ring-inverse: var(--zl-ring);
+  --color-webui-page-background: var(--zl-background);
+  --color-webui-card-background: var(--zl-card);
+  --color-webui-dialog-background: var(--zl-background);
+  --color-webui-dialog-container-background: var(--zl-card);
+  --color-badge-background: var(--zl-secondary);
+  --color-menu-background: var(--zl-popover);
+  --color-menu-item-foreground: var(--zl-popover-foreground);
+  --color-menu-item-foreground-disabled:
+      color-mix(in oklab, var(--zl-popover-foreground) 50%, transparent);
+  --color-menu-separator: var(--zl-border);
+  --color-toast-background: var(--zl-popover);
+  --color-toast-foreground: var(--zl-popover-foreground);
+  --color-toast-button: var(--zl-foreground);
+  --color-chip-border: var(--zl-border);
+  --color-chip-foreground: var(--zl-foreground);
+  --color-chip-icon: var(--zl-foreground);
+  --color-chip-background-selected: var(--zl-secondary);
+  --color-chip-foreground-selected: var(--zl-secondary-foreground);
+  --color-chip-icon-selected: var(--zl-secondary-foreground);
+  --color-suggestion-chip-border: var(--zl-border);
+  --color-suggestion-chip-icon: var(--zl-foreground);
+  --color-tab-nav-item-selected: var(--zl-foreground);
+  --color-nav-menu-item: var(--zl-sidebar-foreground);
+  --color-nav-menu-item-selected: var(--zl-sidebar-accent-foreground);
+  --color-nav-menu-item-background-hover: var(--zl-sidebar-accent);
+  --color-nav-menu-item-background-selected: var(--zl-sidebar-accent);
+  --color-focusable-border-unfocused: var(--zl-input);
+  --color-segmented-button-border: var(--zl-border);
+  --color-segmented-button-checked: var(--zl-background);
+  --color-segmented-button-foreground-checked: var(--zl-foreground);
+  --color-segmented-button-foreground-unchecked:
+      color-mix(in oklab, var(--zl-foreground) 60%, transparent);
+  --color-segmented-button-hover: transparent;
+  --color-segmented-button-ripple: transparent;
+  --color-list-item-folder-icon-background: var(--zl-muted);
+  --color-list-item-folder-icon-foreground: var(--zl-muted-foreground);
+  --color-list-item-url-favicon-background: var(--zl-muted);
+  --color-loading-gradient-start: var(--zl-muted);
+  --color-loading-gradient-middle: var(--zl-accent);
+  --color-loading-gradient-end: var(--zl-muted);
+  --color-side-panel-card-background: var(--zl-card);
+  --color-side-panel-textfield-border: var(--zl-input);
+  --color-feature-promo-bubble-background: var(--zl-primary);
+  --color-feature-promo-bubble-foreground: var(--zl-primary-foreground);
+  --color-settings-webui-page-background: var(--zl-background);
+  --color-settings-section-background: var(--zl-card);
+  --color-settings-title-text: var(--zl-foreground);
+  --color-settings-row-background-hovered: var(--zl-hover);
+  --color-settings-row-background-active: var(--zl-accent);
+  --color-settings-radio-card-selected: var(--zl-accent);
+  --color-settings-info-card-background: var(--zl-muted);
+  --color-settings-columned-section-background: var(--zl-card);
+  --color-settings-columned-section-description-header:
+      var(--zl-muted-foreground);
+  --color-settings-nav-menu-item-background: var(--zl-sidebar-accent);
+  --color-settings-nav-menu-item-foreground: var(--zl-sidebar-foreground);
+  --color-settings-nav-menu-item-foreground-selected:
+      var(--zl-sidebar-accent-foreground);
+  --color-settings-nav-menu-item-icon: var(--zl-sidebar-foreground);
+  --color-history-page-card-background: var(--zl-card);
+  --color-history-page-menu-background: var(--zl-popover);
+  --color-history-page-search-field-background: var(--zl-control-background);
+  --color-history-page-selection-toolbar-background: var(--zl-primary);
+  --color-history-page-separator: var(--zl-border);
+  --color-history-page-text: var(--zl-foreground);
+  --color-history-page-bookmark-star: var(--zl-muted-foreground);
+  --color-download-manager-item-background: var(--zl-card);
+  --color-download-manager-item-background-inactive: var(--zl-card);
+  --color-download-manager-item-inactive: var(--zl-muted-foreground);
+  --color-download-manager-item-error: var(--zl-destructive);
+  --color-download-manager-progress: var(--zl-primary);
+  --color-toolbar-search-field-background: var(--zl-control-background);
+  --color-toolbar-search-field-background-hover: var(--zl-control-background);
+  --color-toolbar-search-field-foreground: var(--zl-foreground);
+  --color-toolbar-search-field-foreground-placeholder:
+      var(--zl-muted-foreground);
+  --color-toolbar-search-field-icon: var(--zl-muted-foreground);
+  --color-toolbar-search-field-text-color: var(--zl-foreground);
+  --color-textfield-foreground-icon: var(--zl-muted-foreground);
+  --color-textfield-foreground-label: var(--zl-foreground);
+  --color-textfield-foreground-placeholder: var(--zl-muted-foreground);
+  --color-slider-active: var(--zl-primary);
+  --color-slider-active-container: var(--zl-muted);
+  --color-slider-active-ripple: transparent;
+  --color-slider-active-text: var(--zl-primary-foreground);
+  --color-slider-disabled:
+      color-mix(in oklab, var(--zl-primary) 50%, transparent);
+  --color-slider-disabled-container: var(--zl-muted);
+}
+
+html[zelium-ui] body {
+  -webkit-font-smoothing: antialiased;
+  font-family: var(--zl-font-sans);
+  font-size: 13px;
+  letter-spacing: -0.003em;
+  line-height: 20px;
+}
+
+html[zelium-ui] button {
+  font-family: var(--zl-font-sans);
+}

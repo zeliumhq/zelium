@@ -1,0 +1,1366 @@
+diff --git a/chrome/browser/resources/bookmarks/list.css b/chrome/browser/resources/bookmarks/list.css
+--- a/chrome/browser/resources/bookmarks/list.css
++++ b/chrome/browser/resources/bookmarks/list.css
+@@ -22,6 +22,7 @@
+ .card {
+   background-color: var(--cr-card-background-color);
+   border-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: var(--cr-card-shadow);
+   margin: 0 auto;
+   min-width: 300px;
+diff --git a/chrome/browser/resources/downloads/item.css b/chrome/browser/resources/downloads/item.css
+--- a/chrome/browser/resources/downloads/item.css
++++ b/chrome/browser/resources/downloads/item.css
+@@ -102,6 +102,7 @@ cr-button {
+ 
+ #content {
+   border-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   margin: 6px auto;
+   min-height: 75px;
+   width: var(--downloads-card-width);
+diff --git a/chrome/browser/resources/extensions/item.css b/chrome/browser/resources/extensions/item.css
+--- a/chrome/browser/resources/extensions/item.css
++++ b/chrome/browser/resources/extensions/item.css
+@@ -64,6 +64,7 @@ cr-tooltip-icon {
+ #card {
+   background-color: var(--cr-card-background-color);
+   border-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: var(--cr-card-shadow);
+   display: flex;
+   flex-direction: column;
+diff --git a/chrome/browser/resources/extensions/keyboard_shortcuts.css b/chrome/browser/resources/extensions/keyboard_shortcuts.css
+--- a/chrome/browser/resources/extensions/keyboard_shortcuts.css
++++ b/chrome/browser/resources/extensions/keyboard_shortcuts.css
+@@ -19,6 +19,7 @@
+   /* zelium: a card as settings draws a group, with an edge and no shadow. */
+   border: 1px solid var(--zl-card-border);
+   border-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: none;
+   color: var(--cr-primary-text-color);
+   margin: 0 auto 16px auto;
+diff --git a/chrome/browser/resources/extensions/shared_style.css b/chrome/browser/resources/extensions/shared_style.css
+--- a/chrome/browser/resources/extensions/shared_style.css
++++ b/chrome/browser/resources/extensions/shared_style.css
+@@ -114,6 +114,7 @@ a[href] {
+ .panel-background {
+   background-color: var(--cr-card-background-color);
+   border-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: var(--cr-card-shadow);
+   padding: 0 var(--cr-section-padding);
+   container-type: inline-size;
+@@ -181,6 +182,7 @@ a[href] {
+ .page-content {
+   border: 1px solid var(--zl-card-border);
+   border-radius: var(--zl-radius-lg);
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: none;
+   margin: 24px auto 64px;
+   min-height: auto;
+diff --git a/chrome/browser/resources/extensions/site_permissions/site_permissions.css b/chrome/browser/resources/extensions/site_permissions/site_permissions.css
+--- a/chrome/browser/resources/extensions/site_permissions/site_permissions.css
++++ b/chrome/browser/resources/extensions/site_permissions/site_permissions.css
+@@ -24,6 +24,7 @@
+ #site-permissions-container {
+   background-color: var(--cr-card-background-color);
+   border-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: var(--cr-card-shadow);
+   color: var(--cr-primary-text-color);
+   margin: 0 auto;
+diff --git a/chrome/browser/resources/history/history_cross_device_signin_promo.css b/chrome/browser/resources/history/history_cross_device_signin_promo.css
+--- a/chrome/browser/resources/history/history_cross_device_signin_promo.css
++++ b/chrome/browser/resources/history/history_cross_device_signin_promo.css
+@@ -20,6 +20,7 @@
+   align-items: center;
+   background: var(--cr-card-background-color);
+   border-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: var(--cr-card-shadow);
+   box-sizing: border-box;
+   margin-block-start: 16px;
+diff --git a/chrome/browser/resources/history/history_filter_chips.css b/chrome/browser/resources/history/history_filter_chips.css
+--- a/chrome/browser/resources/history/history_filter_chips.css
++++ b/chrome/browser/resources/history/history_filter_chips.css
+@@ -50,6 +50,7 @@
+   --md-select-side-padding: 8px;
+   --md-select-width: auto;
+   border-radius: var(--cr-chip-border-radius, 8px);
++  corner-shape: var(--zl-corner-shape);
+   field-sizing: content;
+   font-size: var(--cr-chip-font-size, 12px);
+   font-weight: 500;
+diff --git a/chrome/browser/resources/history/history_item.css b/chrome/browser/resources/history/history_item.css
+--- a/chrome/browser/resources/history/history_item.css
++++ b/chrome/browser/resources/history/history_item.css
+@@ -48,6 +48,7 @@
+ 
+ :host([is-card-start][is-card-end]) #main-container {
+   border-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+ }
+ 
+ #date-accessed {
+@@ -102,6 +103,7 @@
+ <if expr="is_android">
+   border-start-end-radius: var(--cr-card-border-radius);
+   border-start-start-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+ </if>
+ }
+ 
+@@ -110,6 +112,7 @@
+ <if expr="is_android">
+   border-end-end-radius: var(--cr-card-border-radius);
+   border-end-start-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+ </if>
+ }
+ 
+@@ -458,14 +461,17 @@
+ 
+ :host([is-card-start]) #background {
+   border-radius: var(--cr-card-border-radius) var(--cr-card-border-radius) 0 0;
++  corner-shape: var(--zl-corner-shape);
+ }
+ 
+ :host([is-card-end]) #background {
+   border-radius: 0 0 var(--cr-card-border-radius) var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+ }
+ 
+ :host([is-card-start][is-card-end]) #background {
+   border-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+ }
+ 
+ #options {
+diff --git a/chrome/browser/resources/history/history_sync_promo.css b/chrome/browser/resources/history/history_sync_promo.css
+--- a/chrome/browser/resources/history/history_sync_promo.css
++++ b/chrome/browser/resources/history/history_sync_promo.css
+@@ -20,6 +20,7 @@
+   align-items: center;
+   background: var(--cr-card-background-color);
+   border-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: var(--cr-card-shadow);
+   box-sizing: border-box;
+   margin-block-start: 16px;
+diff --git a/chrome/browser/resources/history/synced_device_card.css b/chrome/browser/resources/history/synced_device_card.css
+--- a/chrome/browser/resources/history/synced_device_card.css
++++ b/chrome/browser/resources/history/synced_device_card.css
+@@ -28,6 +28,7 @@
+   /* Holds the card surface so the device header sits on the page. */
+   background-color: var(--cr-card-background-color);
+   border-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   /* Leave room for row focus rings outside rounded corners. */
+   overflow: clip;
+   overflow-clip-margin: 2px;
+@@ -68,6 +69,7 @@
+   background-color: var(--cr-card-background-color);
+ </if>
+   border-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: var(--cr-card-shadow);
+ }
+ 
+diff --git a/chrome/browser/resources/settings/appearance_page/appearance_layout_page.css b/chrome/browser/resources/settings/appearance_page/appearance_layout_page.css
+--- a/chrome/browser/resources/settings/appearance_page/appearance_layout_page.css
++++ b/chrome/browser/resources/settings/appearance_page/appearance_layout_page.css
+@@ -16,6 +16,7 @@
+ 
+ .browser-layout-option {
+   border-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   flex: 1;
+   flex-direction: column;
+   gap: 8px;
+diff --git a/chrome/browser/resources/settings/autofill_page/account_card.css b/chrome/browser/resources/settings/autofill_page/account_card.css
+--- a/chrome/browser/resources/settings/autofill_page/account_card.css
++++ b/chrome/browser/resources/settings/autofill_page/account_card.css
+@@ -27,6 +27,7 @@ settings-sync-account-control[showing-promo]::part(banner) {
+   /* Make the banner image stay within setting-section's card border radius. */
+   border-top-left-radius: var(--cr-card-border-radius);
+   border-top-right-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+ }
+ 
+ settings-sync-account-control[showing-promo]::part(title) {
+@@ -37,6 +38,7 @@ settings-sync-account-control[showing-promo]::part(title) {
+ #account-card {
+   background-color: var(--cr-card-background-color);
+   border-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: var(--cr-card-shadow);
+   flex: 1;
+   margin-bottom: 20px;
+diff --git a/chrome/browser/resources/settings/autofill_page/autofill_page.css b/chrome/browser/resources/settings/autofill_page/autofill_page.css
+--- a/chrome/browser/resources/settings/autofill_page/autofill_page.css
++++ b/chrome/browser/resources/settings/autofill_page/autofill_page.css
+@@ -48,6 +48,7 @@
+ #suggestionsFromGeminiCard {
+   background-color: var(--cr-card-background-color);
+   border-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: var(--cr-card-shadow);
+   overflow: hidden;
+ }
+diff --git a/chrome/browser/resources/settings/autofill_page/autofill_shared_lit.css b/chrome/browser/resources/settings/autofill_page/autofill_shared_lit.css
+--- a/chrome/browser/resources/settings/autofill_page/autofill_shared_lit.css
++++ b/chrome/browser/resources/settings/autofill_page/autofill_shared_lit.css
+@@ -10,6 +10,7 @@
+ .multi-card > .card {
+   background-color: var(--cr-card-background-color);
+   border-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: var(--cr-card-shadow);
+   margin-top: var(--cr-section-vertical-margin);
+ }
+diff --git a/chrome/browser/resources/settings/autofill_page/category_reference_card.css b/chrome/browser/resources/settings/autofill_page/category_reference_card.css
+--- a/chrome/browser/resources/settings/autofill_page/category_reference_card.css
++++ b/chrome/browser/resources/settings/autofill_page/category_reference_card.css
+@@ -14,6 +14,7 @@
+   background-color: var(--cr-card-background-color);
+   box-shadow: var(--cr-card-shadow);
+   border-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   overflow: hidden;
+ }
+ 
+diff --git a/chrome/browser/resources/settings/clear_browsing_data_dialog/clear_browsing_data_dialog.css b/chrome/browser/resources/settings/clear_browsing_data_dialog/clear_browsing_data_dialog.css
+--- a/chrome/browser/resources/settings/clear_browsing_data_dialog/clear_browsing_data_dialog.css
++++ b/chrome/browser/resources/settings/clear_browsing_data_dialog/clear_browsing_data_dialog.css
+@@ -32,6 +32,7 @@
+ #onExitCheckboxContainer {
+   background-color: var(--dbd-container-color);
+   border-radius: var(--dbd-container-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   padding: 8px var(--cr-section-padding) 12px var(--cr-section-padding);
+ }
+ 
+@@ -40,6 +41,7 @@
+   border-bottom-right-radius: var(--dbd-container-stacked-border-radius);
+   border-top-left-radius: var(--dbd-container-border-radius);
+   border-top-right-radius: var(--dbd-container-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   margin-bottom: 2px;
+ }
+ 
+@@ -69,6 +71,7 @@
+   border: none;
+   border-bottom-left-radius: var(--dbd-container-border-radius);
+   border-bottom-right-radius: var(--dbd-container-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   border-top-left-radius: var(--dbd-container-stacked-border-radius);
+   border-top-right-radius: var(--dbd-container-stacked-border-radius);
+   padding: var(--cr-section-vertical-padding) 16px;
+diff --git a/chrome/browser/resources/settings/clear_browsing_data_dialog/other_google_data_dialog.css b/chrome/browser/resources/settings/clear_browsing_data_dialog/other_google_data_dialog.css
+--- a/chrome/browser/resources/settings/clear_browsing_data_dialog/other_google_data_dialog.css
++++ b/chrome/browser/resources/settings/clear_browsing_data_dialog/other_google_data_dialog.css
+@@ -40,12 +40,14 @@ cr-link-row:first-of-type {
+   border-bottom-right-radius: var(--dbd-container-stacked-border-radius);
+   border-top-left-radius: var(--dbd-container-border-radius);
+   border-top-right-radius: var(--dbd-container-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   margin-bottom: 2px;
+ }
+ 
+ cr-link-row:last-of-type {
+   border-bottom-left-radius: var(--dbd-container-border-radius);
+   border-bottom-right-radius: var(--dbd-container-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   border-top-left-radius: var(--dbd-container-stacked-border-radius);
+   border-top-right-radius: var(--dbd-container-stacked-border-radius);
+   margin-bottom: 0;
+@@ -58,6 +60,7 @@ cr-link-row:not(:first-of-type):not(:last-of-type) {
+ 
+ cr-link-row:only-of-type {
+   border-radius: var(--dbd-container-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   margin-bottom: 0;
+ }
+ 
+diff --git a/chrome/browser/resources/settings/controls/settings_radio_group.css b/chrome/browser/resources/settings/controls/settings_radio_group.css
+--- a/chrome/browser/resources/settings/controls/settings_radio_group.css
++++ b/chrome/browser/resources/settings/controls/settings_radio_group.css
+@@ -18,6 +18,7 @@ cr-radio-group {
+   cr-radio-group {
+     background-color: var(--cr-card-background-color);
+     border-radius: var(--cr-card-border-radius);
++    corner-shape: var(--zl-corner-shape);
+     gap: 0;
+     overflow: hidden;
+   }
+@@ -26,6 +27,7 @@ cr-radio-group {
+   ::slotted(cr-radio-button) {
+     background-color: transparent;
+     border-radius: var(--cr-card-border-radius);
++    corner-shape: var(--zl-corner-shape);
+     box-sizing: border-box;
+     cursor: pointer;
+     flex: 1;
+diff --git a/chrome/browser/resources/settings/people_page/people_page.css b/chrome/browser/resources/settings/people_page/people_page.css
+--- a/chrome/browser/resources/settings/people_page/people_page.css
++++ b/chrome/browser/resources/settings/people_page/people_page.css
+@@ -68,6 +68,7 @@ settings-sync-account-control[showing-promo]::part(banner) {
+      radius. */
+   border-top-left-radius: var(--cr-card-border-radius);
+   border-top-right-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+ }
+ 
+ settings-sync-account-control[showing-promo]::part(title) {
+diff --git a/chrome/browser/resources/settings/privacy_page/privacy_guide/privacy_guide_page.css b/chrome/browser/resources/settings/privacy_page/privacy_guide/privacy_guide_page.css
+--- a/chrome/browser/resources/settings/privacy_page/privacy_guide/privacy_guide_page.css
++++ b/chrome/browser/resources/settings/privacy_page/privacy_guide/privacy_guide_page.css
+@@ -57,6 +57,7 @@
+ #privacyGuideCard {
+   background-color: var(--cr-card-background-color);
+   border-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: var(--cr-card-shadow);
+   box-sizing: border-box;
+   display: flex;
+diff --git a/chrome/browser/resources/settings/safety_hub/safety_hub_page.css b/chrome/browser/resources/settings/safety_hub/safety_hub_page.css
+--- a/chrome/browser/resources/settings/safety_hub/safety_hub_page.css
++++ b/chrome/browser/resources/settings/safety_hub/safety_hub_page.css
+@@ -18,6 +18,7 @@
+ .box {
+   background-color: var(--cr-card-background-color);
+   border-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: var(--cr-card-shadow);
+ }
+ 
+diff --git a/chrome/browser/resources/settings/settings_columned_section_lit.css b/chrome/browser/resources/settings/settings_columned_section_lit.css
+--- a/chrome/browser/resources/settings/settings_columned_section_lit.css
++++ b/chrome/browser/resources/settings/settings_columned_section_lit.css
+@@ -72,6 +72,7 @@ settings-collapse-radio-button .settings-columned-section {
+   .settings-columned-section .column {
+     background-color: var(--color-settings-columned-section-background);
+     border-radius: var(--cr-card-border-radius);
++    corner-shape: var(--zl-corner-shape);
+     box-sizing: border-box;
+     display: flex;
+     flex-direction: column;
+diff --git a/chrome/browser/resources/settings/settings_page/settings_section.css b/chrome/browser/resources/settings/settings_page/settings_section.css
+--- a/chrome/browser/resources/settings/settings_page/settings_section.css
++++ b/chrome/browser/resources/settings/settings_page/settings_section.css
+@@ -66,6 +66,7 @@
+ #card {
+   background-color: var(--cr-card-background-color);
+   border-radius: var(--cr-card-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: var(--cr-card-shadow);
+   flex: 1;
+   overflow: hidden;
+diff --git a/chrome/browser/resources/settings/settings_shared_lit.css b/chrome/browser/resources/settings/settings_shared_lit.css
+--- a/chrome/browser/resources/settings/settings_shared_lit.css
++++ b/chrome/browser/resources/settings/settings_shared_lit.css
+@@ -105,6 +105,7 @@ h2 {
+ 
+ :host-context([zelium-ui]) :is(.cr-row, .settings-box)[actionable]::before {
+   border-radius: var(--zl-row-radius, 0);
++  corner-shape: var(--zl-corner-shape);
+   content: '';
+   inset: 0 calc(-1 * var(--zl-row-bleed, 0px));
+   pointer-events: none;
+@@ -268,6 +269,7 @@ cr-radio-group {
+ 
+ :host-context([zelium-ui]) .list-button[is='action-link']::before {
+   border-radius: var(--zl-row-radius, 0);
++  corner-shape: var(--zl-corner-shape);
+   content: '';
+   inset: 0 calc(-1 * var(--zl-row-bleed, 0px));
+   pointer-events: none;
+diff --git a/chrome/browser/resources/settings_shared/md_select.css b/chrome/browser/resources/settings_shared/md_select.css
+--- a/chrome/browser/resources/settings_shared/md_select.css
++++ b/chrome/browser/resources/settings_shared/md_select.css
+@@ -24,6 +24,7 @@
+   background-size: var(--md-arrow-width);
+   border: 1px solid var(--zl-input);
+   border-radius: var(--zl-radius-md);
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: var(--zl-shadow-xs);
+   box-sizing: border-box;
+   color: var(--md-select-text-color);
+diff --git a/chrome/browser/ui/views/frame/contents_container_outline.cc b/chrome/browser/ui/views/frame/contents_container_outline.cc
+--- a/chrome/browser/ui/views/frame/contents_container_outline.cc
++++ b/chrome/browser/ui/views/frame/contents_container_outline.cc
+@@ -17,6 +17,7 @@
+ #include "ui/views/accessibility/view_accessibility.h"
+ #include "ui/views/border.h"
+ #include "ui/views/view_class_properties.h"
++#include "ui/views/zelium_squircle.h"
+ 
+ ContentsContainerOutline::ContentsContainerOutline(
+     views::View* /*mini_toolbar*/) {
+@@ -45,47 +46,29 @@ ui::ColorId ContentsContainerOutline::GetColor(bool is_active,
+   return kColorMultiContentsViewInactiveContentOutline;
+ }
+ 
++namespace {
++
++// zelium: `path`, drawn left to right in `bounds`, mirrored for RTL.
++SkPath MirrorForRtl(const SkPath& path, const gfx::RectF& bounds) {
++  if (!base::i18n::IsRTL()) {
++    return path;
++  }
++  // Mirror the path for outline in case of RTL.
++  const gfx::PointF center = bounds.CenterPoint();
++  SkMatrix flip;
++  flip.setScale(-1, 1, center.x(), center.y());
++  return path.makeTransform(flip);
++}
++
++}  // namespace
++
+ // static
+ SkPath ContentsContainerOutline::GetPath(const gfx::RectF& local_bounds,
+                                          const gfx::RoundedCornersF& radii) {
+-  const float upper_left_radius = radii.upper_left();
+-  const float upper_right_radius = radii.upper_right();
+-  const float lower_right_radius = radii.lower_right();
+-  const float lower_left_radius = radii.lower_left();
+-
+-  SkPathBuilder path;
+-  path.moveTo(local_bounds.x(), local_bounds.y() + upper_left_radius);
+-  path.arcTo(SkVector(upper_left_radius, upper_left_radius), 0.0f,
+-             SkPathBuilder::kSmall_ArcSize, SkPathDirection::kCW,
+-             SkPoint(local_bounds.x() + upper_left_radius, local_bounds.y()));
+-  path.lineTo(local_bounds.right() - upper_right_radius, local_bounds.y());
+-  path.arcTo(
+-      SkVector(upper_right_radius, upper_right_radius), 0.0f,
+-      SkPathBuilder::kSmall_ArcSize, SkPathDirection::kCW,
+-      SkPoint(local_bounds.right(), local_bounds.y() + upper_right_radius));
+-
+-  path.lineTo(local_bounds.right(), local_bounds.bottom() - lower_right_radius);
+-  path.arcTo(SkVector(lower_right_radius, lower_right_radius), 0.0f,
+-             SkPathBuilder::kSmall_ArcSize, SkPathDirection::kCW,
+-             SkPoint(local_bounds.right() - lower_right_radius,
+-                     local_bounds.bottom()));
+-
+-  path.lineTo(local_bounds.x() + lower_left_radius, local_bounds.bottom());
+-  path.arcTo(
+-      SkVector(lower_left_radius, lower_left_radius), 0.0f,
+-      SkPathBuilder::kSmall_ArcSize, SkPathDirection::kCW,
+-      SkPoint(local_bounds.x(), local_bounds.bottom() - lower_left_radius));
+-  path.close();
+-
+-  if (base::i18n::IsRTL()) {
+-    // Mirror the path for outline in case of RTL.
+-    gfx::PointF center = local_bounds.CenterPoint();
+-    SkMatrix flip;
+-    flip.setScale(-1, 1, center.x(), center.y());
+-    path.transform(flip);
+-  }
+-
+-  return path.detach();
++  // zelium: the corners are the corner style's, as the page's are
++  // (docs/squircles.md).
++  return MirrorForRtl(views::SquircleRect(local_bounds, radii).GetPath(),
++                      local_bounds);
+ }
+ 
+ void ContentsContainerOutline::SetCornerRadii(
+@@ -118,19 +101,17 @@ void ContentsContainerOutline::OnPaint(gfx::Canvas* canvas) {
+   flags.setStyle(cc::PaintFlags::kStroke_Style);
+   flags.setAntiAlias(true);
+ 
+-  gfx::RectF local_bounds(GetLocalBounds());
+-  const float half_thickness = GetThickness(is_highlighted_) / 2.0f;
+-  local_bounds.Inset(half_thickness);
+-
+-  const gfx::RoundedCornersF corner_radii(
+-      corner_radii_.upper_left() - half_thickness,
+-      corner_radii_.upper_right() - half_thickness,
+-      corner_radii_.lower_right() - half_thickness,
+-      corner_radii_.lower_left() - half_thickness);
+-
+-  SkPath path = GetPath(local_bounds, corner_radii);
+-
+-  canvas->DrawPath(path, flags);
++  // zelium: concentric with the card's corners in the corner style, so the
++  // stroke lies on the page's squircle edge (docs/squircles.md).
++  const gfx::RectF local_bounds(GetLocalBounds());
++  // The band the stroke covers, filled: Skia's stroker leaves holes in a
++  // thin one (views::SquircleRect::GetStrokePath()).
++  const float thickness = GetThickness(is_highlighted_);
++  views::SquircleRect shape(local_bounds, corner_radii_);
++  shape.Inset(thickness / 2.0f);
++  flags.setStyle(cc::PaintFlags::kFill_Style);
++  canvas->DrawPath(
++      MirrorForRtl(shape.GetStrokePath(thickness), local_bounds), flags);
+ }
+ 
+ void ContentsContainerOutline::OnViewBoundsChanged(views::View* observed_view) {
+diff --git a/chrome/browser/ui/views/frame/contents_container_view.cc b/chrome/browser/ui/views/frame/contents_container_view.cc
+--- a/chrome/browser/ui/views/frame/contents_container_view.cc
++++ b/chrome/browser/ui/views/frame/contents_container_view.cc
+@@ -314,7 +314,9 @@ void ContentsContainerView::SetBorderRoundedCornersFrom(
+                    : content_rounded_corners;
+ 
+   contents_view_->SetBackgroundRadii(radii);
+-  contents_view_->holder()->SetNativeViewCornerRadii(radii);
++  // zelium: the page takes the corners of the web view's layer, which it is
++  // in (ContentsWebView::SetBackgroundRadii()).
++  contents_view_->holder()->SetNativeViewCornerRadii(gfx::RoundedCornersF());
+   contents_scrim_view_->SetRoundedCorners(corner_radii);
+ 
+   if (new_tab_footer_view_) {
+diff --git a/chrome/browser/ui/views/frame/contents_web_view.cc b/chrome/browser/ui/views/frame/contents_web_view.cc
+--- a/chrome/browser/ui/views/frame/contents_web_view.cc
++++ b/chrome/browser/ui/views/frame/contents_web_view.cc
+@@ -24,6 +24,7 @@
+ #include "ui/views/controls/native/native_view_host_rounded_corners.h"
+ #include "ui/views/view_class_properties.h"
+ #include "ui/views/widget/widget.h"
++#include "ui/views/zelium_squircle_mask.h"
+ 
+ #if defined(USE_AURA)
+ #include "ui/aura/window.h"
+@@ -85,8 +86,15 @@ void ContentsWebView::SetBackgroundRadii(const gfx::RoundedCornersF& radii) {
+   ui::Layer* background_layer = layer();
+ 
+   CHECK(background_layer);
+-  background_layer->SetRoundedCornerRadius(radii);
+-  background_layer->SetIsFastRoundedCorner(true);
++  // zelium: one clip in the corner style, a mask or circular corners of the
++  // layer's own, for the background and the page, whose layer is in this one
++  // (NativeViewHostAura::AttachNativeView()): clipped each on its own, the
++  // background showed round the page's corners as a bright rim. Not a fast
++  // rounded corner, which clips each quad on its own. ContentsContainerView
++  // gives the page no corners. With a mask, GetBackgroundRadii() has none
++  // (docs/squircles.md).
++  views::ApplySquircleMaskToOwnLayer(*this, radii);
++  background_layer->SetIsFastRoundedCorner(false);
+ }
+ 
+ void ContentsWebView::SetIsAnimatingBounds(bool is_animating,
+diff --git a/chrome/browser/ui/views/frame/scrim_view.cc b/chrome/browser/ui/views/frame/scrim_view.cc
+--- a/chrome/browser/ui/views/frame/scrim_view.cc
++++ b/chrome/browser/ui/views/frame/scrim_view.cc
+@@ -10,6 +10,7 @@
+ #include "ui/gfx/geometry/rounded_corners_f.h"
+ #include "ui/views/accessibility/view_accessibility.h"
+ #include "ui/views/background.h"
++#include "ui/views/zelium_squircle_mask.h"
+ 
+ ScrimView::ScrimView(ui::ColorVariant color_variant) {
+   SetCanProcessEventsWithinSubtree(false);
+@@ -24,7 +25,9 @@ ScrimView::ScrimView(ui::ColorVariant color_variant) {
+ }
+ 
+ void ScrimView::SetRoundedCorners(const gfx::RoundedCornersF& radii) {
+-  layer()->SetRoundedCornerRadius(radii);
++  // zelium: the page card's corners in the corner style, through a mask for
++  // squircles (docs/squircles.md).
++  views::ApplySquircleMaskToOwnLayer(*this, radii);
+   layer()->SetIsFastRoundedCorner(true);
+ }
+ 
+diff --git a/chrome/browser/ui/views/omnibox/omnibox_result_view.cc b/chrome/browser/ui/views/omnibox/omnibox_result_view.cc
+--- a/chrome/browser/ui/views/omnibox/omnibox_result_view.cc
++++ b/chrome/browser/ui/views/omnibox/omnibox_result_view.cc
+@@ -63,6 +63,7 @@
+ #include "ui/views/layout/layout_types.h"
+ #include "ui/views/view.h"
+ #include "ui/views/view_class_properties.h"
++#include "ui/views/zelium_squircle.h"
+ 
+ namespace {
+ 
+@@ -347,8 +348,9 @@ std::unique_ptr<views::Background> OmniboxResultView::GetPopupCellBackground(
+         /*for_border_thickness=*/0);
+   }
+ 
+-  // zelium: see GetPowerbarRowRadius().
+-  return views::CreateRoundedRectBackground(
++  // zelium: see GetPowerbarRowRadius(), with the corner style's corners
++  // (docs/squircles.md).
++  return views::CreateSquircleBackground(
+       GetOmniboxBackgroundColorId(part_state),
+       zelium::GetPowerbarRowRadius(*view, kIPHBackgroundBorderRadius));
+ }
+diff --git a/chrome/browser/ui/views/omnibox/rounded_omnibox_results_frame.cc b/chrome/browser/ui/views/omnibox/rounded_omnibox_results_frame.cc
+--- a/chrome/browser/ui/views/omnibox/rounded_omnibox_results_frame.cc
++++ b/chrome/browser/ui/views/omnibox/rounded_omnibox_results_frame.cc
+@@ -33,6 +33,7 @@
+ #include "ui/views/layout/layout_provider.h"
+ #include "ui/views/metadata/view_factory.h"
+ #include "ui/views/view_utils.h"
++#include "ui/views/zelium_squircle_mask.h"
+ 
+ #if defined(USE_AURA)
+ #include "ui/aura/window.h"
+@@ -45,6 +46,9 @@
+ 
+ namespace {
+ 
++// The corner radius of the host of the contents.
++constexpr int kContentsCornerRadius = 12;
++
+ #if !defined(USE_AURA)
+ 
+ struct WidgetEventPair {
+@@ -247,7 +251,7 @@ RoundedOmniboxResultsFrame::RoundedOmniboxResultsFrame(
+     LocationBar* location_bar,
+     bool forward_mouse_events)
+     : contents_(contents), forward_mouse_events_(forward_mouse_events) {
+-  const int corner_radius = 12;
++  const int corner_radius = kContentsCornerRadius;
+   auto* webui_content = GetOmniboxPopupWebUIBaseContent();
+   // When the page paints the popup's shadow, this frame must not paint a
+   // background, rounded corners or a shadow: the renderer draws all of them,
+@@ -396,6 +400,13 @@ void RoundedOmniboxResultsFrame::Layout(PassKey) {
+   // TODO(tapted): Investigate using a static Widget size.
+   gfx::Rect bounds = GetContentsBounds();
+   contents_host_->SetBoundsRect(bounds);
++  // zelium: the host's corners are the corner style's; a squircle is a mask,
++  // as a layer's own rounded corners are circular (docs/squircles.md).
++  if (!draw_shadow_in_webui_) {
++    contents_host_->layer()->SetRoundedCornerRadius(views::ApplySquircleMask(
++        *contents_host_, *contents_host_->layer(),
++        gfx::RoundedCornersF(kContentsCornerRadius)));
++  }
+ 
+   if (top_background_->GetVisible()) {
+     gfx::Rect top_bounds(contents_host_->GetContentsBounds());
+diff --git a/chrome/browser/ui/views/tabs/common/tab_view.cc b/chrome/browser/ui/views/tabs/common/tab_view.cc
+--- a/chrome/browser/ui/views/tabs/common/tab_view.cc
++++ b/chrome/browser/ui/views/tabs/common/tab_view.cc
+@@ -100,6 +100,7 @@
+ #include "ui/views/view.h"
+ #include "ui/views/view_class_properties.h"
+ #include "ui/views/view_utils.h"
++#include "ui/views/zelium_squircle.h"
+ 
+ namespace {
+ constexpr int kFocusRingInset = 0.0f;
+@@ -1080,13 +1081,20 @@ void TabView::UpdateClipPathAndRoundedCorners() {
+ }
+ 
+ void TabView::UpdateLayerRoundedCorners() {
+-  const SkScalar corner_radius = GetCornerRadius();
++  // zelium: a circle the clip path's squircle corners fit in, which the fast
++  // rounded corners would otherwise cut (docs/squircles.md).
++  const SkScalar corner_radius =
++      views::SquircleRect::GetEnclosingCircularRadius(GetCornerRadius(),
++                                                      gfx::SizeF(size()));
+   layer()->SetRoundedCornerRadius(gfx::RoundedCornersF(corner_radius));
+   layer()->SetIsFastRoundedCorner(true);
+ }
+ 
+ void TabView::OnThemeChanged() {
+   views::View::OnThemeChanged();
++  // zelium: a change of the corner style comes with a theme change
++  // (docs/squircles.md).
++  UpdateClipPathAndRoundedCorners();
+   UpdateColors();
+ }
+ 
+diff --git a/chrome/browser/ui/views/tabs/common/vertical_tab_style_views.cc b/chrome/browser/ui/views/tabs/common/vertical_tab_style_views.cc
+--- a/chrome/browser/ui/views/tabs/common/vertical_tab_style_views.cc
++++ b/chrome/browser/ui/views/tabs/common/vertical_tab_style_views.cc
+@@ -25,6 +25,7 @@
+ #include "ui/gfx/scoped_canvas.h"
+ #include "ui/views/view_utils.h"
+ #include "ui/views/widget/widget.h"
++#include "ui/views/zelium_squircle.h"
+ 
+ VerticalTabStyleViews::VerticalTabStyleViews(
+     std::unique_ptr<TabStyleViewDelegate> delegate)
+@@ -54,19 +55,15 @@ VerticalTabStyleViews::GetSeparatorOpacitiesForTesting() const {  // IN-TEST
+ SkPath VerticalTabStyleViews::GetPath(TabStyle::PathType path_type,
+                                       float scale,
+                                       const TabPathFlags& flags) const {
+-  const SkScalar corner_radius = GetCornerRadius();
+-  gfx::RectF bounds(delegate_->GetView()->GetLocalBounds());
++  // zelium: corners in the corner style's shape, as zelium paints the row
++  // (docs/squircles.md), decided in DIP.
++  views::SquircleRect shape(gfx::RectF(delegate_->GetView()->GetLocalBounds()),
++                            GetCornerRadius());
+ 
+   if (flags.render_units == TabStyle::RenderUnits::kPixels) {
+-    bounds.Scale(scale);
++    shape.Scale(scale);
+   }
+-  const SkScalar scaled_corner_radius =
+-      flags.render_units == TabStyle::RenderUnits::kPixels
+-          ? corner_radius * scale
+-          : corner_radius;
+-
+-  return SkPath::RRect(SkRRect::MakeRectXY(
+-      gfx::RectFToSkRect(bounds), scaled_corner_radius, scaled_corner_radius));
++  return shape.GetPath();
+ }
+ 
+ std::optional<SkPath> VerticalTabStyleViews::GetChildClipPath(
+diff --git a/chrome/browser/ui/webui/theme_source.cc b/chrome/browser/ui/webui/theme_source.cc
+--- a/chrome/browser/ui/webui/theme_source.cc
++++ b/chrome/browser/ui/webui/theme_source.cc
+@@ -28,6 +28,7 @@
+ #include "chrome/browser/ui/color/chrome_color_id.h"
+ #include "chrome/browser/ui/color/chrome_color_provider_utils.h"
+ #include "chrome/browser/ui/webui/current_channel_logo.h"
++#include "chrome/browser/ui/webui/zelium_corner_style_css.h"
+ #include "chrome/common/channel_info.h"
+ #include "chrome/common/url_constants.h"
+ #include "chrome/grit/theme_resources.h"
+@@ -539,6 +540,15 @@ void ThemeSource::SendColorsCss(
+     std::move(callback).Run(nullptr);
+     return;
+   }
++#if !BUILDFLAG(IS_ANDROID)
++  // zelium: the shape of the pages' corners, which comes with their colors so
++  // that a change of it reaches open pages as a change of colors does
++  // (docs/squircles.md).
++  if (Profile* profile = GetProfileForRequest(wc_getter)) {
++    *css_content +=
++        zelium::GetCornerStyleCss(*profile->GetOriginalProfile()->GetPrefs());
++  }
++#endif
+ 
+   std::move(callback).Run(
+       base::MakeRefCounted<base::RefCountedString>(std::move(*css_content)));
+diff --git a/ui/views/BUILD.gn b/ui/views/BUILD.gn
+--- a/ui/views/BUILD.gn
++++ b/ui/views/BUILD.gn
+@@ -382,6 +382,8 @@ component("views") {
+     "window/window_resources.h",
+     "window/window_shape.h",
+     "word_lookup_client.h",
++    "zelium_squircle.h",
++    "zelium_squircle_mask.h",
+   ]
+ 
+   sources = [
+@@ -615,6 +617,8 @@ component("views") {
+     "window/non_client_view.cc",
+     "window/window_button_order_provider.cc",
+     "window/window_shape.cc",
++    "zelium_squircle.cc",
++    "zelium_squircle_mask.cc",
+   ]
+ 
+   # Other targets in this file (e.g. tests) get access to the internal headers.
+diff --git a/ui/views/animation/ink_drop_host.cc b/ui/views/animation/ink_drop_host.cc
+--- a/ui/views/animation/ink_drop_host.cc
++++ b/ui/views/animation/ink_drop_host.cc
+@@ -28,6 +28,7 @@
+ #include "ui/views/controls/highlight_path_generator.h"
+ #include "ui/views/style/platform_style.h"
+ #include "ui/views/view_class_properties.h"
++#include "ui/views/zelium_squircle.h"
+ 
+ namespace views {
+ 
+@@ -347,11 +348,22 @@ bool InkDropHost::AddInkDropClip(ui::Layer* ink_drop_layer) {
+   if (!clipping_data) {
+     return false;
+   }
++  // zelium: a layer's fast rounded corners are circular, so a squircle
++  // highlight path is clipped by its mask (docs/squircles.md). A generator
++  // whose path stays a round rect, as the address field's icons' does, keeps
++  // the clip alone. The clip stays around a squircle too, with circular
++  // corners outside its own: at a fractional scale the mask alone lets the
++  // edge column of a pressed ripple through, a strip beside the icon.
++  const bool squircle = !SquircleRect(*clipping_data).IsRoundedRect() &&
++                        !GetHighlightPath(host_view_).isRRect(nullptr);
+ 
+   ink_drop_layer->SetClipRect(gfx::ToEnclosingRect(clipping_data->rect()));
+   auto get_corner_radii =
+-      [&clipping_data](gfx::RRectF::Corner corner) -> float {
+-    return clipping_data.value().GetCornerRadii(corner).x();
++      [&clipping_data, squircle](gfx::RRectF::Corner corner) -> float {
++    const float radius = clipping_data.value().GetCornerRadii(corner).x();
++    return squircle ? SquircleRect::GetEnclosingCircularRadius(
++                          radius, clipping_data->rect().size())
++                    : radius;
+   };
+   gfx::RoundedCornersF rounded_corners;
+   rounded_corners.set_upper_left(
+@@ -364,7 +376,7 @@ bool InkDropHost::AddInkDropClip(ui::Lay
+       get_corner_radii(gfx::RRectF::Corner::kLowerLeft));
+   ink_drop_layer->SetRoundedCornerRadius(rounded_corners);
+   ink_drop_layer->SetIsFastRoundedCorner(true);
+-  return true;
++  return !squircle;
+ }
+ 
+ void InkDropHost::InstallInkDropMask(ui::Layer* ink_drop_layer) {
+diff --git a/ui/views/background.cc b/ui/views/background.cc
+--- a/ui/views/background.cc
++++ b/ui/views/background.cc
+@@ -30,6 +30,7 @@
+ #include "ui/gfx/image/image_skia.h"
+ #include "ui/views/painter.h"
+ #include "ui/views/view.h"
++#include "ui/views/zelium_squircle.h"
+ 
+ #if BUILDFLAG(IS_WIN)
+ #include "skia/ext/skia_utils_win.h"
+@@ -80,7 +81,8 @@ class RoundedRectBackground : public Background {
+ 
+     const gfx::RoundedCornersF radii = radii_.value_or(
+         gfx::RoundedCornersF(std::min(bounds.width(), bounds.height()) / 2.0f));
+-    const SkPath path = SkPath::RRect(gfx::RoundedRectToSkRRect(bounds, radii));
++    // zelium: the corners are the corner style's (docs/squircles.md).
++    const SkPath path = SquircleRect(gfx::RectF(bounds), radii).GetPath();
+ 
+     cc::PaintFlags flags;
+     flags.setAntiAlias(true);
+diff --git a/ui/views/border.cc b/ui/views/border.cc
+--- a/ui/views/border.cc
++++ b/ui/views/border.cc
+@@ -21,6 +21,7 @@
+ #include "ui/gfx/scoped_canvas.h"
+ #include "ui/views/painter.h"
+ #include "ui/views/view.h"
++#include "ui/views/zelium_squircle.h"
+ 
+ namespace views {
+ 
+@@ -139,8 +140,11 @@ void RoundedRectBorder::Paint(const View& view, gfx::Canvas* canvas) {
+   const float half_thickness = thickness_ / 2.0f;
+   gfx::RectF bounds(view.GetLocalBounds());
+   bounds.Inset(gfx::InsetsF(paint_insets_));
+-  bounds.Inset(half_thickness);
+-  canvas->DrawRoundRect(bounds, corner_radius_ - half_thickness, flags);
++  // zelium: the corners are the corner style's, the stroke concentric with
++  // them (docs/squircles.md).
++  SquircleRect shape(bounds, corner_radius_);
++  shape.Inset(half_thickness);
++  shape.Draw(*canvas, flags);
+ }
+ 
+ gfx::Insets RoundedRectBorder::GetInsets() const {
+diff --git a/ui/views/bubble/bubble_border.cc b/ui/views/bubble/bubble_border.cc
+--- a/ui/views/bubble/bubble_border.cc
++++ b/ui/views/bubble/bubble_border.cc
+@@ -37,6 +37,7 @@
+ #include "ui/views/metadata/type_conversion.h"
+ #include "ui/views/view.h"
+ #include "ui/views/widget/widget.h"
++#include "ui/views/zelium_squircle.h"
+ #include "ui/wm/core/decoration_controller.h"
+ 
+ namespace views {
+@@ -486,11 +487,29 @@ void BubbleBorder::Paint(const views::View& view, gfx::Canvas* canvas) {
+ 
+   gfx::ScopedCanvas scoped(canvas);
+   SkRRect r_rect = GetClientRect(view);
+-  canvas->sk_canvas()->clipRRect(r_rect, SkClipOp::kDifference,
+-                                 true /*doAntiAlias*/);
+-  DrawBorderAndShadowImpl(r_rect, &cc::PaintCanvas::drawRRect, canvas,
+-                          view.GetColorProvider(), ShouldDrawStroke(),
+-                          md_shadow_elevation_, shadow_);
++  // zelium: the corners are the corner style's; a bubble with squircle ones
++  // has its shadow and its 1 px stroke drawn as a path around them
++  // (docs/squircles.md).
++  // A view with kCircularCornersKey, a menu, keeps Chromium's circles.
++  if (SquircleRect shape(gfx::SkRectToRectF(r_rect.rect()), rounded_corners_);
++      !shape.IsRoundedRect() && !view.GetProperty(kCircularCornersKey)) {
++    canvas->ClipPath(shape.GetPath(), /*do_anti_alias=*/true,
++                     SkClipOp::kDifference);
++    if (ShouldDrawStroke()) {
++      // As DrawBorderAndShadowImpl(): the stroke is the pixel outside.
++      shape.Inset(-1.0f / canvas->image_scale());
++    }
++    canvas->sk_canvas()->drawPath(
++        shape.GetPath(),
++        GetBorderAndShadowFlags(view.GetColorProvider(), md_shadow_elevation_,
++                                shadow_));
++  } else {
++    canvas->sk_canvas()->clipRRect(r_rect, SkClipOp::kDifference,
++                                   true /*doAntiAlias*/);
++    DrawBorderAndShadowImpl(r_rect, &cc::PaintCanvas::drawRRect, canvas,
++                            view.GetColorProvider(), ShouldDrawStroke(),
++                            md_shadow_elevation_, shadow_);
++  }
+ 
+   if (visible_arrow_) {
+     PaintVisibleArrow(view, canvas);
+@@ -726,8 +745,12 @@ bool BubbleBorder::ShouldDrawStroke() const {
+ 
+ void BubbleBorder::PaintNoShadow(const View& view, gfx::Canvas* canvas) {
+   gfx::ScopedCanvas scoped(canvas);
+-  canvas->sk_canvas()->clipRRect(GetClientRect(view), SkClipOp::kDifference,
+-                                 true /*doAntiAlias*/);
++  // zelium: around the corners of the corner style (docs/squircles.md).
++  canvas->ClipPath(
++      SquircleRect(gfx::SkRectToRectF(GetClientRect(view).rect()),
++                   rounded_corners_)
++          .GetPath(),
++      /*do_anti_alias=*/true, SkClipOp::kDifference);
+   canvas->sk_canvas()->drawColor(SkColors::kTransparent, SkBlendMode::kSrc);
+ }
+ 
+@@ -784,8 +807,8 @@ void BubbleBackground::Paint(gfx::Canvas* canvas, views::View* view) const {
+   gfx::RectF bounds(view->GetLocalBounds());
+   bounds.Inset(gfx::InsetsF(border_->GetInsets()));
+ 
+-  canvas->sk_canvas()->drawRRect(
+-      SkRRect(gfx::RRectF(bounds, border_->rounded_corners())), flags);
++  // zelium: the corners are the corner style's (docs/squircles.md).
++  SquircleRect(bounds, border_->rounded_corners()).Draw(*canvas, flags);
+ }
+ 
+ }  // namespace views
+diff --git a/ui/views/controls/focus_ring.cc b/ui/views/controls/focus_ring.cc
+--- a/ui/views/controls/focus_ring.cc
++++ b/ui/views/controls/focus_ring.cc
+@@ -25,6 +25,7 @@
+ #include "ui/gfx/color_utils.h"
+ #include "ui/gfx/geometry/rect_conversions.h"
+ #include "ui/gfx/geometry/rect_f.h"
++#include "ui/gfx/geometry/rrect_f.h"
+ #include "ui/gfx/geometry/skia_conversions.h"
+ #include "ui/views/accessibility/view_accessibility.h"
+ #include "ui/views/cascading_property.h"
+@@ -37,6 +38,7 @@
+ #include "ui/views/view_utils.h"
+ #include "ui/views/widget/widget.h"
+ #include "ui/views/widget/widget_delegate.h"
++#include "ui/views/zelium_squircle.h"
+ 
+ DEFINE_UI_CLASS_PROPERTY_TYPE(views::FocusRing*)
+ 
+@@ -73,7 +75,48 @@ double GetCornerRadius(float halo_thickness) {
+   return FocusRing::kDefaultCornerRadiusDp + thickness;
+ }
+ 
+-SkPath GetHighlightPathInternal(const View* view, float halo_thickness) {
++// zelium: in the corner style's squircles a generator's default highlight
++// path is a squircle (docs/squircles.md), which is no round rect. The ring
++// takes the round rect it was made of and draws the squircle itself
++// (DrawRing()); the ink drop's mask keeps the squircle.
++std::optional<SkPath> GetSquircleBase(const SkPath& highlight_path,
++                                      HighlightPathGenerator& generator,
++                                      const View* view,
++                                      bool keep_squircle) {
++  if (highlight_path.isEmpty()) {
++    return std::nullopt;
++  }
++  const std::optional<gfx::RRectF> round_rect = generator.GetRoundRect(view);
++  if (!round_rect || round_rect->IsEmpty()) {
++    return std::nullopt;
++  }
++  return keep_squircle ? highlight_path : SkPath::RRect(SkRRect(*round_rect));
++}
++
++// zelium: the ring around a squircle is the squircle grown as much as the
++// ring's round rect `ring` is around `path`'s, concentric with it; round
++// corners, pills and circles stay round rects.
++void DrawRing(gfx::Canvas& canvas,
++              const SkPath& path,
++              const SkRRect& ring,
++              const cc::PaintFlags& flags) {
++  SkRRect base;
++  if (path.isRRect(&base)) {
++    SquircleRect shape{gfx::RRectF(base)};
++    if (!shape.IsRoundedRect()) {
++      shape.Inset((base.width() - ring.width()) / 2);
++      shape.Offset(ring.rect().x() - shape.rect().x(),
++                   ring.rect().y() - shape.rect().y());
++      shape.Draw(canvas, flags);
++      return;
++    }
++  }
++  canvas.sk_canvas()->drawRRect(ring, flags);
++}
++
++SkPath GetHighlightPathInternal(const View* view,
++                                float halo_thickness,
++                                bool keep_squircle = false) {
+   HighlightPathGenerator* path_generator =
+       view->GetProperty(kHighlightPathGeneratorKey);
+ 
+@@ -84,6 +127,10 @@ SkPath GetHighlightPathInternal(const View* view, float halo_thickness) {
+     if (IsPathUsable(highlight_path)) {
+       return highlight_path;
+     }
++    if (std::optional<SkPath> squircle = GetSquircleBase(
++            highlight_path, *path_generator, view, keep_squircle)) {
++      return *squircle;
++    }
+   }
+ 
+   gfx::Rect client_rect = view->GetLocalBounds();
+@@ -262,6 +309,7 @@ void FocusRing::ViewHierarchyChanged(
+ 
+ void FocusRing::OnPaint(gfx::Canvas* canvas) {
+   SkRRect ring_rect = GetRingRoundRect();
++  const SkPath path = GetPath();
+   cc::PaintFlags paint;
+   paint.setAntiAlias(true);
+   paint.setStyle(cc::PaintFlags::kStroke_Style);
+@@ -273,12 +321,12 @@ void FocusRing::OnPaint(gfx::Canvas* canvas) {
+       // the outline thickness on both sides of the FocusRing.
+       paint.setStrokeWidth(halo_thickness_ + 2 * kOutlineThickness);
+       paint.setColor(GetCascadingBackgroundColor(this));
+-      canvas->sk_canvas()->drawRRect(ring_rect, paint);
++      DrawRing(*canvas, path, ring_rect, paint);
+     }
+   }
+   paint.setColor(GetPaintColor(this, !invalid_));
+   paint.setStrokeWidth(halo_thickness_);
+-  canvas->sk_canvas()->drawRRect(ring_rect, paint);
++  DrawRing(*canvas, path, ring_rect, paint);
+ }
+ 
+ SkRRect FocusRing::GetRingRoundRect() const {
+@@ -368,6 +416,11 @@ SkPath FocusRing::GetPath() const {
+     if (IsPathUsable(path)) {
+       return path;
+     }
++    if (std::optional<SkPath> squircle =
++            GetSquircleBase(path, *path_generator_, parent(),
++                            /*keep_squircle=*/false)) {
++      return *squircle;
++    }
+   }
+ 
+   // If there's no path generator or the generated path is unusable, fall back
+@@ -462,7 +515,8 @@ SkRRect FocusRing::RingRectFromPathRect(const SkRRect& rrect) const {
+ }
+ 
+ SkPath GetHighlightPath(const View* view, float halo_thickness) {
+-  SkPath path = GetHighlightPathInternal(view, halo_thickness);
++  SkPath path =
++      GetHighlightPathInternal(view, halo_thickness, /*keep_squircle=*/true);
+   if (view->GetFlipCanvasOnPaintForRTLUI() && base::i18n::IsRTL()) {
+     gfx::Point center = view->GetLocalBounds().CenterPoint();
+     SkMatrix flip;
+diff --git a/ui/views/controls/highlight_path_generator.cc b/ui/views/controls/highlight_path_generator.cc
+--- a/ui/views/controls/highlight_path_generator.cc
++++ b/ui/views/controls/highlight_path_generator.cc
+@@ -13,6 +13,7 @@
+ #include "ui/gfx/geometry/skia_conversions.h"
+ #include "ui/views/view.h"
+ #include "ui/views/view_class_properties.h"
++#include "ui/views/zelium_squircle.h"
+ 
+ namespace views {
+ 
+@@ -43,7 +44,9 @@ SkPath HighlightPathGenerator::GetHighlightPath(const View* view) {
+   // A rounded rectangle must be supplied if using this default implementation.
+   std::optional<gfx::RRectF> round_rect = GetRoundRect(view);
+   CHECK(round_rect, base::NotFatalUntil::M163);
+-  return SkPath::RRect(SkRRect{*round_rect});
++  // zelium: the corners are the corner style's; FocusRing and the ink drop's
++  // mask follow the path (docs/squircles.md).
++  return SquircleRect(*round_rect).GetPath();
+ }
+ 
+ std::optional<gfx::RRectF> HighlightPathGenerator::GetRoundRect(
+diff --git a/ui/views/controls/menu/menu_scroll_view_container.cc b/ui/views/controls/menu/menu_scroll_view_container.cc
+--- a/ui/views/controls/menu/menu_scroll_view_container.cc
++++ b/ui/views/controls/menu/menu_scroll_view_container.cc
+@@ -53,6 +53,7 @@
+ #include "ui/views/view.h"
+ #include "ui/views/view_class_properties.h"
+ #include "ui/views/view_decoration.h"
++#include "ui/views/zelium_squircle.h"
+ 
+ #if BUILDFLAG(IS_CHROMEOS)
+ #include "chromeos/constants/chromeos_features.h"
+@@ -869,6 +870,9 @@ void MenuScrollViewContainer::CreateBubbleBorder() {
+ 
+   auto bubble_border = std::make_unique<BubbleBorder>(arrow_, shadow_type);
+   bubble_border->set_background_color(id);
++  // zelium: the card MenuCardBackground paints has circular corners in every
++  // corner style, and the border's shadow keeps to them (docs/squircles.md).
++  SetProperty(kCircularCornersKey, true);
+ 
+   const MenuConfig& menu_config = MenuConfig::instance();
+   bubble_border->set_md_shadow_elevation(
+diff --git a/ui/views/controls/native/native_view_host_aura.cc b/ui/views/controls/native/native_view_host_aura.cc
+--- a/ui/views/controls/native/native_view_host_aura.cc
++++ b/ui/views/controls/native/native_view_host_aura.cc
+@@ -28,6 +28,7 @@
+ #include "ui/views/painter.h"
+ #include "ui/views/view_class_properties.h"
+ #include "ui/views/widget/widget.h"
++#include "ui/views/zelium_squircle_mask.h"
+ 
+ #if BUILDFLAG(IS_CHROMEOS)
+ #include "ui/views/controls/native/native_view_host_aura_with_clip_window.h"
+@@ -108,6 +109,8 @@ ui::Layer* NativeViewHostAura::GetUILayer() {
+ 
+ void NativeViewHostAura::NativeViewDetaching(bool destroyed) {
+   aura::WindowOcclusionTracker::ScopedPause pause_occlusion;
++  // zelium: the squircle corners stay with the host (ApplyRoundedCorners()).
++  ClearSquircleMask(*host_);
+ 
+   CHECK(owned_by_parent_);
+   host_->native_view()->set_owned_by_parent(*owned_by_parent_);
+@@ -328,6 +331,11 @@ void NativeViewHostAura::ApplyRoundedCorners() {
+ 
+   // zelium: see kNativeViewHostFastRoundedCornersKey.
+   const bool fast = host_->GetProperty(kNativeViewHostFastRoundedCornersKey);
++  // zelium: exact corners are the corner style's, squircles through a mask
++  // that leaves the layer none of its own (docs/squircles.md).
++  if (!fast) {
++    radii = ApplySquircleMask(*host_, *layer, radii);
++  }
+   if (layer->rounded_corner_radii() != radii) {
+     layer->SetRoundedCornerRadius(radii);
+   }
+diff --git a/ui/views/painter.cc b/ui/views/painter.cc
+--- a/ui/views/painter.cc
++++ b/ui/views/painter.cc
+@@ -23,6 +23,7 @@
+ #include "ui/gfx/nine_image_painter.h"
+ #include "ui/gfx/scoped_canvas.h"
+ #include "ui/views/view.h"
++#include "ui/views/zelium_squircle.h"
+ 
+ namespace views {
+ 
+@@ -89,7 +90,6 @@ void SolidRoundRectPainter::Paint(gfx::Canvas* canvas, const gfx::Size& size) {
+   gfx::Rect inset_rect(size);
+   inset_rect.Inset(insets_);
+   gfx::RectF fill_rect(gfx::ScaleToEnclosedRect(inset_rect, scale));
+-  gfx::RectF stroke_rect = fill_rect;
+ 
+   cc::PaintFlags flags;
+   flags.setBlendMode(blend_mode_);
+@@ -98,29 +98,21 @@ void SolidRoundRectPainter::Paint(gfx::Canvas* canvas, const gfx::Size& size) {
+   }
+   flags.setStyle(cc::PaintFlags::kFill_Style);
+   flags.setColor(bg_color_);
+-  const gfx::RoundedCornersF scaled_radii =
+-      gfx::ScaleRoundedCorners(radii_, scale);
+-  const SkPath fill_path =
+-      SkPath::RRect(gfx::RoundedRectFToSkRRect(fill_rect, scaled_radii));
+-  canvas->DrawPath(fill_path, flags);
++  // zelium: the corners are the corner style's, decided in DIP and drawn in
++  // pixels (docs/squircles.md).
++  SquircleRect shape(gfx::ScaleRect(fill_rect, 1.0f / scale), radii_);
++  shape.Scale(scale);
++  shape.Draw(*canvas, flags);
+ 
+   if (stroke_color_ != SK_ColorTRANSPARENT) {
+     const float stroke_width = should_border_scale_ ? scale : 1.0f;
+     const float stroke_inset = stroke_width / 2;
+-    stroke_rect.Inset(gfx::InsetsF(stroke_inset));
+     flags.setStyle(cc::PaintFlags::kStroke_Style);
+     flags.setStrokeWidth(stroke_width);
+     flags.setColor(stroke_color_);
+ 
+-    gfx::RoundedCornersF stroke_corners = scaled_radii;
+-    stroke_corners.Set(stroke_corners.upper_left() - stroke_inset,
+-                       stroke_corners.upper_right() - stroke_inset,
+-                       stroke_corners.lower_right() - stroke_inset,
+-                       stroke_corners.lower_left() - stroke_inset);
+-
+-    const SkPath stroke_path =
+-        SkPath::RRect(gfx::RoundedRectFToSkRRect(stroke_rect, stroke_corners));
+-    canvas->DrawPath(stroke_path, flags);
++    shape.Inset(stroke_inset);
++    shape.Draw(*canvas, flags);
+   }
+ }
+ 
+diff --git a/ui/webui/resources/cr_components/history_clusters/cluster.css b/ui/webui/resources/cr_components/history_clusters/cluster.css
+--- a/ui/webui/resources/cr_components/history_clusters/cluster.css
++++ b/ui/webui/resources/cr_components/history_clusters/cluster.css
+@@ -55,6 +55,7 @@
+   :host(:not([in-side-panel])) #container {
+     background-color: var(--cr-card-background-color);
+     border-radius: var(--cr-card-border-radius);
++    corner-shape: var(--zl-corner-shape);
+     box-shadow: var(--cr-card-shadow);
+     padding: var(--cluster-padding-vertical) 0;
+   }
+diff --git a/ui/webui/resources/cr_elements/cr_action_menu/cr_action_menu.css b/ui/webui/resources/cr_elements/cr_action_menu/cr_action_menu.css
+--- a/ui/webui/resources/cr_elements/cr_action_menu/cr_action_menu.css
++++ b/ui/webui/resources/cr_elements/cr_action_menu/cr_action_menu.css
+@@ -26,6 +26,7 @@
+   background-color: var(--cr-menu-background-color);
+   border: 1px solid var(--zl-border);
+   border-radius: var(--cr-menu-border-radius, var(--zl-radius-md));
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: var(--cr-menu-shadow);
+   margin: 0;
+   min-width: 128px;
+diff --git a/ui/webui/resources/cr_elements/cr_actionable_row_style_lit.css b/ui/webui/resources/cr_elements/cr_actionable_row_style_lit.css
+--- a/ui/webui/resources/cr_elements/cr_actionable_row_style_lit.css
++++ b/ui/webui/resources/cr_elements/cr_actionable_row_style_lit.css
+@@ -35,6 +35,7 @@
+  * layer stays above whatever is behind the row and below the row's content. */
+ :host::before {
+   border-radius: var(--zl-row-radius, 0);
++  corner-shape: var(--zl-corner-shape);
+   content: '';
+   inset: 0 calc(-1 * var(--zl-row-bleed, 0px));
+   pointer-events: none;
+diff --git a/ui/webui/resources/cr_elements/cr_button/cr_button.css b/ui/webui/resources/cr_elements/cr_button/cr_button.css
+--- a/ui/webui/resources/cr_elements/cr_button/cr_button.css
++++ b/ui/webui/resources/cr_elements/cr_button/cr_button.css
+@@ -194,6 +194,7 @@ cr-ripple { z-index: 1; }
+   --cr-button-active-background-color:
+       color-mix(in oklab, var(--zl-foreground) 8%, var(--zl-outline-background));
+   border-radius: var(--zl-radius-md);
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: var(--cr-button-shadow, var(--zl-shadow-xs));
+   cursor: default;
+   font-family: var(--zl-font-sans);
+@@ -239,6 +240,7 @@ cr-ripple { z-index: 1; }
+ 
+ :host(.floating-button) {
+   border-radius: var(--zl-radius-md);
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: var(--zl-shadow-sm);
+   transition: none;
+ }
+diff --git a/ui/webui/resources/cr_elements/cr_chip/cr_chip.css b/ui/webui/resources/cr_elements/cr_chip/cr_chip.css
+--- a/ui/webui/resources/cr_elements/cr_chip/cr_chip.css
++++ b/ui/webui/resources/cr_elements/cr_chip/cr_chip.css
+@@ -32,6 +32,7 @@ button {
+   border: 1px solid var(--color-chip-border,
+       var(--cr-fallback-color-tonal-outline));
+   border-radius: var(--cr-chip-border-radius);
++  corner-shape: var(--zl-corner-shape);
+   color: var(--cr-chip-color);
+   cursor: pointer;
+   font-family: inherit;
+diff --git a/ui/webui/resources/cr_elements/cr_dialog/cr_dialog.css b/ui/webui/resources/cr_elements/cr_dialog/cr_dialog.css
+--- a/ui/webui/resources/cr_elements/cr_dialog/cr_dialog.css
++++ b/ui/webui/resources/cr_elements/cr_dialog/cr_dialog.css
+@@ -175,6 +175,7 @@ dialog,
+   background-color: var(--cr-dialog-background-color, var(--zl-popover));
+   background-image: none;
+   border-radius: var(--cr-dialog-border-radius, var(--zl-radius-xl));
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: var(--zl-shadow-lg);
+   color: var(--zl-foreground);
+ }
+diff --git a/ui/webui/resources/cr_elements/cr_icon_button/cr_icon_button.css b/ui/webui/resources/cr_elements/cr_icon_button/cr_icon_button.css
+--- a/ui/webui/resources/cr_elements/cr_icon_button/cr_icon_button.css
++++ b/ui/webui/resources/cr_elements/cr_icon_button/cr_icon_button.css
+@@ -135,6 +135,7 @@ cr-icon {
+   --cr-icon-button-icon-size: 16px;
+   --cr-icon-button-transition: 0s;
+   border-radius: var(--zl-radius-md);
++  corner-shape: var(--zl-corner-shape);
+   cursor: default;
+ }
+ 
+diff --git a/ui/webui/resources/cr_elements/cr_input/cr_input_style_lit.css b/ui/webui/resources/cr_elements/cr_input/cr_input_style_lit.css
+--- a/ui/webui/resources/cr_elements/cr_input/cr_input_style_lit.css
++++ b/ui/webui/resources/cr_elements/cr_input/cr_input_style_lit.css
+@@ -220,6 +220,7 @@
+ 
+ #input-container {
+   border-radius: var(--cr-input-border-radius, 8px);
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: var(--zl-shadow-xs);
+   box-sizing: border-box;
+ }
+diff --git a/ui/webui/resources/cr_elements/cr_nav_menu_item_style_lit.css b/ui/webui/resources/cr_elements/cr_nav_menu_item_style_lit.css
+--- a/ui/webui/resources/cr_elements/cr_nav_menu_item_style_lit.css
++++ b/ui/webui/resources/cr_elements/cr_nav_menu_item_style_lit.css
+@@ -93,6 +93,7 @@
+   --cr-icon-ripple-size: 16px;
+   --cr-icon-size: 16px;
+   border-radius: var(--zl-radius-md);
++  corner-shape: var(--zl-corner-shape);
+   font-size: 13px;
+   font-weight: 400;
+   gap: 10px;
+diff --git a/ui/webui/resources/cr_elements/cr_shared_style_lit.css b/ui/webui/resources/cr_elements/cr_shared_style_lit.css
+--- a/ui/webui/resources/cr_elements/cr_shared_style_lit.css
++++ b/ui/webui/resources/cr_elements/cr_shared_style_lit.css
+@@ -95,6 +95,7 @@
+ paper-tooltip::part(tooltip),
+ cr-tooltip::part(tooltip) {
+   border-radius: var(--paper-tooltip-border-radius, var(--zl-radius-md));
++  corner-shape: var(--zl-corner-shape);
+   font-size: 12px;
+   font-weight: 400;
+   line-height: 16px;
+diff --git a/ui/webui/resources/cr_elements/cr_slider/cr_slider.css b/ui/webui/resources/cr_elements/cr_slider/cr_slider.css
+--- a/ui/webui/resources/cr_elements/cr_slider/cr_slider.css
++++ b/ui/webui/resources/cr_elements/cr_slider/cr_slider.css
+@@ -260,6 +260,7 @@
+   background: var(--zl-popover);
+   border: 1px solid var(--zl-border);
+   border-radius: var(--zl-radius-md);
++  corner-shape: var(--zl-corner-shape);
+   bottom: 34px;
+   color: var(--zl-popover-foreground);
+   line-height: 16px;
+diff --git a/ui/webui/resources/cr_elements/cr_tabs/cr_tabs.css b/ui/webui/resources/cr_elements/cr_tabs/cr_tabs.css
+--- a/ui/webui/resources/cr_elements/cr_tabs/cr_tabs.css
++++ b/ui/webui/resources/cr_elements/cr_tabs/cr_tabs.css
+@@ -157,7 +157,8 @@
+ :host {
+   background: var(--zl-muted);
+   border: 1px solid var(--zl-border);
+-  border-radius: 8px;
++  border-radius: calc(8px * var(--zl-corner-scale));
++  corner-shape: var(--zl-corner-shape);
+   box-sizing: border-box;
+   color: var(--zl-muted-foreground);
+   cursor: default;
+@@ -169,7 +170,8 @@
+ 
+ .tab {
+   border: 1px solid transparent;
+-  border-radius: 6px;
++  border-radius: calc(6px * var(--zl-corner-scale));
++  corner-shape: var(--zl-corner-shape);
+   box-sizing: border-box;
+   color: var(--zl-muted-foreground);
+   flex: var(--cr-tabs-flex, 1);
+diff --git a/ui/webui/resources/cr_elements/cr_toast/cr_toast.css b/ui/webui/resources/cr_elements/cr_toast/cr_toast.css
+--- a/ui/webui/resources/cr_elements/cr_toast/cr_toast.css
++++ b/ui/webui/resources/cr_elements/cr_toast/cr_toast.css
+@@ -18,6 +18,7 @@
+   background: var(--cr-toast-background);
+   border: 1px solid var(--zl-border);
+   border-radius: var(--zl-radius-lg);
++  corner-shape: var(--zl-corner-shape);
+   bottom: 0;
+   box-shadow: var(--zl-shadow-lg);
+   font-size: 14px;
+diff --git a/ui/webui/resources/cr_elements/cr_toolbar/cr_toolbar_search_field.css b/ui/webui/resources/cr_elements/cr_toolbar/cr_toolbar_search_field.css
+--- a/ui/webui/resources/cr_elements/cr_toolbar/cr_toolbar_search_field.css
++++ b/ui/webui/resources/cr_elements/cr_toolbar/cr_toolbar_search_field.css
+@@ -312,6 +312,7 @@ input::selection {
+       var(--zl-control-background));
+   border: 1px solid var(--zl-input);
+   border-radius: var(--zl-radius-md);
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: var(--zl-shadow-xs);
+   box-sizing: border-box;
+   height: 32px;
+diff --git a/ui/webui/resources/cr_elements/cr_tooltip/cr_tooltip.css b/ui/webui/resources/cr_elements/cr_tooltip/cr_tooltip.css
+--- a/ui/webui/resources/cr_elements/cr_tooltip/cr_tooltip.css
++++ b/ui/webui/resources/cr_elements/cr_tooltip/cr_tooltip.css
+@@ -35,6 +35,7 @@
+   color: var(--paper-tooltip-text-color, var(--zl-background));
+   padding: 6px 12px;
+   border-radius: var(--zl-radius-md);
++  corner-shape: var(--zl-corner-shape);
+   text-wrap: balance;
+ }
+ 
+diff --git a/ui/webui/resources/cr_elements/md_select_lit.css b/ui/webui/resources/cr_elements/md_select_lit.css
+--- a/ui/webui/resources/cr_elements/md_select_lit.css
++++ b/ui/webui/resources/cr_elements/md_select_lit.css
+@@ -84,6 +84,7 @@
+   background-position: calc(100% - var(--md-select-side-padding) + 2px) center;
+   border: 1px solid var(--zl-input);
+   border-radius: var(--zl-radius-md);
++  corner-shape: var(--zl-corner-shape);
+   box-shadow: var(--zl-shadow-xs);
+   cursor: default;
+   font-size: 13px;

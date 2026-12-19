@@ -1,0 +1,29 @@
+/* Copyright 2026 The zelium Authors
+ * You can use, redistribute, and/or modify this source code under
+ * the terms of the GPL-3.0 license that can be found in the LICENSE file. */
+
+/* #css_wrapper_metadata_start
+ * #type=vars
+ * #import=./shared_vars.css.js
+ * #css_wrapper_metadata_end */
+
+/* The list is one card in a centered column at most 992 px wide, 20 px from
+ * the window's edges when it is narrower. --history-column-gutter is the room
+ * beside the card and --history-row-padding the room inside it. The import
+ * puts this sheet after shared_vars.css, whose html[webui-refresh-2026] rule
+ * it outranks by order. */
+html[zelium-ui] {
+  --card-border-color: var(--zl-border);
+  --card-first-last-item-padding: 0px;
+  --card-max-width: none;
+  --card-min-width: 0;
+  --card-padding-between: 0px;
+  --card-padding-side: 0px;
+  --first-card-padding-top: 16px;
+  --history-column-gutter: max(20px, calc((100% - 992px) / 2));
+  --history-row-padding: 16px;
+  --history-item-time-color: var(--zl-faint);
+  --interactive-color: var(--zl-foreground);
+  --item-height: 38px;
+  --separator-color: var(--zl-border);
+}

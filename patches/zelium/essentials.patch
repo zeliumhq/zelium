@@ -1,0 +1,774 @@
+diff --git a/chrome/app/generated_resources.grd b/chrome/app/generated_resources.grd
+index 9a4843f..e7215a2 100644
+--- a/chrome/app/generated_resources.grd
++++ b/chrome/app/generated_resources.grd
+@@ -1929,7 +1929,7 @@ are declared in tools/grit/grit_args.gni.
+         Toggle developer tools
+       </message>
+       <message name="IDS_SHORTCUT_COMMAND_TOGGLE_PIN_TAB" desc="Command name shown on the Settings shortcuts page for pinning or unpinning the active tab.">
+-        Pin or unpin tab
++        Add to or remove from Essentials
+       </message>
+       <message name="IDS_SHORTCUT_COMMAND_TOGGLE_MUTE_SITE" desc="Command name shown on the Settings shortcuts page for muting or unmuting the current site.">
+         Mute or unmute site
+@@ -11758,10 +11758,10 @@ Check your passwords anytime in <ph name="GOOGLE_PASSWORD_MANAGER">$1<ex>Google
+           Hibernate other tabs
+         </message>
+         <message name="IDS_TAB_CXMENU_RETURN_TO_PINNED_URL" desc="The label of the Tab context menu item that navigates a pinned tab back to the URL it was pinned at.">
+-          Return to pinned URL
++          Back to home page
+         </message>
+         <message name="IDS_TAB_CXMENU_USE_CURRENT_URL_AS_PINNED_URL" desc="The label of the Tab context menu item that makes the current URL of a pinned tab the URL it returns to.">
+-          Use current URL as pinned URL
++          Use current page as home
+         </message>
+         <message name="IDS_TAB_CXMENU_COPY_URL" desc="The label of the 'Copy URL' Tab context menu item.">
+           Copy URL
+@@ -11915,10 +11915,10 @@ Check your passwords anytime in <ph name="GOOGLE_PASSWORD_MANAGER">$1<ex>Google
+           Hibernate Other Tabs
+         </message>
+         <message name="IDS_TAB_CXMENU_RETURN_TO_PINNED_URL" desc="In Title Case: The label of the Tab context menu item that navigates a pinned tab back to the URL it was pinned at.">
+-          Return to Pinned URL
++          Back to Home Page
+         </message>
+         <message name="IDS_TAB_CXMENU_USE_CURRENT_URL_AS_PINNED_URL" desc="In Title Case: The label of the Tab context menu item that makes the current URL of a pinned tab the URL it returns to.">
+-          Use Current URL as Pinned URL
++          Use Current Page as Home
+         </message>
+         <message name="IDS_TAB_CXMENU_COPY_URL" desc="In Title Case: The label of the 'Copy URL' Tab context menu item.">
+           Copy URL
+diff --git a/chrome/app/settings_strings.grdp b/chrome/app/settings_strings.grdp
+index a616c43..c5a8508 100644
+--- a/chrome/app/settings_strings.grdp
++++ b/chrome/app/settings_strings.grdp
+@@ -337,10 +337,10 @@
+       Cycle through tabs in most recently used order with Ctrl+Tab
+     </message>
+     <message name="IDS_SETTINGS_KEEP_PINS" desc="Label for the toggle which makes all windows and sessions keep the same pinned tabs.">
+-      Keep pinned tabs across windows and sessions
++      Keep Essentials across windows and sessions
+     </message>
+     <message name="IDS_SETTINGS_KEEP_PINS_DESCRIPTION" desc="Description for the toggle which makes all windows and sessions keep the same pinned tabs.">
+-      Pinned tabs show up in every window and stay pinned when closed. When disabled, each window keeps its own pinned tabs.
++      Essentials show up in every window and unload instead of closing. When disabled, each window keeps its own pinned tabs.
+     </message>
+     <message name="IDS_SETTINGS_SHIFT_RIGHT_CLICK_CONTEXT_MENU" desc="Label for the checkbox which makes Shift+right click show the browser context menu even when a page blocks it.">
+       Force context menu with Shift+Right Click
+diff --git a/chrome/browser/ui/browser_commands.cc b/chrome/browser/ui/browser_commands.cc
+index d1dc997..e745fc0 100644
+--- a/chrome/browser/ui/browser_commands.cc
++++ b/chrome/browser/ui/browser_commands.cc
+@@ -138,6 +138,7 @@
+ #include "chrome/browser/ui/web_applications/web_app_tabbed_utils.h"
+ #include "chrome/browser/ui/webui/tab_search/tab_search.mojom.h"
+ #include "chrome/browser/ui/window_feature_controller/window_feature_controller.h"
++#include "chrome/browser/ui/zelium_browser_commands_hooks.h"
+ #include "chrome/browser/upgrade_detector/upgrade_detector.h"
+ #include "chrome/browser/web_applications/web_app_constants.h"
+ #include "chrome/browser/web_applications/web_app_helpers.h"
+@@ -415,7 +416,7 @@ content::WebContents* DuplicateTabAt(BrowserWindowInterface* browser,
+     // If this is a tabbed browser, just create a duplicate tab inside the same
+     // window next to the tab being duplicated.
+     TabStripModel* tab_strip_model = browser->GetTabStripModel();
+-    pinned = tab_strip_model->IsTabPinned(index);
++    pinned = zelium::ShouldDuplicateAsPinned(*tab_strip_model, index);
+     int add_types = AddTabTypes::ADD_ACTIVE | AddTabTypes::ADD_INHERIT_OPENER |
+                     (pinned ? AddTabTypes::ADD_PINNED : 0);
+     const auto old_group = tab_strip_model->GetTabGroupForTab(index);
+@@ -1774,6 +1775,13 @@ void DuplicateSplit(BrowserWindowInterface* browser,
+                     split_tabs::SplitTabId split) {
+   CHECK(WindowFeatureController::From(browser)->CanSupportWindowFeature(
+       WindowFeatureController::WindowFeature::kFeatureTabStrip));
++  if (zelium::DuplicateEssentialSplit(
++          *browser->GetTabStripModel(), split,
++          [browser](int index) {
++            return chrome::DuplicateTabAt(browser, index);
++          })) {
++    return;
++  }
+ 
+   TabStripModel* model = browser->GetTabStripModel();
+   split_tabs::SplitTabData* split_data = model->GetSplitData(split);
+diff --git a/chrome/browser/ui/tabs/BUILD.gn b/chrome/browser/ui/tabs/BUILD.gn
+index 3f747cd..43608fe 100644
+--- a/chrome/browser/ui/tabs/BUILD.gn
++++ b/chrome/browser/ui/tabs/BUILD.gn
+@@ -112,6 +112,7 @@ if (!is_android) {
+ 
+   source_set("tab_menu") {
+     sources = [
++      "//chrome/browser/ui/essentials/essentials_menu.h",
+       "contextual_tasks_tab_sub_menu_model.h",
+       "glic_tab_sub_menu_model.h",
+       "tab_menu_model.h",
+@@ -168,6 +169,7 @@ if (!is_android) {
+ 
+   source_set("tab_menu_impl") {
+     sources = [
++      "//chrome/browser/ui/essentials/essentials_menu.cc",
+       "contextual_tasks_tab_sub_menu_model.cc",
+       "glic_tab_sub_menu_model.cc",
+       "tab_menu_model.cc",
+@@ -187,6 +189,7 @@ if (!is_android) {
+       "//chrome/browser/profiles:profile",
+       "//chrome/browser/send_tab_to_self",
+       "//chrome/browser/ui:ui_features",
++      "//chrome/browser/ui/dialogs:browser_dialogs",
+       "//chrome/browser/ui/immersive:immersive_mode_controller",
+       "//chrome/browser/ui/send_tab_to_self",
+       "//chrome/browser/ui/web_applications",
+@@ -196,6 +199,7 @@ if (!is_android) {
+       "//components/contextual_tasks/public",
+       "//components/contextual_tasks/public:feature_list",
+       "//components/feed:feature_list",
++      "//components/url_formatter",
+       "//third_party/omnibox_proto",
+     ]
+   }
+@@ -434,6 +438,8 @@ if (!is_android) {
+ 
+   source_set("tabs") {
+     sources = [
++      "//chrome/browser/ui/essentials/essentials_constants.h",
++      "//chrome/browser/ui/essentials/essentials_util.h",
+       "features.h",
+       "tree/tab_tree_model.h",
+       "tree/tab_tree_restore.h",
+@@ -514,6 +520,7 @@ if (!is_android) {
+     ]
+ 
+     sources = [
++      "//chrome/browser/ui/essentials/essentials_util.cc",
+       "tree/tab_tree_model.cc",
+       "tree/tab_tree_restore.cc",
+       "helium_pins_navigation_throttle.cc",
+@@ -1085,6 +1092,7 @@ if (!is_android) {
+   source_set("unit_tests") {
+     testonly = true
+     sources = [
++      "//chrome/browser/ui/essentials/essentials_unittest.cc",
+       "contextual_tasks_tab_sub_menu_model_unittest.cc",
+       "inactive_window_mouse_event_controller_unittest.cc",
+       "split_view_iph_controller_unittest.cc",
+diff --git a/chrome/browser/ui/tabs/helium_pins_service.cc b/chrome/browser/ui/tabs/helium_pins_service.cc
+index d4c7227..6733ea4 100644
+--- a/chrome/browser/ui/tabs/helium_pins_service.cc
++++ b/chrome/browser/ui/tabs/helium_pins_service.cc
+@@ -22,6 +22,7 @@
+ #include "chrome/browser/ui/browser_tabrestore.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+ #include "chrome/browser/ui/browser_window/public/profile_browser_collection.h"
++#include "chrome/browser/ui/essentials/essentials_util.h"
+ #include "chrome/browser/ui/tabs/helium_pins_drag_tracker.h"
+ #include "chrome/browser/ui/tabs/helium_pins_list.h"
+ #include "chrome/browser/ui/tabs/helium_pins_tab_controller.h"
+@@ -595,6 +596,12 @@ void HeliumPinsService::AddPin(BrowserWindowInterface* browser,
+     return;
+   }
+ 
++  // Beyond the Essentials limit, the next Reconcile() unpins the tab again.
++  if (!zelium::CanAddEssential(pins_, *browser->GetTabStripModel(), *tab)) {
++    ScheduleReconcile(browser);
++    return;
++  }
++
+   InsertNewPin(browser, controller);
+ 
+   // Splits are pinned as a whole.
+@@ -958,6 +965,8 @@ void HeliumPinsService::Reconcile(BrowserWindowInterface* browser) {
+ 
+       // Pins opened at startup only have their URL.
+       RequestHibernatedTitle(&controller->tab(), match->url);
++    } else if (!zelium::CanAddEssential(pins_, *model, controller->tab())) {
++      to_unpin.push_back(controller);
+     } else {
+       present[InsertNewPin(browser, controller)] = controller;
+       pins_changed = true;
+diff --git a/chrome/browser/ui/tabs/helium_pins_service.h b/chrome/browser/ui/tabs/helium_pins_service.h
+index dbb501d..11154d1 100644
+--- a/chrome/browser/ui/tabs/helium_pins_service.h
++++ b/chrome/browser/ui/tabs/helium_pins_service.h
+@@ -67,6 +67,8 @@ class HeliumPinsService : public KeyedService,
+   // Replaces the URL of the pin id in the pin list and in all its tabs.
+   void SetPinnedUrl(const std::string& id, const GURL& url);
+ 
++  const PinList& pins() const { return pins_; }
++
+  private:
+   // BrowserCollectionObserver:
+   void OnBrowserCreated(BrowserWindowInterface* browser) override;
+diff --git a/chrome/browser/ui/tabs/helium_pins_tab_controller.cc b/chrome/browser/ui/tabs/helium_pins_tab_controller.cc
+index 21e44ef..1381498 100644
+--- a/chrome/browser/ui/tabs/helium_pins_tab_controller.cc
++++ b/chrome/browser/ui/tabs/helium_pins_tab_controller.cc
+@@ -12,6 +12,7 @@
+ #include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/sessions/session_service.h"
+ #include "chrome/browser/sessions/session_service_factory.h"
++#include "chrome/browser/ui/essentials/essentials_util.h"
+ #include "chrome/browser/ui/tabs/helium_pins_service.h"
+ #include "chrome/browser/ui/tabs/helium_pins_util.h"
+ #include "chrome/browser/ui/tabs/pinned_tab_service_factory.h"
+@@ -244,6 +245,7 @@ std::map<std::string, std::string> HeliumPinsTabController::GetExtraData()
+ }
+ 
+ void HeliumPinsTabController::PersistSessionData() {
++  zelium::ScheduleHomeStateUpdate(*tab_);
+   content::WebContents* const contents = tab_->GetContents();
+   SessionService* const session_service = SessionServiceFactory::GetForProfile(
+       Profile::FromBrowserContext(contents->GetBrowserContext()));
+diff --git a/chrome/browser/ui/tabs/helium_pins_util.cc b/chrome/browser/ui/tabs/helium_pins_util.cc
+index f3de5ef..f6f5bba 100644
+--- a/chrome/browser/ui/tabs/helium_pins_util.cc
++++ b/chrome/browser/ui/tabs/helium_pins_util.cc
+@@ -21,6 +21,7 @@
+ #include "chrome/browser/ui/browser_commands.h"
+ #include "chrome/browser/ui/browser_tabstrip.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
++#include "chrome/browser/ui/essentials/essentials_util.h"
+ #include "chrome/browser/ui/tabs/helium_pins_service.h"
+ #include "chrome/browser/ui/tabs/helium_pins_tab_controller.h"
+ #include "chrome/browser/ui/tabs/pinned_tab_service_factory.h"
+@@ -435,7 +436,8 @@ bool HandleBeforeUnloadFired(content::WebContents* contents,
+ bool CanReturnToPinnedUrl(tabs::TabInterface* tab) {
+   HeliumPinsTabController* const controller = GetPersistentPinController(tab);
+   if (!controller || !controller->pinned_url().is_valid() ||
+-      GetPinnableUrl(tab->GetContents()) == controller->pinned_url()) {
++      zelium::IsHomeUrl(GetPinnableUrl(tab->GetContents()),
++                        controller->pinned_url())) {
+     return false;
+   }
+ 
+@@ -465,7 +467,7 @@ bool CanUseCurrentUrlAsPinnedUrl(tabs::TabInterface* tab) {
+   }
+ 
+   const GURL url = GetPinnableUrl(tab->GetContents());
+-  return url.is_valid() && url != controller->pinned_url();
++  return url.is_valid() && !zelium::IsHomeUrl(url, controller->pinned_url());
+ }
+ 
+ void UseCurrentUrlAsPinnedUrl(tabs::TabInterface* tab) {
+diff --git a/chrome/browser/ui/tabs/tab_menu_model.cc b/chrome/browser/ui/tabs/tab_menu_model.cc
+index 8fd4b3e..9683dd0 100644
+--- a/chrome/browser/ui/tabs/tab_menu_model.cc
++++ b/chrome/browser/ui/tabs/tab_menu_model.cc
+@@ -29,6 +29,7 @@
+ #include "chrome/browser/ui/browser_window/public/browser_window_features.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+ #include "chrome/browser/ui/color/chrome_color_id.h"
++#include "chrome/browser/ui/essentials/essentials_menu.h"
+ #include "chrome/browser/ui/immersive/immersive_mode_controller.h"
+ #include "chrome/browser/ui/send_tab_to_self/send_tab_to_self_sub_menu_model.h"
+ #include "chrome/browser/ui/tabs/contextual_tasks_tab_sub_menu_model.h"
+@@ -102,7 +103,8 @@ TabMenuModel::TabMenuModel(ui::SimpleMenuModel::Delegate* delegate,
+ 
+   if (tab_strip_->delegate()->IsForWebApp()) {
+     BuildForWebApp(context_tab);
+-  } else {
++  } else if (!zelium::BuildEssentialsMenu(*this, *tab_strip_, context_tab,
++                                          split_mute_submenu_)) {
+     Build(context_tab);
+   }
+ }
+@@ -535,6 +537,7 @@ void TabMenuModel::Build(tabs::TabHandle context_tab) {
+                                                 : views::kUnpinOldIcon,
+             ui::kColorMenuIcon, ui::SimpleMenuModel::kDefaultIconSize));
+   }
++  zelium::UpdateEssentialsPinItem(*this, *tab_strip_, context_tab);
+ 
+   // Pinned URL actions for a single persistent pin. A pin in the active split
+   // is selected together with its partner.
+@@ -751,6 +754,10 @@ bool TabMenuModel::IsItemCheckedAt(size_t index) const {
+ // Overridden to check if the enabled status of the item
+ // should be evaluated by the extension matcher instead of the simple model.
+ bool TabMenuModel::IsEnabledAt(size_t index) const {
++  if (const std::optional<bool> enabled = zelium::IsEssentialsCommandEnabled(
++          GetCommandIdAt(index), *tab_strip_, tab_interface_.get())) {
++    return *enabled;
++  }
+ #if BUILDFLAG(ENABLE_EXTENSIONS)
+   if (auto* matcher = GetMatcherIfExtension(index)) {
+     return matcher->IsCommandIdEnabled(GetCommandIdAt(index));
+@@ -777,6 +784,10 @@ void TabMenuModel::ActivatedAt(size_t index) {
+ // Overridden to execute core context menu command logic on activation for
+ // extension items.
+ void TabMenuModel::ActivatedAt(size_t index, int event_flags) {
++  if (zelium::ExecuteEssentialsCommand(GetCommandIdAt(index), *tab_strip_,
++                                       tab_interface_.get())) {
++    return;
++  }
+ #if BUILDFLAG(ENABLE_EXTENSIONS)
+   if (auto* matcher = GetMatcherIfExtension(index)) {
+     content::WebContents* web_contents =
+@@ -797,3 +808,7 @@ void TabMenuModel::ActivatedAt(size_t index, int event_flags) {
+ #endif
+   ui::SimpleMenuModel::ActivatedAt(index, event_flags);
+ }
++
++std::optional<ui::ColorId> TabMenuModel::GetForegroundColorId(size_t index) {
++  return zelium::GetEssentialsMenuItemColor(*this, index);
++}
+diff --git a/chrome/browser/ui/tabs/tab_menu_model.h b/chrome/browser/ui/tabs/tab_menu_model.h
+index 4f56e95..c3b9500 100644
+--- a/chrome/browser/ui/tabs/tab_menu_model.h
++++ b/chrome/browser/ui/tabs/tab_menu_model.h
+@@ -6,6 +6,7 @@
+ #define CHROME_BROWSER_UI_TABS_TAB_MENU_MODEL_H_
+ 
+ #include <memory>
++#include <optional>
+ #include <vector>
+ 
+ #include "base/memory/raw_ptr.h"
+@@ -66,6 +67,7 @@ class TabMenuModel : public ui::SimpleMenuModel {
+   bool IsVisibleAt(size_t index) const override;
+   void ActivatedAt(size_t index) override;
+   void ActivatedAt(size_t index, int event_flags) override;
++  std::optional<ui::ColorId> GetForegroundColorId(size_t index) override;
+ 
+ #if BUILDFLAG(ENABLE_EXTENSIONS)
+   // Returns the `ContextMenuMatcher` managing the extension-provided menu
+diff --git a/chrome/browser/ui/tabs/tab_strip_model.cc b/chrome/browser/ui/tabs/tab_strip_model.cc
+index af80c4d..0ac0ac8 100644
+--- a/chrome/browser/ui/tabs/tab_strip_model.cc
++++ b/chrome/browser/ui/tabs/tab_strip_model.cc
+@@ -3351,6 +3351,9 @@ void TabStripModel::ExecuteContextMenuCommand(tabs::TabHandle context_tab,
+     }
+ 
+     case CommandTogglePinned: {
++      if (zelium::WouldPinExceedEssentialsLimit(*this, context_tab)) {
++        break;
++      }
+       base::UmaHistogramCounts1000(
+           "Tab.ContextMenu.TogglePinned.SelectedTabsCount",
+           selection_model_.size());
+@@ -4977,6 +4980,7 @@ void TabStripModel::SelectMRUTab(TabRelativeDirection direction,
+     for (int i = 0; i < count(); ++i) {
+       mru_cycle_list_.push_back(i);
+     }
++    zelium::EraseSkippedTabs(*this, mru_cycle_list_);
+ 
+     std::sort(mru_cycle_list_.begin(), mru_cycle_list_.end(),
+               [this](int a, int b) {
+@@ -5021,7 +5025,7 @@ void TabStripModel::SelectRelativeTab(TabRelativeDirection direction,
+ 
+   auto is_tab_invalid = [this, &focused_group](int i) {
+     // Do not select the tab if it is in a collapsed group.
+-    if (IsTabCollapsed(i)) {
++    if (IsTabCollapsed(i) || zelium::SkipsInTabCycle(*this, i)) {
+       return true;
+     }
+ 
+diff --git a/chrome/browser/ui/views/frame/base_tab_strip_region_view.cc b/chrome/browser/ui/views/frame/base_tab_strip_region_view.cc
+index 3d5c5cc..e30c694 100644
+--- a/chrome/browser/ui/views/frame/base_tab_strip_region_view.cc
++++ b/chrome/browser/ui/views/frame/base_tab_strip_region_view.cc
+@@ -32,6 +32,7 @@
+ #include "chrome/browser/ui/views/tabs/common/tab_strip_view.h"
+ #include "chrome/browser/ui/views/tabs/common/tab_view.h"
+ #include "chrome/browser/ui/views/tabs/common/unpinned_tab_container_view.h"
++#include "chrome/browser/ui/views/tabs/essentials/essentials_grid.h"
+ #include "chrome/browser/ui/views/tabs/shared/tab_strip_observer.h"
+ #include "components/tab_groups/tab_group_id.h"
+ #include "components/tabs/public/tab_group.h"
+@@ -511,9 +512,13 @@ TabDragTarget* BaseTabStripRegionView::GetTabDragTarget(
+   // Tabs are pinned while they are dragged over the pinned tabs.
+   const views::ScrollView* const pinned_tabs_scroll_view =
+       tab_strip_view_->pinned_tabs_scroll_view();
+-  if (!drag_handler_->IsDraggingGroups() &&
++  const bool over_pinned_tabs =
++      !drag_handler_->IsDraggingGroups() &&
+       pinned_tabs_scroll_view->GetVisible() &&
+-      pinned_tabs_scroll_view->GetBoundsInScreen().Contains(point_in_screen)) {
++      pinned_tabs_scroll_view->GetBoundsInScreen().Contains(point_in_screen);
++  // zelium: unless that would overfill the Essentials grid.
++  if (zelium::AcceptEssentialsDrag(GetPinnedTabsContainer(), *drag_handler_,
++                                   over_pinned_tabs)) {
+     return &GetPinnedTabsContainer()->GetTabDragTarget(point_in_screen);
+   }
+   return &GetUnpinnedTabsContainer()->GetTabDragTarget(point_in_screen);
+diff --git a/chrome/browser/ui/views/location_bar/BUILD.gn b/chrome/browser/ui/views/location_bar/BUILD.gn
+index 875c987..7eccb02 100644
+--- a/chrome/browser/ui/views/location_bar/BUILD.gn
++++ b/chrome/browser/ui/views/location_bar/BUILD.gn
+@@ -79,12 +79,19 @@ source_set("impl") {
+     "//chrome/browser/ui:browser_window_header",
+     "//chrome/browser/ui/dialogs",
+     "//chrome/browser/ui/select_file_policy",
++    "//chrome/browser/ui/tabs",
+     "//chrome/browser/ui/views/frame:browser_view_header",
++    "//components/url_formatter",
+   ]
+ 
+   if (toolkit_views) {
+     public += [ "zoom_bubble_manager_views.h" ]
+     sources += [
++      "//chrome/browser/ui/views/essentials/essential_home_icon_view.cc",
++      "//chrome/browser/ui/views/essentials/essential_home_icon_view.h",
++      "zelium_address_icons_layout.cc",
++      "zelium_address_icons_layout.h",
++      "zelium_location_bar_hooks.h",
+       "content_setting_image_view.cc",
+       "custom_tab_bar_view.cc",
+       "extension_debugger_warning_view.cc",
+diff --git a/chrome/browser/ui/views/location_bar/location_bar_view.cc b/chrome/browser/ui/views/location_bar/location_bar_view.cc
+index 20a2c55..85918ac 100644
+--- a/chrome/browser/ui/views/location_bar/location_bar_view.cc
++++ b/chrome/browser/ui/views/location_bar/location_bar_view.cc
+@@ -70,6 +70,7 @@
+ #include "chrome/browser/ui/views/location_bar/location_icon_view.h"
+ #include "chrome/browser/ui/views/location_bar/omnibox_popup_file_selector.h"
+ #include "chrome/browser/ui/views/location_bar/selected_keyword_view.h"
++#include "chrome/browser/ui/views/location_bar/zelium_location_bar_hooks.h"
+ #include "chrome/browser/ui/views/omnibox/omnibox_context_menu.h"
+ #include "chrome/browser/ui/views/omnibox/omnibox_popup_aim_presenter.h"
+ #include "chrome/browser/ui/views/omnibox/omnibox_popup_closer.h"
+@@ -567,6 +568,7 @@ void LocationBarView::Init() {
+           page_action_params));
+   page_action_container_->SetVisible(
+       !base::FeatureList::IsEnabled(features::kHeliumHidePageActions));
++  zelium::EssentialHomeIconView::Install(*this);
+   if (base::FeatureList::IsEnabled(
+           omnibox::kComposeboxPersistentAimButtonOmnibox)) {
+     if (auto* ai_mode_page_action_view =
+@@ -1009,6 +1011,10 @@ void LocationBarView::Layout(PassKey) {
+     }
+   };
+ 
++  if (views::View* home = zelium::EssentialHomeIconView::Get(*this)) {
++    add_trailing_decoration(home, /*intra_item_padding=*/0,
++                            /*edge_padding=*/trailing_decorations_edge_padding);
++  }
+   if (features::IsPageActionsElevatedToolbarEnabled()) {
+     if (page_action_container_ && page_action_container_->GetVisible()) {
+       const bool is_capsule_active = page_action_container_->IsCapsuleActive();
+@@ -2412,6 +2418,7 @@ void LocationBarView::OnChangedImpl(bool suppress_animations) {
+       GetOmniboxController()->edit_model()->user_input_in_progress() &&
+       !omnibox_view_->GetText().empty() &&
+       IsVirtualKeyboardVisible(GetWidget()));
++  zelium::EssentialHomeIconView::Update(*this);
+ 
+   InvalidateLayout();
+   SchedulePaint();
+diff --git a/chrome/browser/ui/views/tabs/common/BUILD.gn b/chrome/browser/ui/views/tabs/common/BUILD.gn
+index 8bcaad9..8fc1f71 100644
+--- a/chrome/browser/ui/views/tabs/common/BUILD.gn
++++ b/chrome/browser/ui/views/tabs/common/BUILD.gn
+@@ -254,6 +254,7 @@ source_set("unit_tests") {
+     "tab_group_header_view_unittest.cc",
+     "tab_strip_layout_unittest.cc",
+     "tab_strip_utils_unittest.cc",
++    "//chrome/browser/ui/views/tabs/essentials/essentials_grid_unittest.cc",
+   ]
+   deps = [
+     ":common",
+diff --git a/chrome/browser/ui/views/tabs/common/helium_pinned_tab_container_view_vertical_layout.cc b/chrome/browser/ui/views/tabs/common/helium_pinned_tab_container_view_vertical_layout.cc
+index 9b1502a..76f1abd 100644
+--- a/chrome/browser/ui/views/tabs/common/helium_pinned_tab_container_view_vertical_layout.cc
++++ b/chrome/browser/ui/views/tabs/common/helium_pinned_tab_container_view_vertical_layout.cc
+@@ -47,8 +47,10 @@ gfx::Size PinnedTabContainerViewVerticalLayout::GetMinimumSize(
+           min_rows) +
+       (min_rows > 1 ? PinnedTabContainerView::kTabPadding : 0) +
+       PinnedTabContainerView().GetInsets().height();
++  // zelium: the expanded Essentials grid never scrolls.
+   return gfx::Size(GetLayoutConstant(LayoutConstant::kVerticalTabMinWidth),
+-                   min_height);
++                   zelium::GetEssentialsGridMinimumHeight(
++                       *host, collapse_state, min_height));
+ }
+ 
+ views::ProposedLayout
+@@ -89,6 +91,8 @@ PinnedTabContainerViewVerticalLayout::CalculateProposedLayout(
+       collapse_state == tabs::VerticalTabStripCollapseState::kCollapsed
+           ? GetLayoutConstant(LayoutConstant::kVerticalTabMinWidth)
+           : PinnedTabContainerView::kUncollapsedTabMinWidth;
++  // zelium: Essentials tiles are spaced wider, see essentials_grid.h.
++  const int gap = zelium::GetEssentialsGridGap(collapse_state);
+   int slots_per_row = total_slots;
+   std::optional<int> row_width;
+ 
+@@ -130,6 +134,13 @@ PinnedTabContainerViewVerticalLayout::CalculateProposedLayout(
+              count_rows(slots_per_row) > num_rows) {
+         ++slots_per_row;
+       }
++      // zelium: balanced rows of Essentials, see essentials_grid.h.
++      std::vector<int> item_slots;
++      for (const views::View* child : children) {
++        item_slots.push_back(get_slots(child));
++      }
++      slots_per_row = zelium::GetEssentialsColumns(
++          item_slots, zelium::GetEssentialsMaxColumns(*row_width));
+     }
+   }
+ 
+@@ -137,14 +148,13 @@ PinnedTabContainerViewVerticalLayout::CalculateProposedLayout(
+   // slot widths is spread over the row, so that the last pin of a full row
+   // ends right at its edge.
+   const auto get_slot_x = [&](int index) {
+-    return insets.left() +
+-           (row_width
+-                ? index * (*row_width + PinnedTabContainerView::kTabPadding) /
+-                      slots_per_row
+-                : index * (slot_width + PinnedTabContainerView::kTabPadding));
++    return insets.left() + (row_width
++                                ? index * (*row_width + gap) / slots_per_row
++                                : index * (slot_width + gap));
+   };
+ 
+   int row_slots = 0;
++  std::vector<gfx::Rect> drop_slots;
+   for (auto* child : children) {
+     const int slots = get_slots(child);
+ 
+@@ -159,16 +169,15 @@ PinnedTabContainerViewVerticalLayout::CalculateProposedLayout(
+     // Start a new row if the child doesn't fit on this one.
+     const bool takes_space = !drag_data || !drag_data->should_float;
+     if (takes_space && row_slots > 0 && row_slots + slots > slots_per_row) {
+-      y = total_height + PinnedTabContainerView::kTabPadding;
++      y = total_height + gap;
+       row_slots = 0;
+     }
+ 
+     // A split wider than the row takes all of it.
+     const int first_slot = takes_space ? row_slots : 0;
+     const int end_slot = std::min(first_slot + slots, slots_per_row);
+-    const int child_width = get_slot_x(end_slot) -
+-                            PinnedTabContainerView::kTabPadding -
+-                            get_slot_x(first_slot);
++    const int child_width =
++        get_slot_x(end_slot) - gap - get_slot_x(first_slot);
+     gfx::Rect bounds =
+         gfx::Rect(child->GetPreferredSize(views::SizeBounds(child_width, {})));
+     bounds.set_width(child_width);
+@@ -190,6 +199,11 @@ PinnedTabContainerViewVerticalLayout::CalculateProposedLayout(
+       total_width = std::max(total_width, get_slot_x(first_slot) + child_width);
+       total_height = std::max(total_height, (y + bounds.height()));
+       row_slots += slots;
++      // zelium: the cell that a dragged Essential will land in.
++      if (drag_data) {
++        drop_slots.emplace_back(get_slot_x(first_slot), y, child_width,
++                                bounds.height());
++      }
+     }
+ 
+     layouts.child_layouts.emplace_back(child, true, bounds);
+@@ -203,5 +217,8 @@ PinnedTabContainerViewVerticalLayout::CalculateProposedLayout(
+   layouts.host_size =
+       gfx::Size(size_bounds.width().value_or(total_width + insets.right()),
+                 total_height + insets.bottom());
++  // zelium: the Essentials grid paints the drop slot, see essentials_grid.h.
++  zelium::OnEssentialsGridLaidOut(PinnedTabContainerView(), size_bounds,
++                                  collapse_state, std::move(drop_slots));
+   return layouts;
+ }
+diff --git a/chrome/browser/ui/views/tabs/common/pinned_tab_container_view.cc b/chrome/browser/ui/views/tabs/common/pinned_tab_container_view.cc
+index bd212a9..2e02dac 100644
+--- a/chrome/browser/ui/views/tabs/common/pinned_tab_container_view.cc
++++ b/chrome/browser/ui/views/tabs/common/pinned_tab_container_view.cc
+@@ -91,6 +91,8 @@ PinnedTabContainerView::PinnedTabContainerView(
+         views::CreateRoundedRectBorder(kBorderThickness, corner_radius,
+                                        kColorToolbarContentAreaSeparator),
+         gfx::Insets(kBorderPadding)));
++    // zelium: the Essentials grid has spacing instead, see essentials_grid.h.
++    zelium::InstallEssentialsGrid(*this);
+ 
+     auto* state_controller =
+         collection_node_->GetController()->GetStateController();
+diff --git a/chrome/browser/ui/views/tabs/common/split_tab_view.cc b/chrome/browser/ui/views/tabs/common/split_tab_view.cc
+index 5f6b40b..a67ec0b 100644
+--- a/chrome/browser/ui/views/tabs/common/split_tab_view.cc
++++ b/chrome/browser/ui/views/tabs/common/split_tab_view.cc
+@@ -107,7 +107,9 @@ void SplitTabView::OnMouseMoved(const ui::MouseEvent& event) {
+ }
+ 
+ void SplitTabView::OnPaint(gfx::Canvas* canvas) {
+-  if (orientation_ == TabStripOrientation::kVertical && pinned_) {
++  // zelium: split Essentials share one tile fill, see essentials_tile.h.
++  if (orientation_ == TabStripOrientation::kVertical && pinned_ &&
++      !zelium::PaintEssentialSplitTile(*this, canvas)) {
+     const auto children = collection_node_
+                               ? collection_node_->GetDirectChildren()
+                               : TabCollectionNode::ChildViews();
+diff --git a/chrome/browser/ui/views/tabs/common/tab_strip_view_layout.cc b/chrome/browser/ui/views/tabs/common/tab_strip_view_layout.cc
+index a5eff66..2e93554 100644
+--- a/chrome/browser/ui/views/tabs/common/tab_strip_view_layout.cc
++++ b/chrome/browser/ui/views/tabs/common/tab_strip_view_layout.cc
+@@ -267,7 +267,8 @@ views::ProposedLayout TabStripViewLayout::CalculateVerticalLayout(
+   // padding, so that the pins stay as wide as the unpinned tabs.
+   int pinned_horizontal_padding = region_horizontal_padding;
+   const auto* pinned_container = tab_strip_view->GetPinnedTabsContainer();
+-  if (tab_strip_view->is_collapsed_ && pinned_container) {
++  // zelium: also while expanded, see kEssentialsGridInset.
++  if (pinned_container) {
+     pinned_horizontal_padding -= pinned_container->GetInsets().left();
+   }
+ 
+@@ -285,10 +286,13 @@ views::ProposedLayout TabStripViewLayout::CalculateVerticalLayout(
+ 
+   // Without unpinned tabs, the pins are spaced from the new tab button, which
+   // already has a gap above it.
++  // zelium: the tiles of an Essentials grid have room below them already.
++  const int pinned_vertical_padding = zelium::GetEssentialsBottomPadding(
++      pinned_container, tab_strip_view->is_collapsed_, region_vertical_padding);
+   const int pinned_bottom_padding =
+       unpinned_preferred_height != 0
+-          ? region_vertical_padding
+-          : region_vertical_padding - kNewTabButtonTopGap;
++          ? pinned_vertical_padding
++          : pinned_vertical_padding - kNewTabButtonTopGap;
+ 
+   // If the height is bounded, calculate the available space for laying out the
+   // pinned and unpinned containers.
+diff --git a/chrome/browser/ui/views/tabs/common/tab_view.cc b/chrome/browser/ui/views/tabs/common/tab_view.cc
+index d80374e..6a284e1 100644
+--- a/chrome/browser/ui/views/tabs/common/tab_view.cc
++++ b/chrome/browser/ui/views/tabs/common/tab_view.cc
+@@ -603,6 +603,11 @@ void TabView::Layout(PassKey) {
+ bool TabView::OnKeyPressed(const ui::KeyEvent& event) {
+   CHECK(collection_node_);
+ 
++  // zelium: Up and Down move through the Essentials grid by a column.
++  if (zelium::HandleEssentialTileKey(*this, event)) {
++    return true;
++  }
++
+ #if BUILDFLAG(IS_MAC)
+   if (event.key_code() == ui::VKEY_RETURN && event.IsControlDown()) {
+     ShowContextMenu(GetKeyboardContextMenuLocation(),
+@@ -920,6 +925,12 @@ void TabView::PaintChildren(const views::PaintInfo& info) {
+ }
+ 
+ void TabView::OnPaint(gfx::Canvas* canvas) {
++  // zelium: Essentials tiles paint their own fills, see essentials_tile.h.
++  if (zelium::PaintEssentialTile(*this, canvas)) {
++    views::View::OnPaint(canvas);
++    return;
++  }
++
+   // Split pinned tabs have a merged background that is rendered in
+   // `SplitTabView`.
+   if (orientation_ == TabStripOrientation::kVertical && pinned_ && split_) {
+@@ -1330,6 +1341,8 @@ void TabView::UpdateTabData(const tabs::TabData& data) {
+   UpdateTitle(tab_data_.title, tab_data_.should_render_loading_title);
+   alert_indicator_->TransitionToAlertState(tab_data_.alert_state);
+   SetHoverCardDataFrom(tab_data_);
++  // zelium: an Essentials tile shows hibernation, attention and media.
++  zelium::UpdateEssentialTile(*this, *icon_, collapsed_);
+ }
+ 
+ void TabView::SetDataForTesting(const tabs::TabData& data) {
+@@ -1375,6 +1388,8 @@ void TabView::UpdateColors() {
+   alert_indicator_->OnParentTabButtonColorChanged();
+ 
+   UpdateBorder();
++  // zelium: an Essentials tile's favicon brightens on hover.
++  zelium::UpdateEssentialTile(*this, *icon_, collapsed_);
+ 
+   // TODO(crbug.com/465159185): Update focus ring colors.
+   SchedulePaint();
+@@ -1554,6 +1569,8 @@ void TabView::UpdateHoverCard(HoverCardAnchorTarget* target,
+ 
+ SkScalar TabView::GetCornerRadius() const {
+   return SkIntToScalar(
++      // zelium: Essentials tiles are rounder, see essentials_tile.h.
++      zelium::GetEssentialTileRadiusDelta(*this) +
+       GetLayoutConstant(LayoutConstant::kVerticalTabCornerRadius) +
+       (split_ ? GetInsets().height() : 0));
+ }
+diff --git a/chrome/browser/ui/views/tabs/common/tab_view_vertical_layout.cc b/chrome/browser/ui/views/tabs/common/tab_view_vertical_layout.cc
+index adb04e1..e7bc2c5 100644
+--- a/chrome/browser/ui/views/tabs/common/tab_view_vertical_layout.cc
++++ b/chrome/browser/ui/views/tabs/common/tab_view_vertical_layout.cc
+@@ -53,9 +53,11 @@ views::ProposedLayout TabViewVerticalLayout::CalculateProposedLayout(
+     const views::SizeBounds& size_bounds) const {
+   const int width =
+       size_bounds.width().value_or(tabs::kVerticalTabStripUncollapsedMaxWidth);
+-  const int height = GetLayoutConstant(
+-      TabView().pinned_ ? LayoutConstant::kVerticalTabPinnedHeight
+-                        : LayoutConstant::kVerticalTabHeight);
++  // zelium: pinned rows are Essentials tiles, see essentials_tile.h.
++  const int height =
++      TabView().pinned_
++          ? zelium::GetEssentialTileHeight(TabView().collapsed_)
++          : GetLayoutConstant(LayoutConstant::kVerticalTabHeight);
+   views::ProposedLayout layouts;
+   layouts.host_size = gfx::Size(width, height);
+ 
+@@ -109,6 +111,9 @@ views::ProposedLayout TabViewVerticalLayout::CalculateProposedLayout(
+         TabView().glic_tab_underline_view_->GetVisible(), glic_bounds);
+   }
+ 
++  // zelium: Essentials tiles keep their favicon and show alerts under it.
++  zelium::LayOutEssentialTile(TabView(), TabView().collapsed_, layouts);
++
+   return layouts;
+ }
+ 
+diff --git a/chrome/browser/ui/views/tabs/common/vertical_tab_style_views.cc b/chrome/browser/ui/views/tabs/common/vertical_tab_style_views.cc
+index 1683b70..4f9bea1 100644
+--- a/chrome/browser/ui/views/tabs/common/vertical_tab_style_views.cc
++++ b/chrome/browser/ui/views/tabs/common/vertical_tab_style_views.cc
+@@ -256,6 +256,8 @@ TabStyle::TabSelectionState VerticalTabStyleViews::GetSelectionState() const {
+ 
+ SkScalar VerticalTabStyleViews::GetCornerRadius() const {
+   return SkIntToScalar(
++      // zelium: Zen's corners, and an Essentials tile's, are rounder.
++      zelium::GetTabStyleRadiusDelta(*delegate_->GetView()) +
+       GetLayoutConstant(LayoutConstant::kVerticalTabCornerRadius) +
+       (delegate_->IsSplit() ? delegate_->GetView()->GetInsets().height() : 0));
+ }
+diff --git a/chrome/browser/ui/views/tabs/tab/BUILD.gn b/chrome/browser/ui/views/tabs/tab/BUILD.gn
+index c0c8551..2d1df84 100644
+--- a/chrome/browser/ui/views/tabs/tab/BUILD.gn
++++ b/chrome/browser/ui/views/tabs/tab/BUILD.gn
+@@ -16,6 +16,7 @@ source_set("tab") {
+     "tab_context_menu_controller.h",
+     "tab_icon.h",
+     "tab_title.h",
++    "//chrome/browser/ui/views/tabs/essentials/essentials_tab_icon.h",
+   ]
+ 
+   public_deps = [
+@@ -46,6 +47,7 @@ source_set("impl") {
+     "tab_context_menu_controller.cc",
+     "tab_icon.cc",
+     "tab_title.cc",
++    "//chrome/browser/ui/views/tabs/essentials/essentials_tab_icon.cc",
+   ]
+ 
+   deps = [
+diff --git a/chrome/browser/ui/views/tabs/tab/tab_icon.cc b/chrome/browser/ui/views/tabs/tab/tab_icon.cc
+index c1ae044..52a831a 100644
+--- a/chrome/browser/ui/views/tabs/tab/tab_icon.cc
++++ b/chrome/browser/ui/views/tabs/tab/tab_icon.cc
+@@ -23,6 +23,7 @@
+ #include "chrome/browser/ui/tabs/tab_favicon_theming.h"
+ #include "chrome/browser/ui/user_education/browser_user_education_interface.h"
+ #include "chrome/browser/ui/views/dotted_icon.h"
++#include "chrome/browser/ui/views/tabs/essentials/essentials_tab_icon.h"
+ #include "components/feature_engagement/public/feature_constants.h"
+ #include "components/grit/components_scaled_resources.h"
+ #include "components/performance_manager/public/user_tuning/prefs.h"
+@@ -263,8 +264,9 @@ void TabIcon::OnPaint(gfx::Canvas* canvas) {
+       std::min(gfx::kFaviconSize, contents_bounds.height()));
+ 
+   // Don't paint the attention indicator during the loading animation.
++  // zelium: nor on an Essentials tile, which marks attention in its corner.
+   if (!GetShowingLoadingAnimation() && GetShowingAttentionIndicator() &&
+-      !should_display_crashed_favicon_) {
++      !should_display_crashed_favicon_ && !zelium::HidesIconAttention(*this)) {
+     PaintAttentionIndicatorAndIcon(canvas, GetIconToPaint(), icon_bounds);
+   } else {
+     MaybePaintFavicon(canvas, GetIconToPaint(), icon_bounds);
+@@ -431,7 +433,10 @@ void TabIcon::MaybePaintFavicon(gfx::Canvas* canvas,
+   canvas->DrawImageInt(icon, 0, 0, bounds.width(), bounds.height(), bounds.x(),
+                        bounds.y(), bounds.width(), bounds.height(),
+                        /*filter=*/true,
+-                       GetDiscardedFaviconFlags(discard_fraction, GetWidget()));
++                       // zelium: Essentials tiles dim hibernated favicons less.
++                       zelium::GetEssentialIconFlags(
++                           *this, GetDiscardedFaviconFlags(discard_fraction,
++                                                           GetWidget())));
+ 
+   // Emits a custom event when the favicon finishes fading out.
+   if (discard_fraction == 1.0) {

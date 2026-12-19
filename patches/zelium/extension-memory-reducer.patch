@@ -1,0 +1,70 @@
+diff --git a/chrome/browser/extensions/chrome_content_browser_client_extensions_part.cc b/chrome/browser/extensions/chrome_content_browser_client_extensions_part.cc
+index 443014a..83ddc5c 100644
+--- a/chrome/browser/extensions/chrome_content_browser_client_extensions_part.cc
++++ b/chrome/browser/extensions/chrome_content_browser_client_extensions_part.cc
+@@ -17,6 +17,7 @@
+ #include "base/command_line.h"
+ #include "base/feature_list.h"
+ #include "base/functional/bind.h"
++#include "base/strings/strcat.h"
+ #include "build/chromeos_buildflags.h"
+ #include "chrome/browser/browser_process.h"
+ #include "chrome/browser/extensions/component_loader.h"
+@@ -73,6 +74,7 @@
+ #include "pdf/buildflags.h"
+ #include "third_party/blink/public/common/features.h"
+ #include "third_party/blink/public/common/features_generated.h"
++#include "third_party/blink/public/common/switches.h"
+ #include "third_party/blink/public/common/web_preferences/web_preferences.h"
+ #include "url/origin.h"
+ 
+@@ -213,6 +215,37 @@ size_t GetExtensionBackgroundProcessCount() {
+   return process_ids.size();
+ }
+ 
++// zelium: V8 flags for the process of an extension whose isolate starts in
++// background mode (see AppendExtraRendererCommandLineSwitches()). V8's memory
++// reducer collects the garbage of such an isolate's start 30 s after the
++// isolate starts (--gc-memory-reducer-start-delay-ms), and no sooner than 8 s
++// after the last full GC (--memory-reducer-delay-ms): uBlock Origin's process
++// holds 30 MiB left from loading its filters for half a minute. The reducer
++// still runs at most two GCs and then waits for the heap to grow again. See
++// docs/extension-memory-reducer.md.
++constexpr char kExtensionProcessJsFlags[] =
++    "--gc-memory-reducer-start-delay-ms=2000,--memory-reducer-delay-ms=2000";
++
++void AppendExtensionProcessJsFlags(base::CommandLine* command_line) {
++  // The browser's own --js-flags is copied to every renderer after this
++  // (PropagateBrowserCommandLineToRenderer()) and the last switch wins, so the
++  // user's flags are left to decide alone.
++  if (base::CommandLine::ForCurrentProcess()->HasSwitch(
++          blink::switches::kJavaScriptFlags)) {
++    return;
++  }
++  // V8 takes the last value of a flag: flags already on the switch go after
++  // these.
++  std::string js_flags = kExtensionProcessJsFlags;
++  const std::string existing =
++      command_line->GetSwitchValueASCII(blink::switches::kJavaScriptFlags);
++  if (!existing.empty()) {
++    js_flags = base::StrCat({js_flags, ",", existing});
++  }
++  command_line->RemoveSwitch(blink::switches::kJavaScriptFlags);
++  command_line->AppendSwitchASCII(blink::switches::kJavaScriptFlags, js_flags);
++}
++
+ }  // namespace
+ 
+ ChromeContentBrowserClientExtensionsPart::
+@@ -910,6 +943,11 @@ void ChromeContentBrowserClientExtensionsPart::
+     if (MimeTypesHandler::Get(*extension)) {
+       command_line->AppendSwitch(::switches::kInitIsolateAsForeground);
+     }
++
++    // zelium: the garbage of a background isolate's start goes sooner.
++    if (!MimeTypesHandler::Get(*extension)) {
++      AppendExtensionProcessJsFlags(command_line);
++    }
+   }
+ }
+ 

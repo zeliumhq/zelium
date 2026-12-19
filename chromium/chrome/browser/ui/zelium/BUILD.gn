@@ -1,0 +1,19 @@
+# Copyright 2026 The zelium Authors
+# You can use, redistribute, and/or modify this source code under
+# the terms of the GPL-3.0 license that can be found in the LICENSE file.
+
+# The lucide icon of each of Chromium's commands, in every menu that shows it
+# (docs/menus.md).
+source_set("command_menu_icons") {
+  sources = [
+    "command_menu_icons.cc",
+    "command_menu_icons.h",
+  ]
+
+  public_deps = [ "//ui/views" ]
+
+  deps = [
+    "//chrome/app:command_ids",
+    "//ui/menus",
+  ]
+}

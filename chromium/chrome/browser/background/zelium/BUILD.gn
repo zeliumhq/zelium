@@ -1,0 +1,99 @@
+# Copyright 2026 The zelium Authors
+# You can use, redistribute, and/or modify this source code under
+# the terms of the GPL-3.0 license that can be found in the LICENSE file.
+
+# Startup boost (docs/startup-boost.md).
+
+# What Chromium's files include: the functions they call and the names of the
+# prefs. Neither header includes anything, so a change to the feature
+# rebuilds none of the files around it.
+source_set("hooks") {
+  public = [
+    "startup_boost_hooks.h",
+    "startup_boost_prefs.h",
+  ]
+}
+
+if (is_linux) {
+  # zelium-launch, next to the browser binary: hands a launch to the Zelium
+  # that runs already, through its process singleton, without starting the
+  # browser binary, and starts the browser binary for everything else. //chrome
+  # has it as a data dependency, so it is in the browser's runtime_deps.
+  executable("zelium_launch") {
+    output_name = "zelium-launch"
+    sources = [ "zelium_launch_linux.c" ]
+
+    # libc alone: no libc++, nothing of Chromium's, so it starts in a
+    # millisecond. Without the default -ldl -lpthread -lrt too: glibc before
+    # 2.34 (the Debian sysroot's) has connect(), send() and read() in
+    # libpthread as well, which would take them.
+    no_default_deps = true
+    configs -= [ "//build/config:default_libs" ]
+  }
+}
+
+if (!is_android) {
+  source_set("zelium") {
+    sources = [
+      "startup_boost_manager.cc",
+      "startup_boost_manager.h",
+    ]
+    if (is_linux) {
+      sources += [
+        "startup_boost_autostart_linux.cc",
+        "startup_boost_autostart_linux.h",
+      ]
+    }
+    if (is_win) {
+      sources += [
+        "startup_boost_autostart_win.cc",
+        "startup_boost_autostart_win.h",
+        "startup_boost_priority_win.cc",
+        "startup_boost_priority_win.h",
+      ]
+    }
+
+    deps = [
+      ":hooks",
+      "//base",
+      "//chrome/app:branded_strings",
+      "//chrome/app:zelium_strings",
+      "//chrome/browser:browser_process",
+      "//chrome/browser/lifetime",
+      "//chrome/browser/lifetime:termination_notification",
+      "//chrome/browser/profiles:profile",
+      "//chrome/browser/profiles:profile_manager",
+      "//chrome/browser/profiles:profile_util",
+      "//chrome/browser/profiles/keep_alive",
+      "//chrome/browser/ui/browser_window",
+      "//chrome/common",
+      "//chrome/common:constants",
+      "//chrome/common:non_code_constants",
+      "//components/keep_alive_registry",
+      "//components/prefs",
+      "//components/viz/common",
+      "//content/public/common",
+      "//extensions/browser",
+      "//extensions/common",
+      "//ui/base",
+
+      # The first window's first frame, after which the held back extensions
+      # start.
+      "//ui/compositor",
+      "//ui/views",
+    ]
+    if (is_linux || is_win) {
+      # upgrade_util.h, for the check for a new binary.
+      deps += [ "//chrome/browser/first_run" ]
+    }
+    if (is_win) {
+      deps += [
+        # StartupLaunchManager, which writes the autostart entry.
+        "//chrome/browser/startup",
+
+        # installer::kChromeNewExe.
+        "//chrome/installer/util:with_no_strings",
+      ]
+    }
+  }
+}

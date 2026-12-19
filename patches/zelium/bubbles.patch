@@ -1,0 +1,359 @@
+diff --git a/chrome/browser/ui/views/chrome_layout_provider.cc b/chrome/browser/ui/views/chrome_layout_provider.cc
+index c4b166a..a2c3f64 100644
+--- a/chrome/browser/ui/views/chrome_layout_provider.cc
++++ b/chrome/browser/ui/views/chrome_layout_provider.cc
+@@ -355,6 +355,11 @@ int ChromeLayoutProvider::GetCornerRadiusMetric(views::ShapeContextToken token,
+   CHECK_GE(token, views::kShapeContextTokenStart, base::NotFatalUntil::M162);
+   CHECK_LT(token, kChromeShapeContextTokenEnd, base::NotFatalUntil::M162);
+ 
++  // zelium: a bubble or dialog is rounded at 10 DIP, the corners of a menu's
++  // card (docs/bubbles.md), where Chromium rounds it at 8.
++  if (token == views::ShapeContextTokens::kDialogRadius) {
++    return 10;
++  }
+   if (token < views::ShapeContextTokens::kShapeContextTokenEnd) {
+     return LayoutProvider::GetCornerRadiusMetric(token, size);
+   }
+diff --git a/chrome/browser/ui/views/controls/hover_button.cc b/chrome/browser/ui/views/controls/hover_button.cc
+index 8cb18ed..93dbd70 100644
+--- a/chrome/browser/ui/views/controls/hover_button.cc
++++ b/chrome/browser/ui/views/controls/hover_button.cc
+@@ -41,6 +41,16 @@ std::unique_ptr<views::Border> CreateBorderWithVerticalSpacing(
+       gfx::Insets::VH(vertical_spacing, horizontal_spacing));
+ }
+ 
++// zelium: paints `view` over the ink drop, which is a layer over everything of
++// the button's that has none. Chromium's faint fill hardly showed over a
++// label; zelium's is a menu row's translucent grey and dimmed one from 227 to
++// 158 in the dark theme (docs/bubbles.md). Text in a layer of its own has no
++// subpixel antialiasing.
++void PaintOverInkDrop(views::View* view) {
++  view->SetPaintToLayer();
++  view->layer()->SetFillsBoundsOpaquely(false);
++}
++
+ // The vertical space that must exist on the top and the bottom of the item
+ // to ensure the proper spacing is maintained between items when stacking
+ // vertically.
+@@ -123,6 +133,10 @@ HoverButton::HoverButton()
+                            ui::EF_RIGHT_MOUSE_BUTTON);
+   button_controller()->set_notify_action(
+       views::ButtonController::NotifyAction::kOnRelease);
++
++  // zelium: the label over the fill under the pointer, as the icon is.
++  label()->SetSubpixelRenderingEnabled(false);
++  PaintOverInkDrop(label());
+ }
+ 
+ HoverButton::HoverButton(PressedCallback callback, const std::u16string& text)
+@@ -220,6 +234,14 @@ HoverButton::HoverButton(PressedCallback callback, Params params)
+       views::kMarginsKey,
+       gfx::Insets::VH(
+           params.add_vertical_label_spacing ? item_vertical_spacing : 0, 0));
++  // zelium: the title and the lines under it over the fill under the pointer.
++  for (views::Label* const text : {title_.get(), subtitle_.get(),
++                                   footer_.get()}) {
++    if (text) {
++      text->SetSubpixelRenderingEnabled(false);
++    }
++  }
++  PaintOverInkDrop(label_wrapper.get());
+   label_wrapper_ = AddChildView(std::move(label_wrapper));
+   // Observe |label_wrapper_| bounds changes to ensure the HoverButton tooltip
+   // is kept in sync with the size.
+diff --git a/chrome/browser/ui/views/controls/rich_hover_button.cc b/chrome/browser/ui/views/controls/rich_hover_button.cc
+index efce464..872ebe4 100644
+--- a/chrome/browser/ui/views/controls/rich_hover_button.cc
++++ b/chrome/browser/ui/views/controls/rich_hover_button.cc
+@@ -19,6 +19,7 @@
+ #include "ui/views/accessibility/view_accessibility.h"
+ #include "ui/views/animation/ink_drop.h"
+ #include "ui/views/border.h"
++#include "ui/views/controls/highlight_path_generator.h"
+ #include "ui/views/controls/label.h"
+ #include "ui/views/layout/table_layout.h"
+ #include "ui/views/metadata/view_factory.h"
+@@ -94,6 +95,13 @@ RichHoverButton::RichHoverButton() {
+ 
+   custom_view_row_start_ = children().size();
+ 
++  // zelium: the fill under the pointer is a menu row's (docs/bubbles.md), 4
++  // DIP in from the bubble's sides with 2 DIP between rows and rounded at the
++  // bubble's 10 DIP less those 4, so its corners are concentric with the
++  // bubble's. Chromium filled the row from edge to edge.
++  views::InstallRoundRectHighlightPathGenerator(this, gfx::Insets::VH(1, 4),
++                                                6);
++
+   RecreateLayout();
+ }
+ 
+diff --git a/chrome/browser/ui/views/location_bar/icon_label_bubble_view.cc b/chrome/browser/ui/views/location_bar/icon_label_bubble_view.cc
+index 705f4a8..344e958 100644
+--- a/chrome/browser/ui/views/location_bar/icon_label_bubble_view.cc
++++ b/chrome/browser/ui/views/location_bar/icon_label_bubble_view.cc
+@@ -132,7 +132,9 @@ END_METADATA
+ class IconLabelBubbleView::HighlightPathGenerator
+     : public views::HighlightPathGenerator {
+  public:
+-  HighlightPathGenerator() = default;
++  // zelium: `host` is the view the generator is installed on.
++  explicit HighlightPathGenerator(const IconLabelBubbleView* host)
++      : host_(host) {}
+ 
+   HighlightPathGenerator(const HighlightPathGenerator&) = delete;
+   HighlightPathGenerator& operator=(const HighlightPathGenerator&) = delete;
+@@ -141,6 +143,22 @@ class IconLabelBubbleView::HighlightPathGenerator
+   SkPath GetHighlightPath(const views::View* view) override {
+     return static_cast<const IconLabelBubbleView*>(view)->GetHighlightPath();
+   }
++
++  // zelium: a round rect makes the ink drop clip to it, as a toolbar button's
++  // does, instead of masking it with the path. At a fractional scale that mask
++  // lets a column of the pressed ripple through beside the icon, a strip next
++  // to page info while its bubble is open. `rect` is ignored because the
++  // host's path already leaves out the separator.
++  std::optional<gfx::RRectF> GetRoundRect(const gfx::RectF& rect) override {
++    SkRRect rrect;
++    if (!host_->GetHighlightPath().isRRect(&rrect)) {
++      return std::nullopt;
++    }
++    return gfx::RRectF(rrect);
++  }
++
++ private:
++  const raw_ptr<const IconLabelBubbleView> host_;
+ };
+ 
+ views::ImageView* IconLabelBubbleView::GetCrossfadeImageView() {
+@@ -190,7 +208,7 @@ IconLabelBubbleView::IconLabelBubbleView(const gfx::FontList& font_list,
+       this));
+ 
+   views::HighlightPathGenerator::Install(
+-      this, std::make_unique<HighlightPathGenerator>());
++      this, std::make_unique<HighlightPathGenerator>(this));
+   SetFocusBehavior(views::PlatformStyle::kDefaultFocusBehavior);
+ 
+   UpdateBorder();
+diff --git a/ui/views/controls/button/md_text_button.cc b/ui/views/controls/button/md_text_button.cc
+index 6502632..1f1d68f 100644
+--- a/ui/views/controls/button/md_text_button.cc
++++ b/ui/views/controls/button/md_text_button.cc
+@@ -224,23 +224,20 @@ void MdTextButton::UpdatePadding() {
+ }
+ 
+ gfx::Insets MdTextButton::CalculateDefaultPadding() const {
+-  int target_height = LayoutProvider::GetControlHeightForFont(
+-      label()->GetTextContext(), style::STYLE_PRIMARY, label()->font_list());
+-
+-  int label_height = label()->GetPreferredSize({}).height();
+-  CHECK_GE(target_height, label_height, base::NotFatalUntil::M163);
+-  int top_padding = ((target_height - label_height) / 2) - 1;
+-  int bottom_padding = ((target_height - label_height + 1) / 2) - 1;
+-
+-  // TODO(estade): can we get rid of the platform style border hoopla if
+-  // we apply the MD treatment to all buttons, even GTK buttons?
+-  int right_padding = LayoutProvider::Get()->GetDistanceMetric(
+-      DISTANCE_BUTTON_HORIZONTAL_PADDING);
+-  int left_padding = right_padding;
+-  if (HasImage(GetVisualState())) {
+-    constexpr int kLeftPadding = 12;
+-    left_padding = kLeftPadding;
+-  }
++  // zelium: a button is 30 DIP tall with 12 DIP at its sides, 10 before an
++  // icon, as the buttons of zelium's settings pages are (docs/bubbles.md).
++  // Chromium's were 34 DIP tall with 14 at the sides.
++  constexpr int kTargetHeight = 30;
++  constexpr int kHorizontalPadding = 12;
++  constexpr int kImagePadding = 10;
++  const int label_height = label()->GetPreferredSize({}).height();
++  const int target_height = std::max(kTargetHeight, label_height);
++  const int top_padding = (target_height - label_height) / 2;
++  const int bottom_padding = target_height - label_height - top_padding;
++
++  const int right_padding = kHorizontalPadding;
++  const int left_padding =
++      HasImage(GetVisualState()) ? kImagePadding : kHorizontalPadding;
+   return gfx::Insets::TLBR(top_padding, left_padding, bottom_padding,
+                            right_padding);
+ }
+diff --git a/ui/views/controls/button/toggle_button.cc b/ui/views/controls/button/toggle_button.cc
+index 585e788..52903dc 100644
+--- a/ui/views/controls/button/toggle_button.cc
++++ b/ui/views/controls/button/toggle_button.cc
+@@ -46,11 +46,14 @@ namespace views {
+ 
+ namespace {
+ 
+-// Constants are measured in dip.
+-constexpr gfx::Size kTrackSize = gfx::Size(26, 16);
+-constexpr int kThumbInset = -4;
+-constexpr int kThumbInsetSelected = -2;
+-constexpr int kThumbPressedOutset = 1;
++// Constants are measured in dip. zelium: the switch of zelium's settings
++// pages (docs/bubbles.md), a 32 by 18 track with a 16 DIP thumb that keeps its
++// size on and off and while pressed. Chromium's was a 26 by 16 track with a
++// thumb of 8 DIP off and 12 on.
++constexpr gfx::Size kTrackSize = gfx::Size(32, 18);
++constexpr int kThumbInset = -1;
++constexpr int kThumbInsetSelected = -1;
++constexpr int kThumbPressedOutset = 0;
+ constexpr int kHoverDiameter = 20;
+ constexpr float kBorderStrokeWidth = 1.0f;
+ 
+@@ -195,7 +198,9 @@ ToggleButton::ToggleButton(PressedCallback callback, bool has_thumb_shadow)
+   hover_animation_.SetSlideDuration(base::Milliseconds(250));
+   hover_animation_.SetTweenType(gfx::Tween::LINEAR);
+   thumb_view_ = AddChildView(std::make_unique<ThumbView>(has_thumb_shadow));
+-  InkDrop::Get(this)->SetMode(InkDropHost::InkDropMode::ON);
++  // zelium: no halo grows around the thumb under the pointer or on a click,
++  // as on the settings pages' switch.
++  InkDrop::Get(this)->SetMode(InkDropHost::InkDropMode::OFF);
+   InkDrop::Get(this)->SetLayerRegion(LayerRegion::kAbove);
+   // Do not set a clip, allow the ink drop to burst out.
+   // TODO(pbos): Consider an explicit InkDrop API to not use a clip rect / mask.
+diff --git a/ui/views/controls/focus_ring.cc b/ui/views/controls/focus_ring.cc
+index adac5fb..fa597aa 100644
+--- a/ui/views/controls/focus_ring.cc
++++ b/ui/views/controls/focus_ring.cc
+@@ -28,11 +28,15 @@
+ #include "ui/gfx/geometry/skia_conversions.h"
+ #include "ui/views/accessibility/view_accessibility.h"
+ #include "ui/views/cascading_property.h"
++#include "ui/views/controls/button/button.h"
+ #include "ui/views/controls/focusable_border.h"
+ #include "ui/views/controls/highlight_path_generator.h"
++#include "ui/views/focus/focus_manager.h"
+ #include "ui/views/property_effects.h"
+ #include "ui/views/view_class_properties.h"
+ #include "ui/views/view_utils.h"
++#include "ui/views/widget/widget.h"
++#include "ui/views/widget/widget_delegate.h"
+ 
+ DEFINE_UI_CLASS_PROPERTY_TYPE(views::FocusRing*)
+ 
+@@ -413,8 +417,25 @@ bool FocusRing::ShouldPaint() {
+     return false;
+   }
+ 
+-  return has_focus_predicate_ ? has_focus_predicate_.Run(parent())
+-                              : parent()->HasFocus();
++  if (!(has_focus_predicate_ ? has_focus_predicate_.Run(parent())
++                             : parent()->HasFocus())) {
++    return false;
++  }
++
++  // zelium: a button in a bubble or dialog shows its ring only once Tab or an
++  // arrow key brought the focus to it, as on zelium's settings pages
++  // (docs/bubbles.md). A dialog focuses a button as it opens, and page info
++  // the Back button of a page it opens, and Chromium ringed them after the
++  // click that did it. Elsewhere, as in the toolbar's keyboard mode, a focus
++  // set directly comes from the keyboard and keeps its ring.
++  WidgetDelegate* delegate = parent()->GetWidget()->widget_delegate();
++  const FocusManager* focus_manager = parent()->GetFocusManager();
++  if (IsViewClass<Button>(parent()) && delegate &&
++      delegate->AsDialogDelegate() && focus_manager) {
++    return focus_manager->focus_change_reason() ==
++           FocusManager::FocusChangeReason::kFocusTraversal;
++  }
++  return true;
+ }
+ 
+ SkRRect FocusRing::RingRectFromPathRect(const SkRect& rect) const {
+diff --git a/ui/views/corewm/tooltip_aura.cc b/ui/views/corewm/tooltip_aura.cc
+index bd11f5f..531ab2b 100644
+--- a/ui/views/corewm/tooltip_aura.cc
++++ b/ui/views/corewm/tooltip_aura.cc
+@@ -9,6 +9,7 @@
+ 
+ #include "base/i18n/rtl.h"
+ #include "base/memory/raw_ptr.h"
++#include "base/memory/weak_ptr.h"
+ #include "base/strings/string_split.h"
+ #include "build/build_config.h"
+ #include "ui/accessibility/ax_enums.mojom.h"
+@@ -80,8 +81,22 @@ class TooltipAura::TooltipWidget : public Widget {
+     tooltip_view_ = SetContentsView(std::move(tooltip_view));
+   }
+ 
++  // zelium: the tooltip takes the colours of the window it is shown for,
++  // with that window's theme and colour mode. It has no parent to inherit
++  // them from and took the desktop's, so a dark browser on a light desktop
++  // showed white tooltips (docs/bubbles.md).
++  void SetOwner(Widget* owner) {
++    owner_ = owner ? owner->GetWeakPtr() : base::WeakPtr<Widget>();
++  }
++
++  // Widget:
++  const ui::ColorProvider* GetColorProvider() const override {
++    return owner_ ? owner_->GetColorProvider() : Widget::GetColorProvider();
++  }
++
+  private:
+   raw_ptr<TooltipViewAura> tooltip_view_ = nullptr;
++  base::WeakPtr<Widget> owner_;
+ };
+ 
+ // static
+@@ -218,6 +233,7 @@ void TooltipAura::CreateTooltipWidget(const gfx::Rect& bounds,
+   params.init_properties_container.SetProperty(aura::client::kOwnedWindowAnchor,
+                                                anchor);
+ 
++  widget_->SetOwner(Widget::GetTopLevelWidgetForNativeView(tooltip_window_));
+   widget_->Init(std::move(params));
+ }
+ 
+diff --git a/ui/views/corewm/tooltip_view_aura.cc b/ui/views/corewm/tooltip_view_aura.cc
+index 71b6a79..e528ae4 100644
+--- a/ui/views/corewm/tooltip_view_aura.cc
++++ b/ui/views/corewm/tooltip_view_aura.cc
+@@ -33,9 +33,11 @@ TooltipViewAura::TooltipViewAura()
+   render_text_->SetMultiline(true);
+ 
+   SetBackground(views::CreateSolidBackground(ui::kColorTooltipBackground));
++  // zelium: the edge is a bubble's hairline, not a line in the text's colour,
++  // which framed a dark tooltip in white (docs/bubbles.md).
+   SetBorder(views::CreatePaddedBorder(
+       views::CreateSolidBorder(kTooltipBorderThickness,
+-                               ui::kColorTooltipForeground),
++                               ui::kColorBubbleBorder),
+       kBorderInset - gfx::Insets(kTooltipBorderThickness)));
+ 
+   GetViewAccessibility().SetRole(ax::mojom::Role::kTooltip);
+diff --git a/ui/views/window/dialog_client_view.cc b/ui/views/window/dialog_client_view.cc
+index 43ca82e..2c472a2 100644
+--- a/ui/views/window/dialog_client_view.cc
++++ b/ui/views/window/dialog_client_view.cc
+@@ -411,8 +411,11 @@ void DialogClientView::UpdateDialogButton(raw_ptr<MdTextButton>* member,
+                                                base::Unretained(this), type))
+               .SetText(title)
+               .SetProperty(views::kElementIdentifierKey, GetButtonId(type))
+-              .SetStyle(style)
++              // zelium: the default flag goes first, since setting it makes
++              // the button prominent, so that a style the dialog asked for
++              // wins as it does when the button is updated (docs/bubbles.md).
+               .SetIsDefault(is_default)
++              .SetStyle(style)
+               .SetEnabled(delegate->IsDialogButtonEnabled(type))
+               .SetMinSize(gfx::Size(minimum_width, 0))
+               .SetGroup(kButtonGroup))
+diff --git a/ui/views/window/dialog_delegate.cc b/ui/views/window/dialog_delegate.cc
+index 4ec7cd8..ed4abfc 100644
+--- a/ui/views/window/dialog_delegate.cc
++++ b/ui/views/window/dialog_delegate.cc
+@@ -225,6 +225,16 @@ ui::ButtonStyle DialogDelegate::GetDialogButtonStyle(
+     return *style;
+   }
+ 
++  // zelium: where Cancel is the default button, so that Enter does not accept
++  // the dialog, OK is still drawn as the primary button and Cancel as a
++  // secondary one (docs/bubbles.md).
++  if (GetDefaultDialogButton() ==
++          static_cast<int>(ui::mojom::DialogButton::kCancel) &&
++      (buttons() & static_cast<int>(ui::mojom::DialogButton::kOk))) {
++    return button == ui::mojom::DialogButton::kOk ? ui::ButtonStyle::kProminent
++                                                  : ui::ButtonStyle::kTonal;
++  }
++
+   return GetIsDefault(button) ? ui::ButtonStyle::kProminent
+                               : ui::ButtonStyle::kTonal;
+ }

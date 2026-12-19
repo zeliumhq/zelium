@@ -1,0 +1,2562 @@
+diff --git a/chrome/browser/download/BUILD.gn b/chrome/browser/download/BUILD.gn
+index ee93f34..66cc9cb 100644
+--- a/chrome/browser/download/BUILD.gn
++++ b/chrome/browser/download/BUILD.gn
+@@ -323,7 +323,10 @@ source_set("impl") {
+ 
+   if (!is_android && !is_chromeos) {
+     sources += [ "download_ui_context_menu.cc" ]
+-    deps += [ "//chrome/browser/download/bubble" ]
++    deps += [
++      "//chrome/browser/download/bubble",
++      "//ui/views",
++    ]
+   }
+ 
+   if (is_chromeos) {
+diff --git a/chrome/browser/download/download_ui_context_menu.cc b/chrome/browser/download/download_ui_context_menu.cc
+index d493d89..34ac906 100644
+--- a/chrome/browser/download/download_ui_context_menu.cc
++++ b/chrome/browser/download/download_ui_context_menu.cc
+@@ -5,6 +5,7 @@
+ #include "chrome/browser/download/download_ui_context_menu.h"
+ 
+ #include <memory>
++#include <optional>
+ 
+ #include "base/feature_list.h"
+ #include "base/metrics/histogram_functions.h"
+@@ -22,9 +23,83 @@
+ #include "ui/base/ui_base_features.h"
+ #include "ui/gfx/color_palette.h"
+ #include "ui/menus/simple_menu_model.h"
++#include "ui/views/controls/menu/menu_icons.h"
+ 
+ using InsecureDownloadStatus = download::DownloadItem::InsecureDownloadStatus;
+ 
++namespace {
++
++// zelium: the lucide icon of a download's command, as every menu's items have
++// (docs/menus.md). `done` is whether "Open" opens the file now or once it is
++// done.
++std::optional<views::MenuIcon> GetDownloadCommandIcon(int command_id,
++                                                      bool done) {
++  using views::MenuIcon;
++  switch (static_cast<DownloadCommands::Command>(command_id)) {
++    case DownloadCommands::SHOW_IN_FOLDER:
++      return MenuIcon::kFolderOpen;
++    case DownloadCommands::OPEN_WHEN_COMPLETE:
++      return done ? MenuIcon::kFile : MenuIcon::kFileClock;
++    case DownloadCommands::ALWAYS_OPEN_TYPE:
++      return MenuIcon::kRepeat;
++    case DownloadCommands::PLATFORM_OPEN:
++    case DownloadCommands::BYPASS_DEEP_SCANNING:
++    case DownloadCommands::BYPASS_DEEP_SCANNING_AND_OPEN:
++      return MenuIcon::kSquareArrowOutUpRight;
++    case DownloadCommands::OPEN_WITH:
++      return MenuIcon::kAppWindow;
++    case DownloadCommands::CANCEL:
++    case DownloadCommands::CANCEL_DEEP_SCAN:
++      return MenuIcon::kX;
++    case DownloadCommands::PAUSE:
++      return MenuIcon::kPause;
++    case DownloadCommands::RESUME:
++      return MenuIcon::kPlay;
++    case DownloadCommands::RETRY:
++      return MenuIcon::kRotateCw;
++    case DownloadCommands::DISCARD:
++      return MenuIcon::kTrash;
++    case DownloadCommands::KEEP:
++      return MenuIcon::kFileCheck;
++    case DownloadCommands::DEEP_SCAN:
++      return MenuIcon::kScanSearch;
++    case DownloadCommands::REVIEW:
++      return MenuIcon::kEye;
++    case DownloadCommands::LEARN_MORE_SCANNING:
++    case DownloadCommands::LEARN_MORE_INTERRUPTED:
++    case DownloadCommands::LEARN_MORE_INSECURE_DOWNLOAD:
++    case DownloadCommands::LEARN_MORE_DOWNLOAD_BLOCKED:
++      return MenuIcon::kInfo;
++    case DownloadCommands::OPEN_SAFE_BROWSING_SETTING:
++    case DownloadCommands::OPEN_HELIUM_SERVICES:
++      return MenuIcon::kSettings;
++    case DownloadCommands::COPY_TO_CLIPBOARD:
++      return MenuIcon::kCopy;
++    case DownloadCommands::COPY_DOWNLOAD_LINK:
++      return MenuIcon::kLink;
++    case DownloadCommands::OPEN_WITH_MEDIA_APP:
++    case DownloadCommands::EDIT_WITH_MEDIA_APP:
++      return std::nullopt;
++  }
++  return std::nullopt;
++}
++
++// Gives the items of `model` that have no icon their command's. The item of a
++// policy that opens downloads keeps the policy's.
++void SetDownloadMenuIcons(ui::SimpleMenuModel& model, bool done) {
++  for (size_t index = 0; index < model.GetItemCount(); ++index) {
++    if (!model.GetIconAt(index).IsEmpty()) {
++      continue;
++    }
++    if (const std::optional<views::MenuIcon> icon =
++            GetDownloadCommandIcon(model.GetCommandIdAt(index), done)) {
++      model.SetIcon(index, views::GetMenuIcon(*icon));
++    }
++  }
++}
++
++}  // namespace
++
+ DownloadUiContextMenu::~DownloadUiContextMenu() {
+   DetachFromDownloadItem();
+ }
+@@ -88,6 +163,9 @@ ui::SimpleMenuModel* DownloadUiContextMenu::GetMenuModel() {
+   } else {
+     model = GetInProgressMenuModel(is_download);
+   }
++  // zelium: fills only items without an icon, so a model kept from before
++  // keeps the icon of the "Open" label it was built with.
++  SetDownloadMenuIcons(*model, download_->IsDone());
+   RecordCommandsEnabled(model);
+   return model;
+ }
+diff --git a/chrome/browser/extensions/extension_context_menu_model.cc b/chrome/browser/extensions/extension_context_menu_model.cc
+index f8fe669..4d55b9b 100644
+--- a/chrome/browser/extensions/extension_context_menu_model.cc
++++ b/chrome/browser/extensions/extension_context_menu_model.cc
+@@ -5,6 +5,7 @@
+ #include "chrome/browser/extensions/extension_context_menu_model.h"
+ 
+ #include <memory>
++#include <optional>
+ 
+ #include "base/feature_list.h"
+ #include "base/functional/bind.h"
+@@ -87,6 +88,7 @@
+ #include "chrome/browser/ui/interaction/browser_elements.h"
+ #include "ui/base/interaction/element_identifier.h"
+ #include "ui/base/interaction/element_tracker.h"
++#include "ui/views/controls/menu/menu_icons.h"
+ #endif
+ 
+ static_assert(BUILDFLAG(ENABLE_EXTENSIONS_CORE));
+@@ -355,6 +357,71 @@ class UninstallDialogHelper : public ExtensionUninstallDialog::Delegate {
+   std::unique_ptr<ExtensionUninstallDialog> uninstall_dialog_;
+ };
+ 
++#if !BUILDFLAG(IS_ANDROID)
++// zelium: the lucide icon of an item of an extension's menu, as every menu's
++// items have (docs/menus.md). The extension's own items take none.
++std::optional<views::MenuIcon> GetExtensionMenuIcon(int command_id,
++                                                    bool is_pinned) {
++  using views::MenuIcon;
++  switch (command_id) {
++    case ExtensionContextMenuModel::HOME_PAGE:
++      return MenuIcon::kPuzzle;
++    case ExtensionContextMenuModel::OPTIONS:
++      return MenuIcon::kSettings;
++    case ExtensionContextMenuModel::TOGGLE_VISIBILITY:
++      return is_pinned ? MenuIcon::kPinOff : MenuIcon::kPin;
++    case ExtensionContextMenuModel::UNINSTALL:
++      return MenuIcon::kTrash;
++    case ExtensionContextMenuModel::MANAGE_EXTENSIONS:
++      return MenuIcon::kWrench;
++    case ExtensionContextMenuModel::INSPECT_POPUP:
++      return MenuIcon::kSquareMousePointer;
++    case ExtensionContextMenuModel::PAGE_ACCESS_CANT_ACCESS:
++      return MenuIcon::kEyeOff;
++    case ExtensionContextMenuModel::PAGE_ACCESS_SUBMENU:
++      return MenuIcon::kShield;
++    case ExtensionContextMenuModel::PAGE_ACCESS_RUN_ON_CLICK:
++      return MenuIcon::kMousePointerClick;
++    case ExtensionContextMenuModel::PAGE_ACCESS_RUN_ON_SITE:
++      return MenuIcon::kGlobe;
++    case ExtensionContextMenuModel::PAGE_ACCESS_RUN_ON_ALL_SITES:
++      return MenuIcon::kEarth;
++    case ExtensionContextMenuModel::PAGE_ACCESS_LEARN_MORE:
++      return MenuIcon::kInfo;
++    case ExtensionContextMenuModel::PAGE_ACCESS_ALL_EXTENSIONS_GRANTED:
++      return MenuIcon::kCircleCheck;
++    case ExtensionContextMenuModel::PAGE_ACCESS_ALL_EXTENSIONS_BLOCKED:
++      return MenuIcon::kBan;
++    case ExtensionContextMenuModel::PAGE_ACCESS_PERMISSIONS_PAGE:
++      return MenuIcon::kSlidersHorizontal;
++    case ExtensionContextMenuModel::VIEW_WEB_PERMISSIONS:
++      return MenuIcon::kEye;
++    case ExtensionContextMenuModel::POLICY_INSTALLED:
++      return MenuIcon::kBuilding2;
++    case ExtensionContextMenuModel::TOGGLE_SIDE_PANEL_VISIBILITY:
++      return MenuIcon::kPanelRight;
++    case ExtensionContextMenuModel::RATE_EXTENSION:
++      return MenuIcon::kStar;
++    default:
++      return std::nullopt;
++  }
++}
++
++// Gives the items of `model` that have no icon theirs. Those a policy sets
++// keep the policy's.
++void SetExtensionMenuIcons(ui::SimpleMenuModel& model, bool is_pinned) {
++  for (size_t index = 0; index < model.GetItemCount(); ++index) {
++    if (!model.GetIconAt(index).IsEmpty()) {
++      continue;
++    }
++    if (const std::optional<views::MenuIcon> icon =
++            GetExtensionMenuIcon(model.GetCommandIdAt(index), is_pinned)) {
++      model.SetIcon(index, views::GetMenuIcon(*icon));
++    }
++  }
++}
++#endif  // !BUILDFLAG(IS_ANDROID)
++
+ }  // namespace
+ 
+ DEFINE_CLASS_ELEMENT_IDENTIFIER_VALUE(ExtensionContextMenuModel,
+@@ -402,6 +469,14 @@ void ExtensionContextMenuModel::Init(const Extension* extension,
+     InitMenu(extension, can_show_icon_in_toolbar);
+   }
+ 
++#if !BUILDFLAG(IS_ANDROID)
++  // zelium: lucide icons (docs/menus.md).
++  SetExtensionMenuIcons(*this, is_pinned_);
++  if (page_access_submenu_) {
++    SetExtensionMenuIcons(*page_access_submenu_, is_pinned_);
++  }
++#endif
++
+   RecordUkmForExtension(extension->url(),
+                         ExtensionUsageAction::kContextMenuInit);
+ }
+diff --git a/chrome/browser/helium_flag_entries.h b/chrome/browser/helium_flag_entries.h
+index 27797bf..5dc2bac 100644
+--- a/chrome/browser/helium_flag_entries.h
++++ b/chrome/browser/helium_flag_entries.h
+@@ -28,7 +28,8 @@
+      "opencrlset. Should be used only for testing. Helium flag.",
+      kOsDesktop, STRING_VALUE_TYPE(helium::kComponentServerUrlCommandLine, "")},
+     {helium::kMiddleClickAutoscrollCommandLine, "Middle Click Autoscroll",
+-     "Enables autoscroll on middle click. Helium flag, Chromium feature.",
++     "Enables autoscroll on middle click. The page scrolls faster the farther "
++     "the pointer moves from the click. Zelium flag, Chromium feature.",
+      kOsDesktop,
+      FEATURE_VALUE_TYPE(blink::features::kHeliumMiddleClickAutoscroll)},
+ #if BUILDFLAG(ENTERPRISE_CACHE_ENCRYPTION)
+diff --git a/chrome/browser/renderer_context_menu/BUILD.gn b/chrome/browser/renderer_context_menu/BUILD.gn
+index 691b776..1b514aa 100644
+--- a/chrome/browser/renderer_context_menu/BUILD.gn
++++ b/chrome/browser/renderer_context_menu/BUILD.gn
+@@ -173,6 +173,7 @@ source_set("impl") {
+       "//chrome/browser/ui/views/context_hub:memory_bank",
+       "//chrome/browser/ui/webui:webui_util",
+       "//chrome/browser/ui/webui/history",
++      "//chrome/browser/ui/zelium:command_menu_icons",
+       "//chrome/browser/user_education",
+       "//chrome/common:mojo_bindings",
+       "//components/compose/core/browser",
+diff --git a/chrome/browser/renderer_context_menu/render_view_context_menu.cc b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
+index 2c91dae..5035a77 100644
+--- a/chrome/browser/renderer_context_menu/render_view_context_menu.cc
++++ b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
+@@ -114,6 +114,8 @@
+ #include "chrome/browser/sync/send_tab_to_self_sync_service_factory.h"
+ #include "chrome/browser/translate/chrome_translate_client.h"
+ #include "chrome/browser/translate/translate_service.h"
++#include "chrome/browser/ui/zelium/command_menu_icons.h"
++#include "chrome/browser/ui/zelium_menu_labels.h"
+ #include "chrome/browser/ui/browser_commands.h"
+ #include "chrome/browser/ui/browser_window.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_features.h"
+@@ -173,6 +175,7 @@
+ #include "chrome/common/webui_url_constants.h"
+ #include "chrome/grit/branded_strings.h"
+ #include "chrome/grit/generated_resources.h"
++#include "chrome/grit/zelium_strings.h"
+ #include "components/autofill/content/browser/content_autofill_client.h"
+ #include "components/autofill/content/browser/content_autofill_driver.h"
+ #include "components/autofill/core/browser/suggestions/suggestion_hiding_reason.h"
+@@ -1103,6 +1106,31 @@ bool HasSearchProviderItem(const ui::SimpleMenuModel& menu_model) {
+              .has_value();
+ }
+ 
++// zelium: gives the items of the page's menu whose labels run long zelium's
++// short ones (docs/menus.md).
++void SetZeliumMenuLabels(ui::SimpleMenuModel& model) {
++  constexpr std::pair<int, int> kLabels[] = {
++      {IDC_CONTENT_CONTEXT_OPENLINKOFFTHERECORD,
++       IDS_ZELIUM_MENU_OPEN_LINK_INCOGNITO},
++      {IDC_CONTENT_CONTEXT_PARTIAL_TRANSLATE,
++       IDS_ZELIUM_MENU_TRANSLATE_SELECTION},
++      {IDC_CONTENT_CONTEXT_SEARCHWEBFORIMAGE, IDS_ZELIUM_MENU_SEARCH_IMAGE},
++      {IDC_CONTENT_CONTEXT_SEARCHLENSFORIMAGE, IDS_ZELIUM_MENU_SEARCH_IMAGE},
++      {IDC_CONTENT_CONTEXT_LENS_REGION_SEARCH, IDS_ZELIUM_MENU_SEARCH_REGION},
++      {IDC_CONTENT_CONTEXT_WEB_REGION_SEARCH, IDS_ZELIUM_MENU_SEARCH_REGION},
++      {IDC_CONTENT_CONTEXT_SEARCHWEBFORVIDEOFRAME,
++       IDS_ZELIUM_MENU_SEARCH_VIDEO_FRAME},
++      {IDC_CONTENT_CONTEXT_SEARCHLENSFORVIDEOFRAME,
++       IDS_ZELIUM_MENU_SEARCH_VIDEO_FRAME},
++      {IDC_CONTENT_CONTEXT_GENERATE_QR_CODE, IDS_ZELIUM_MENU_CREATE_QR_CODE},
++      {IDC_CONTENT_CONTEXT_COPYLINKTOTEXT,
++       IDS_ZELIUM_MENU_COPY_LINK_TO_HIGHLIGHT},
++  };
++  for (const auto& [command_id, message_id] : kLabels) {
++    zelium::SetShortMenuLabel(model, command_id, message_id);
++  }
++}
++
+ }  // namespace
+ 
+ // static
+@@ -1645,6 +1673,11 @@ void RenderViewContextMenu::InitMenu() {
+       AppendReadAnythingItem();
+     }
+   }
++
++  // zelium: Sonora's icons, the same as the commands' in every other menu,
++  // and shorter labels (docs/menus.md).
++  zelium::SetCommandMenuIcons(menu_model_);
++  SetZeliumMenuLabels(menu_model_);
+ }
+ 
+ Profile* RenderViewContextMenu::GetProfile() const {
+diff --git a/chrome/browser/ui/tabs/BUILD.gn b/chrome/browser/ui/tabs/BUILD.gn
+index 379ebca..e51d361 100644
+--- a/chrome/browser/ui/tabs/BUILD.gn
++++ b/chrome/browser/ui/tabs/BUILD.gn
+@@ -173,6 +173,8 @@ if (!is_android) {
+       "contextual_tasks_tab_sub_menu_model.cc",
+       "glic_tab_sub_menu_model.cc",
+       "tab_menu_model.cc",
++      "zelium/tab_menu_icons.cc",
++      "zelium/tab_menu_icons.h",
+     ]
+ 
+     deps = [
+@@ -339,6 +341,7 @@ if (!is_android) {
+       "//components/saved_tab_groups/public",
+       "//components/tab_groups",
+       "//components/tabs:impl",
++      "//ui/views",
+     ]
+ 
+     if (is_chromeos) {
+diff --git a/chrome/browser/ui/tabs/existing_base_sub_menu_model.cc b/chrome/browser/ui/tabs/existing_base_sub_menu_model.cc
+index fdd4ff5..68250c2 100644
+--- a/chrome/browser/ui/tabs/existing_base_sub_menu_model.cc
++++ b/chrome/browser/ui/tabs/existing_base_sub_menu_model.cc
+@@ -7,6 +7,7 @@
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
+ #include "components/tabs/public/tab_interface.h"
+ #include "ui/base/resource/resource_bundle.h"
++#include "ui/views/controls/menu/menu_icons.h"
+ 
+ ExistingBaseSubMenuModel::ExistingBaseSubMenuModel(
+     ui::SimpleMenuModel::Delegate* parent_delegate,
+@@ -75,7 +76,10 @@ ExistingBaseSubMenuModel::MenuItemInfo::~MenuItemInfo() = default;
+ void ExistingBaseSubMenuModel::Build(
+     int new_text,
+     const std::vector<MenuItemInfo>& menu_item_infos) {
+-  AddItemWithStringId(min_command_id_, new_text);
++  // zelium: a lucide icon, as every menu's items have (docs/menus.md). The
++  // items below keep theirs, a group's colour or a window's icon.
++  AddItemWithStringIdAndIcon(min_command_id_, new_text,
++                             views::GetMenuIcon(views::MenuIcon::kPlus));
+   AddSeparator(ui::NORMAL_SEPARATOR);
+ 
+   // Start command ids after the parent menu's ids to avoid collisions.
+diff --git a/chrome/browser/ui/tabs/existing_window_sub_menu_model.cc b/chrome/browser/ui/tabs/existing_window_sub_menu_model.cc
+index 641bbff..f04ca2a 100644
+--- a/chrome/browser/ui/tabs/existing_window_sub_menu_model.cc
++++ b/chrome/browser/ui/tabs/existing_window_sub_menu_model.cc
+@@ -14,6 +14,7 @@
+ #include "chrome/grit/generated_resources.h"
+ #include "components/tabs/public/tab_interface.h"
+ #include "ui/base/accelerators/accelerator.h"
++#include "ui/views/controls/menu/menu_icons.h"
+ 
+ #if BUILDFLAG(IS_CHROMEOS)
+ #include "chrome/browser/ui/tabs/existing_window_sub_menu_model_chromeos.h"
+@@ -140,6 +141,9 @@ ExistingWindowSubMenuModel::BuildMenuItemInfoVectorForBrowsers(
+     menu_item_infos.emplace_back(window_title);
+     menu_item_infos.back().may_have_mnemonics = false;
+     menu_item_infos.back().target_index = i;
++    // zelium: a lucide icon, as every menu's items have (docs/menus.md).
++    menu_item_infos.back().image =
++        views::GetMenuIcon(views::MenuIcon::kAppWindow);
+   }
+   return menu_item_infos;
+ }
+diff --git a/chrome/browser/ui/tabs/split_tab_menu_model.cc b/chrome/browser/ui/tabs/split_tab_menu_model.cc
+index 337073c..ab1b69b 100644
+--- a/chrome/browser/ui/tabs/split_tab_menu_model.cc
++++ b/chrome/browser/ui/tabs/split_tab_menu_model.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "chrome/browser/ui/tabs/split_tab_menu_model.h"
+ 
++#include <optional>
+ #include <string>
+ #include <string_view>
+ 
+@@ -36,6 +37,7 @@
+ #include "ui/base/models/menu_separator_types.h"
+ #include "ui/base/ui_base_features.h"
+ #include "ui/menus/simple_menu_model.h"
++#include "ui/views/controls/menu/menu_icons.h"
+ 
+ namespace {
+ std::string_view GetMetricsSuffixForSource(
+@@ -100,23 +102,17 @@ SplitTabMenuModel::SplitTabMenuModel(TabStripModel* tab_strip_model,
+       tab_strip_model_(tab_strip_model),
+       menu_source_(menu_source),
+       split_tab_(split_tab) {
+-  AddItemWithStringIdAndIcon(
+-      GetCommandIdInt(CommandId::kExitSplit), IDS_SPLIT_TAB_SEPARATE_VIEWS,
+-      ui::ImageModel::FromVectorIcon(
+-          features::IsRoundedIconsEnabled() ? kOpenInFullIcon
+-                                            : kOpenInFullOldIcon,
+-          ui::kColorMenuIcon, ui::SimpleMenuModel::kDefaultIconSize));
++  // zelium: lucide icons, as every menu's items have (docs/menus.md).
++  AddItemWithStringIdAndIcon(GetCommandIdInt(CommandId::kExitSplit),
++                             IDS_SPLIT_TAB_SEPARATE_VIEWS,
++                             views::GetMenuIcon(views::MenuIcon::kMaximize2));
+   AddSeparator(ui::MenuSeparatorType::NORMAL_SEPARATOR);
+ 
+   if (menu_source == MenuSource::kMiniToolbar) {
+     CHECK(split_tab_.Get());
+-    AddItemWithStringIdAndIcon(
+-        GetCommandIdInt(CommandId::kCloseSpecifiedTab), IDS_SPLIT_TAB_CLOSE,
+-        ui::ImageModel::FromVectorIcon(
+-            features::IsRoundedIconsEnabled()
+-                ? vector_icons::kCloseIcon
+-                : vector_icons::kCloseChromeRefreshOldIcon,
+-            ui::kColorMenuIcon, ui::SimpleMenuModel::kDefaultIconSize));
++    AddItemWithStringIdAndIcon(GetCommandIdInt(CommandId::kCloseSpecifiedTab),
++                               IDS_SPLIT_TAB_CLOSE,
++                               views::GetMenuIcon(views::MenuIcon::kX));
+     SetElementIdentifierAt(
+         GetIndexOfCommandId(GetCommandIdInt(CommandId::kCloseSpecifiedTab))
+             .value(),
+@@ -200,37 +196,33 @@ std::u16string SplitTabMenuModel::GetLabelForCommandId(int command_id) const {
+ }
+ 
+ ui::ImageModel SplitTabMenuModel::GetIconForCommandId(int command_id) const {
+-  const split_tabs::SplitTabActiveLocation active_split_tab_location =
+-      split_tabs::GetLastActiveTabLocation(tab_strip_model_, GetSplitTabId());
+-
+-  const CommandId id = GetCommandIdEnum(command_id);
+-  const gfx::VectorIcon* icon = nullptr;
+-  if (id == CommandId::kReversePosition) {
+-    icon = &GetReversePositionIcon(active_split_tab_location);
+-  } else if (id == CommandId::kCloseStartTab) {
+-    icon =
+-        GetSplitLayout() == split_tabs::SplitTabLayout::kSideBySide
+-            ? &(features::IsRoundedIconsEnabled() ? kLeftPanelCloseFlippableIcon
+-                                                  : kLeftPanelCloseOldIcon)
+-            : &(features::IsRoundedIconsEnabled() ? kTopPanelCloseIcon
+-                                                  : kTopPanelCloseOldIcon);
+-  } else if (id == CommandId::kCloseEndTab) {
+-    icon =
+-        GetSplitLayout() == split_tabs::SplitTabLayout::kSideBySide
+-            ? &(features::IsRoundedIconsEnabled()
+-                    ? kRightPanelCloseFlippableIcon
+-                    : kRightPanelCloseOldIcon)
+-            : &(features::IsRoundedIconsEnabled() ? kBottomPanelCloseIcon
+-                                                  : kBottomPanelCloseOldIcon);
+-  } else if (id == CommandId::kToggleOrientation) {
+-    icon = GetSplitLayout() == split_tabs::SplitTabLayout::kSideBySide
+-               ? &kSplitScene2Icon
+-               : &(features::IsRoundedIconsEnabled() ? kSplitSceneIcon
+-                                                     : kSplitSceneOldIcon);
++  // zelium: lucide's, which show the views' places as the labels name them
++  // (docs/menus.md).
++  const bool side_by_side =
++      GetSplitLayout() == split_tabs::SplitTabLayout::kSideBySide;
++  std::optional<views::MenuIcon> icon;
++  switch (GetCommandIdEnum(command_id)) {
++    case CommandId::kReversePosition:
++      icon = side_by_side ? views::MenuIcon::kArrowRightLeft
++                          : views::MenuIcon::kArrowDownUp;
++      break;
++    case CommandId::kCloseStartTab:
++      icon = side_by_side ? views::MenuIcon::kPanelLeftClose
++                          : views::MenuIcon::kPanelTopClose;
++      break;
++    case CommandId::kCloseEndTab:
++      icon = side_by_side ? views::MenuIcon::kPanelRightClose
++                          : views::MenuIcon::kPanelBottomClose;
++      break;
++    case CommandId::kToggleOrientation:
++      icon = side_by_side ? views::MenuIcon::kRows2
++                          : views::MenuIcon::kColumns2;
++      break;
++    default:
++      break;
+   }
+   CHECK(icon);
+-  return ui::ImageModel::FromVectorIcon(*icon, ui::kColorMenuIcon,
+-                                        ui::SimpleMenuModel::kDefaultIconSize);
++  return views::GetMenuIcon(*icon);
+ }
+ 
+ void SplitTabMenuModel::ExecuteCommand(int command_id, int event_flags) {
+diff --git a/chrome/browser/ui/tabs/split_tab_mute_menu_model.cc b/chrome/browser/ui/tabs/split_tab_mute_menu_model.cc
+index a8c3646..4b59f7b 100644
+--- a/chrome/browser/ui/tabs/split_tab_mute_menu_model.cc
++++ b/chrome/browser/ui/tabs/split_tab_mute_menu_model.cc
+@@ -27,18 +27,14 @@
+ #include "ui/base/ui_base_features.h"
+ #include "ui/color/color_id.h"
+ #include "ui/menus/simple_menu_model.h"
++#include "ui/views/controls/menu/menu_icons.h"
+ 
+ namespace {
+ 
++// zelium: lucide's, the tab menu's own (docs/menus.md).
+ ui::ImageModel GetMuteIcon(bool will_mute) {
+-  const bool rounded = features::IsRoundedIconsEnabled();
+-  const gfx::VectorIcon& icon =
+-      will_mute ? (rounded ? vector_icons::kVolumeOffIcon
+-                           : vector_icons::kVolumeOffChromeRefreshOldIcon)
+-                : (rounded ? vector_icons::kVolumeUpIcon
+-                           : vector_icons::kVolumeUpChromeRefreshOldIcon);
+-  return ui::ImageModel::FromVectorIcon(icon, ui::kColorMenuIcon,
+-                                        ui::SimpleMenuModel::kDefaultIconSize);
++  return views::GetMenuIcon(will_mute ? views::MenuIcon::kVolumeX
++                                      : views::MenuIcon::kVolume);
+ }
+ 
+ }  // namespace
+diff --git a/chrome/browser/ui/tabs/split_tab_swap_menu_model.cc b/chrome/browser/ui/tabs/split_tab_swap_menu_model.cc
+index 228b78a..7c6aba4 100644
+--- a/chrome/browser/ui/tabs/split_tab_swap_menu_model.cc
++++ b/chrome/browser/ui/tabs/split_tab_swap_menu_model.cc
+@@ -4,6 +4,8 @@
+ 
+ #include "chrome/browser/ui/tabs/split_tab_swap_menu_model.h"
+ 
++#include <optional>
++
+ #include "chrome/app/vector_icons/vector_icons.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
+@@ -14,6 +16,7 @@
+ #include "ui/base/interaction/element_identifier.h"
+ #include "ui/base/l10n/l10n_util.h"
+ #include "ui/base/ui_base_features.h"
++#include "ui/views/controls/menu/menu_icons.h"
+ 
+ DEFINE_CLASS_ELEMENT_IDENTIFIER_VALUE(SplitTabSwapMenuModel,
+                                       kSwapStartTabMenuItem);
+@@ -75,27 +78,21 @@ std::u16string SplitTabSwapMenuModel::GetLabelForCommandId(
+ ui::ImageModel SplitTabSwapMenuModel::GetIconForCommandId(
+     int command_id) const {
+   const CommandId id = static_cast<CommandId>(command_id);
+-  const gfx::VectorIcon* icon = nullptr;
+   const auto layout = GetSplitLayout();
+   const bool is_side_by_side =
+       !layout.has_value() || *layout == split_tabs::SplitTabLayout::kSideBySide;
+ 
++  // zelium: lucide's, as every menu's items have (docs/menus.md).
++  std::optional<views::MenuIcon> icon;
+   if (id == CommandId::kSwapStartTab) {
+-    icon = is_side_by_side
+-               ? &(features::IsRoundedIconsEnabled() ? kSplitSceneLeftIcon
+-                                                     : kSplitSceneLeftOldIcon)
+-               : &(features::IsRoundedIconsEnabled() ? kSplitSceneUpIcon
+-                                                     : kSplitSceneUpOldIcon);
++    icon = is_side_by_side ? views::MenuIcon::kPanelLeft
++                           : views::MenuIcon::kPanelTop;
+   } else if (id == CommandId::kSwapEndTab) {
+-    icon = is_side_by_side
+-               ? &(features::IsRoundedIconsEnabled() ? kSplitSceneRightIcon
+-                                                     : kSplitSceneRightOldIcon)
+-               : &(features::IsRoundedIconsEnabled() ? kSplitSceneDownIcon
+-                                                     : kSplitSceneDownOldIcon);
++    icon = is_side_by_side ? views::MenuIcon::kPanelRight
++                           : views::MenuIcon::kPanelBottom;
+   }
+   CHECK(icon);
+-  return ui::ImageModel::FromVectorIcon(*icon, ui::kColorMenuIcon,
+-                                        ui::SimpleMenuModel::kDefaultIconSize);
++  return views::GetMenuIcon(*icon);
+ }
+ 
+ void SplitTabSwapMenuModel::ExecuteCommand(int command_id, int event_flags) {
+diff --git a/chrome/browser/ui/tabs/tab_menu_model.cc b/chrome/browser/ui/tabs/tab_menu_model.cc
+index 9539627..3761fb2 100644
+--- a/chrome/browser/ui/tabs/tab_menu_model.cc
++++ b/chrome/browser/ui/tabs/tab_menu_model.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/browser/ui/tabs/workspaces/workspace_tab_menu.h"
++#include "chrome/browser/ui/tabs/zelium/tab_menu_icons.h"
+ #include "chrome/browser/ui/tabs/tab_menu_model.h"
+ 
+ #include <algorithm>
+@@ -108,6 +109,10 @@ TabMenuModel::TabMenuModel(ui::SimpleMenuModel::Delegate* delegate,
+                                           split_mute_submenu_)) {
+     Build(context_tab);
+   }
++  // zelium: Sonora's icons on every item and shorter labels, see
++  // docs/menus.md.
++  zelium::SetTabMenuIcons(*this, *tab_strip_, context_tab);
++  zelium::SetTabMenuLabels(*this, *tab_strip_, context_tab);
+ }
+ 
+ TabMenuModel::TabMenuModel(ui::SimpleMenuModel::Delegate* delegate,
+@@ -332,20 +337,61 @@ void TabMenuModel::Build(tabs::TabHandle context_tab) {
+       tab_strip_->GetTabsForCommand(context_tab);
+   const int num_tabs = tabs.size();
+ 
+-  auto* controller = tabs::VerticalTabStripStateController::From(
+-      tab_strip_->delegate()->GetBrowserWindowInterface());
+-  bool showing_vertical_tabs =
+-      controller && controller->ShouldDisplayVerticalTabs();
++  // zelium: four groups, the tab's page, where the tab stays (pins,
++  // Essentials, split view, its name), what holds it (groups, workspaces,
++  // windows) and closing. New tab below, Mute site, Hibernate, Add to reading
++  // list and Send to your devices are left out, see docs/menus.md.
++  AddItemWithStringId(TabStripModel::CommandReload, IDS_TAB_CXMENU_RELOAD);
+ 
+-  if (showing_vertical_tabs) {
+-    AddItemWithStringId(TabStripModel::CommandNewTabToRight,
+-                        IDS_TAB_CXMENU_NEWTABBELOW);
+-  } else {
+-    AddItemWithStringId(TabStripModel::CommandNewTabToRight,
+-                        base::i18n::IsRTL() ? IDS_TAB_CXMENU_NEWTABTOLEFT
+-                                            : IDS_TAB_CXMENU_NEWTABTORIGHT);
++  AddItemWithStringId(TabStripModel::CommandDuplicate,
++                      IDS_TAB_CXMENU_DUPLICATE);
++  SetElementIdentifierAt(GetItemCount() - 1, kDuplicateMenuItem);
++
++  AddItemWithStringId(TabStripModel::CommandCopyURL,
++                      num_tabs == 1 ? IDS_TAB_CXMENU_COPY_URL
++                                    : IDS_TAB_CXMENU_COPY_URLS);
++
++  const bool will_mute_tab = tab_strip_->WillContextMenuMuteTabs(context_tab);
++  AddItem(TabStripModel::CommandToggleTabMuted,
++          l10n_util::GetPluralStringFUTF16(
++              will_mute_tab ? IDS_TAB_CXMENU_SOUND_MUTE_TAB
++                            : IDS_TAB_CXMENU_SOUND_UNMUTE_TAB,
++              num_tabs));
++
++  AddSeparator(ui::NORMAL_SEPARATOR);
++  // zelium: pinning in the workspace, see docs/workspaces.md.
++  zelium::AddWorkspacePinItems(*this, *tab_strip_, context_tab);
++  bool will_pin = tab_strip_->WillContextMenuPin(context_tab);
++  AddItemWithStringId(
++      TabStripModel::CommandTogglePinned,
++      will_pin ? IDS_TAB_CXMENU_PIN_TAB : IDS_TAB_CXMENU_UNPIN_TAB);
++
++  if (features::IsMenuSimplificationEnabled()) {
++    SetIconForCommandId(
++        TabStripModel::CommandTogglePinned,
++        ui::ImageModel::FromVectorIcon(
++            will_pin ? features::IsRoundedIconsEnabled() ? views::kKeepIcon
++                                                         : views::kPinOldIcon
++            : features::IsRoundedIconsEnabled() ? views::kKeepFilledIcon
++                                                : views::kUnpinOldIcon,
++            ui::kColorMenuIcon, ui::SimpleMenuModel::kDefaultIconSize));
++  }
++  zelium::UpdateEssentialsPinItem(*this, *tab_strip_, context_tab);
++
++  // Pinned URL actions for a single persistent pin. A pin in the active split
++  // is selected together with its partner.
++  if (helium_pins::IsPersistentPin(context_tab_ptr) &&
++      std::ranges::all_of(tabs, [context_tab_ptr](tabs::TabHandle handle) {
++        tabs::TabInterface* tab = handle.Get();
++        return tab && (tab == context_tab_ptr ||
++                       (tab->GetSplit() &&
++                        tab->GetSplit() == context_tab_ptr->GetSplit()));
++      })) {
++    AddItemWithStringId(TabStripModel::CommandReturnToPinnedUrl,
++                        IDS_TAB_CXMENU_RETURN_TO_PINNED_URL);
++    AddItemWithStringId(TabStripModel::CommandUseCurrentUrlAsPinnedUrl,
++                        IDS_TAB_CXMENU_USE_CURRENT_URL_AS_PINNED_URL);
+   }
+-  SetElementIdentifierAt(GetItemCount() - 1, kAddNewTabAdjacentMenuItem);
+ 
+   if (!context_tab_ptr->IsSplit()) {
+     if (tab_strip_->GetActiveTab()->IsSplit()) {
+@@ -389,6 +435,10 @@ void TabMenuModel::Build(tabs::TabHandle context_tab) {
+     SetElementIdentifierAt(GetItemCount() - 1, kArrangeSplitTabsMenuItem);
+   }
+ 
++  // zelium: renaming the tab, see docs/workspaces.md.
++  zelium::AddWorkspaceRenameItem(*this, *tab_strip_, context_tab);
++
++  AddSeparator(ui::NORMAL_SEPARATOR);
+   if (tab_strip_->SupportsTabGroups() &&
+       base::FeatureList::IsEnabled(features::kTabGroupsFocusing) &&
+       std::ranges::none_of(tabs, [](tabs::TabHandle tab) {
+@@ -521,103 +571,6 @@ void TabMenuModel::Build(tabs::TabHandle context_tab) {
+     }
+   }
+ 
+-  AddSeparator(ui::NORMAL_SEPARATOR);
+-  AddItemWithStringId(TabStripModel::CommandCopyURL,
+-                      num_tabs == 1 ? IDS_TAB_CXMENU_COPY_URL
+-                                    : IDS_TAB_CXMENU_COPY_URLS);
+-
+-  AddSeparator(ui::NORMAL_SEPARATOR);
+-  // zelium: pinning in the workspace, see docs/workspaces.md.
+-  zelium::AddWorkspacePinItems(*this, *tab_strip_, context_tab);
+-  bool will_pin = tab_strip_->WillContextMenuPin(context_tab);
+-  AddItemWithStringId(
+-      TabStripModel::CommandTogglePinned,
+-      will_pin ? IDS_TAB_CXMENU_PIN_TAB : IDS_TAB_CXMENU_UNPIN_TAB);
+-
+-  if (features::IsMenuSimplificationEnabled()) {
+-    SetIconForCommandId(
+-        TabStripModel::CommandTogglePinned,
+-        ui::ImageModel::FromVectorIcon(
+-            will_pin ? features::IsRoundedIconsEnabled() ? views::kKeepIcon
+-                                                         : views::kPinOldIcon
+-            : features::IsRoundedIconsEnabled() ? views::kKeepFilledIcon
+-                                                : views::kUnpinOldIcon,
+-            ui::kColorMenuIcon, ui::SimpleMenuModel::kDefaultIconSize));
+-  }
+-  zelium::UpdateEssentialsPinItem(*this, *tab_strip_, context_tab);
+-  // zelium: renaming the tab, see docs/workspaces.md.
+-  zelium::AddWorkspaceRenameItem(*this, *tab_strip_, context_tab);
+-
+-  // Pinned URL actions for a single persistent pin. A pin in the active split
+-  // is selected together with its partner.
+-  if (helium_pins::IsPersistentPin(context_tab_ptr) &&
+-      std::ranges::all_of(tabs, [context_tab_ptr](tabs::TabHandle handle) {
+-        tabs::TabInterface* tab = handle.Get();
+-        return tab && (tab == context_tab_ptr ||
+-                       (tab->GetSplit() &&
+-                        tab->GetSplit() == context_tab_ptr->GetSplit()));
+-      })) {
+-    AddItemWithStringId(TabStripModel::CommandReturnToPinnedUrl,
+-                        IDS_TAB_CXMENU_RETURN_TO_PINNED_URL);
+-    AddItemWithStringId(TabStripModel::CommandUseCurrentUrlAsPinnedUrl,
+-                        IDS_TAB_CXMENU_USE_CURRENT_URL_AS_PINNED_URL);
+-  }
+-
+-  AddSeparator(ui::NORMAL_SEPARATOR);
+-  AddItemWithStringId(TabStripModel::CommandReload, IDS_TAB_CXMENU_RELOAD);
+-
+-  AddItemWithStringId(TabStripModel::CommandDuplicate,
+-                      IDS_TAB_CXMENU_DUPLICATE);
+-  SetElementIdentifierAt(GetItemCount() - 1, kDuplicateMenuItem);
+-
+-  const bool will_mute_tab = tab_strip_->WillContextMenuMuteTabs(context_tab);
+-  AddItem(TabStripModel::CommandToggleTabMuted,
+-          l10n_util::GetPluralStringFUTF16(
+-              will_mute_tab ? IDS_TAB_CXMENU_SOUND_MUTE_TAB
+-                            : IDS_TAB_CXMENU_SOUND_UNMUTE_TAB,
+-              num_tabs));
+-
+-  // When the menu targets a single split, "Mute sites" opens a submenu that can
+-  // also mute the site in just one of the views.
+-  const std::optional<split_tabs::SplitTabId> split =
+-      context_tab_ptr->GetSplit();
+-  const bool is_single_split =
+-      split.has_value() && std::ranges::all_of(tabs, [&](tabs::TabHandle tab) {
+-        tabs::TabInterface* t = tab.Get();
+-        return t && t->GetSplit() == split;
+-      });
+-  // CommandToggleSiteMuted acts on every tab in a split, even when the split
+-  // isn't selected.
+-  const int num_mute_tabs =
+-      is_single_split ? tab_strip_->GetSplitData(*split)->ListTabs().size()
+-                      : num_tabs;
+-  const bool will_mute = tab_strip_->WillContextMenuMuteSites(context_tab);
+-  const std::u16string mute_label = l10n_util::GetPluralStringFUTF16(
+-      will_mute ? IDS_TAB_CXMENU_SOUND_MUTE_SITE
+-                : IDS_TAB_CXMENU_SOUND_UNMUTE_SITE,
+-      num_mute_tabs);
+-  if (is_single_split) {
+-    split_mute_submenu_ = std::make_unique<SplitTabMuteMenuModel>(
+-        tab_strip_, context_tab, *split);
+-    AddSubMenu(TabStripModel::CommandToggleSiteMuted, mute_label,
+-               split_mute_submenu_.get());
+-  } else {
+-    AddItem(TabStripModel::CommandToggleSiteMuted, mute_label);
+-  }
+-
+-  if (features::IsMenuSimplificationEnabled()) {
+-    SetIconForCommandId(
+-        TabStripModel::CommandToggleSiteMuted,
+-        ui::ImageModel::FromVectorIcon(
+-            will_mute ? features::IsRoundedIconsEnabled()
+-                            ? vector_icons::kVolumeOffIcon
+-                            : vector_icons::kVolumeOffChromeRefreshOldIcon
+-            : features::IsRoundedIconsEnabled()
+-                ? vector_icons::kVolumeUpIcon
+-                : vector_icons::kVolumeUpChromeRefreshOldIcon,
+-            ui::kColorMenuIcon, ui::SimpleMenuModel::kDefaultIconSize));
+-  }
+-
+   const bool show_glic_items =
+       glic::GlicEnabling::IsReadyForProfile(tab_strip_->profile());
+   const bool show_ai_mode_share = tab_strip_->IsContextMenuCommandEnabled(
+@@ -625,9 +578,7 @@ void TabMenuModel::Build(tabs::TabHandle context_tab) {
+   const bool show_ai_mode_unshare = tab_strip_->IsContextMenuCommandEnabled(
+       context_tab, TabStripModel::CommandAiModeUnshare);
+   const bool show_ai_mode_items = show_ai_mode_share || show_ai_mode_unshare;
+-  bool glic_displayed = false;
+-  if (features::IsMenuSimplificationEnabled() &&
+-      (show_glic_items || show_ai_mode_items)) {
++  if (show_glic_items || show_ai_mode_items) {
+     AddSeparator(ui::NORMAL_SEPARATOR);
+     if (show_glic_items) {
+       AppendGlicItems(context_tab, tabs);
+@@ -636,47 +587,14 @@ void TabMenuModel::Build(tabs::TabHandle context_tab) {
+       AppendAiModeItems(context_tab, tabs, show_ai_mode_share,
+                         show_ai_mode_unshare);
+     }
+-    AddSeparator(ui::NORMAL_SEPARATOR);
+-    glic_displayed = true;
+-  }
+-
+-  const bool display_read_later = tab_strip_->delegate()->SupportsReadLater();
+-  const bool display_send_to_self =
+-      send_tab_to_self::ShouldDisplayEntryPoint(context_tab_ptr->GetContents());
+-
+-  if ((display_read_later || display_send_to_self) && !glic_displayed) {
+-    AddSeparator(ui::NORMAL_SEPARATOR);
+-  }
+-
+-  if (display_read_later) {
+-    AddItemWithIcon(
+-        TabStripModel::CommandAddToReadLater,
+-        l10n_util::GetPluralStringFUTF16(IDS_TAB_CXMENU_READ_LATER, num_tabs),
+-        features::IsRoundedIconsEnabled()
+-            ? ui::ImageModel::FromVectorIcon(kListAltIcon)
+-            : ui::ImageModel::FromVectorIcon(kMenuBookChromeRefreshOldIcon,
+-                                             ui::kColorMenuIcon,
+-                                             kTabMenuIconSize));
+-    SetEnabledAt(GetItemCount() - 1,
+-                 tab_strip_->IsReadLaterSupportedForAny(tabs));
+-  }
+-
+-  if (show_glic_items && !glic_displayed) {
+-    AppendGlicItems(context_tab, tabs);
+-  }
+-  if (show_ai_mode_items && !glic_displayed) {
+-    AppendAiModeItems(context_tab, tabs, show_ai_mode_share,
+-                      show_ai_mode_unshare);
+-  }
+-
+-  if (display_send_to_self) {
+-    BuildSendTabToSelfItem(context_tab, tabs);
+   }
+ 
+   // Append extension items for the 'tab' context if the feature is enabled.
+ #if BUILDFLAG(ENABLE_EXTENSIONS)
+   if (base::FeatureList::IsEnabled(
+           extensions_features::kExtensionTabContextMenu)) {
++    // zelium: in a group of their own, before closing.
++    AddSeparator(ui::NORMAL_SEPARATOR);
+     extension_items_ = std::make_unique<extensions::ContextMenuMatcher>(
+         tab_strip_->profile(), delegate(), this,
+         base::BindRepeating([](const extensions::MenuItem* item) {
+@@ -695,43 +613,12 @@ void TabMenuModel::Build(tabs::TabHandle context_tab) {
+   }
+ #endif
+ 
+-  AddSeparator(ui::NORMAL_SEPARATOR);
+-  AddItemWithStringId(
+-      TabStripModel::CommandDiscard,
+-      tab_strip_->IsTabInForeground(tab_strip_->GetIndexOfTab(context_tab_ptr))
+-          ? IDS_TAB_CXMENU_HIBERNATE_OTHER_TABS
+-          : IDS_TAB_CXMENU_HIBERNATE);
+-
+   // Separator Close Tab items
+   AddSeparator(ui::NORMAL_SEPARATOR);
+   AddItemWithStringId(TabStripModel::CommandCloseTab, IDS_TAB_CXMENU_CLOSETAB);
+-  AddItemWithStringId(TabStripModel::CommandCloseOtherTabs,
+-                      IDS_TAB_CXMENU_CLOSEOTHERTABS);
+-
+-  if (showing_vertical_tabs) {
+-    AddItemWithStringId(TabStripModel::CommandCloseTabsToLeft,
+-                        IDS_TAB_CXMENU_CLOSETABSABOVE);
+-  } else {
+-    AddItemWithStringId(TabStripModel::CommandCloseTabsToLeft,
+-                        base::i18n::IsRTL() ? IDS_TAB_CXMENU_CLOSETABSTORIGHT
+-                                            : IDS_TAB_CXMENU_CLOSETABSTOLEFT);
+-  }
+-
+-  SetEnabledAt(GetItemCount() - 1,
+-               tab_strip_->IsContextMenuCommandEnabled(
+-                   context_tab, TabStripModel::CommandCloseTabsToLeft));
+-
+-  if (showing_vertical_tabs) {
+-    AddItemWithStringId(TabStripModel::CommandCloseTabsToRight,
+-                        IDS_TAB_CXMENU_CLOSETABSBELOW);
+-  } else {
+-    AddItemWithStringId(TabStripModel::CommandCloseTabsToRight,
+-                        base::i18n::IsRTL() ? IDS_TAB_CXMENU_CLOSETABSTOLEFT
+-                                            : IDS_TAB_CXMENU_CLOSETABSTORIGHT);
+-  }
+-  SetEnabledAt(GetItemCount() - 1,
+-               tab_strip_->IsContextMenuCommandEnabled(
+-                   context_tab, TabStripModel::CommandCloseTabsToRight));
++  // zelium: Close other tabs, Close tabs above and below in a submenu.
++  zelium::AddCloseMultipleTabsItem(*this, delegate(), *tab_strip_, context_tab,
++                                   zelium_close_multiple_submenu_);
+ }
+ 
+ DEFINE_CLASS_ELEMENT_IDENTIFIER_VALUE(TabMenuModel,
+@@ -771,6 +658,10 @@ bool TabMenuModel::IsEnabledAt(size_t index) const {
+           GetCommandIdAt(index), *tab_strip_, tab_interface_.get())) {
+     return *enabled;
+   }
++  // zelium: Close multiple, a submenu that TabStripModel doesn't know.
++  if (GetCommandIdAt(index) == zelium::kCloseMultipleTabsCommandId) {
++    return true;
++  }
+ #if BUILDFLAG(ENABLE_EXTENSIONS)
+   if (auto* matcher = GetMatcherIfExtension(index)) {
+     return matcher->IsCommandIdEnabled(GetCommandIdAt(index));
+@@ -805,6 +696,9 @@ void TabMenuModel::ActivatedAt(size_t index, int event_flags) {
+                                          tab_interface_.get())) {
+     return;
+   }
++  if (GetCommandIdAt(index) == zelium::kCloseMultipleTabsCommandId) {
++    return;
++  }
+ #if BUILDFLAG(ENABLE_EXTENSIONS)
+   if (auto* matcher = GetMatcherIfExtension(index)) {
+     content::WebContents* web_contents =
+diff --git a/chrome/browser/ui/tabs/tab_menu_model.h b/chrome/browser/ui/tabs/tab_menu_model.h
+index d084cf9..fd49d91 100644
+--- a/chrome/browser/ui/tabs/tab_menu_model.h
++++ b/chrome/browser/ui/tabs/tab_menu_model.h
+@@ -109,6 +109,8 @@ class TabMenuModel : public ui::SimpleMenuModel {
+   std::unique_ptr<ui::SimpleMenuModel> split_mute_submenu_;
+   // zelium: "Move to Space".
+   std::unique_ptr<ui::SimpleMenuModel> zelium_workspace_submenu_;
++  // zelium: "Close multiple".
++  std::unique_ptr<ui::SimpleMenuModel> zelium_close_multiple_submenu_;
+   std::unique_ptr<ui::SimpleMenuModel> glic_tab_sub_menu_model_;
+   std::unique_ptr<ui::SimpleMenuModel> contextual_tasks_tab_sub_menu_model_;
+   std::unique_ptr<ui::SimpleMenuModel> send_tab_to_self_submenu_;
+diff --git a/chrome/browser/ui/toolbar/BUILD.gn b/chrome/browser/ui/toolbar/BUILD.gn
+index 99435e4..f647400 100644
+--- a/chrome/browser/ui/toolbar/BUILD.gn
++++ b/chrome/browser/ui/toolbar/BUILD.gn
+@@ -250,6 +250,7 @@ source_set("impl") {
+       "//ui/gfx:color_utils",
+       "//ui/menus",
+       "//ui/strings:ui_strings_grit",
++      "//ui/views",
+     ]
+     if (is_chromeos) {
+       deps += [ "//chrome/browser/policy:system_features_disable_list" ]
+diff --git a/chrome/browser/ui/toolbar/back_forward_menu_model.cc b/chrome/browser/ui/toolbar/back_forward_menu_model.cc
+index da99780..bbafbd1 100644
+--- a/chrome/browser/ui/toolbar/back_forward_menu_model.cc
++++ b/chrome/browser/ui/toolbar/back_forward_menu_model.cc
+@@ -47,6 +47,7 @@
+ #include "ui/gfx/image/image_skia.h"
+ #include "ui/gfx/text_elider.h"
+ #include "ui/menus/simple_menu_model.h"
++#include "ui/views/controls/menu/menu_icons.h"
+ 
+ using base::UserMetricsAction;
+ using content::NavigationController;
+@@ -184,9 +185,8 @@ ui::ImageModel BackForwardMenuModel::GetIconAt(size_t index) const {
+     case MenuSection::kSeparator:
+       return ui::ImageModel();
+     case MenuSection::kShowFullHistory:
+-      return ui::ImageModel::FromVectorIcon(
+-          features::IsRoundedIconsEnabled() ? kHistoryIcon : kHistoryOldIcon,
+-          ui::kColorMenuIcon, ui::SimpleMenuModel::kDefaultIconSize);
++      // zelium: lucide's, as every menu's items have (docs/menus.md).
++      return views::GetMenuIcon(views::MenuIcon::kHistory);
+   }
+ }
+ 
+diff --git a/chrome/browser/ui/views/BUILD.gn b/chrome/browser/ui/views/BUILD.gn
+index eb30222..be23b70 100644
+--- a/chrome/browser/ui/views/BUILD.gn
++++ b/chrome/browser/ui/views/BUILD.gn
+@@ -1312,6 +1312,7 @@ source_set("chrome_browser_main_extra_parts_views") {
+     "//chrome/browser/ui/views/bookmarks",
+     "//chrome/browser/ui/views/media_router",
+     "//chrome/browser/ui/views/relaunch_notification",
++    "//chrome/browser/ui/zelium:command_menu_icons",
+     "//chrome/common:constants",
+     "//components/constrained_window",
+     "//components/infobars/core",
+diff --git a/chrome/browser/ui/views/bookmarks/bookmark_editor_view.cc b/chrome/browser/ui/views/bookmarks/bookmark_editor_view.cc
+index b1c1a2e..218bcd6 100644
+--- a/chrome/browser/ui/views/bookmarks/bookmark_editor_view.cc
++++ b/chrome/browser/ui/views/bookmarks/bookmark_editor_view.cc
+@@ -45,6 +45,7 @@
+ #include "ui/views/background.h"
+ #include "ui/views/controls/button/md_text_button.h"
+ #include "ui/views/controls/label.h"
++#include "ui/views/controls/menu/menu_icons.h"
+ #include "ui/views/controls/menu/menu_runner.h"
+ #include "ui/views/controls/scroll_view.h"
+ #include "ui/views/controls/textfield/textfield.h"
+@@ -784,11 +785,17 @@ void BookmarkEditorView::ApplyNameChangesAndCreateNewFolders(
+ ui::SimpleMenuModel* BookmarkEditorView::GetMenuModel() {
+   if (!context_menu_model_.get()) {
+     context_menu_model_ = std::make_unique<ui::SimpleMenuModel>(this);
+-    context_menu_model_->AddItemWithStringId(kContextMenuItemEdit, IDS_EDIT);
+-    context_menu_model_->AddItemWithStringId(kContextMenuItemDelete,
+-                                             IDS_DELETE);
+-    context_menu_model_->AddItemWithStringId(
+-        kContextMenuItemNewFolder, IDS_BOOKMARK_EDITOR_NEW_FOLDER_MENU_ITEM);
++    // zelium: lucide icons, those of the bookmark menus' items that do the
++    // same (docs/menus.md).
++    context_menu_model_->AddItemWithStringIdAndIcon(
++        kContextMenuItemEdit, IDS_EDIT,
++        views::GetMenuIcon(views::MenuIcon::kPencil));
++    context_menu_model_->AddItemWithStringIdAndIcon(
++        kContextMenuItemDelete, IDS_DELETE,
++        views::GetMenuIcon(views::MenuIcon::kTrash));
++    context_menu_model_->AddItemWithStringIdAndIcon(
++        kContextMenuItemNewFolder, IDS_BOOKMARK_EDITOR_NEW_FOLDER_MENU_ITEM,
++        views::GetMenuIcon(views::MenuIcon::kFolderPlus));
+   }
+   return context_menu_model_.get();
+ }
+diff --git a/chrome/browser/ui/views/chrome_browser_main_extra_parts_views.cc b/chrome/browser/ui/views/chrome_browser_main_extra_parts_views.cc
+index 28391f6..b444b39 100644
+--- a/chrome/browser/ui/views/chrome_browser_main_extra_parts_views.cc
++++ b/chrome/browser/ui/views/chrome_browser_main_extra_parts_views.cc
+@@ -23,6 +23,7 @@
+ #include "chrome/browser/ui/views/chrome_views_delegate.h"
+ #include "chrome/browser/ui/views/media_router/media_router_dialog_controller_views.h"
+ #include "chrome/browser/ui/views/relaunch_notification/relaunch_notification_controller.h"
++#include "chrome/browser/ui/zelium/command_menu_icons.h"
+ #include "chrome/common/chrome_paths.h"
+ #include "chrome/grit/generated_resources.h"
+ #include "components/constrained_window/constrained_window_views.h"
+@@ -104,6 +105,10 @@ void ChromeBrowserMainExtraPartsViews::ToolkitInitialized() {
+   if (!views::LayoutProvider::Get()) {
+     layout_provider_ = ChromeLayoutProvider::CreateLayoutProvider();
+   }
++
++  // zelium: an item of any menu that has no icon of its own shows the lucide
++  // icon of its command (docs/menus.md).
++  zelium::RegisterCommandMenuIcons();
+ }
+ 
+ void ChromeBrowserMainExtraPartsViews::PreCreateThreads() {
+diff --git a/chrome/browser/ui/views/frame/BUILD.gn b/chrome/browser/ui/views/frame/BUILD.gn
+index 07f84ea..04ee072 100644
+--- a/chrome/browser/ui/views/frame/BUILD.gn
++++ b/chrome/browser/ui/views/frame/BUILD.gn
+@@ -827,6 +827,7 @@
+     "//chrome/browser/ui:browser_init_state",
+     "//chrome/browser/ui:browser_tabstrip",
+     "//chrome/browser/ui:browser_window_state",
++    "//chrome/browser/ui:chrome_pages",
+     "//chrome/browser/ui:layout_constants",
+     "//chrome/browser/ui:recently_audible_helper",
+     "//chrome/browser/ui:sad_tab",
+diff --git a/chrome/browser/ui/views/frame/browser_widget.cc b/chrome/browser/ui/views/frame/browser_widget.cc
+index 043218c..49507ce 100644
+--- a/chrome/browser/ui/views/frame/browser_widget.cc
++++ b/chrome/browser/ui/views/frame/browser_widget.cc
+@@ -34,6 +34,7 @@
+ #include "chrome/browser/ui/views/frame/glass_frame_service.h"
+ #include "chrome/browser/ui/views/frame/system_menu_model_builder.h"
+ #include "chrome/browser/ui/views/frame/top_container_view.h"
++#include "chrome/browser/ui/views/frame/zelium/hooks/browser_widget_hooks.h"
+ #include "chrome/browser/ui/views/helium/native_frame_materials.h"
+ #include "chrome/browser/ui/web_applications/app_browser_controller.h"
+ #include "chrome/common/chrome_switches.h"
+@@ -445,6 +446,12 @@
+     return;
+   }
+ 
++  // zelium: the room of the sidebar below its tabs moves the window, as a
++  // caption does, and has the sidebar's menu.
++  if (zelium::ShowSidebarContextMenuAt(*browser_view_, p, source_type)) {
++    return;
++  }
++
+   // Only show context menu if point is in unobscured parts of browser, i.e.
+   // if NonClientHitTest returns :
+   // - HTCAPTION: in title bar or unobscured part of tabstrip
+diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
+index c5a7157..5378de9 100644
+--- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
++++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
+@@ -236,6 +236,7 @@
+   }
+ 
+   SetNotifyEnterExitOnChild(true);
++  zelium::InstallSidebarContextMenu(*this, *browser_view);
+   UpdateInteriorMargin();
+ }
+ 
+diff --git a/chrome/browser/ui/views/omnibox/omnibox_context_menu_mixin.cc b/chrome/browser/ui/views/omnibox/omnibox_context_menu_mixin.cc
+index 0631fad..234d21d 100644
+--- a/chrome/browser/ui/views/omnibox/omnibox_context_menu_mixin.cc
++++ b/chrome/browser/ui/views/omnibox/omnibox_context_menu_mixin.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "chrome/browser/ui/views/omnibox/omnibox_context_menu_mixin.h"
+ 
++#include <optional>
+ #include <utility>
+ 
+ #include "base/check.h"
+@@ -24,8 +25,10 @@
+ #include "chrome/browser/ui/omnibox/omnibox_next_features.h"
+ #include "chrome/browser/ui/ui_features.h"
+ #include "chrome/browser/ui/views/send_tab_to_self/send_tab_to_self_bubble_controller.h"
++#include "chrome/browser/ui/zelium_menu_labels.h"
+ #include "chrome/grit/branded_strings.h"
+ #include "chrome/grit/generated_resources.h"
++#include "chrome/grit/zelium_strings.h"
+ #include "components/lens/lens_features.h"
+ #include "components/omnibox/browser/autocomplete_match.h"
+ #include "components/omnibox/browser/omnibox_pref_names.h"
+@@ -43,6 +46,7 @@
+ #include "ui/gfx/text_utils.h"
+ #include "ui/menus/simple_menu_model.h"
+ #include "ui/touch_selection/touch_editing_controller.h"
++#include "ui/views/controls/menu/menu_icons.h"
+ #include "ui/views/controls/textfield/textfield.h"
+ #include "ui/views/controls/views_text_services_context_menu.h"
+ 
+@@ -52,6 +56,22 @@
+ 
+ namespace {
+ 
++// zelium: the lucide icon of an item the address field adds to its menu.
++std::optional<views::MenuIcon> GetZeliumMenuIcon(int command_id) {
++  switch (command_id) {
++    case IDC_PASTE_AND_GO:
++      return views::MenuIcon::kArrowRight;
++    case IDC_SEND_TAB_TO_SELF:
++      return views::MenuIcon::kSend;
++    case IDC_EDIT_SEARCH_ENGINES:
++      return views::MenuIcon::kSettings;
++    case IDC_SHOW_FULL_URLS:
++      return views::MenuIcon::kLink;
++    default:
++      return std::nullopt;
++  }
++}
++
+ bool IsClipboardDataMarkedAsConfidential() {
+   return ui::Clipboard::GetForCurrentThread()
+       ->IsMarkedByOriginatorAsConfidential();
+@@ -167,6 +187,18 @@ std::u16string OmniboxContextMenuMixinBase::HandleGetLabelForCommandId(
+     return l10n_util::GetStringUTF16(IDS_PASTE_AND_GO_EMPTY);
+   }
+ 
++  // zelium: where UsesShortMenuLabels(), "Paste and go" and "Paste and
++  // search" without the text they act on, which made the menu as wide as 50
++  // letters of it (docs/menus.md).
++  if (zelium::UsesShortMenuLabels()) {
++    AutocompleteMatch match;
++    controller_->edit_model()->ClassifyString(clipboard_text_for_menu_, &match,
++                                              nullptr);
++    return l10n_util::GetStringUTF16(AutocompleteMatch::IsSearchType(match.type)
++                                         ? IDS_ZELIUM_MENU_PASTE_AND_SEARCH
++                                         : IDS_PASTE_AND_GO_EMPTY);
++  }
++
+   constexpr size_t kMaxSelectionTextLength = 50;
+   std::u16string selection_text = gfx::TruncateString(
+       clipboard_text_for_menu_, kMaxSelectionTextLength, gfx::WORD_BREAK);
+@@ -473,6 +505,24 @@ void OmniboxContextMenuMixinBase::AddOmniboxSpecificItems(
+     menu_contents->AddCheckItemWithStringId(IDC_SHOW_SEARCH_TOOLS,
+                                             IDS_CONTEXT_MENU_SHOW_SEARCH_TOOLS);
+   }
++
++  // zelium: Sonora's icons on the address field's own items, as the field
++  // puts them on its editing items (docs/menus.md). "Paste and go" is
++  // dynamic and gets its icon from HandleGetIconForCommandId().
++  for (size_t index = 0; index < menu_contents->GetItemCount(); ++index) {
++    if (const std::optional<views::MenuIcon> icon =
++            GetZeliumMenuIcon(menu_contents->GetCommandIdAt(index))) {
++      menu_contents->SetIcon(index, views::GetMenuIcon(*icon));
++    }
++  }
++  zelium::SetShortMenuLabel(*menu_contents, IDC_EDIT_SEARCH_ENGINES,
++                            IDS_ZELIUM_MENU_MANAGE_SEARCH);
++}
++
++ui::ImageModel OmniboxContextMenuMixinBase::HandleGetIconForCommandId(
++    int command_id) const {
++  const std::optional<views::MenuIcon> icon = GetZeliumMenuIcon(command_id);
++  return icon ? views::GetMenuIcon(*icon) : ui::ImageModel();
+ }
+ 
+ bool OmniboxContextMenuMixinBase::HandleIsCommandIdChecked(int id) const {
+diff --git a/chrome/browser/ui/views/omnibox/omnibox_context_menu_mixin.h b/chrome/browser/ui/views/omnibox/omnibox_context_menu_mixin.h
+index a12ae56..5da914e 100644
+--- a/chrome/browser/ui/views/omnibox/omnibox_context_menu_mixin.h
++++ b/chrome/browser/ui/views/omnibox/omnibox_context_menu_mixin.h
+@@ -13,6 +13,7 @@
+ #include "base/memory/weak_ptr.h"
+ #include "chrome/browser/ui/ui_features.h"
+ #include "ui/base/interaction/element_identifier.h"
++#include "ui/base/models/image_model.h"
+ #include "ui/views/controls/textfield/textfield.h"
+ 
+ class LocationBar;
+@@ -73,6 +74,8 @@ class OmniboxContextMenuMixinBase {
+   bool HandleIsCommandIdChecked(int id) const;
+   bool HandleIsItemForCommandIdDynamic(int command_id) const;
+   std::u16string HandleGetLabelForCommandId(int command_id) const;
++  // zelium: the icon of the dynamic "Paste and go", see docs/menus.md.
++  ui::ImageModel HandleGetIconForCommandId(int command_id) const;
+   bool HandleIsCommandIdEnabled(int command_id) const;
+ 
+   // These need to be called when appropriate:
+@@ -168,6 +171,10 @@ class OmniboxContextMenuMixin : public Base,
+     return HandleGetLabelForCommandId(command_id);
+   }
+ 
++  ui::ImageModel GetIconForCommandId(int command_id) const override {
++    return HandleGetIconForCommandId(command_id);
++  }
++
+   bool IsCommandIdEnabled(int command_id) const override {
+     return HandleIsCommandIdEnabled(command_id);
+   }
+diff --git a/chrome/browser/ui/views/tabs/common/tab_collection_animating_layout_manager.cc b/chrome/browser/ui/views/tabs/common/tab_collection_animating_layout_manager.cc
+index 0d473b4..288de08 100644
+--- a/chrome/browser/ui/views/tabs/common/tab_collection_animating_layout_manager.cc
++++ b/chrome/browser/ui/views/tabs/common/tab_collection_animating_layout_manager.cc
+@@ -199,6 +199,10 @@ void TabCollectionAnimatingLayoutManager::AnimationCoordinator::
+     animation_.Reset(0.0);
+     animation_.SetSlideDuration(
+         gfx::Animation::RichAnimationDuration(base::Milliseconds(200)));
++    // zelium: the spring has its own time, see zelium/strip_motion.h.
++    if (spring_) {
++      zelium::PrepareStripSpring(animation_);
++    }
+     animation_.Show();
+   } else {
+     // We are still early in the animation. Simply update the starting offset
+@@ -246,10 +250,13 @@ void TabCollectionAnimatingLayoutManager::AnimationCoordinator::SetTweenType(
+ 
+ void TabCollectionAnimatingLayoutManager::AnimationCoordinator::
+     AnimationProgressed(const gfx::Animation* animation) {
+-  if (current_offset_ == animation->GetCurrentValue()) {
++  // zelium: the spring makes the way of the time that went by.
++  const double value = spring_ ? zelium::SpringProgress(*animation)
++                               : animation->GetCurrentValue();
++  if (current_offset_ == value) {
+     return;
+   }
+-  current_offset_ = animation->GetCurrentValue();
++  current_offset_ = value;
+   for (TabCollectionAnimatingLayoutManager* manager : managers_) {
+     if (manager->is_animating_) {
+       manager->OnAnimationProgressed();
+@@ -471,6 +478,14 @@ void TabCollectionAnimatingLayoutManager::LayoutImpl() {
+     RecalculateTarget();
+   }
+ 
++  // zelium: the row that slides under the pointer as others close takes the
++  // hover as it gets there, see zelium/strip_motion.h.
++  if (std::ranges::any_of(host_view()->children(), [](views::View* child) {
++        return child->GetProperty(kPendingDeletion);
++      })) {
++    zelium::RefreshHoverAfterLayout(host_view());
++  }
++
+   if (is_animating_) {
+     UpdateCurrentLayout();
+     ApplyLayout(current_layout_);
+diff --git a/chrome/browser/ui/views/tabs/common/tab_collection_animating_layout_manager.h b/chrome/browser/ui/views/tabs/common/tab_collection_animating_layout_manager.h
+index 25bc1ca..099742e 100644
+--- a/chrome/browser/ui/views/tabs/common/tab_collection_animating_layout_manager.h
++++ b/chrome/browser/ui/views/tabs/common/tab_collection_animating_layout_manager.h
+@@ -59,6 +59,8 @@ class TabCollectionAnimatingLayoutManager : public views::LayoutManagerBase {
+     void set_restart_on_update(bool restart_on_update) {
+       restart_on_update_ = restart_on_update;
+     }
++    // zelium: the layouts move as a spring, see docs/strip-motion.md.
++    void set_spring(bool spring) { spring_ = spring; }
+ 
+     // views::AnimationDelegateViews:
+     void AnimationProgressed(const gfx::Animation* animation) override;
+@@ -74,6 +76,7 @@ class TabCollectionAnimatingLayoutManager : public views::LayoutManagerBase {
+     // The current animation progress.
+     double current_offset_ = 1.0;
+     bool restart_on_update_ = false;
++    bool spring_ = false;
+   };
+ 
+   // Controls along which axis view bounds are animated during animate-in and
+diff --git a/chrome/browser/ui/views/tabs/common/tab_drag_handler.cc b/chrome/browser/ui/views/tabs/common/tab_drag_handler.cc
+index 2f28ce0..da0247b 100644
+--- a/chrome/browser/ui/views/tabs/common/tab_drag_handler.cc
++++ b/chrome/browser/ui/views/tabs/common/tab_drag_handler.cc
+@@ -812,6 +812,10 @@ void TabDragHandler::DestroyDragController() {
+ }
+ 
+ void TabDragHandler::StartedDragging(const std::vector<views::View*>& views) {
++  // zelium: undo the press's narrowing before the drag measures the rows.
++  for (views::View* view : views) {
++    zelium::CancelTabPress(*view);
++  }
+   const auto& drag_data = drag_controller_->GetSessionData();
+   if (base::FeatureList::IsEnabled(features::kCollapseTabGroupDuringDrag) &&
+       drag_data.group_header_drag_data_.has_value()) {
+diff --git a/chrome/browser/ui/views/tabs/common/tab_view.cc b/chrome/browser/ui/views/tabs/common/tab_view.cc
+index f3eb7bc..a5ecc27 100644
+--- a/chrome/browser/ui/views/tabs/common/tab_view.cc
++++ b/chrome/browser/ui/views/tabs/common/tab_view.cc
+@@ -740,12 +740,23 @@ bool TabView::OnMousePressed(const ui::MouseEvent& event) {
+     // eventually kick off the drag-loop.
+     controller->GetDragHandler().InitializeDrag(
+         *collection_node_, original_selection_model, cloned_event);
++    // zelium: the row narrows while the button is held, see tab_press.h. Not
++    // before this: a press that returns false gets no release.
++    if (orientation_ == TabStripOrientation::kVertical) {
++      zelium::StartTabPress(*this, event);
++    }
+   }
+   return true;
+ }
+ 
++void TabView::OnMouseCaptureLost() {
++  // zelium: no release follows.
++  zelium::EndTabPress(*this);
++}
++
+ void TabView::OnMouseReleased(const ui::MouseEvent& event) {
+   CHECK(collection_node_);
++  zelium::EndTabPress(*this);
+ 
+   auto* controller = collection_node_->GetController();
+   if (zelium::IsTabTreeToggleEvent(*this, icon_->bounds(), event)) {
+@@ -1180,6 +1191,7 @@ views::BubbleAnchor TabView::GetAnchor() {
+ 
+ void TabView::ResetCollectionNode() {
+   CHECK(collection_node_);
++  zelium::CancelTabPress(*this);
+ 
+   // Fetch the hover card controller before we clear `collection_node_`.
+   TabHoverCardController* const hover_card_controller =
+diff --git a/chrome/browser/ui/views/tabs/common/tab_view.h b/chrome/browser/ui/views/tabs/common/tab_view.h
+index 51e12ca..d33b9c1 100644
+--- a/chrome/browser/ui/views/tabs/common/tab_view.h
++++ b/chrome/browser/ui/views/tabs/common/tab_view.h
+@@ -138,6 +138,7 @@ class TabView : public views::View,
+   bool OnKeyPressed(const ui::KeyEvent& event) override;
+   bool OnKeyReleased(const ui::KeyEvent& event) override;
+   bool OnMousePressed(const ui::MouseEvent& event) override;
++  void OnMouseCaptureLost() override;
+   void OnMouseReleased(const ui::MouseEvent& event) override;
+   void OnMouseMoved(const ui::MouseEvent& event) override;
+   void OnMouseEntered(const ui::MouseEvent& event) override;
+diff --git a/chrome/browser/ui/views/toolbar/pinned_action_toolbar_button_menu_model.cc b/chrome/browser/ui/views/toolbar/pinned_action_toolbar_button_menu_model.cc
+index 9bd733c..c6bebb6 100644
+--- a/chrome/browser/ui/views/toolbar/pinned_action_toolbar_button_menu_model.cc
++++ b/chrome/browser/ui/views/toolbar/pinned_action_toolbar_button_menu_model.cc
+@@ -31,6 +31,7 @@
+ #include "ui/base/interaction/element_identifier.h"
+ #include "ui/base/window_open_disposition_utils.h"
+ #include "ui/menus/simple_menu_model.h"
++#include "ui/views/controls/menu/menu_icons.h"
+ #include "ui/views/view_class_properties.h"
+ 
+ DEFINE_ELEMENT_IDENTIFIER_VALUE(kPinnedActionToolbarPinElementId);
+@@ -143,6 +144,19 @@ ui::ImageModel PinnedActionToolbarButtonMenuModel::GetIconAt(
+     return ui::ImageModel();
+   }
+ 
++  // zelium: lucide's on the items every button's menu has, those of the other
++  // menus with these commands (docs/menus.md). The action's own items keep
++  // the action's icons.
++  if (items_[index].action_id == kActionPinActionToToolbar) {
++    return views::GetMenuIcon(views::MenuIcon::kPin);
++  }
++  if (items_[index].action_id == kActionUnpinActionFromToolbar) {
++    return views::GetMenuIcon(views::MenuIcon::kPinOff);
++  }
++  if (items_[index].action_id == kActionSidePanelShowCustomizeChromeToolbar) {
++    return views::GetMenuIcon(views::MenuIcon::kPencil);
++  }
++
+   const ui::ImageModel& image =
+       GetActionItemFor(items_[index].action_id)->GetImage();
+   // Update the icon size for a context menu if possible.
+diff --git a/chrome/browser/ui/webui/side_panel/reading_list/BUILD.gn b/chrome/browser/ui/webui/side_panel/reading_list/BUILD.gn
+index f3b8289..f2b3816 100644
+--- a/chrome/browser/ui/webui/side_panel/reading_list/BUILD.gn
++++ b/chrome/browser/ui/webui/side_panel/reading_list/BUILD.gn
+@@ -68,6 +68,7 @@ source_set("impl") {
+     "//components/strings:components_strings",
+     "//components/url_formatter",
+     "//components/user_education/webui",
++    "//ui/views",
+     "//ui/webui",
+   ]
+ }
+diff --git a/chrome/browser/ui/webui/side_panel/reading_list/reading_list_page_handler.cc b/chrome/browser/ui/webui/side_panel/reading_list/reading_list_page_handler.cc
+index 3e1f255..b1915d4 100644
+--- a/chrome/browser/ui/webui/side_panel/reading_list/reading_list_page_handler.cc
++++ b/chrome/browser/ui/webui/side_panel/reading_list/reading_list_page_handler.cc
+@@ -45,6 +45,7 @@
+ #include "ui/base/page_transition_types.h"
+ #include "ui/base/window_open_disposition_utils.h"
+ #include "ui/menus/simple_menu_model.h"
++#include "ui/views/controls/menu/menu_icons.h"
+ #include "url/gurl.h"
+ 
+ namespace {
+@@ -81,14 +82,19 @@ class ReadLaterItemContextMenu : public ui::SimpleMenuModel,
+                         IDS_BOOKMARK_BAR_OPEN_INCOGNITO);
+     AddSeparator(ui::NORMAL_SEPARATOR);
+ 
++    // zelium: lucide icons, as every menu's items have; the ones above take
++    // their commands' (docs/menus.md).
+     if (reading_list_model->GetEntryByURL(url)->IsRead()) {
+-      AddItemWithStringId(kMarkAsUnread,
+-                          IDS_READ_LATER_CONTEXT_MENU_MARK_AS_UNREAD);
++      AddItemWithStringIdAndIcon(
++          kMarkAsUnread, IDS_READ_LATER_CONTEXT_MENU_MARK_AS_UNREAD,
++          views::GetMenuIcon(views::MenuIcon::kCircleDot));
+     } else {
+-      AddItemWithStringId(kMarkAsRead,
+-                          IDS_READ_LATER_CONTEXT_MENU_MARK_AS_READ);
++      AddItemWithStringIdAndIcon(
++          kMarkAsRead, IDS_READ_LATER_CONTEXT_MENU_MARK_AS_READ,
++          views::GetMenuIcon(views::MenuIcon::kCircleCheck));
+     }
+-    AddItemWithStringId(kDelete, IDS_READ_LATER_CONTEXT_MENU_DELETE);
++    AddItemWithStringIdAndIcon(kDelete, IDS_READ_LATER_CONTEXT_MENU_DELETE,
++                               views::GetMenuIcon(views::MenuIcon::kTrash));
+   }
+   ~ReadLaterItemContextMenu() override = default;
+ 
+diff --git a/third_party/blink/renderer/core/dom/node.cc b/third_party/blink/renderer/core/dom/node.cc
+index 8290949..fc31821 100644
+--- a/third_party/blink/renderer/core/dom/node.cc
++++ b/third_party/blink/renderer/core/dom/node.cc
+@@ -3597,7 +3597,8 @@ void Node::DefaultEventHandler(Event& event) {
+     auto& mouse_event = To<MouseEvent>(event);
+     if (mouse_event.button() ==
+         static_cast<int16_t>(WebPointerProperties::Button::kMiddle)) {
+-      if (EnclosingLinkEventParentOrSelf()) {
++      // zelium: nor with Shift held, as in Firefox.
++      if (EnclosingLinkEventParentOrSelf() || mouse_event.shiftKey()) {
+         return;
+       }
+ 
+diff --git a/third_party/blink/renderer/core/frame/local_frame_view.cc b/third_party/blink/renderer/core/frame/local_frame_view.cc
+index 80a547f..155581f 100644
+--- a/third_party/blink/renderer/core/frame/local_frame_view.cc
++++ b/third_party/blink/renderer/core/frame/local_frame_view.cc
+@@ -3502,6 +3502,8 @@ void LocalFrameView::PaintTree(
+       PaintFrame(graphics_context);
+ 
+       GetPage()->GetValidationMessageClient().PaintOverlay(graphics_context);
++      GetPage()->GetAutoscrollController().PaintMiddleClickAutoscrollMarker(
++          *frame_, graphics_context);
+       ForAllNonThrottledLocalFrameViews(
+           [&graphics_context](LocalFrameView& view) {
+             view.frame_->PaintFrameColorOverlay(graphics_context);
+diff --git a/third_party/blink/renderer/core/input/event_handler.cc b/third_party/blink/renderer/core/input/event_handler.cc
+index 4452cbd..a134dcb 100644
+--- a/third_party/blink/renderer/core/input/event_handler.cc
++++ b/third_party/blink/renderer/core/input/event_handler.cc
+@@ -362,7 +362,10 @@ void EventHandler::StartMiddleClickAutoscroll(LayoutObject* layout_object) {
+       layout_object->GetFrame(), scrollable,
+       LastKnownMousePositionInRootFrame(),
+       mouse_event_manager_->LastKnownMouseScreenPosition());
+-  mouse_event_manager_->InvalidateClick();
++  // zelium: a middle click that started no autoscroll stays a click.
++  if (controller->MiddleClickAutoscrollInProgress()) {
++    mouse_event_manager_->InvalidateClick();
++  }
+ }
+ 
+ void EventHandler::PerformHitTest(const HitTestLocation& location,
+diff --git a/third_party/blink/renderer/core/input/keyboard_event_manager.cc b/third_party/blink/renderer/core/input/keyboard_event_manager.cc
+index d7d595f..b4a9662 100644
+--- a/third_party/blink/renderer/core/input/keyboard_event_manager.cc
++++ b/third_party/blink/renderer/core/input/keyboard_event_manager.cc
+@@ -233,8 +233,10 @@ WebInputEventResult KeyboardEventManager::KeyEvent(
+     DCHECK(RuntimeEnabledFeatures::MiddleClickAutoscrollEnabled());
+     // If a key is pressed while the middleClickAutoscroll is in progress then
+     // we want to stop.
+-    if (initial_key_event.GetType() == WebInputEvent::Type::kKeyDown ||
+-        initial_key_event.GetType() == WebInputEvent::Type::kRawKeyDown)
++    // zelium: only for Escape, as in Firefox. Other keys are swallowed.
++    if ((initial_key_event.GetType() == WebInputEvent::Type::kKeyDown ||
++         initial_key_event.GetType() == WebInputEvent::Type::kRawKeyDown) &&
++        initial_key_event.windows_key_code == VK_ESCAPE)
+       scroll_manager_->StopMiddleClickAutoscroll();
+ 
+     // If we were in panscroll mode, we swallow the key event
+diff --git a/third_party/blink/renderer/core/page/autoscroll_controller.cc b/third_party/blink/renderer/core/page/autoscroll_controller.cc
+index 10fec1b..5d089e7 100644
+--- a/third_party/blink/renderer/core/page/autoscroll_controller.cc
++++ b/third_party/blink/renderer/core/page/autoscroll_controller.cc
+@@ -147,6 +147,7 @@ void AutoscrollController::StopAutoscroll() {
+   UpdateCachedAutoscrollForSelectionState(false);
+   autoscroll_layout_object_ = nullptr;
+   autoscroll_type_ = kNoAutoscroll;
++  HideMiddleClickAutoscrollMarker();
+ }
+ 
+ void AutoscrollController::StopAutoscrollIfNeeded(LayoutObject* layout_object) {
+@@ -163,6 +164,7 @@ void AutoscrollController::StopAutoscrollIfNeeded(LayoutObject* layout_object) {
+       !vertical_autoscroll_layout_box_) {
+     page_->GetChromeClient().AutoscrollEnd(layout_object->GetFrame());
+     autoscroll_type_ = kNoAutoscroll;
++    HideMiddleClickAutoscrollMarker();
+   }
+ 
+   if (autoscroll_layout_object_ != layout_object)
+@@ -324,6 +326,13 @@ void AutoscrollController::HandleMouseMoveForMiddleClickAutoscroll(
+       CanScrollDirection(horizontal_autoscroll_layout_box_, frame->GetPage(),
+                          PhysicalAxis::kHorizontal);
+ 
++  // zelium: as Firefox's autoscroll, see zelium_autoscroll.cc.
++  if ((true)) {
++    MoveMiddleClickAutoscroll(frame, position_global, can_scroll_vertically,
++                              can_scroll_horizontally);
++    return;
++  }
++
+   if (velocity != last_velocity_) {
+     last_velocity_ = velocity;
+     if (middle_click_mode_ == kMiddleClickInitial)
+@@ -364,6 +373,7 @@ void AutoscrollController::StopMiddleClickAutoscroll(LocalFrame* frame) {
+   frame->LocalFrameRoot().GetEventHandler().UpdateCursor();
+   horizontal_autoscroll_layout_box_ = nullptr;
+   vertical_autoscroll_layout_box_ = nullptr;
++  HideMiddleClickAutoscrollMarker();
+ }
+ 
+ bool AutoscrollController::MiddleClickAutoscrollInProgress() const {
+@@ -442,18 +452,25 @@ void AutoscrollController::StartMiddleClickAutoscroll(
+     }
+   }
+ 
++  // zelium: as in Firefox, nothing starts where nothing can scroll.
++  if (!can_scroll_vertically && !can_scroll_horizontally) {
++    autoscroll_type_ = kNoAutoscroll;
++    return;
++  }
++
+   UseCounter::Count(frame->GetDocument(),
+                     WebFeature::kMiddleClickAutoscrollStart);
+ 
+   last_velocity_ = gfx::Vector2dF();
+ 
+   if (LocalFrameView* view = frame->View()) {
+-    view->SetCursor(MiddleClickAutoscrollCursor(
+-        last_velocity_, can_scroll_vertically, can_scroll_horizontally));
++    view->SetCursor(PointerCursor());
+   }
+   page_->GetChromeClient().SetCursorOverridden(true);
+   page_->GetChromeClient().AutoscrollStart(
+       gfx::ScalePoint(position, 1 / frame->DevicePixelRatio()), frame);
++  ShowMiddleClickAutoscrollMarker(frame, position, can_scroll_vertically,
++                                  can_scroll_horizontally);
+ }
+ 
+ void AutoscrollController::Animate() {
+diff --git a/third_party/blink/renderer/core/page/autoscroll_controller.h b/third_party/blink/renderer/core/page/autoscroll_controller.h
+index c03b3cf..61a5556 100644
+--- a/third_party/blink/renderer/core/page/autoscroll_controller.h
++++ b/third_party/blink/renderer/core/page/autoscroll_controller.h
+@@ -37,6 +37,7 @@
+ 
+ namespace blink {
+ 
++class GraphicsContext;
+ class LocalFrame;
+ class Node;
+ class Page;
+@@ -104,6 +105,22 @@ class CORE_EXPORT AutoscrollController final
+                                                   bool is_middle_button);
+   void StopMiddleClickAutoscroll(LocalFrame*);
+   bool MiddleClickAutoscrollInProgress() const;
++  // zelium: paints the marker of an autoscroll that started in `local_root`.
++  void PaintMiddleClickAutoscrollMarker(const LocalFrame& local_root,
++                                        GraphicsContext&) const;
++
++ private:
++  // zelium: defined in zelium_autoscroll.cc. The marker is the disc drawn
++  // where the autoscroll started, kept by a supplement of the page.
++  void MoveMiddleClickAutoscroll(LocalFrame*,
++                                 const gfx::PointF& position_global,
++                                 bool can_scroll_vertically,
++                                 bool can_scroll_horizontally);
++  void ShowMiddleClickAutoscrollMarker(LocalFrame*,
++                                       const gfx::PointF& position,
++                                       bool can_scroll_vertically,
++                                       bool can_scroll_horizontally);
++  void HideMiddleClickAutoscrollMarker();
+ 
+  private:
+   // For test.
+diff --git a/third_party/blink/renderer/core/page/build.gni b/third_party/blink/renderer/core/page/build.gni
+index 55bf206..ab4bab7 100644
+--- a/third_party/blink/renderer/core/page/build.gni
++++ b/third_party/blink/renderer/core/page/build.gni
+@@ -5,6 +5,8 @@
+ blink_core_sources_page = [
+   "autoscroll_controller.cc",
+   "autoscroll_controller.h",
++  "zelium_autoscroll.cc",
++  "zelium_autoscroll.h",
+   "chrome_client.cc",
+   "chrome_client.h",
+   "chrome_client_impl.cc",
+diff --git a/ui/views/BUILD.gn b/ui/views/BUILD.gn
+index 334c5d8..e30971d 100644
+--- a/ui/views/BUILD.gn
++++ b/ui/views/BUILD.gn
+@@ -212,6 +212,7 @@ component("views") {
+     "controls/menu/menu_delegate.h",
+     "controls/menu/menu_host.h",
+     "controls/menu/menu_host_root_view.h",
++    "controls/menu/menu_icons.h",
+     "controls/menu/menu_insertion_delegate_win.h",
+     "controls/menu/menu_item_view.h",
+     "controls/menu/menu_model_adapter.h",
+@@ -482,6 +483,7 @@ component("views") {
+     "controls/menu/menu_delegate.cc",
+     "controls/menu/menu_host.cc",
+     "controls/menu/menu_host_root_view.cc",
++    "controls/menu/menu_icons.cc",
+     "controls/menu/menu_item_view.cc",
+     "controls/menu/menu_model_adapter.cc",
+     "controls/menu/menu_runner.cc",
+diff --git a/ui/views/controls/label.cc b/ui/views/controls/label.cc
+index 9b169bd..6c89390 100644
+--- a/ui/views/controls/label.cc
++++ b/ui/views/controls/label.cc
+@@ -39,6 +39,7 @@
+ #include "ui/views/accessibility/view_accessibility.h"
+ #include "ui/views/accessibility/views_utilities_aura.h"
+ #include "ui/views/background.h"
++#include "ui/views/controls/menu/menu_icons.h"
+ #include "ui/views/controls/menu/menu_runner.h"
+ #include "ui/views/focus/focus_manager.h"
+ #include "ui/views/property_effects.h"
+@@ -1639,9 +1640,12 @@ void Label::CopyToClipboard() {
+ }
+ 
+ void Label::BuildContextMenuContents() {
+-  context_menu_contents_.AddItemWithStringId(MenuCommands::kCopy, IDS_APP_COPY);
+-  context_menu_contents_.AddItemWithStringId(MenuCommands::kSelectAll,
+-                                             IDS_APP_SELECT_ALL);
++  // zelium: with lucide icons, as every menu's items (docs/menus.md).
++  context_menu_contents_.AddItemWithStringIdAndIcon(
++      MenuCommands::kCopy, IDS_APP_COPY, GetMenuIcon(MenuIcon::kCopy));
++  context_menu_contents_.AddItemWithStringIdAndIcon(
++      MenuCommands::kSelectAll, IDS_APP_SELECT_ALL,
++      GetMenuIcon(MenuIcon::kTextSelect));
+ }
+ 
+ void Label::UpdateFullTextElideBehavior() {
+diff --git a/ui/views/controls/menu/menu_config_linux.cc b/ui/views/controls/menu/menu_config_linux.cc
+index 09c03d1..eb5f21c 100644
+--- a/ui/views/controls/menu/menu_config_linux.cc
++++ b/ui/views/controls/menu/menu_config_linux.cc
+@@ -5,11 +5,50 @@
+ #include "ui/views/controls/menu/menu_config.h"
+ 
+ #include "ui/ozone/public/ozone_platform.h"
++#include "ui/views/controls/menu/menu_icons.h"
+ 
+ namespace views {
+ 
+ void MenuConfig::InitPlatform() {
+   use_bubble_border = true;
++
++  // zelium: the metrics of Sonora's menus with its default "Rounded" corners
++  // (docs/menus.md), measured on its screen: rows with 2 DIP between them,
++  // the icon 7 DIP before the label, a 1 DIP hairline and 3 DIP of padding
++  // around the rows in a card rounded at 10 DIP, and rows rounded at 6 DIP,
++  // the card's radius less the 4 DIP the rows stand inside its edge, so the
++  // two curves are concentric. A row is 30 DIP rather than Sonora's 29, so
++  // that its 14 DIP icon stands 8 DIP from every edge of the row, its sides
++  // included. The text is the desktop's own font at 13 DIP, the size of the
++  // tabs, the sidebar, the address field and the WebUI menus: Sonora's 14 is
++  // set in Inter, and the wider desktop fonts (Noto Sans, DejaVu Sans) read a
++  // size larger at 14.
++  constexpr int kTextSize = 13;
++  font_list =
++      font_list.DeriveWithSizeDelta(kTextSize - font_list.GetFontSize());
++  context_menu_font_list = font_list;
++  corner_radius = 10;
++  auxiliary_corner_radius = 10;
++  menu_horizontal_border_size = 4;
++  rounded_menu_vertical_border_size = 4;
++  item_horizontal_border_padding = 0;
++  item_horizontal_padding = 8;
++  item_vertical_margin = 3;
++  minimum_text_item_height = 30;
++  between_item_vertical_padding = 2;
++  item_corner_radius = 6;
++  icon_label_spacing = 7;
++  arrow_size = kMenuIconSize;
++  arrow_to_edge_padding = 8;
++  separator_height = 8;
++  separator_horizontal_border_padding = 8;
++  bubble_menu_shadow_elevation = 4;
++  bubble_submenu_shadow_elevation = 4;
++  use_outer_border = false;
++  // zelium: a submenu opens 80 ms after the pointer comes onto its row rather
++  // than Chromium's 400, close to Sonora's at once, yet long enough that
++  // passing over a row on the way to another opens nothing.
++  show_delay = 80;
+ }
+ 
+ }  // namespace views
+diff --git a/ui/views/controls/menu/menu_item_view.cc b/ui/views/controls/menu/menu_item_view.cc
+index 2d366c2..8d51d05 100644
+--- a/ui/views/controls/menu/menu_item_view.cc
++++ b/ui/views/controls/menu/menu_item_view.cc
+@@ -14,9 +14,12 @@
+ #include <ranges>
+ #include <string>
+ #include <utility>
++#include <vector>
+ 
+ #include "base/auto_reset.h"
+ #include "base/i18n/case_conversion.h"
++#include "base/i18n/rtl.h"
++#include "base/memory/raw_ptr.h"
+ #include "base/strings/utf_string_conversions.h"
+ #include "build/build_config.h"
+ #include "components/vector_icons/vector_icons.h"
+@@ -24,7 +27,9 @@
+ #include "ui/accessibility/ax_enums.mojom.h"
+ #include "ui/accessibility/ax_node_data.h"
+ #include "ui/accessibility/platform/ax_platform.h"
++#include "ui/base/accelerators/accelerator.h"
+ #include "ui/base/interaction/element_identifier.h"
++#include "ui/base/l10n/l10n_util.h"
+ #include "ui/base/metadata/metadata_header_macros.h"
+ #include "ui/base/metadata/metadata_impl_macros.h"
+ #include "ui/base/models/image_model.h"
+@@ -34,9 +39,12 @@
+ #include "ui/color/color_provider.h"
+ #include "ui/events/base_event_utils.h"
+ #include "ui/events/keycodes/dom/dom_code.h"
++#include "ui/events/keycodes/keyboard_codes.h"
+ #include "ui/gfx/animation/animation.h"
+ #include "ui/gfx/canvas.h"
+ #include "ui/gfx/color_utils.h"
++#include "ui/gfx/font.h"
++#include "ui/gfx/font_list.h"
+ #include "ui/gfx/geometry/rect.h"
+ #include "ui/gfx/geometry/rect_f.h"
+ #include "ui/gfx/geometry/rounded_corners_f.h"
+@@ -45,9 +53,12 @@
+ #include "ui/gfx/geometry/vector2d.h"
+ #include "ui/gfx/image/image.h"
+ #include "ui/gfx/paint_vector_icon.h"
++#include "ui/gfx/render_text.h"
+ #include "ui/gfx/scoped_canvas.h"
+ #include "ui/gfx/text_utils.h"
++#include "ui/gfx/vector_icon_types.h"
+ #include "ui/native_theme/native_theme.h"
++#include "ui/strings/grit/ui_strings.h"
+ #include "ui/views/accessibility/ax_virtual_view.h"
+ #include "ui/views/accessibility/view_accessibility.h"
+ #include "ui/views/actions/action_view_interface.h"
+@@ -56,6 +67,7 @@
+ #include "ui/views/controls/image_view.h"
+ #include "ui/views/controls/menu/menu_config.h"
+ #include "ui/views/controls/menu/menu_controller.h"
++#include "ui/views/controls/menu/menu_icons.h"
+ #include "ui/views/controls/menu/menu_scroll_view_container.h"
+ #include "ui/views/controls/menu/menu_separator.h"
+ #include "ui/views/controls/menu/submenu_view.h"
+@@ -122,6 +134,200 @@ void NotifyControllerOfDestructionRecursively(MenuItemView* item,
+   }
+ }
+ 
++// zelium: the shortcut column (docs/menus.md). The names of keys are set in
++// the label's font at 12 DIP and stand on the label's baseline, the icons of
++// keys are 12 DIP and centred on the names' capitals, and keys stand 4 DIP
++// apart.
++constexpr int kShortcutIconSize = 12;
++constexpr int kShortcutTextSize = 12;
++constexpr int kShortcutKeyGap = 4;
++
++// zelium: how far the ink of the submenu arrow and of the check ends from the
++// end of its box, in units of lucide's 24 unit canvas: chevron-right's ends at
++// 16 and check's at 21 with half the stroke's width, the chevron's mitred tip
++// left out.
++constexpr int kChevronEndBearing = 8;
++constexpr int kCheckEndBearing = 3;
++
++// zelium: how much to take from a glyph's box, a `size` DIP square, on a side
++// where its ink stands `bearing` units of lucide's 24 unit canvas inside the
++// box, so that about 1 DIP is left, the room a letter of the menu's text keeps
++// beside its ink. It is whole DIP, so the glyph stays on the pixel grid.
++// Trimmed so, the icon of a key stands as close to the next key as a letter
++// does, and a check or an arrow moved out by it ends its ink about 9 DIP from
++// the row's edge, as the icons at the row's start begin theirs about 9 DIP
++// from the other.
++constexpr int GetInkTrim(int bearing, int size) {
++  return std::max((bearing * size + 12) / 24 - 1, 0);
++}
++
++// zelium: one key of a shortcut as a menu draws it, an icon where the key has
++// a symbol on keyboards and its name otherwise. `trim` is what GetInkTrim()
++// takes from either side of the icon's box.
++struct ShortcutKey {
++  raw_ptr<const gfx::VectorIcon> icon = nullptr;
++  std::u16string name;
++  int trim = 0;
++};
++
++// zelium: the keys of the shortcut `item` shows, in the order Linux names
++// them, or none when it shows no shortcut. Shift, arrows, Enter, Backspace,
++// Tab and Space are symbols, Ctrl, Alt and the system key stay words as they
++// are printed on keyboards.
++std::vector<ShortcutKey> GetShortcutKeys(const MenuItemView* item) {
++  std::u16string text;
++  ui::Accelerator accelerator;
++  if (!MenuConfig::instance().ShouldShowAcceleratorText(item, &text) ||
++      !item->GetDelegate()->GetAccelerator(item->GetCommand(), &accelerator)) {
++    return {};
++  }
++
++  std::vector<ShortcutKey> keys;
++  const auto add_name = [&keys](int message_id) {
++    keys.push_back({.name = l10n_util::GetStringUTF16(message_id)});
++  };
++  // `bearing` is how far the icon's ink stands inside its box on either side,
++  // the same for all of these, in units of lucide's 24 unit canvas.
++  const auto add_icon = [&keys](MenuIcon icon, int bearing) {
++    keys.push_back({.icon = &GetMenuVectorIcon(icon),
++                    .trim = GetInkTrim(bearing, kShortcutIconSize)});
++  };
++  if (accelerator.IsCtrlDown()) {
++    add_name(IDS_APP_CTRL_KEY);
++  }
++  if (accelerator.IsCmdDown()) {
++    // The system key's name on each platform, as
++    // ui::Accelerator::GetShortcutText() gives it. ui_strings.grd has the
++    // names of Windows' and Linux's only on those platforms.
++#if BUILDFLAG(IS_MAC)
++    add_name(IDS_APP_COMMAND_KEY);
++#elif BUILDFLAG(IS_CHROMEOS)
++    add_name(IDS_APP_SEARCH_KEY);
++#elif BUILDFLAG(IS_WIN)
++    add_name(IDS_APP_WINDOWS_KEY);
++#elif BUILDFLAG(IS_LINUX)
++    add_name(IDS_APP_SUPER_KEY);
++#endif
++  }
++  if (accelerator.IsAltDown()) {
++    add_name(IDS_APP_ALT_KEY);
++  }
++  if (accelerator.IsShiftDown()) {
++    add_icon(MenuIcon::kKeyShift, 3);
++  }
++  switch (accelerator.key_code()) {
++    case ui::VKEY_LEFT:
++      add_icon(MenuIcon::kKeyLeft, 4);
++      break;
++    case ui::VKEY_RIGHT:
++      add_icon(MenuIcon::kKeyRight, 4);
++      break;
++    case ui::VKEY_UP:
++      add_icon(MenuIcon::kKeyUp, 4);
++      break;
++    case ui::VKEY_DOWN:
++      add_icon(MenuIcon::kKeyDown, 4);
++      break;
++    case ui::VKEY_RETURN:
++      add_icon(MenuIcon::kKeyEnter, 3);
++      break;
++    case ui::VKEY_BACK:
++      add_icon(MenuIcon::kKeyBackspace, 1);
++      break;
++    case ui::VKEY_TAB:
++      add_icon(MenuIcon::kArrowRightToLine, 2);
++      break;
++    case ui::VKEY_SPACE:
++      add_icon(MenuIcon::kKeySpace, 1);
++      break;
++    default:
++      keys.push_back(
++          {.name = ui::Accelerator(accelerator.key_code(), ui::EF_NONE)
++                       .GetShortcutText()});
++  }
++  return keys;
++}
++
++// zelium: the font of the names of keys, derived from the menu's `font_list`:
++// its face at 12 DIP, regular, or the label's own weight where that is
++// lighter.
++gfx::FontList GetShortcutFontList(const gfx::FontList& font_list) {
++  return font_list
++      .DeriveWithSizeDelta(kShortcutTextSize - font_list.GetFontSize())
++      .DeriveWithWeight(
++          std::min(font_list.GetFontWeight(), gfx::Font::Weight::NORMAL));
++}
++
++// zelium: how wide `key` is, its name set in `font_list`, the font from
++// GetShortcutFontList(), and its icon without what GetInkTrim() takes.
++int GetShortcutKeyWidth(const ShortcutKey& key,
++                        const gfx::FontList& font_list) {
++  return key.icon ? kShortcutIconSize - 2 * key.trim
++                  : gfx::GetStringWidth(key.name, font_list);
++}
++
++// zelium: how wide `keys` are, their names set in the font that
++// GetShortcutFontList() derives from the menu's `font_list`.
++int GetShortcutWidth(const std::vector<ShortcutKey>& keys,
++                     const gfx::FontList& menu_font_list) {
++  const gfx::FontList font_list = GetShortcutFontList(menu_font_list);
++  int width = 0;
++  for (const ShortcutKey& key : keys) {
++    width += GetShortcutKeyWidth(key, font_list);
++  }
++  return width + kShortcutKeyGap * (static_cast<int>(keys.size()) - 1);
++}
++
++// zelium: paints `keys` in `color` against the end of `bounds`, the end that
++// menu text is aligned to, the names of keys on `baseline`, the label's, and
++// the icons centred on the names' capitals. `menu_font_list` is the font of
++// the menu's labels.
++void PaintShortcut(gfx::Canvas* canvas,
++                   const std::vector<ShortcutKey>& keys,
++                   const gfx::FontList& menu_font_list,
++                   SkColor color,
++                   const gfx::Rect& bounds,
++                   int baseline) {
++  const gfx::FontList font_list = GetShortcutFontList(menu_font_list);
++  const int name_y = baseline - font_list.GetBaseline();
++  const int icon_y =
++      baseline - (font_list.GetCapHeight() + kShortcutIconSize) / 2;
++  int x = base::i18n::IsRTL()
++              ? bounds.x()
++              : bounds.right() - GetShortcutWidth(keys, menu_font_list);
++  for (const ShortcutKey& key : keys) {
++    const int key_width = GetShortcutKeyWidth(key, font_list);
++    if (key.icon) {
++      gfx::ScopedCanvas scoped_canvas(canvas);
++      canvas->Translate(gfx::Vector2d(x - key.trim, icon_y));
++      gfx::PaintVectorIcon(canvas, *key.icon, kShortcutIconSize, color);
++    } else {
++      // A display rect as tall as the font puts the text's baseline at the
++      // font's baseline below the rect's top, see
++      // RenderText::DetermineBaselineCenteringText().
++      std::unique_ptr<gfx::RenderText> render_text =
++          gfx::RenderText::CreateRenderText();
++      render_text->SetText(key.name);
++      render_text->SetFontList(font_list);
++      render_text->SetColor(color);
++      render_text->SetDisplayRect(
++          gfx::Rect(x, name_y, key_width, font_list.GetHeight()));
++      render_text->Draw(canvas);
++    }
++    x += key_width + kShortcutKeyGap;
++  }
++}
++
++// zelium: whether a menu draws its own hover fill, a light lift of the card,
++// rather than leave it to the native theme, which under the GTK or Qt theme
++// paints the desktop's (docs/menus.md).
++bool UsesOwnHoverFill(const View* view) {
++#if BUILDFLAG(IS_LINUX)
++  return view->GetNativeTheme()->system_theme() == ui::SystemTheme::kDefault;
++#else
++  return false;
++#endif
++}
+ }  // namespace
+ 
+ // MenuItemView ---------------------------------------------------------------
+@@ -216,7 +422,7 @@ void MenuItemView::RefreshCheckmarkState() {
+   UpdateAccessibleCheckedState();
+   UpdateAccessibleDefaultActionVerb();
+   if (radio_check_image_view_) {
+-    if (type_ == Type::kCheckbox) {
++    if (type_ == Type::kCheckbox || type_ == Type::kRadio) {
+       bool is_checked =
+           GetDelegate() && GetDelegate()->IsItemChecked(GetCommand());
+       radio_check_image_view_->SetVisible(is_checked);
+@@ -1027,12 +1233,20 @@ ProposedLayout MenuItemView::CalculateProposedLayout(
+     // Position the icons.
+     const MenuConfig& config = MenuConfig::instance();
+ 
++    // zelium: the check of a box or radio item stands at the row's end, where
++    // a submenu's arrow does, as Sonora's does (docs/menus.md). It and the
++    // arrow move out by GetInkTrim() so that their ink, not their box, ends
++    // about 9 DIP from the row's edge.
+     if (radio_check_image_view_) {
+-      const int x = CalculateIconX(radio_check_image_view_);
+-      const int y = row.y() + (row.height() - kMenuCheckSize) / 2;
++      const int x =
++          layout.host_size.width() -
++          (submenu->trailing_padding() - config.item_horizontal_padding +
++           config.arrow_to_edge_padding) -
++          config.arrow_size + GetInkTrim(kCheckEndBearing, config.arrow_size);
++      const int y = row.y() + (row.height() - config.arrow_size) / 2;
+       layout.child_layouts.emplace_back(
+           radio_check_image_view_.get(), radio_check_image_view_->GetVisible(),
+-          gfx::Rect(x, y, kMenuCheckSize, kMenuCheckSize));
++          gfx::Rect(x, y, config.arrow_size, config.arrow_size));
+     }
+     if (icon_view_) {
+       const gfx::Size preferred_size = icon_view_->GetPreferredSize({});
+@@ -1049,7 +1263,9 @@ ProposedLayout MenuItemView::CalculateProposedLayout(
+           (type_ == Type::kActionableSubMenu
+                ? config.actionable_submenu_arrow_to_edge_padding
+                : config.arrow_to_edge_padding);
+-      const int x = layout.host_size.width() - right_border - config.arrow_size;
++      const int x = layout.host_size.width() - right_border -
++                    config.arrow_size +
++                    GetInkTrim(kChevronEndBearing, config.arrow_size);
+       const int y = row.y() + (row.height() - config.arrow_size) / 2;
+       layout.child_layouts.emplace_back(
+           submenu_arrow_image_view_.get(),
+@@ -1139,9 +1355,10 @@ MenuItemView::MenuItemView(MenuItemView* parent,
+   UpdateAccessibleHasPopup();
+   if (type_ == Type::kCheckbox || type_ == Type::kRadio) {
+     radio_check_image_view_ = AddChildView(std::make_unique<ImageView>());
++    // zelium: a radio item shows the check only while it is chosen, as a box
++    // does while it is checked (docs/menus.md).
+     bool show_check_radio_icon =
+-        type_ == Type::kRadio || (type_ == Type::kCheckbox && GetDelegate() &&
+-                                  GetDelegate()->IsItemChecked(GetCommand()));
++        GetDelegate() && GetDelegate()->IsItemChecked(GetCommand());
+     radio_check_image_view_->SetVisible(show_check_radio_icon);
+     radio_check_image_view_->SetCanProcessEventsWithinSubtree(false);
+     UpdateAccessibleCheckedState();
+@@ -1497,6 +1714,21 @@ void MenuItemView::PaintBackground(gfx::Canvas* canvas,
+     }
+     AdjustBoundsForRTLUI(&item_bounds);
+ 
++    // zelium: the hover fill is drawn here with its corners anti-aliased, as
++    // NativeTheme::PaintMenuItemBackground() draws them stepped
++    // (docs/menus.md). The GTK and Qt themes still paint their own.
++    if (UsesOwnHoverFill(this)) {
++      cc::PaintFlags flags;
++      flags.setAntiAlias(true);
++      flags.setStyle(cc::PaintFlags::kFill_Style);
++      flags.setColor(
++          GetColorProvider()->GetColor(ui::kColorMenuItemBackgroundSelected));
++      const SkScalar radius = SkIntToScalar(config.item_corner_radius);
++      canvas->sk_canvas()->drawRoundRect(gfx::RectToSkRect(item_bounds), radius,
++                                         radius, flags);
++      return;
++    }
++
+     ui::NativeTheme::MenuItemExtraParams menu_item_extra_params;
+     menu_item_extra_params.corner_radius = config.item_corner_radius;
+     GetNativeTheme()->Paint(
+@@ -1519,6 +1751,8 @@ void MenuItemView::PaintMinorIconAndText(gfx::Canvas* canvas, SkColor color) {
+   const int submenu_arrow_width =
+       submenu_arrow_image_view_
+           ? submenu_arrow_image_view_->width() + config.item_horizontal_padding
++      : radio_check_image_view_
++          ? config.arrow_size + config.item_horizontal_padding
+           : 0;
+   const int minor_icon_width =
+       !minor_icon_.IsEmpty()
+@@ -1557,7 +1791,22 @@ void MenuItemView::PaintMinorIconAndText(gfx::Canvas* canvas, SkColor color) {
+     }
+   };
+ 
+-  if (!minor_text.empty()) {
++  // zelium: a shortcut is drawn as its keys, see GetShortcutKeys(), on the
++  // baseline of the label, whose lines OnPaintImpl() centres in the row.
++  if (const std::vector<ShortcutKey> shortcut = GetShortcutKeys(this);
++      !shortcut.empty()) {
++    const gfx::FontList font_list = GetFontList();
++    const int label_top = padding.top() + GetTopMargin();
++    const int label_height =
++        font_list.GetHeight() * (secondary_title().empty() ? 1 : 2);
++    const int label_baseline = label_top +
++                               (height() - label_top - padding.bottom() -
++                                GetBottomMargin() - label_height) /
++                                   2 +
++                               font_list.GetBaseline();
++    PaintShortcut(canvas, shortcut, font_list, color, minor_text_bounds,
++                  label_baseline);
++  } else if (!minor_text.empty()) {
+     render_text->SetText(minor_text);
+     render_text->SetFontList(GetFontList());
+     render_text->SetColor(color);
+@@ -1615,8 +1864,16 @@ MenuItemView::Colors MenuItemView::CalculateColors(
+   colors.fg_color = label_color_from_delegate
+                         ? *label_color_from_delegate
+                         : GetTextColor(/*minor=*/false, paint_as_selected);
+-  colors.icon_color = color_utils::DeriveDefaultIconColor(colors.fg_color);
+-  colors.minor_fg_color = GetTextColor(/*minor=*/true, paint_as_selected);
++  // zelium: icons, checks and arrows take the label's colour, as Sonora's do
++  // (docs/menus.md), not a lighter one derived from it.
++  colors.icon_color = colors.fg_color;
++  // zelium: on the menu's own hover fill a shortcut keeps its colour at rest,
++  // muted, as Sonora never recolours text on hover (docs/menus.md). On a fill
++  // a delegate or the GTK or Qt theme picks, which may be a strong colour, it
++  // takes the selected colour as Chromium's does.
++  colors.minor_fg_color = GetTextColor(
++      /*minor=*/true, paint_as_selected && (selected_color_id_.has_value() ||
++                                            !UsesOwnHoverFill(this)));
+   return colors;
+ }
+ 
+@@ -1742,8 +1999,11 @@ MenuItemView::MenuItemDimensions MenuItemView::CalculateDimensions() const {
+ 
+   // Determine the length of the right-side text.
+   std::u16string minor_text = GetMinorText();
++  const std::vector<ShortcutKey> shortcut = GetShortcutKeys(this);
+   dimensions.minor_text_width =
+-      (minor_text.empty() ? 0 : gfx::GetStringWidth(minor_text, font_list));
++      !shortcut.empty()    ? GetShortcutWidth(shortcut, font_list)
++      : minor_text.empty() ? 0
++                           : gfx::GetStringWidth(minor_text, font_list);
+   if (int minor_icon_width = minor_icon_.Size().width()) {
+     if (dimensions.minor_text_width) {
+       dimensions.minor_text_width += config.item_horizontal_padding;
+@@ -1759,6 +2019,12 @@ MenuItemView::MenuItemDimensions MenuItemView::CalculateDimensions() const {
+         ((type_ == Type::kActionableSubMenu)
+              ? config.actionable_submenu_arrow_to_edge_padding
+              : config.arrow_to_edge_padding);
++  } else if (radio_check_image_view_) {
++    if (dimensions.minor_text_width) {
++      dimensions.minor_text_width += config.item_horizontal_padding;
++    }
++    dimensions.minor_text_width +=
++        config.arrow_size + config.arrow_to_edge_padding;
+   }
+ 
+   // Determine the height to use.
+@@ -1803,12 +2069,10 @@ int MenuItemView::GetLabelStartForThisItem() const {
+     return GetContentStart();
+   }
+ 
+-  // When `!icons_in_label`, checkbox or radio items that also have icons draw
+-  // the check/radio in the normal icon space and move the icon to where the
+-  // label starts; see comments in Layout().
++  // zelium: a checkbox or radio item draws its check at the row's end, so its
++  // icon stays in the icon column like any other's (docs/menus.md).
+   const SubmenuView* const submenu = GetContainingSubmenu();
+-  if (!icon_view_ ||
+-      (!icons_in_label && type_ != Type::kCheckbox && type_ != Type::kRadio)) {
++  if (!icon_view_ || !icons_in_label) {
+     return submenu->label_start();
+   }
+ 
+@@ -1897,29 +2161,15 @@ void MenuItemView::UpdateSelectionBasedState(bool paint_as_selected) {
+                                    : ui::kColorMenuIconDisabled)
+             : ui::ColorVariant(colors.icon_color);
+     submenu_arrow_image_view_->SetImage(ui::ImageModel::FromVectorIcon(
+-        features::IsRoundedIconsEnabled()
+-            ? vector_icons::kKeyboardArrowRightFlippableIcon
+-            : vector_icons::kSubmenuArrowChromeRefreshOldIcon,
+-        arrow_color));
++        GetMenuVectorIcon(MenuIcon::kChevronRight), arrow_color,
++        MenuConfig::instance().arrow_size));
+   }
+   MenuDelegate* delegate = GetDelegate();
+-  if (type_ == Type::kCheckbox && delegate &&
++  if ((type_ == Type::kCheckbox || type_ == Type::kRadio) && delegate &&
+       delegate->IsItemChecked(GetCommand())) {
+     radio_check_image_view_->SetImage(ui::ImageModel::FromVectorIcon(
+-        features::IsRoundedIconsEnabled() ? kCheckIcon : kMenuCheckOldIcon,
+-        colors.icon_color));
+-  } else if (type_ == Type::kRadio) {
+-    const bool toggled = delegate && delegate->IsItemChecked(GetCommand());
+-    const gfx::VectorIcon& radio_icon =
+-        toggled ? features::IsRoundedIconsEnabled() ? kRadioButtonCheckedIcon
+-                                                    : kMenuRadioSelectedOldIcon
+-        : features::IsRoundedIconsEnabled() ? kCircleIcon
+-                                            : kMenuRadioEmptyOldIcon;
+-    const SkColor radio_icon_color = GetColorProvider()->GetColor(
+-        toggled ? ui::kColorRadioButtonForegroundChecked
+-                : ui::kColorRadioButtonForegroundUnchecked);
+-    radio_check_image_view_->SetImage(ui::ImageModel::FromVectorIcon(
+-        radio_icon, radio_icon_color, kMenuCheckSize));
++        GetMenuVectorIcon(MenuIcon::kCheck), colors.icon_color,
++        MenuConfig::instance().arrow_size));
+   }
+ 
+   // Update the main icon view color.
+@@ -1988,16 +2238,8 @@ int MenuItemView::CalculateIconX(const ImageView* icon_view) const {
+   // Case 2: The standard icon (icon_view_).
+   CHECK_EQ(icon_view, icon_view_);
+ 
+-  // If this is a checkbox or radio item that also has a secondary icon
+-  // (icon_view_), the primary icon (radio_check_image_view_) occupies the
+-  // standard icon slot (Case 1), and this secondary icon is moved to where the
+-  // label starts.
+-  if (type_ == Type::kCheckbox || type_ == Type::kRadio) {
+-    return submenu->label_start();
+-  }
+-
+-  // For other item types (kNormal, kSubMenu, etc.), calculate the standard icon
+-  // position.
++  // zelium: every item type, checkbox and radio included, takes the standard
++  // icon position (docs/menus.md).
+   const MenuConfig& config = MenuConfig::instance();
+ 
+   int icon_area_start_x;
+diff --git a/ui/views/controls/menu/menu_model_adapter.cc b/ui/views/controls/menu/menu_model_adapter.cc
+index be18bfc..4d24f84 100644
+--- a/ui/views/controls/menu/menu_model_adapter.cc
++++ b/ui/views/controls/menu/menu_model_adapter.cc
+@@ -18,6 +18,7 @@
+ #include "ui/gfx/image/image.h"
+ #include "ui/gfx/paint_vector_icon.h"
+ #include "ui/views/controls/menu/menu_controller.h"
++#include "ui/views/controls/menu/menu_icons.h"
+ #include "ui/views/controls/menu/menu_item_view.h"
+ #include "ui/views/controls/menu/menu_separator.h"
+ #include "ui/views/controls/menu/submenu_view.h"
+@@ -151,7 +152,13 @@ MenuItemView* MenuModelAdapter::AddMenuItemFromModelAt(ui::MenuModel* model,
+                                model->GetSeparatorTypeAt(model_index));
+   }
+ 
+-  const ui::ImageModel icon = model->GetIconAt(model_index);
++  ui::ImageModel icon = model->GetIconAt(model_index);
++  // zelium: an item its model gives no icon takes its command's, so a command
++  // has the same lucide icon in every menu (docs/menus.md). One that has an
++  // icon, a favicon or a group's colour, keeps it.
++  if (icon.IsEmpty() && *type != MenuItemView::Type::kTitle) {
++    icon = GetFallbackMenuIcon(model->GetCommandIdAt(model_index));
++  }
+   const ui::ImageModel minor_icon = model->GetMinorIconAt(model_index);
+   auto* const menu_item_view = menu->AddMenuItemAt(
+       menu_index, item_id, model->GetLabelAt(model_index),
+@@ -348,7 +355,11 @@ void MenuModelAdapter::OnIconChanged(int command_id) {
+   if (!item) {
+     return;
+   }
+-  item->SetIcon(model->GetIconAt(index));
++  ui::ImageModel icon = model->GetIconAt(index);
++  if (icon.IsEmpty()) {
++    icon = GetFallbackMenuIcon(model->GetCommandIdAt(index));
++  }
++  item->SetIcon(icon);
+ }
+ 
+ void MenuModelAdapter::OnMenuStructureChanged() {
+diff --git a/ui/views/controls/menu/menu_scroll_view_container.cc b/ui/views/controls/menu/menu_scroll_view_container.cc
+index 6fa9287..c52c2b6 100644
+--- a/ui/views/controls/menu/menu_scroll_view_container.cc
++++ b/ui/views/controls/menu/menu_scroll_view_container.cc
+@@ -5,6 +5,7 @@
+ #include "ui/views/controls/menu/menu_scroll_view_container.h"
+ 
+ #include <algorithm>
++#include <cmath>
+ #include <memory>
+ #include <optional>
+ #include <utility>
+@@ -16,6 +17,7 @@
+ #include "base/memory/raw_ptr.h"
+ #include "build/build_config.h"
+ #include "cc/paint/paint_flags.h"
++#include "third_party/skia/include/core/SkM44.h"
+ #include "third_party/skia/include/core/SkPath.h"
+ #include "ui/accessibility/ax_enums.mojom.h"
+ #include "ui/accessibility/ax_node_data.h"
+@@ -30,7 +32,12 @@
+ #include "ui/compositor/layer_tree_owner.h"
+ #include "ui/gfx/canvas.h"
+ #include "ui/gfx/color_palette.h"
++#include "ui/gfx/geometry/insets_f.h"
++#include "ui/gfx/geometry/rect_conversions.h"
++#include "ui/gfx/geometry/rect_f.h"
+ #include "ui/gfx/geometry/rounded_corners_f.h"
++#include "ui/gfx/geometry/rrect_f.h"
++#include "ui/gfx/scoped_canvas.h"
+ #include "ui/views/accessibility/view_accessibility.h"
+ #include "ui/views/background.h"
+ #include "ui/views/border.h"
+@@ -66,6 +73,72 @@ bool ShouldApplyBackgroundBlur() {
+ #endif
+ }
+ 
++// zelium: the card of a menu as Sonora draws it (docs/menus.md), its fill
++// with a 1 DIP hairline in the menu's border colour just inside the edge,
++// both on the screen's pixels. `border` is the bubble border the card sits
++// in, whose insets hold the shadow and whose colour is the fill. Without one
++// the card fills the whole view in `fill`, rounded at `radius`.
++class MenuCardBackground : public Background {
++ public:
++  MenuCardBackground(const BubbleBorder* border,
++                     ui::ColorVariant fill,
++                     float radius)
++      : border_(border), fill_(fill), radius_(radius) {}
++
++  void Paint(gfx::Canvas* canvas, View* view) const override {
++    const ui::ColorProvider* color_provider = view->GetColorProvider();
++    gfx::RectF bounds(view->GetLocalBounds());
++    gfx::RoundedCornersF corners(radius_);
++    ui::ColorVariant fill = fill_;
++    if (border_) {
++      bounds.Inset(gfx::InsetsF(border_->GetInsets()));
++      corners = border_->rounded_corners();
++      fill = border_->color();
++    }
++
++    // The card is drawn in pixels with its edges on whole pixels and its
++    // hairline a whole number of them, 1 DIP rounded with a half rounded down
++    // as GPUI rounds Sonora's, so that it stays sharp at a fractional scale.
++    // The canvas stretches the view a little to put the view's edges on
++    // pixels, so its scale comes from its matrix, not the device scale factor.
++    gfx::ScopedCanvas scoped_canvas(canvas);
++    const SkM44 matrix = canvas->sk_canvas()->getLocalToDevice();
++    const float scale_x = std::abs(matrix.rc(0, 0));
++    const float scale_y = std::abs(matrix.rc(1, 1));
++    const float scale = std::min(scale_x, scale_y);
++    canvas->sk_canvas()->scale(1 / scale_x, 1 / scale_y);
++    bounds = gfx::RectF(
++        gfx::ToRoundedRect(gfx::ScaleRect(bounds, scale_x, scale_y)));
++    corners.Scale(scale);
++
++    cc::PaintFlags flags;
++    flags.setAntiAlias(true);
++    flags.setStyle(cc::PaintFlags::kFill_Style);
++    flags.setColor(fill.ResolveToSkColor(color_provider));
++    canvas->sk_canvas()->drawRRect(SkRRect(gfx::RRectF(bounds, corners)),
++                                   flags);
++
++    const float hairline = std::max(std::ceil(scale - 0.5f), 1.f);
++    bounds.Inset(hairline / 2);
++    const auto inset = [hairline](float radius) {
++      return std::max(radius - hairline / 2, 0.f);
++    };
++    corners = gfx::RoundedCornersF(
++        inset(corners.upper_left()), inset(corners.upper_right()),
++        inset(corners.lower_right()), inset(corners.lower_left()));
++    flags.setStyle(cc::PaintFlags::kStroke_Style);
++    flags.setStrokeWidth(hairline);
++    flags.setColor(color_provider->GetColor(ui::kColorMenuBorder));
++    canvas->sk_canvas()->drawRRect(SkRRect(gfx::RRectF(bounds, corners)),
++                                   flags);
++  }
++
++ private:
++  const raw_ptr<const BubbleBorder> border_;
++  const ui::ColorVariant fill_;
++  const float radius_;
++};
++
+ // Creates an empty vertical container for pinned menu items.
+ std::unique_ptr<View> CreatePinnedContainer() {
+   auto container = std::make_unique<View>();
+@@ -751,6 +824,9 @@ void MenuScrollViewContainer::CreateDefaultBorder() {
+                         has_footnote ? 0 : vertical_inset, horizontal_inset);
+ 
+   if (!menu_config.use_outer_border) {
++    SetBackground(std::make_unique<MenuCardBackground>(
++        nullptr, border_color_id_.value_or(ui::kColorMenuBackground),
++        corner_radius));
+     SetBorder(CreateEmptyBorder(insets));
+     return;
+   }
+@@ -859,7 +935,8 @@ void MenuScrollViewContainer::CreateBubbleBorder() {
+ #endif
+     }
+   } else {
+-    SetBackground(std::make_unique<BubbleBackground>(bubble_border.get()));
++    SetBackground(std::make_unique<MenuCardBackground>(
++        bubble_border.get(), ui::kColorMenuBackground, 0));
+   }
+   SetBorder(std::move(bubble_border));
+ }
+diff --git a/ui/views/controls/menu/submenu_view.cc b/ui/views/controls/menu/submenu_view.cc
+index 1538934..ee4f3c0 100644
+--- a/ui/views/controls/menu/submenu_view.cc
++++ b/ui/views/controls/menu/submenu_view.cc
+@@ -152,16 +152,11 @@ void SubmenuView::UpdateMenuPartSizes() {
+              : config.arrow_to_edge_padding);
+   }
+ 
+-  const auto is_check_or_radio = [](const auto* item) {
+-    const auto type = item->GetType();
+-    return type == MenuItemView::Type::kCheckbox ||
+-           type == MenuItemView::Type::kRadio;
+-  };
++  // zelium: checks stand at the end of their rows (docs/menus.md), so they
++  // take no room from the icons, and an icon of a box or radio item stands in
++  // the column of the others.
+   icon_area_width_ = min_icon_height_ =
+-      (config.always_reserve_check_region ||
+-       std::ranges::any_of(menu_items, is_check_or_radio))
+-          ? kMenuCheckSize
+-          : 0;
++      config.always_reserve_check_region ? kMenuCheckSize : 0;
+   int max_icon_width = 0;
+   if (!menu_items.empty()) {
+     std::vector<int> widths(menu_items.size());
+@@ -172,11 +167,7 @@ void SubmenuView::UpdateMenuPartSizes() {
+             return 0;
+           }
+           min_icon_height_ = std::max(min_icon_height_, kMenuCheckSize);
+-          // If this item has a radio or checkbox, an additional icon will not
+-          // affect horizontal alignment of other items.
+-          return (config.icons_in_label || !is_check_or_radio(item))
+-                     ? icon_size.width()
+-                     : 0;
++          return icon_size.width();
+         });
+     max_icon_width = std::ranges::max(widths);
+   }
+@@ -321,7 +312,18 @@ gfx::Size SubmenuView::CalculatePreferredSize(
+   }
+   const auto& config = MenuConfig::instance();
+   if (max_minor_text_width_ > 0) {
+-    max_minor_text_width_ += config.item_horizontal_padding;
++    // zelium: shortcuts stand 24 DIP after the longest label rather than 8, so
++    // that labels and shortcuts read as two columns (docs/menus.md). Checks
++    // and submenu arrows alone keep 8, with the room their glyphs leave.
++    constexpr int kShortcutColumnGap = 24;
++    std::u16string shortcut;
++    const bool shows_shortcut =
++        std::ranges::any_of(GetMenuItems(), [&](const MenuItemView* item) {
++          return item->GetVisible() &&
++                 config.ShouldShowAcceleratorText(item, &shortcut);
++        });
++    max_minor_text_width_ +=
++        shows_shortcut ? kShortcutColumnGap : config.item_horizontal_padding;
+   }
+ 
+   // Finish calculating our optimum width.
+diff --git a/ui/views/controls/scrollbar/scroll_bar.cc b/ui/views/controls/scrollbar/scroll_bar.cc
+index b1a04b3..44ac707 100644
+--- a/ui/views/controls/scrollbar/scroll_bar.cc
++++ b/ui/views/controls/scrollbar/scroll_bar.cc
+@@ -25,6 +25,7 @@
+ #include "ui/gfx/canvas.h"
+ #include "ui/strings/grit/ui_strings.h"
+ #include "ui/views/accessibility/view_accessibility.h"
++#include "ui/views/controls/menu/menu_icons.h"
+ #include "ui/views/controls/menu/menu_item_view.h"
+ #include "ui/views/controls/menu/menu_runner.h"
+ #include "ui/views/controls/scroll_view.h"
+@@ -246,36 +247,46 @@ void ScrollBar::ShowContextMenuForViewImpl(
+       GetOrientation() == Orientation::kHorizontal ? temp_pt.x() : temp_pt.y();
+ 
+   if (!menu_model_) {
++    // zelium: with lucide icons, as every menu's items (docs/menus.md).
++    const bool horizontal = GetOrientation() == Orientation::kHorizontal;
+     menu_model_ = std::make_unique<ui::SimpleMenuModel>(this);
+-    menu_model_->AddItemWithStringId(ScrollBarContextMenuCommand_ScrollHere,
+-                                     IDS_APP_SCROLLBAR_CXMENU_SCROLLHERE);
++    menu_model_->AddItemWithStringIdAndIcon(
++        ScrollBarContextMenuCommand_ScrollHere,
++        IDS_APP_SCROLLBAR_CXMENU_SCROLLHERE,
++        GetMenuIcon(MenuIcon::kMousePointerClick));
+     menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
+-    menu_model_->AddItemWithStringId(
++    menu_model_->AddItemWithStringIdAndIcon(
+         ScrollBarContextMenuCommand_ScrollStart,
+-        GetOrientation() == Orientation::kHorizontal
+-            ? IDS_APP_SCROLLBAR_CXMENU_SCROLLLEFTEDGE
+-            : IDS_APP_SCROLLBAR_CXMENU_SCROLLHOME);
+-    menu_model_->AddItemWithStringId(
++        horizontal ? IDS_APP_SCROLLBAR_CXMENU_SCROLLLEFTEDGE
++                   : IDS_APP_SCROLLBAR_CXMENU_SCROLLHOME,
++        GetMenuIcon(horizontal ? MenuIcon::kArrowLeftToLine
++                               : MenuIcon::kArrowUpToLine));
++    menu_model_->AddItemWithStringIdAndIcon(
+         ScrollBarContextMenuCommand_ScrollEnd,
+-        GetOrientation() == Orientation::kHorizontal
+-            ? IDS_APP_SCROLLBAR_CXMENU_SCROLLRIGHTEDGE
+-            : IDS_APP_SCROLLBAR_CXMENU_SCROLLEND);
++        horizontal ? IDS_APP_SCROLLBAR_CXMENU_SCROLLRIGHTEDGE
++                   : IDS_APP_SCROLLBAR_CXMENU_SCROLLEND,
++        GetMenuIcon(horizontal ? MenuIcon::kArrowRightToLine
++                               : MenuIcon::kArrowDownToLine));
+     menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
+-    menu_model_->AddItemWithStringId(ScrollBarContextMenuCommand_ScrollPageUp,
+-                                     IDS_APP_SCROLLBAR_CXMENU_SCROLLPAGEUP);
+-    menu_model_->AddItemWithStringId(ScrollBarContextMenuCommand_ScrollPageDown,
+-                                     IDS_APP_SCROLLBAR_CXMENU_SCROLLPAGEDOWN);
++    menu_model_->AddItemWithStringIdAndIcon(
++        ScrollBarContextMenuCommand_ScrollPageUp,
++        IDS_APP_SCROLLBAR_CXMENU_SCROLLPAGEUP,
++        GetMenuIcon(MenuIcon::kChevronsUp));
++    menu_model_->AddItemWithStringIdAndIcon(
++        ScrollBarContextMenuCommand_ScrollPageDown,
++        IDS_APP_SCROLLBAR_CXMENU_SCROLLPAGEDOWN,
++        GetMenuIcon(MenuIcon::kChevronsDown));
+     menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
+-    menu_model_->AddItemWithStringId(
++    menu_model_->AddItemWithStringIdAndIcon(
+         ScrollBarContextMenuCommand_ScrollPrev,
+-        GetOrientation() == Orientation::kHorizontal
+-            ? IDS_APP_SCROLLBAR_CXMENU_SCROLLLEFT
+-            : IDS_APP_SCROLLBAR_CXMENU_SCROLLUP);
+-    menu_model_->AddItemWithStringId(
++        horizontal ? IDS_APP_SCROLLBAR_CXMENU_SCROLLLEFT
++                   : IDS_APP_SCROLLBAR_CXMENU_SCROLLUP,
++        GetMenuIcon(horizontal ? MenuIcon::kKeyLeft : MenuIcon::kKeyUp));
++    menu_model_->AddItemWithStringIdAndIcon(
+         ScrollBarContextMenuCommand_ScrollNext,
+-        GetOrientation() == Orientation::kHorizontal
+-            ? IDS_APP_SCROLLBAR_CXMENU_SCROLLRIGHT
+-            : IDS_APP_SCROLLBAR_CXMENU_SCROLLDOWN);
++        horizontal ? IDS_APP_SCROLLBAR_CXMENU_SCROLLRIGHT
++                   : IDS_APP_SCROLLBAR_CXMENU_SCROLLDOWN,
++        GetMenuIcon(horizontal ? MenuIcon::kKeyRight : MenuIcon::kKeyDown));
+   }
+   menu_runner_ = std::make_unique<MenuRunner>(
+       menu_model_.get(),
+diff --git a/ui/views/controls/textfield/textfield.cc b/ui/views/controls/textfield/textfield.cc
+index a50e576..fc15613 100644
+--- a/ui/views/controls/textfield/textfield.cc
++++ b/ui/views/controls/textfield/textfield.cc
+@@ -70,6 +70,7 @@
+ #include "ui/views/controls/focusable_border.h"
+ #include "ui/views/controls/highlight_path_generator.h"
+ #include "ui/views/controls/label.h"
++#include "ui/views/controls/menu/menu_icons.h"
+ #include "ui/views/controls/menu/menu_runner.h"
+ #include "ui/views/controls/textfield/textfield_controller.h"
+ #include "ui/views/controls/views_text_services_context_menu.h"
+@@ -3221,7 +3222,39 @@ Textfield::UpdateContextMenuContents(Textfield* textfield,
+     controller->UpdateContextMenu(menu_contents);
+   }
+ 
+-  return ViewsTextServicesContextMenu::Create(menu_contents, textfield);
++  std::unique_ptr<ViewsTextServicesContextMenu> text_services_menu =
++      ViewsTextServicesContextMenu::Create(menu_contents, textfield);
++
++  // zelium: Sonora's icons on the items of the field's own menu, see
++  // docs/menus.md. A controller that adds items gives them their icons.
++  const auto get_icon = [](int command_id) -> std::optional<MenuIcon> {
++    switch (command_id) {
++      case kUndo:
++        return MenuIcon::kUndo;
++      case std::to_underlying(ui::TouchEditable::MenuCommands::kCut):
++        return MenuIcon::kScissors;
++      case std::to_underlying(ui::TouchEditable::MenuCommands::kCopy):
++        return MenuIcon::kCopy;
++      case std::to_underlying(ui::TouchEditable::MenuCommands::kPaste):
++        return MenuIcon::kClipboardPaste;
++      case kDelete:
++        return MenuIcon::kTrash;
++      case std::to_underlying(ui::TouchEditable::MenuCommands::kSelectAll):
++        return MenuIcon::kTextSelect;
++      case IDS_CONTENT_CONTEXT_EMOJI:
++        return MenuIcon::kSmile;
++      default:
++        return std::nullopt;
++    }
++  };
++  for (size_t index = 0; index < menu_contents->GetItemCount(); ++index) {
++    if (const std::optional<MenuIcon> icon =
++            get_icon(menu_contents->GetCommandIdAt(index))) {
++      menu_contents->SetIcon(index, GetMenuIcon(*icon));
++    }
++  }
++
++  return text_services_menu;
+ }
+ 
+ void Textfield::UpdateContextMenu() {

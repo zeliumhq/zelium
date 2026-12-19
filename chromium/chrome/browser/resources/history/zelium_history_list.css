@@ -1,0 +1,32 @@
+/* Copyright 2026 The zelium Authors
+ * You can use, redistribute, and/or modify this source code under
+ * the terms of the GPL-3.0 license that can be found in the LICENSE file. */
+
+/* #css_wrapper_metadata_start
+ * #type=style-lit
+ * #import=./history_list.css.js
+ * #include=history-list
+ * #css_wrapper_metadata_end */
+
+/* The empty state is an icon tile over a muted line, centered in the
+ * page under the bar. */
+:host-context([zelium-ui]) #noResults {
+  color: var(--zl-muted-foreground);
+  flex-direction: column;
+  font-size: 13px;
+  font-weight: 400;
+  gap: 12px;
+  inset: 0;
+  position: absolute;
+}
+
+:host-context([zelium-ui]) #noResults cr-icon {
+  background: var(--zl-card);
+  border: 1px solid var(--zl-border);
+  border-radius: calc(8px * var(--zl-corner-scale));
+  corner-shape: var(--zl-corner-shape);
+  box-sizing: border-box;
+  height: 32px;
+  padding: 7px;
+  width: 32px;
+}

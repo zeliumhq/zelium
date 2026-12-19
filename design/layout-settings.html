@@ -1,0 +1,563 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Layout settings</title>
+<!--
+  zelium: three ways to lay out Settings > Appearance > Layout. All three hold the same settings
+  and drive one state, so a choice made in one is there in the others.
+    A  Cards         rows as in the rest of Settings; a choice that is a picture gets cards with previews
+    B  Live window   one preview of the whole window on top, plain controls in groups under it
+    C  Inspector     the preview is the control: click a part of the window to get its settings
+  The miniature window is drawn at 1 unit = 2 DIP of a 1400 x 900 window and scaled to its box.
+-->
+<style>
+  /* One settings column of 680 px, as chrome://settings has; the browser in the pictures has its own palette (.mini). */
+  :root {
+    color-scheme: light;
+    --bg: #f5f5f9; --fg: #1c1c21; --mut: #6b6b77; --line: #e1e1ea; --surf: #ffffff; --sub: #f0f0f6;
+    --acc: #4f46e5; --accfg: #ffffff; --hl: #5b6cff;
+    --trk: color-mix(in srgb, var(--fg) 16%, transparent); --rowbg: color-mix(in srgb, var(--sub) 55%, var(--surf));
+    --font: system-ui, -apple-system, "Segoe UI", "Noto Sans", Roboto, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { color-scheme: dark; --bg: #17171b; --fg: #ececf1; --mut: #9a9aa7; --line: #2f2f38; --surf: #1f1f25; --sub: #2a2a32; --acc: #a9adff; --accfg: #15152d; }
+  }
+  :root[data-theme="dark"] { color-scheme: dark; --bg: #17171b; --fg: #ececf1; --mut: #9a9aa7; --line: #2f2f38; --surf: #1f1f25; --sub: #2a2a32; --acc: #a9adff; --accfg: #15152d; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; padding: 20px 16px 40px; background: var(--bg); color: var(--fg); font: 13px/1.4 var(--font); }
+  .app { max-width: 712px; margin: 0 auto; }
+  button { font: inherit; }
+  button:focus-visible { outline: 2px solid var(--hl); outline-offset: 2px; }
+
+  /* ---------- the mockup's own bar ---------- */
+  .switch { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .switch .sp { flex: 1; }
+  .ghost { all: unset; cursor: pointer; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--line); font-size: 12px; color: var(--mut); }
+  .ghost:hover { color: var(--fg); }
+  .cap { margin: 8px 2px 14px; color: var(--mut); font-size: 12.5px; }
+  .sec { margin: 0 0 8px 4px; font: 500 14px/1.3 inherit; color: var(--mut); }
+  .card { background: var(--surf); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+
+  /* ---------- controls ---------- */
+  .seg { display: inline-flex; padding: 2px; border-radius: 9px; background: var(--trk); flex: none; }
+  .seg button { all: unset; cursor: pointer; padding: 3px 11px; border-radius: 7px; font-size: 12px; color: var(--mut); white-space: nowrap; transition: background .15s, color .15s; }
+  .seg button[aria-pressed=true] { background: var(--surf); color: var(--fg); box-shadow: 0 1px 2px rgba(0,0,0,.16); }
+  .switch .seg button { padding: 5px 14px; font-size: 13px; }
+  .sw { all: unset; box-sizing: border-box; cursor: pointer; flex: none; position: relative; width: 32px; height: 18px; border-radius: 9px; background: var(--trk); transition: background .15s; }
+  .sw::after { content: ''; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.3); transition: transform .18s cubic-bezier(.3,.7,.2,1), background .15s; }
+  .sw[aria-checked=true] { background: var(--acc); }
+  .sw[aria-checked=true]::after { transform: translateX(14px); background: var(--accfg); }
+  .chips { display: flex; gap: 6px; flex: none; }
+  .chip { all: unset; cursor: pointer; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); font-size: 12px; color: var(--mut); white-space: nowrap; transition: background .15s, border-color .15s, color .15s; }
+  .chip[aria-pressed=true] { color: var(--fg); background: color-mix(in srgb, var(--acc) 13%, transparent); border-color: color-mix(in srgb, var(--acc) 45%, transparent); }
+  .chip[aria-pressed=true]::before { content: '✓ '; }
+  .rng { display: flex; align-items: center; gap: 8px; flex: none; }
+  .rng input { width: 104px; accent-color: var(--acc); margin: 0; }
+  .rng output { width: 36px; text-align: right; font-variant-numeric: tabular-nums; color: var(--mut); font-size: 12px; }
+
+  .grp h3 { margin: 0 0 6px 4px; font: 600 11px/1.2 inherit; letter-spacing: .06em; text-transform: uppercase; color: var(--mut); }
+  .rows { display: grid; gap: 1px; background: var(--line); border-radius: 10px; overflow: hidden; }
+  .row { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 6px 12px; background: var(--rowbg); transition: background .12s; }
+  .row:hover { background: color-mix(in srgb, var(--hl) 7%, var(--rowbg)); }
+  .row[data-off] { pointer-events: none; }
+  .row[data-off] > * { opacity: .4; }
+  .lb { flex: 1; min-width: 0; }
+  .d { font-size: 11.5px; color: var(--mut); margin-top: 1px; }
+  .dense .d { display: none; }
+
+  /* ---------- the stage: a piece of desktop with the window on it ---------- */
+  .stage { position: relative; display: grid; place-items: center; padding: 22px 22px 40px; border-radius: 10px; overflow: hidden;
+    background: radial-gradient(130% 150% at 0% 0%, #b7c6ff 0%, #d8c8f4 48%, #f7cfe0 100%); }
+  .stage[data-theme=dark] { background: radial-gradient(130% 150% at 0% 0%, #1c2148 0%, #2b1f47 52%, #46203f 100%); }
+  .hint { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); max-width: calc(100% - 24px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    padding: 3px 11px; border-radius: 999px; font-size: 11.5px; color: #fff; background: rgba(20,18,40,.42); backdrop-filter: blur(6px); }
+  .hero .mini { width: min(440px, 100%); }
+  #vC .hero .mini { width: min(580px, 100%); }
+  #vC .hero .m-win { cursor: pointer; }
+
+  /* ---------- layout cards ---------- */
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(98px, 1fr)); gap: 8px; }
+  .lcard, .tile { all: unset; box-sizing: border-box; cursor: pointer; display: grid; gap: 6px; justify-items: center; padding: 7px 7px 6px; border-radius: 11px; font-size: 12px; color: var(--mut); transition: background .15s, box-shadow .15s, color .15s; }
+  .lcard:hover, .tile:hover { background: var(--rowbg); }
+  .lcard[aria-pressed=true], .tile[aria-pressed=true] { color: var(--fg); background: var(--rowbg); box-shadow: 0 0 0 2px var(--acc); }
+  .lcard .mini, .tile .mini { pointer-events: none; }
+  .lcard .m-win, .tile .m-win { box-shadow: 0 0 0 1px var(--m-edge); }
+
+  /* A: rows, some of them with picture cards */
+  #vA .grp { margin-top: 18px; }
+  .pics { display: flex; gap: 4px; flex: none; }
+  .pics .tile { width: 114px; padding: 7px 7px 5px; }
+  .row:has(.pics) { padding: 8px 8px 8px 12px; }
+  .t-url { width: 100%; aspect-ratio: 700 / 450; border-radius: 4px; background: var(--sb); box-shadow: 0 0 0 1px var(--m-edge); padding: 9px 9px 0; display: grid; gap: 5px; align-content: start; }
+  .t-url .pill { height: 19px; border-radius: 6px; background: var(--mcard); box-shadow: var(--mcard-sh); color: var(--mfg); font-size: 9px; line-height: 19px; padding: 0 7px; }
+  .t-url[data-al=center] .pill { text-align: center; }
+  .t-url s { display: block; height: 7px; border-radius: 3px; background: var(--tile); text-decoration: none; }
+  .crop { position: relative; width: 92px; height: 58px; border-radius: 8px; overflow: hidden; flex: none; background: radial-gradient(130% 150% at 0% 0%, #b7c6ff 0%, #d8c8f4 48%, #f7cfe0 100%); }
+  .crop[data-theme=dark] { background: radial-gradient(130% 150% at 0% 0%, #1c2148 0%, #2b1f47 52%, #46203f 100%); }
+  .crop .mini { position: absolute; width: 1400px; left: -1322px; top: 12px; pointer-events: none; }
+  @media (max-width: 560px) { .row:has(.pics) { flex-direction: column; align-items: stretch; } .pics .tile { flex: 1; width: auto; } }
+
+  /* B */
+  #vB .cards { margin-top: 12px; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; align-items: start; }
+  .col { display: grid; gap: 14px; }
+  @media (max-width: 560px) { .cols { grid-template-columns: 1fr; } }
+
+  /* C */
+  .itabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 12px 0 10px; }
+  .itabs button { all: unset; cursor: pointer; padding: 5px 12px; border-radius: 8px; color: var(--mut); transition: background .15s, color .15s; }
+  .itabs button:hover { color: var(--fg); }
+  .itabs button[aria-pressed=true] { color: var(--fg); background: var(--rowbg); box-shadow: inset 0 0 0 1px var(--line); }
+  #vC .grp h3 { display: none; }
+  .flip, .rh { position: absolute; z-index: 20; }
+  .flip { all: unset; position: absolute; z-index: 20; cursor: pointer; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; transform: translate(-50%, -50%); top: 50%;
+    background: #fff; color: #1c1c21; font-size: 12px; box-shadow: 0 1px 4px rgba(10,10,30,.35), 0 0 0 1px rgba(10,10,30,.08); transition: left .35s cubic-bezier(.3,.7,.2,1), opacity .2s; }
+  .rh { width: 12px; height: 12px; border-radius: 50%; transform: translate(-50%, -50%); background: #fff; border: 3px solid var(--hl); cursor: nesw-resize; box-shadow: 0 1px 4px rgba(10,10,30,.35); touch-action: none; }
+
+  /* ---------- the miniature window ---------- */
+  .mini, .pal {
+    --sb: #e8e6ef; --tbg: #d7d4e0; --bar: rgba(29,28,34,.44); --bar2: rgba(29,28,34,.2); --icon: rgba(29,28,34,.3); --mfg: #1d1c22;
+    --mcard: #fff; --mcard-sh: 0 1px 2px rgba(20,16,40,.12), 0 0 0 .5px rgba(20,16,40,.06); --tile: rgba(255,255,255,.55); --field: rgba(255,255,255,.66);
+    --pg: #fff; --pg2: #ecebf1; --pg-sh: 0 0 0 1px rgba(20,16,40,.07), 0 2px 10px rgba(20,16,40,.08); --m-edge: rgba(20,16,40,.16); --pw: #f3f2f7;
+  }
+  .mini[data-theme=dark], .pal[data-theme=dark] {
+    --sb: #25242c; --tbg: #1a191f; --bar: rgba(236,235,242,.52); --bar2: rgba(236,235,242,.22); --icon: rgba(236,235,242,.3); --mfg: #ecebf2;
+    --mcard: rgba(255,255,255,.15); --mcard-sh: inset 0 .5px 0 rgba(255,255,255,.1); --tile: rgba(255,255,255,.07); --field: rgba(255,255,255,.08);
+    --pg: #111115; --pg2: rgba(255,255,255,.07); --pg-sh: 0 0 0 1px rgba(0,0,0,.45), 0 2px 12px rgba(0,0,0,.35); --m-edge: rgba(255,255,255,.16); --pw: #2c2b34;
+  }
+  .mini { position: relative; width: 100%; aspect-ratio: 700 / 450; flex: none; }
+  .mini:not(.ready) * { transition: none !important; }
+  @media (prefers-reduced-motion: reduce) { .mini *, .mini *::after { transition: none !important; animation: none !important; } }
+  .mini s, .mini i, .mini b, .mini u, .mini em { display: block; text-decoration: none; font-style: normal; font-weight: normal; }
+  .m-win { position: absolute; left: 0; top: 0; width: 700px; height: 450px; transform-origin: 0 0; transform: scale(var(--s, .5)); overflow: hidden; background: var(--sb);
+    box-shadow: 0 0 0 1px var(--m-edge), 0 16px 44px rgba(10,10,30,.3); transition: border-radius .2s; }
+  .ib { width: 8px; height: 8px; border-radius: 3px; background: var(--icon); flex: none; }
+  .m-win .sp { flex: 1; }
+  .wc { display: none; gap: 4px; margin-left: auto; padding: 0 2px 0 6px; flex: none; }
+  .wc i { width: 6px; height: 6px; border-radius: 50%; background: var(--icon); }
+  [data-wc=title] .wc[data-at=title], [data-wc=toolbar] .wc[data-at=toolbar], [data-wc=tabstrip] .wc[data-at=tabstrip], [data-wc=side] .wc[data-at=side] { display: flex; }
+
+  .m-title { position: absolute; left: 0; right: 0; top: 0; height: 0; overflow: hidden; background: var(--tbg); display: flex; align-items: center; padding: 0 6px; transition: height .3s; z-index: 6; }
+  .m-title s { width: 90px; height: 4px; border-radius: 2px; background: var(--bar2); margin-left: calc(50% - 45px); }
+
+  .m-head { position: absolute; left: 0; right: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--sb); z-index: 3; transition: transform .3s cubic-bezier(.3,.7,.2,1), height .3s, top .3s, box-shadow .2s; }
+  .m-head.float { box-shadow: 0 0 0 1px var(--m-edge), 0 6px 20px rgba(10,10,30,.25); }
+  .m-toolbar, .m-tabstrip { flex: 1; min-height: 0; display: flex; align-items: center; gap: 5px; padding: 0 7px; position: relative; }
+  [data-layout=classic] .m-tabstrip { order: -1; }
+  [data-layout=compact] .m-head { flex-direction: row; }
+  [data-layout=compact] .m-toolbar { flex: 2; }
+  [data-layout=compact] .m-tabstrip { flex: 3; padding-left: 0; }
+  [data-layout=sidebar] .m-tabstrip, [data-layout=sidebar-top] .m-tabstrip, [data-layout=sidebar] .m-toolbar > :not(.wc) { display: none; }
+  .m-toolbar .m-url { flex: 1; max-width: 300px; margin: 0 auto; }
+  [data-layout=compact] .m-toolbar .m-url { max-width: none; }
+  .m-tabstrip b { flex: 0 1 96px; height: 15px; border-radius: 5px; display: flex; align-items: center; gap: 4px; padding: 0 5px; min-width: 0; }
+  .m-tabstrip b.on, .m-tabs b.on, .m-ess b.on { background: var(--mcard); box-shadow: var(--mcard-sh); }
+
+  .m-url { position: relative; height: 17px; border-radius: 5px; background: var(--field); display: flex; align-items: center; gap: 4px; padding: 0 6px; overflow: hidden; flex: none; }
+  .m-url .u { display: flex; align-items: center; gap: 3px; flex: 1; min-width: 0; }
+  [data-centered="1"] .m-url .u { justify-content: center; }
+  .m-url .dom { width: 34px; height: 4px; border-radius: 2px; background: var(--bar); flex: none; }
+  .m-url .path { width: 30px; height: 4px; border-radius: 2px; background: var(--bar2); flex: none; transition: width .25s, opacity .2s, margin .25s; }
+  [data-minimal="1"] .m-url .path { width: 0; opacity: 0; margin-left: -3px; }
+  .m-url .zoom { width: 13px; height: 8px; border-radius: 3px; background: var(--bar2); display: none; flex: none; }
+  [data-zoom="1"] .m-url .zoom { display: block; }
+  .m-url .prog { position: absolute; left: 0; bottom: 0; height: 2px; width: 58%; background: var(--hl); border-radius: 0 2px 2px 0; display: none; }
+  .hero [data-progress="1"] .m-url .prog { display: block; animation: prog 2.6s ease-in-out infinite; }
+  @keyframes prog { 0% { width: 4%; opacity: 1; } 70% { width: 86%; opacity: 1; } 100% { width: 100%; opacity: 0; } }
+
+  .m-page { position: absolute; background: var(--pg); box-shadow: var(--pg-sh); overflow: hidden; z-index: 1;
+    transition: left .35s cubic-bezier(.3,.7,.2,1), right .35s cubic-bezier(.3,.7,.2,1), top .3s, bottom .3s, border-radius .25s; }
+  .pg-top { height: 22px; background: var(--pg2); opacity: .7; }
+  .pg-body { display: flex; gap: 18px; padding: 20px 24px; }
+  .pg-col { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+  .pg-col s { height: 6px; border-radius: 3px; background: var(--pg2); }
+  .pg-col s:first-child { height: 13px; width: 48%; margin-bottom: 6px; }
+  .pg-card { width: 150px; height: 96px; border-radius: 8px; background: var(--pg2); flex: none; }
+
+  .m-side { position: absolute; left: 0; overflow: hidden; z-index: 2;
+    transition: transform .35s cubic-bezier(.3,.7,.2,1), width .3s cubic-bezier(.3,.7,.2,1), top .3s, bottom .3s, border-radius .2s, box-shadow .2s, background .2s; }
+  .m-side.float { background: var(--sb); box-shadow: 0 0 0 1px var(--m-edge), 0 6px 24px rgba(10,10,30,.3); z-index: 4; }
+  .m-side-in { width: 131px; height: 100%; display: flex; flex-direction: column; padding: 0 4px 3px; }
+  .m-row1 { height: 19px; display: flex; align-items: center; gap: 4px; padding: 0 3px; flex: none; }
+  .m-row1 .wc { margin: 0; padding: 0 0 0 2px; }
+  [data-side=right] .m-row1 { flex-direction: row-reverse; }
+  [data-layout=sidebar-top] .m-row1, [data-layout=sidebar-top] .m-side .m-url { display: none; }
+  .m-ess { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 4px; flex: none; border-radius: 6px; }
+  .m-ess b { height: 21px; border-radius: 6px; background: var(--tile); display: grid; place-items: center; }
+  .m-ess b i { width: 9px; height: 9px; border-radius: 3px; background: var(--c, #5b8def); transition: filter .2s, opacity .2s; }
+  .m-tabs { position: relative; margin-top: 6px; display: flex; flex-direction: column; gap: 1px; flex: 1; min-height: 0; border-radius: 5px; }
+  .m-tabs b { height: 15px; border-radius: 4px; display: flex; align-items: center; gap: 4px; padding: 0 4px; flex: none; }
+  .m-tabs b i, .m-tabstrip b i { width: 7px; height: 7px; border-radius: 2px; background: var(--c, #5b8def); flex: none; transition: filter .2s, opacity .2s; }
+  .m-tabs b s, .m-tabstrip b s { height: 3.5px; border-radius: 2px; background: var(--bar2); width: var(--tw, 58%); }
+  .m-tabs b.on s, .m-tabstrip b.on s { background: var(--bar); }
+  .m-tabs b.ch { margin-left: 9px; }
+  .m-tabs b.new i { background: none; border: 1.5px solid var(--icon); border-radius: 50%; }
+  [data-dim-tabs="1"] .m-tabs b.un i, [data-dim-tabs="1"] .m-tabstrip b.un i, [data-dim-ess="1"] .m-ess b.un i { filter: grayscale(1); opacity: .38; }
+  .m-foot { height: 17px; display: flex; align-items: center; gap: 4px; padding: 0 3px; flex: none; }
+  .m-foot .av { width: 9px; height: 9px; border-radius: 50%; background: linear-gradient(135deg, #8b7cf6, #5eead4); }
+  .c1 { --c: #ef6b5a; } .c2 { --c: #f2b84b; } .c3 { --c: #45b384; } .c4 { --c: #5b8def; } .c5 { --c: #9b7bea; } .c6 { --c: #e56fa8; }
+
+  .m-power { position: absolute; left: 50%; top: 21%; width: 280px; padding: 6px; border-radius: 13px; background: var(--pw); z-index: 7; pointer-events: none;
+    box-shadow: 0 0 0 1px var(--m-edge), 0 18px 50px rgba(10,10,30,.38); opacity: 0; transform: translate(-50%, -8px) scale(.97); transition: opacity .2s, transform .25s cubic-bezier(.3,.7,.2,1); }
+  [data-power="1"] .m-power { opacity: 1; transform: translate(-50%, 0); }
+  .pw-field { height: 24px; border-radius: 8px; background: var(--field); display: flex; align-items: center; gap: 6px; padding: 0 8px; }
+  .pw-field s { width: 70px; height: 4px; border-radius: 2px; background: var(--bar2); }
+  .pw-list { display: grid; gap: 2px; margin-top: 5px; max-height: 80px; overflow: hidden; transition: max-height .25s, opacity .2s, margin .2s; }
+  [data-powerbar=compact] .pw-list { max-height: 0; opacity: 0; margin-top: 0; }
+  .pw-list b { height: 17px; border-radius: 6px; display: flex; align-items: center; gap: 6px; padding: 0 8px; }
+  .pw-list b:first-child { background: var(--field); }
+  .pw-list b i { width: 8px; height: 8px; border-radius: 3px; background: var(--c); }
+  .pw-list b s { height: 3.5px; border-radius: 2px; background: var(--bar2); width: var(--tw, 50%); }
+
+  .m-ring { position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 3px var(--hl); opacity: 0; transition: opacity .15s; z-index: 8; pointer-events: none; }
+  [data-hl~=corners] .m-ring { opacity: 1; }
+  .m-side::after, .m-page::after, .m-url::after, .m-tabs::after, .m-ess::after, .m-tabstrip::after, .m-head::after {
+    content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 2.5px var(--hl); background: color-mix(in srgb, var(--hl) 13%, transparent);
+    opacity: 0; transition: opacity .15s; pointer-events: none; z-index: 5; }
+  .m-tabs::after, .m-ess::after { inset: -2px; }
+  [data-hl~=side] .m-side::after, [data-hl~=page] .m-page::after, [data-hl~=address] .m-url::after, [data-hl~=tabs] .m-tabs::after,
+  [data-hl~=tabs] .m-tabstrip::after, [data-hl~=ess] .m-ess::after, [data-hl~=head] .m-head::after { opacity: 1; }
+  /* A miniature under some 240 px is drawn in blocks: nothing finer would be seen. */
+  .mini.lo { --sb: #d7d3e5; --tile: rgba(255,255,255,.62); }
+  .mini.lo[data-theme=dark] { --sb: #2c2b35; --tile: rgba(255,255,255,.1); }
+  .lo .m-win, .lo .m-page { box-shadow: 0 0 0 calc(1px / var(--s)) var(--m-edge); }
+  .lo .ib, .lo .wc, .lo .m-foot, .lo .pg-top, .lo .pg-card, .lo .m-tabs b > *, .lo .m-tabstrip b > *, .lo .m-url > *, .lo .m-tabs b.ch, .lo .m-tabs b.new,
+  .lo .m-row1, .lo .m-title s, .lo .m-ess b:nth-child(4), .lo .pg-col s:nth-child(n+5), .lo .pw-list b > *, .lo .pw-field > * { display: none !important; }
+  .lo .m-side-in { padding: 12px 10px; }
+  .lo .m-url { height: 26px; border-radius: 9px; }
+  .lo .m-side .m-url, .lo .m-toolbar .m-url { background: var(--mcard); }
+  .lo .m-ess { grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+  .lo .m-ess b { height: 30px; border-radius: 9px; }
+  .lo .m-ess b i { width: 13px; height: 13px; border-radius: 4px; }
+  .lo .m-tabs { gap: 8px; margin-top: 14px; }
+  .lo .m-tabs b, .lo .m-tabstrip b { height: 24px; border-radius: 8px; background: var(--tile); }
+  .lo .m-tabs b.on, .lo .m-tabstrip b.on { background: var(--mcard); }
+  .lo .m-toolbar, .lo .m-tabstrip { padding: 0 12px; gap: 8px; }
+  .lo .m-tabstrip b { flex-basis: 110px; }
+  .lo .pg-body { padding: 36px 42px; }
+  .lo .pg-col { gap: 16px; }
+  .lo .pg-col s { height: 12px; border-radius: 6px; }
+  .lo .pg-col s:first-child { height: 22px; margin-bottom: 8px; }
+  .lo .m-power { width: 360px; padding: 12px; border-radius: 24px; top: 15%; box-shadow: 0 0 0 calc(1px / var(--s)) var(--m-edge), 0 18px 50px rgba(10,10,30,.3); }
+  .lo .pw-field { height: 38px; border-radius: 13px; background: var(--mcard); }
+  .lo .pw-list { max-height: 200px; gap: 8px; margin-top: 10px; }
+  .lo .pw-list b { height: 26px; border-radius: 9px; background: var(--field); }
+  .lo[data-powerbar=compact] .m-power { padding: 6px; border-radius: 17px; }
+  .lo[data-powerbar=compact] .pw-field { height: 30px; border-radius: 11px; }
+  .lo .m-cursor { width: 56px; height: 56px; }
+  .m-cursor { position: absolute; left: 0; top: 0; width: 17px; height: 17px; z-index: 9; opacity: 0; pointer-events: none; transition: transform .5s cubic-bezier(.4,0,.2,1), opacity .2s; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="switch">
+    <div class="seg" data-k="variant">
+      <button data-v="A">A · Cards</button><button data-v="B">B · Live window</button><button data-v="C">C · Inspector</button>
+    </div>
+    <span class="sp"></span>
+    <button class="ghost" id="theme">Dark browser</button>
+    <button class="ghost" id="reset">Reset</button>
+  </div>
+  <p class="cap" id="cap"></p>
+
+  <section class="variant" id="vA">
+    <h2 class="sec">Layout</h2>
+    <div class="card">
+      <div class="cards" data-k="layout"></div>
+      <div id="list"></div>
+    </div>
+  </section>
+
+  <section class="variant" id="vB" hidden>
+    <h2 class="sec">Layout</h2>
+    <div class="card">
+      <div class="stage hero"><div class="mini"></div><div class="hint"></div></div>
+      <div class="cards" data-k="layout"></div>
+      <div class="cols dense"><div class="col" data-groups="sidebar tabs frameless"></div><div class="col" data-groups="address window"></div></div>
+    </div>
+  </section>
+
+  <section class="variant" id="vC" hidden>
+    <h2 class="sec">Layout</h2>
+    <div class="card">
+      <div class="stage hero"><div class="mini"></div><div class="hint"></div></div>
+      <div class="itabs" data-k="part"></div>
+      <div class="insp">
+        <div data-part="layout"><div class="cards" data-k="layout"></div></div>
+        <div data-groups="sidebar tabs address frameless window"></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<template id="t-mini"><div class="m-win">
+  <div class="m-title"><s></s><span class="wc" data-at="title"><i></i><i></i><i></i></span></div>
+  <div class="m-head">
+    <div class="m-toolbar"><i class="ib"></i><i class="ib"></i><i class="ib"></i><i class="ib"></i>
+      <div class="m-url"><span class="u"><s class="dom"></s><s class="path"></s></span><em class="zoom"></em><u class="prog"></u></div>
+      <i class="ib"></i><i class="ib"></i><i class="ib"></i><span class="wc" data-at="toolbar"><i></i><i></i><i></i></span></div>
+    <div class="m-tabstrip"><b class="on"><i class="c1"></i><s></s></b><b class="un"><i class="c3"></i><s style="--tw:70%"></s></b><b><i class="c5"></i><s></s></b><b class="un"><i class="c2"></i><s style="--tw:44%"></s></b>
+      <i class="ib"></i><span class="wc" data-at="tabstrip"><i></i><i></i><i></i></span></div>
+  </div>
+  <div class="m-page"><div class="pg-top"></div><div class="pg-body"><div class="pg-col"><s></s><s></s><s style="width:92%"></s><s style="width:70%"></s><s style="width:84%"></s></div><div class="pg-card"></div></div></div>
+  <div class="m-side"><div class="m-side-in">
+    <div class="m-row1"><span class="wc" data-at="side"><i></i><i></i><i></i></span><i class="ib"></i><i class="ib"></i><span class="sp"></span><i class="ib"></i><i class="ib"></i><i class="ib"></i></div>
+    <div class="m-url"><span class="u"><s class="dom"></s><s class="path"></s></span><em class="zoom"></em><u class="prog"></u></div>
+    <div class="m-ess"><b class="on"><i class="c1"></i></b><b><i class="c4"></i></b><b class="un"><i class="c3"></i></b><b class="un"><i class="c6"></i></b></div>
+    <div class="m-tabs">
+      <b class="un"><i class="c2"></i><s style="--tw:66%"></s></b><b class="on"><i class="c1"></i><s></s></b><b class="ch"><i class="c5"></i><s style="--tw:72%"></s></b>
+      <b class="ch un"><i class="c3"></i><s style="--tw:50%"></s></b><b><i class="c4"></i><s style="--tw:64%"></s></b><b class="un"><i class="c6"></i><s style="--tw:42%"></s></b>
+      <b class="new"><i></i><s style="--tw:30%"></s></b>
+    </div>
+    <div class="m-foot"><i class="ib"></i><i class="ib"></i><i class="ib"></i><span class="sp"></span><i class="av"></i></div>
+  </div></div>
+  <div class="m-power"><div class="pw-field"><i class="ib"></i><s></s></div>
+    <div class="pw-list"><b><i class="c1"></i><s></s></b><b><i class="c4"></i><s style="--tw:62%"></s></b><b><i class="c3"></i><s style="--tw:40%"></s></b><b><i class="c5"></i><s style="--tw:56%"></s></b></div></div>
+  <div class="m-ring"></div>
+  <svg class="m-cursor" viewBox="0 0 16 16"><path d="M2 1l11 6.2-4.9 1.2L6 13z" fill="#111" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/></svg>
+</div></template>
+
+<script>
+const $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => [...r.querySelectorAll(q)];
+const DEFAULTS = { variant: 'A', part: 'layout', layout: 'sidebar', side: 'left', frameless: false, pinSide: false, pinTop: false, expandHover: true,
+  collapseKey: true, scrollBtns: true, dimTabs: true, dimEss: true, powerbar: 'sites', centered: true, minimal: true, progress: true, zoomInd: false,
+  radius: 20, rounded: false, titlebar: false, theme: 'light' };
+const st = { ...DEFAULTS, ...(window.__init || {}) };
+const vertical = s => s.layout === 'sidebar' || s.layout === 'sidebar-top';
+const P = { vertical, horizontal: s => !vertical(s), frameless: s => s.frameless, notCompact: s => s.layout !== 'compact' };
+
+const CAPS = {
+  A: 'Rows as in the rest of Settings. A choice that is a picture gets cards with previews, like the layout; what a picture can\'t tell stays a switch.',
+  B: 'One live window on top shows every setting at once; the controls under it stay plain. Hover a row to see its part light up, or what it does.',
+  C: 'The preview is the control: click a part of the window and only that part\'s settings are shown. Flip the sidebar and drag the corner in place.',
+};
+const LAYOUTS = [['sidebar', 'Sidebar'], ['sidebar-top', 'Sidebar + top bar'], ['classic', 'Classic'], ['dynamic', 'Dynamic'], ['compact', 'Compact']];
+
+/* ---------- rows ---------- */
+const attr = (n, v) => v ? `${n}="${v}"` : '';
+const row = (inner, o = {}) => `<div class="row" ${attr('data-hl', o.hl)} ${attr('data-demo', o.demo)} ${attr('data-if', o.if)} ${attr('data-en', o.en)}>${inner}</div>`;
+const lab = (l, d) => `<div class="lb"><div class="l">${l}</div>${d ? `<div class="d">${d}</div>` : ''}</div>`;
+const T = (k, l, d, o) => row(lab(l, d) + `<button class="sw" role="switch" data-k="${k}" aria-label="${l}"></button>`, o);
+const S = (k, l, d, opts, o) => row(lab(l, d) + `<div class="seg" data-k="${k}">${opts.map(([v, n]) => `<button data-v="${v}">${n}</button>`).join('')}</div>`, o);
+const C = (l, d, chips, o) => row(lab(l, d) + `<div class="chips">${chips.map(([k, n, c]) => `<button class="chip" data-k="${k}" ${attr('data-if', c)}>${n}</button>`).join('')}</div>`, o);
+const R = (k, l, d, o) => row(lab(l, d) + `<div class="rng"><input type="range" min="0" max="40" data-k="${k}" aria-label="${l}"><output data-out="${k}"></output></div>`, o);
+
+const ROWS = {
+  side: S('side', 'Position', 'Which side of the window the sidebar is on', [['left', 'Left'], ['right', 'Right']], { hl: 'side' }),
+  expand: T('expandHover', 'Expand on hover', 'A collapsed sidebar opens while the pointer is over it', { demo: 'expand' }),
+  key: T('collapseKey', 'Toggle with Ctrl+S', 'Collapse and expand the sidebar from the keyboard', { hl: 'side' }),
+  dim: C('Dim unloaded', 'Show the icon of a tab that isn\'t loaded faded and grey', [['dimTabs', 'Tabs'], ['dimEss', 'Essentials', 'vertical']], { hl: 'tabs ess' }),
+  power: S('powerbar', 'New tab field', 'What opens in the middle of the window for a new tab', [['sites', 'With sites'], ['compact', 'Compact']], { demo: 'power' }),
+  scroll: T('scrollBtns', 'Scroll buttons on overflow', 'Show the tab strip\'s scroll buttons when the tabs don\'t fit', { hl: 'tabs', if: 'horizontal' }),
+  frameless: T('frameless', 'Frameless mode', 'Hide the browser\'s UI until the pointer is at a window edge', { demo: 'frameless' }),
+  pins: C('Keep visible', 'What stays in place in frameless mode', [['pinSide', 'Sidebar', 'vertical'], ['pinTop', 'Top bar']], { demo: 'frameless', en: 'frameless' }),
+  centered: T('centered', 'Centered text', 'Put the address in the middle of its field', { hl: 'address', if: 'notCompact' }),
+  minimal: T('minimal', 'Minimal URL', 'Show the site alone until the field is focused', { hl: 'address' }),
+  progress: T('progress', 'Loading progress', 'Draw a line in the field while the page loads', { hl: 'address' }),
+  zoom: T('zoomInd', 'Zoom indicator', 'Show the zoom in the field when it isn\'t 100%', { hl: 'address' }),
+  radius: R('radius', 'Corner radius', 'How round your desktop makes the window\'s corners; the cards inside follow', { hl: 'corners' }),
+  rounded: T('rounded', 'Rounded page frame', 'A margin and round corners for the page under a top bar', { hl: 'page' }),
+  titlebar: T('titlebar', 'System title bar', 'Let the desktop draw the title bar and borders', { hl: 'corners' }),
+};
+const GROUPS = {
+  sidebar: { title: 'Sidebar', if: 'vertical', rows: ['side', 'expand', 'key'] },
+  tabs: { title: 'Tabs', rows: ['dim', 'scroll', 'power'] },
+  frameless: { title: 'Frameless', rows: ['frameless', 'pins'] },
+  address: { title: 'Address bar', rows: ['centered', 'minimal', 'progress', 'zoom'] },
+  window: { title: 'Window', rows: ['radius', 'rounded', 'titlebar'] },
+};
+const grp = (id, part) => { const g = GROUPS[id]; return `<div class="grp" data-g="${g.title}" ${attr('data-if', g.if)} ${part ? `data-part="${id}"` : ''}><h3>${g.title}</h3><div class="rows">${g.rows.map(r => ROWS[r]).join('')}</div></div>`; };
+
+$$('.cards').forEach(c => c.innerHTML = LAYOUTS.map(([v, n]) =>
+  `<button class="lcard" data-v="${v}"><div class="mini" data-o='{"layout":"${v}","frameless":false,"titlebar":false}'></div><span>${n}</span></button>`).join(''));
+$$('#vB [data-groups]').forEach(c => c.innerHTML = c.dataset.groups.split(' ').map(g => grp(g)).join(''));
+$$('#vC [data-groups]').forEach(c => c.innerHTML = c.dataset.groups.split(' ').map(g => grp(g, true)).join(''));
+$('.itabs').innerHTML = [['layout', 'Layout'], ['sidebar', 'Sidebar', 'vertical'], ['tabs', 'Tabs'], ['address', 'Address bar'], ['frameless', 'Frameless'], ['window', 'Window']]
+  .map(([v, n, c]) => `<button data-v="${v}" ${attr('data-if', c)}>${n}</button>`).join('');
+
+const thumb = o => o.url ? `<div class="t-url pal" data-al="${o.url}"><div class="pill">github.com</div><s></s><s style="width:70%"></s><s style="width:84%"></s></div>`
+  : `<div class="mini" data-o='${JSON.stringify(o)}'></div>`;
+const PIC = (k, l, d, opts, o) => row(lab(l, d) + `<div class="pics" data-k="${k}">${opts.map(([v, n, ov, dm]) =>
+  `<button class="tile" data-v="${v}" ${attr('data-demo', dm)}>${thumb(ov)}<span>${n}</span></button>`).join('')}</div>`, o);
+const list = (title, rows, cond) => `<div class="grp" data-g="${title}" ${attr('data-if', cond)}><h3>${title}</h3><div class="rows">${rows.join('')}</div></div>`;
+$('#list').innerHTML = [
+  list('Sidebar', [
+    PIC('side', 'Position', 'Which side of the window the sidebar is on', [['left', 'Left', { side: 'left', frameless: false }], ['right', 'Right', { side: 'right', frameless: false }]]),
+    ROWS.expand, ROWS.key], 'vertical'),
+  list('Browser UI', [
+    PIC('frameless', 'Visibility', 'Frameless mode hides the browser\'s UI until the pointer is at a window edge',
+      [[false, 'Always visible', { frameless: false }], [true, 'Frameless', { frameless: true, pinSide: false, pinTop: false, peek: 'auto' }, 'frameless']]),
+    ROWS.pins]),
+  list('Address bar', [
+    PIC('centered', 'Text', 'Where the address stands in its field', [[true, 'Centered', { url: 'center' }], [false, 'At the start', { url: 'start' }]], { if: 'notCompact' }),
+    ROWS.minimal, ROWS.progress, ROWS.zoom]),
+  list('Tabs', [
+    PIC('powerbar', 'New tab field', 'What opens in the middle of the window for a new tab',
+      [['sites', 'With sites', { powerbar: 'sites', power: true, frameless: false }], ['compact', 'Compact', { powerbar: 'compact', power: true, frameless: false }]]),
+    ROWS.dim, ROWS.scroll]),
+  list('Window', [
+    row(lab('Corner radius', 'How round your desktop makes the window\'s corners. The picture is at real size: match it to a corner of this window') +
+      `<div class="crop"><div class="mini" data-o='{"frameless":false,"titlebar":false}'></div></div><div class="rng"><input type="range" min="0" max="40" data-k="radius" aria-label="Corner radius"><output data-out="radius"></output></div>`),
+    ROWS.rounded, ROWS.titlebar]),
+].join('');
+
+/* ---------- the miniature ---------- */
+const tpl = $('#t-mini');
+$$('.mini').forEach(m => {
+  m.append(tpl.content.cloneNode(true));
+  m._o = m.dataset.o ? JSON.parse(m.dataset.o) : {};
+  m._e = { win: $('.m-win', m), title: $('.m-title', m), head: $('.m-head', m), page: $('.m-page', m), side: $('.m-side', m), cursor: $('.m-cursor', m) };
+  new ResizeObserver(() => { paint(m); requestAnimationFrame(() => m.classList.add('ready')); }).observe(m);
+});
+const cHero = $('#vC .hero .mini');
+cHero.insertAdjacentHTML('beforeend', '<button class="flip" title="Move the sidebar to the other side">⇄</button><div class="rh" title="Drag: corner radius"></div>');
+
+function paint(m) {
+  const s = { ...st, ...m._o, ...(m._d || {}) }, e = m._e, k = m.clientWidth / 700;
+  if (!k) return;
+  const v = vertical(s), floating = v && s.frameless && !s.pinSide;
+  const wcAt = s.titlebar ? 'title' : s.layout === 'classic' ? 'tabstrip' : s.layout === 'sidebar' && s.side === 'right' && !floating ? 'side' : 'toolbar';
+  const lo = k < .34; m.classList.toggle('lo', lo);
+  const half = s.peek === 'auto' ? .45 : 0;
+  if (half) { s.peekSide = v; s.peekTop = !v; s.cursor = v ? 'edge' : 'top'; }
+  const hh = (lo ? { sidebar: 22, 'sidebar-top': 42, classic: 78, dynamic: 78, compact: 42 } : { sidebar: 14, 'sidebar-top': 23, classic: 41, dynamic: 41, compact: 23 })[s.layout];
+  const headDocked = s.layout === 'sidebar' ? s.frameless && s.pinTop && wcAt === 'toolbar' : !s.frameless || s.pinTop;
+  const headShown = headDocked || (s.peekTop && (s.layout !== 'sidebar' || wcAt === 'toolbar'));
+  const full = v ? 131 : 0, w = s.rail && !s.peekSide ? 26 : full, sw = floating ? 0 : s.rail ? 26 : full;
+  let g = lo ? 9 : 4;
+  if (s.layout === 'sidebar') { if (floating) g = 0; }
+  else if (v) { if (s.frameless && !s.rounded) g = 0; }
+  else if (!s.rounded) g = 0;
+  const tb = s.titlebar ? (lo ? 24 : 15) : 0, hd = headDocked ? hh : 0, gt = hd && s.layout !== 'sidebar' ? 0 : g, R = lo ? 26 : s.radius / 2;
+  const right = s.side === 'right', over = floating || (s.rail && s.peekSide), inset = floating ? g || (lo ? 9 : 4) : 0;
+  const shown = !floating || s.peekSide;
+  const sx = right ? 700 - w - inset + (shown ? w * half : 150) : inset - (shown ? w * half : 150);
+
+  m.style.setProperty('--s', k);
+  for (const [a, val] of Object.entries({ layout: s.layout, side: s.side, theme: s.theme, wc: wcAt, centered: +s.centered, minimal: +s.minimal, progress: +s.progress,
+    zoom: +s.zoomInd, dimTabs: +s.dimTabs, dimEss: +s.dimEss, power: +!!s.power, powerbar: s.powerbar, hl: m._hl || m._sel || '' })) m.dataset[a] = val;
+  e.win.style.borderRadius = R + 'px';
+  e.title.style.height = tb + 'px';
+  Object.assign(e.head.style, { top: tb + 'px', height: hh + 'px', transform: `translateY(${headShown ? (headDocked ? 0 : -hh * half) : -(hh + tb + 4)}px)` });
+  e.head.classList.toggle('float', headShown && !headDocked);
+  Object.assign(e.page.style, { top: tb + hd + gt + 'px', bottom: g + 'px', left: (right ? g : Math.max(sw, g)) + 'px', right: (right ? Math.max(sw, g) : g) + 'px',
+    borderRadius: (g ? Math.max(5, R - g) : 0) + 'px' });
+  Object.assign(e.side.style, { width: w + 'px', top: tb + (v && s.layout !== 'sidebar' ? (headShown ? hh : 0) : 0) + inset + 'px', bottom: inset + 'px',
+    transform: `translateX(${sx}px)`, borderRadius: (over ? Math.max(4, R - inset) : 0) + 'px' });
+  e.side.classList.toggle('float', over);
+  const cur = s.cursor === 'edge' ? [right ? 640 : 14, 210] : s.cursor === 'top' ? [330, 8] : s.cursor;
+  e.cursor.style.opacity = cur ? 1 : 0;
+  if (cur) e.cursor.style.transform = `translate(${cur[0]}px, ${cur[1]}px)`;
+  if (m === cHero) {
+    const f = $('.flip', m), h = $('.rh', m), off = (R + 9) * .72;
+    f.hidden = !v || floating; f.style.left = (right ? 700 - sw : sw) * k + 'px';
+    h.style.left = (700 - off) * k + 'px'; h.style.top = (tb + off) * k + 'px';
+  }
+  const stage = m.closest('.stage'); if (stage) stage.dataset.theme = s.theme;
+}
+
+/* A setting shown as it behaves: the pointer goes to the edge and the chrome comes. */
+function demo(m, name) {
+  stopDemo(m); m._demo = name;
+  const s = { ...st, ...m._o }, edge = s.side === 'right' ? 688 : 5, base = name === 'frameless' ? { frameless: true } : { rail: true };
+  if (name === 'power') { m._d = { power: true }; return paint(m); }
+  const steps = name === 'expand'
+    ? [[0, {}, [340, 240]], [700, {}, [edge, 170]], [1050, { peekSide: s.expandHover }, [edge, 170]], [2600, {}, [340, 240]]]
+    : [[0, {}, [360, 250]], [650, {}, [edge, 190]], [950, { peekSide: true }, [edge, 190]], [2300, {}, [360, 70]], [2900, {}, [360, 3]], [3150, { peekTop: true }, [360, 3]], [4300, {}, [360, 250]]];
+  m._t = steps.map(([t, d, cursor]) => setTimeout(() => { m._d = { ...base, ...d, cursor }; paint(m); }, t));
+  m._t.push(setTimeout(() => demo(m, name), steps.at(-1)[0] + 1100));
+}
+function stopDemo(m) { (m._t || []).forEach(clearTimeout); m._t = null; m._demo = null; m._d = null; }
+
+/* ---------- state ---------- */
+function set(k, v) {
+  st[k] = v;
+  if (k === 'layout' && !vertical(st) && st.part === 'sidebar') st.part = 'tabs';
+  render();
+}
+function render() {
+  $$('.sw[data-k]').forEach(b => b.setAttribute('aria-checked', !!st[b.dataset.k]));
+  $$('.chip[data-k]').forEach(b => b.setAttribute('aria-pressed', !!st[b.dataset.k]));
+  $$('[data-k] [data-v]').forEach(b => b.setAttribute('aria-pressed', String(st[b.closest('[data-k]').dataset.k]) === b.dataset.v));
+  $$('input[data-k]').forEach(i => i.value = st[i.dataset.k]);
+  $$('[data-out]').forEach(o => o.textContent = st[o.dataset.out] + ' px');
+  $$('[data-if]').forEach(e => e.hidden = !P[e.dataset.if](st));
+  $$('[data-en]').forEach(e => e.toggleAttribute('data-off', !P[e.dataset.en](st)));
+  $$('.variant').forEach(v => v.hidden = v.id !== 'v' + st.variant);
+  $$('[data-part]').forEach(e => e.hidden = e.hidden || e.dataset.part !== st.part);
+  $('#cap').textContent = CAPS[st.variant];
+  $('#theme').textContent = st.theme === 'dark' ? 'Light browser' : 'Dark browser';
+  $$('.pal, .crop').forEach(e => e.dataset.theme = st.theme);
+  cHero._sel = { sidebar: 'side', tabs: 'tabs ess', address: 'address', window: 'corners' }[st.part] || '';
+  $$('.mini').forEach(paint);
+  $$('.hint').forEach(h => { if (!h._busy) h.textContent = h.closest('#vC') ? 'Click a part of the window to change it' : 'Live preview · hover a setting to see what it changes'; });
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.id === 'reset') { Object.assign(st, DEFAULTS, { variant: st.variant, theme: st.theme }); return render(); }
+  if (b.id === 'theme') return set('theme', st.theme === 'dark' ? 'light' : 'dark');
+  if (b.classList.contains('flip')) return set('side', st.side === 'left' ? 'right' : 'left');
+  if (b.matches('.sw, .chip')) return set(b.dataset.k, !st[b.dataset.k]);
+  if (b.dataset.v !== undefined) { const v = b.dataset.v; set(b.closest('[data-k]').dataset.k, v === 'true' ? true : v === 'false' ? false : v); }
+});
+document.addEventListener('input', e => { if (e.target.dataset.k) set(e.target.dataset.k, +e.target.value); });
+
+/* ---------- hover: what a row changes ---------- */
+const target = el => $('.hero .mini', el.closest('.variant'));
+const say = (el, text) => { const h = $('.hint', el.closest('.variant')); if (!h) return; h._busy = !!text; if (text) h.textContent = text; else render(); };
+$$('.row').forEach(r => {
+  r.addEventListener('mouseenter', () => {
+    const m = target(r); if (!m) return;
+    m._hl = r.dataset.hl || null;
+    if (r.dataset.demo) demo(m, r.dataset.demo); else paint(m);
+    say(r, r.closest('.grp').dataset.g + ' · ' + $('.l', r).textContent + ($('.d', r) ? ': ' + $('.d', r).textContent.replace(/^./, c => c.toLowerCase()) : ''));
+  });
+  r.addEventListener('mouseleave', () => { const m = target(r); if (!m) return; m._hl = null; stopDemo(m); say(r, ''); });
+});
+$$('.variant').forEach(v => { const hero = $('.hero .mini', v); if (!hero) return;
+  $$('.lcard', v).forEach(c => {       // hover a layout to try it on the big window
+    c.addEventListener('mouseenter', () => { hero._o = { layout: c.dataset.v }; paint(hero); });
+    c.addEventListener('mouseleave', () => { hero._o = {}; paint(hero); });
+  });
+  hero.addEventListener('mousemove', e => {  // frameless mode can be tried in the preview itself
+    const s = { ...st, ...hero._o }; if (!s.frameless || hero._demo) return;
+    const r = hero.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height, d = s.side === 'right' ? 1 - fx : fx;
+    hero._peek = d < .05 || (hero._peek && d < .2);
+    hero._d = { peekSide: hero._peek, peekTop: fy < .1 }; paint(hero);
+  });
+  hero.addEventListener('mouseleave', () => { if (hero._demo) return; hero._peek = false; hero._d = null; paint(hero); });
+});
+$$('.tile[data-demo]').forEach(t => { const m = $('.mini', t);
+  t.addEventListener('mouseenter', () => { m._keep = m._o; m._o = { frameless: true, pinSide: false, pinTop: false }; demo(m, t.dataset.demo); });
+  t.addEventListener('mouseleave', () => { stopDemo(m); m._o = m._keep; paint(m); });
+});
+
+/* ---------- C: the window's parts are the way in ---------- */
+const PARTS = [['.m-url', 'address', 'Address bar'], ['.m-ess, .m-tabs, .m-tabstrip', 'tabs', 'Tabs'], ['.m-side', 'sidebar', 'Sidebar'], ['.m-head', 'layout', 'Toolbar'], ['.m-page, .m-win', 'window', 'Window']];
+const partAt = el => PARTS.find(([q]) => el.closest && el.closest(q));
+cHero.addEventListener('mouseover', e => { const p = partAt(e.target); if (!p || e.target.closest('.flip, .rh')) return;
+  cHero._hl = { address: 'address', tabs: 'tabs ess', sidebar: 'side', layout: 'head', window: 'corners' }[p[1]]; paint(cHero); say(cHero, p[2] + ' · click to change'); });
+cHero.addEventListener('mouseleave', () => { cHero._hl = null; say(cHero, ''); });
+cHero.addEventListener('click', e => { const p = partAt(e.target); if (p && !e.target.closest('.flip, .rh')) set('part', p[1]); });
+$('.rh').addEventListener('pointerdown', e => {
+  const h = e.currentTarget, x0 = e.clientX, y0 = e.clientY, r0 = st.radius, k = cHero.clientWidth / 700;
+  h.setPointerCapture(e.pointerId); st.part = 'window';
+  const move = ev => set('radius', Math.max(0, Math.min(40, Math.round(r0 + ((x0 - ev.clientX) + (ev.clientY - y0)) / k / .72))));
+  h.addEventListener('pointermove', move);
+  h.addEventListener('pointerup', () => h.removeEventListener('pointermove', move), { once: true });
+});
+
+if (!window.__init?.theme) {             // the browser in the picture follows the viewer's theme
+  const c = getComputedStyle(document.body).color.match(/[\d.]+/g) || [0, 0, 0];
+  if ((+c[0] + +c[1] + +c[2]) / 3 > 140) st.theme = 'dark';
+}
+render();
+if (window.__init?.demo) { const r = $(`#v${st.variant} .row[data-demo=${window.__init.demo}]`); r && r.dispatchEvent(new Event('mouseenter')); }
+if (window.__init?.hover) { const r = $$(`#v${st.variant} .row`).find(r => $('.l', r).textContent === window.__init.hover); r && r.dispatchEvent(new Event('mouseenter')); }
+</script>
+</body>
+</html>

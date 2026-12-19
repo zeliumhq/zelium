@@ -1,0 +1,44 @@
+/* Copyright 2026 The zelium Authors
+ * You can use, redistribute, and/or modify this source code under
+ * the terms of the GPL-3.0 license that can be found in the LICENSE file. */
+
+/* #css_wrapper_metadata_start
+ * #type=style-lit
+ * #import=./toolbar.css.js
+ * #scheme=relative
+ * #include=toolbar
+ * #css_wrapper_metadata_end */
+
+/* The bar is a page header with a bottom border: the title, the
+ * search field at the far end and a ghost button in the destructive color
+ * that clears the list. While a search hides the button it keeps its room,
+ * so the search field does not move under the pointer. */
+:host-context([zelium-ui]) {
+  border-bottom: 1px solid var(--zl-border);
+  min-height: 51px;
+}
+
+:host-context([zelium-ui]) #toolbar {
+  --cr-toolbar-center-basis: 0;
+  --cr-toolbar-center-justify: flex-end;
+  --cr-toolbar-field-width: 280px;
+  --cr-toolbar-header-font-size: 14px;
+  --cr-toolbar-height: 51px;
+  --cr-toolbar-left-spacer-width: auto;
+  padding-inline: 4px;
+}
+
+:host-context([zelium-ui]) #clearAll {
+  --cr-button-background-color: transparent;
+  --cr-button-border: 1px solid transparent;
+  --cr-button-hover-background-color:
+      color-mix(in oklab, var(--zl-destructive) 10%, transparent);
+  --cr-button-shadow: none;
+  --cr-button-text-color: var(--zl-destructive);
+  margin-inline-start: -4px;
+}
+
+:host-context([zelium-ui]) #clearAll[hidden][keep-room] {
+  display: inline-flex !important;
+  visibility: hidden;
+}

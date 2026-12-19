@@ -1,0 +1,201 @@
+/* Copyright 2026 The zelium Authors
+ * You can use, redistribute, and/or modify this source code under
+ * the terms of the GPL-3.0 license that can be found in the LICENSE file. */
+
+/* #css_wrapper_metadata_start
+ * #type=style-lit
+ * #import=./history_item.css.js
+ * #include=history-item
+ * #css_wrapper_metadata_end */
+
+/* The rows make up one bordered card. A day starts with a muted band that
+ * names it and counts its visits, and every visit is a 38 px row: favicon,
+ * title, muted domain, the time at the far end. The checkbox and the menu
+ * button show on hover, the checkbox also while the row is selected and the
+ * menu button while its menu is open. */
+:host-context([zelium-ui]) {
+  --favicon-size: 16px;
+  --item-container-padding-start: var(--history-row-padding);
+  --title-domain-padding-start: 0;
+  --website-title-margin-start: 12px;
+}
+
+:host-context([zelium-ui]) #background-clip,
+:host-context([zelium-ui]) #time-gap-separator {
+  display: none;
+}
+
+:host-context([zelium-ui]) #main-container {
+  background: var(--zl-card);
+  border-inline: 1px solid var(--zl-card-border);
+  margin-inline: var(--history-column-gutter);
+}
+
+/* The first and last rows loaded close the card. Its rounded corners clip
+ * the band and the lit rows inside them. */
+:host-context([zelium-ui]):host([list-start]) #main-container {
+  border-start-end-radius: var(--zl-radius-lg);
+  border-start-start-radius: var(--zl-radius-lg);
+  corner-shape: var(--zl-corner-shape);
+  border-top: 1px solid var(--zl-card-border);
+  overflow: clip;
+}
+
+:host-context([zelium-ui]):host([list-end]) #main-container {
+  border-bottom: 1px solid var(--zl-card-border);
+  border-end-end-radius: var(--zl-radius-lg);
+  border-end-start-radius: var(--zl-radius-lg);
+  corner-shape: var(--zl-corner-shape);
+  margin-bottom: 40px;
+  overflow: clip;
+}
+
+:host-context([zelium-ui]) #date-accessed {
+  background: var(--zl-muted);
+  border-bottom: 1px solid var(--zl-border);
+  box-sizing: border-box;
+  font-size: 13px;
+  font-weight: 500;
+  gap: 8px;
+  height: 36px;
+  letter-spacing: 0;
+  line-height: 20px;
+  padding: 0 var(--history-row-padding);
+}
+
+:host-context([zelium-ui]):host([is-card-start]) #date-accessed {
+  display: flex;
+}
+
+:host-context([zelium-ui]) #date-accessed [role=rowheader] {
+  flex: 1;
+  min-width: 0;
+}
+
+:host-context([zelium-ui]) #date-accessed [role=heading] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:host-context([zelium-ui]) #day-date {
+  color: var(--zl-muted-foreground);
+  font-weight: 400;
+  margin-inline-start: 8px;
+}
+
+:host-context([zelium-ui]) #day-count {
+  color: var(--zl-faint);
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+}
+
+:host-context([zelium-ui]) #item-container,
+:host-context([zelium-ui]):host([is-card-start]) #item-container,
+:host-context([zelium-ui]):host([is-card-end]) #item-container {
+  align-items: center;
+  border-bottom: 1px solid var(--zl-row-border);
+  box-sizing: border-box;
+  gap: 12px;
+  padding-block: 0;
+  padding-inline: var(--history-row-padding);
+  transition: background-color 150ms;
+}
+
+:host-context([zelium-ui]):host([list-end]) #item-container {
+  border-bottom: none;
+}
+
+:host-context([zelium-ui]) #checkbox-cell,
+:host-context([zelium-ui]) #item-info-row,
+:host-context([zelium-ui]) #title-and-domain,
+:host-context([zelium-ui]) #timeAccessed,
+:host-context([zelium-ui]) #options {
+  height: calc(var(--item-height) - 1px);
+}
+
+/* A row is lit while the pointer is over it, while the keyboard focus is in
+ * it, and while its menu is open. A selected row keeps its tint and darkens
+ * under the pointer. */
+:host-context([zelium-ui]) #item-container:is(:hover, :focus-within),
+:host-context([zelium-ui]):host([menu-open]) #item-container {
+  background-color: var(--zl-hover);
+}
+
+:host-context([zelium-ui]):host([selected]) #item-container {
+  background-color: var(--zl-selection);
+}
+
+:host-context([zelium-ui]):host([selected]) #item-container:hover {
+  background-image: linear-gradient(var(--zl-hover), var(--zl-hover));
+}
+
+/* The empty box shows on a lit row, so its border is darker than an input's
+ * to stand out from the row's fill. */
+:host-context([zelium-ui]) #checkbox {
+  --cr-checkbox-unchecked-box-color:
+      color-mix(in oklab, var(--zl-foreground) 28%, transparent);
+  margin: 0;
+}
+
+:host-context([zelium-ui]) #checkbox-cell,
+:host-context([zelium-ui]) #options {
+  opacity: 0;
+  transition: opacity 100ms;
+}
+
+:host-context([zelium-ui]) #item-container:is(:hover, :focus-within)
+    :is(#checkbox-cell, #options),
+:host-context([zelium-ui]):host([selected]) #checkbox-cell,
+:host-context([zelium-ui]):host([menu-open]) #options {
+  opacity: 1;
+}
+
+:host-context([zelium-ui]) .website-icon {
+  border-radius: var(--zl-radius-sm);
+}
+
+/* A long title gives way before the domain, which keeps its width up to 40%
+ * of the row. */
+:host-context([zelium-ui]) #domain {
+  color: var(--zl-muted-foreground);
+  flex-shrink: 0;
+  font-size: 13px;
+  margin-inline-start: 12px;
+  max-width: 40%;
+}
+
+:host-context([zelium-ui]) #timeAccessed {
+  color: var(--zl-faint);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  justify-content: flex-end;
+  margin: 0;
+  min-width: 64px;
+  order: 1;
+  white-space: nowrap;
+}
+
+:host-context([zelium-ui]):host([is-search]) #timeAccessed {
+  min-width: 96px;
+}
+
+:host-context([zelium-ui]) #options {
+  order: 2;
+}
+
+:host-context([zelium-ui]) #icons {
+  padding: 0;
+}
+
+:host-context([zelium-ui]) #menuButton {
+  --cr-icon-button-fill-color: var(--zl-muted-foreground);
+  --cr-icon-button-icon-size: 16px;
+  --cr-icon-button-margin-end: 0;
+  --cr-icon-button-size: 28px;
+}
+
+:host-context([zelium-ui]) #bookmark-star {
+  --cr-icon-button-fill-color: var(--zl-muted-foreground);
+  --cr-icon-button-margin-start: 0;
+  --cr-icon-button-size: 28px;
+}

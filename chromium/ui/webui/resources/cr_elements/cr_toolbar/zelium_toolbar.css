@@ -1,0 +1,96 @@
+/* Copyright 2026 The zelium Authors
+ * You can use, redistribute, and/or modify this source code under
+ * the terms of the GPL-3.0 license that can be found in the LICENSE file. */
+
+/* #css_wrapper_metadata_start
+ * #type=style-lit
+ * #scheme=relative
+ * #css_wrapper_metadata_end */
+
+/* zelium's additions to cr-toolbar, which includes this sheet before its own
+ * rules. Pages with a sidebar give #leftContent the sidebar's background and
+ * border (--cr-toolbar-left-background, --cr-toolbar-left-border) and the rest
+ * of the bar a bottom border (--cr-toolbar-content-border), so the sidebar
+ * runs from the top of the window. */
+#leftContent {
+  align-items: center;
+  background: var(--cr-toolbar-left-background, transparent);
+  border-inline-end: var(--cr-toolbar-left-border, none);
+  box-sizing: border-box;
+  display: flex;
+}
+
+#leftSpacer {
+  gap: 8px;
+}
+
+#centeredContent,
+#rightContent {
+  align-items: center;
+  border-bottom: var(--cr-toolbar-content-border, none);
+  box-sizing: border-box;
+  display: flex;
+}
+
+#rightSpacer {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+
+/* Narrow, the bar is one strip, and its bottom border runs under the title
+ * too instead of under the search and the buttons only. */
+:host([narrow]) {
+  border-bottom: var(--cr-toolbar-content-border, none);
+}
+
+:host([narrow]) #centeredContent,
+:host([narrow]) #rightContent {
+  border-bottom: none;
+}
+
+/* [stacked] puts the title over a full-width search field, for a toolbar that
+ * stands at the top of a sidebar column (chrome://settings). */
+:host([stacked]:not([narrow])) {
+  --cr-toolbar-field-max-width: none;
+  --cr-toolbar-field-width: 100%;
+  background: var(--cr-toolbar-left-background, transparent);
+  border-inline-end: var(--cr-toolbar-left-border, none);
+  flex-direction: column;
+  height: auto;
+  padding: 12px 12px 4px;
+}
+
+:host([stacked]:not([narrow])) #leftContent {
+  background: none;
+  border: none;
+  flex: none;
+  height: 32px;
+}
+
+:host([stacked]:not([narrow])) #leftSpacer {
+  padding-inline: 10px;
+  width: auto;
+}
+
+:host([stacked]:not([narrow])) h1 {
+  font-size: 18px;
+}
+
+:host([stacked]:not([narrow])) #centeredContent {
+  border: none;
+  flex: none;
+  margin: 10px 0 6px;
+}
+
+/* The field's icon and text line up with the icons and the names of the
+ * sidebar's items under it (settings-menu, 10 DIP into an item and 26 DIP
+ * from its icon): its own padding put them 3 and 1 DIP further in. */
+:host([stacked]:not([narrow])) cr-toolbar-search-field {
+  --cr-toolbar-search-field-term-margin: 0 2px;
+  padding-inline-start: 5px;
+}
+
+:host([stacked]:not([narrow])) #rightContent {
+  display: none;
+}

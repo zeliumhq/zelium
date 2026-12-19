@@ -1,0 +1,393 @@
+diff --git a/chrome/BUILD.gn b/chrome/BUILD.gn
+index dc6aad1..734b5f5 100644
+--- a/chrome/BUILD.gn
++++ b/chrome/BUILD.gn
+@@ -114,6 +114,12 @@ if (!is_android && !is_mac) {
+       ":packed_resources",
+     ]
+     data_deps = [ ":chrome_initial" ]
++
++    # zelium: Startup boost's launcher, which hands a launch to a running
++    # Zelium without starting the browser binary (docs/startup-boost.md).
++    if (is_linux) {
++      data_deps += [ "//chrome/browser/background/zelium:zelium_launch" ]
++    }
+   }
+ 
+   if (is_win) {
+diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
+index 717a41e..2e5b156 100644
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -1127,6 +1127,7 @@ source_set("core") {
+     "//chrome/browser/back_forward_cache",
+     "//chrome/browser/background",
+     "//chrome/browser/background/glic",
++    "//chrome/browser/background/zelium:hooks",
+     "//chrome/browser/battery",
+     "//chrome/browser/bluetooth",
+     "//chrome/browser/browser_actuator/internals",
+@@ -3055,6 +3056,7 @@ source_set("browser") {
+       "//chrome/browser/apps/app_service/publishers",
+       "//chrome/browser/apps/intent_helper:intent_chip_display_prefs",
+       "//chrome/browser/apps/link_capturing",
++      "//chrome/browser/background/zelium",
+       "//chrome/browser/badging",
+       "//chrome/browser/badging:impl",
+       "//chrome/browser/contextual_cueing/internals",
+diff --git a/chrome/browser/chrome_browser_main.cc b/chrome/browser/chrome_browser_main.cc
+index 2460d5d..23d6558 100644
+--- a/chrome/browser/chrome_browser_main.cc
++++ b/chrome/browser/chrome_browser_main.cc
+@@ -32,6 +32,7 @@
+ #include "build/build_config.h"
+ #include "chrome/browser/active_use_util.h"
+ #include "chrome/browser/after_startup_task_utils.h"
++#include "chrome/browser/background/zelium/startup_boost_hooks.h"
+ #include "chrome/browser/browser_features.h"
+ #include "chrome/browser/browser_process.h"
+ #include "chrome/browser/browser_process_impl.h"
+@@ -1832,6 +1833,15 @@ int ChromeBrowserMainParts::PreMainMessageLoopRunImpl() {
+   // running.
+   browser_process_->PreMainMessageLoopRun();
+ 
++#if !BUILDFLAG(IS_ANDROID)
++  // zelium: --zelium-quit asks a running Zelium to quit. Having come this far,
++  // this process found none and ends without opening anything.
++  if (zelium::startup_boost::IsQuitCommandLine(
++          *base::CommandLine::ForCurrentProcess())) {
++    return content::RESULT_CODE_NORMAL_EXIT;
++  }
++#endif
++
+ #if BUILDFLAG(IS_WIN)
+   // If the command line specifies 'uninstall' then we need to work here
+   // unless we detect another chrome browser running.
+@@ -2113,7 +2123,12 @@ int ChromeBrowserMainParts::PreMainMessageLoopRunImpl() {
+   // them this early as the cryptohome hasn't yet been mounted (which happens
+   // only once we log in). And if we're launching a web app, we don't want to
+   // restore the last opened profiles.
+-  if (!base::CommandLine::ForCurrentProcess()->HasSwitch(switches::kAppId)) {
++  // zelium: nor does a background launch of Startup boost, which opens no
++  // window and loads only the startup profile. When the user launches Zelium
++  // in it, StartupBrowserCreator::ProcessCommandLineWithProfile() loads the
++  // last opened profiles and restores their windows.
++  if (!base::CommandLine::ForCurrentProcess()->HasSwitch(switches::kAppId) &&
++      !zelium::startup_boost::IsBackgroundLaunch()) {
+     last_opened_profiles =
+         g_browser_process->profile_manager()->GetLastOpenedProfiles();
+   }
+@@ -2133,6 +2148,9 @@ int ChromeBrowserMainParts::PreMainMessageLoopRunImpl() {
+   }
+ #endif
+ 
++  // zelium: Startup boost, before the first windows open.
++  zelium::startup_boost::OnBrowserStarting(profile_info.profile);
++
+   // This step is costly.
+   if (browser_creator_->Start(*base::CommandLine::ForCurrentProcess(),
+                               base::FilePath(), profile_info,
+@@ -2266,6 +2284,7 @@ void ChromeBrowserMainParts::PostMainMessageLoopRun() {
+   }
+ 
+   web_usb_detector_.reset();
++  zelium::startup_boost::OnMainMessageLoopEnded();
+ 
+   for (auto& chrome_extra_part : chrome_extra_parts_) {
+     chrome_extra_part->PostMainMessageLoopRun();
+diff --git a/chrome/browser/extensions/BUILD.gn b/chrome/browser/extensions/BUILD.gn
+index c3c6bf8..14a3b4a 100644
+--- a/chrome/browser/extensions/BUILD.gn
++++ b/chrome/browser/extensions/BUILD.gn
+@@ -940,6 +940,7 @@ source_set("extensions") {
+       "//chrome/browser/accessibility/tree_fixing:prefs",
+       "//chrome/browser/affiliations",
+       "//chrome/browser/apps:user_type_filter",
++      "//chrome/browser/background/zelium:hooks",
+       "//chrome/browser/chooser_controller",
+       "//chrome/browser/device_identity",
+       "//chrome/browser/feedback",
+diff --git a/chrome/browser/extensions/chrome_process_manager_delegate.cc b/chrome/browser/extensions/chrome_process_manager_delegate.cc
+index 4fc728d..c574800 100644
+--- a/chrome/browser/extensions/chrome_process_manager_delegate.cc
++++ b/chrome/browser/extensions/chrome_process_manager_delegate.cc
+@@ -8,6 +8,7 @@
+ #include "base/command_line.h"
+ #include "build/build_config.h"
+ #include "build/chromeos_buildflags.h"
++#include "chrome/browser/background/zelium/startup_boost_hooks.h"
+ #include "chrome/browser/browser_process.h"
+ #include "chrome/browser/extensions/extension_management.h"
+ #include "chrome/browser/profiles/profile.h"
+@@ -99,6 +100,21 @@ bool ChromeProcessManagerDelegate::IsExtensionBackgroundPageAllowed(
+ 
+ bool ChromeProcessManagerDelegate::DeferCreatingStartupBackgroundHosts(
+     content::BrowserContext* context) const {
++#if !BUILDFLAG(IS_ANDROID)
++  // zelium: a background launch of Startup boost waits for the user with as
++  // little memory as it can, so it creates the background pages of its
++  // extensions, and sends the runtime.onStartup that wakes the others, only
++  // once its first window has put its first frame on the screen, or it waits
++  // for no window any more: StartupBoostManager starts them then, and
++  // OnBrowserCreated() below starts nothing before. Those that block requests
++  // (webRequestBlocking, as uBlock Origin) it starts before, so they filter
++  // the window's pages from the first request.
++  if (!context->IsOffTheRecord() &&
++      zelium::startup_boost::ShouldDeferExtensionStartup()) {
++    return true;
++  }
++#endif
++
+   // The profile may not be valid yet if it is still being initialized.
+   // In that case, defer loading, since it depends on an initialized profile.
+   // Background hosts will be loaded later via OnProfileAdded.
+diff --git a/chrome/browser/lifetime/BUILD.gn b/chrome/browser/lifetime/BUILD.gn
+index 93b4af8..37322bf 100644
+--- a/chrome/browser/lifetime/BUILD.gn
++++ b/chrome/browser/lifetime/BUILD.gn
+@@ -165,6 +165,7 @@ source_set("impl") {
+     deps += [
+       "//chrome/browser:global_features",
+       "//chrome/browser/background/glic",
++      "//chrome/browser/background/zelium:hooks",
+       "//chrome/browser/download",
+       "//chrome/browser/first_run",
+       "//chrome/browser/glic",
+diff --git a/chrome/browser/lifetime/application_lifetime_desktop.cc b/chrome/browser/lifetime/application_lifetime_desktop.cc
+index d0a47cf..2736f1c 100644
+--- a/chrome/browser/lifetime/application_lifetime_desktop.cc
++++ b/chrome/browser/lifetime/application_lifetime_desktop.cc
+@@ -20,6 +20,7 @@
+ #include "base/values.h"
+ #include "build/build_config.h"
+ #include "chrome/browser/background/glic/glic_background_mode_manager.h"
++#include "chrome/browser/background/zelium/startup_boost_hooks.h"
+ #include "chrome/browser/browser_process.h"
+ #include "chrome/browser/browser_process_platform_part.h"
+ #include "chrome/browser/buildflags.h"
+@@ -413,6 +414,8 @@ void ShutdownIfNoBrowsers() {
+ 
+ void CloseAllBrowsersAndQuit() {
+   browser_shutdown::SetTryingToQuit(true);
++  // zelium: a quit, so Startup boost starts no background process after it.
++  zelium::startup_boost::OnQuitRequested();
+   CloseAllBrowsers();
+ }
+ 
+diff --git a/chrome/browser/lifetime/browser_close_manager.cc b/chrome/browser/lifetime/browser_close_manager.cc
+index 860dfa1..31634c4 100644
+--- a/chrome/browser/lifetime/browser_close_manager.cc
++++ b/chrome/browser/lifetime/browser_close_manager.cc
+@@ -14,6 +14,7 @@
+ #include "build/build_config.h"
+ #include "chrome/browser/background/extensions/background_mode_manager.h"
+ #include "chrome/browser/background/glic/glic_background_mode_manager.h"
++#include "chrome/browser/background/zelium/startup_boost_hooks.h"
+ #include "chrome/browser/browser_process.h"
+ #include "chrome/browser/download/download_core_service.h"
+ #include "chrome/browser/download/download_core_service_factory.h"
+@@ -89,6 +90,8 @@ void BrowserCloseManager::CancelBrowserClose() {
+   chrome_browser_application_mac::CancelTerminate();
+ #endif
+   browser_shutdown::SetTryingToQuit(false);
++  // zelium: the windows stay, and closing them is again an ordinary close.
++  zelium::startup_boost::OnQuitCancelled();
+   GlobalBrowserCollection::GetInstance()->ForEach(
+       [](BrowserWindowInterface* browser) {
+         UnloadController::From(browser)->ResetBeforeUnloadForShutdown();
+diff --git a/chrome/browser/prefs/BUILD.gn b/chrome/browser/prefs/BUILD.gn
+index 682915c..0897fdc 100644
+--- a/chrome/browser/prefs/BUILD.gn
++++ b/chrome/browser/prefs/BUILD.gn
+@@ -69,6 +69,7 @@ source_set("impl") {
+     "//chrome/browser/accessibility/accessibility_prefs",
+     "//chrome/browser/autocomplete:aim_eligibility_service",
+     "//chrome/browser/background/glic",
++    "//chrome/browser/background/zelium:hooks",
+     "//chrome/browser/component_updater",
+     "//chrome/browser/context_hub",
+     "//chrome/browser/devtools",
+diff --git a/chrome/browser/prefs/browser_prefs.cc b/chrome/browser/prefs/browser_prefs.cc
+index d4bd6ff..114ff95 100644
+--- a/chrome/browser/prefs/browser_prefs.cc
++++ b/chrome/browser/prefs/browser_prefs.cc
+@@ -25,6 +25,7 @@
+ #include "chrome/browser/accessibility/invert_bubble_prefs.h"
+ #include "chrome/browser/accessibility/page_colors_controller.h"
+ #include "chrome/browser/accessibility/prefers_default_scrollbar_styles_prefs.h"
++#include "chrome/browser/background/zelium/startup_boost_hooks.h"
+ #include "chrome/browser/browser_process_impl.h"
+ #include "chrome/browser/chrome_content_browser_client.h"
+ #include "chrome/browser/component_updater/component_updater_prefs.h"
+@@ -1860,6 +1861,9 @@ void RegisterLocalState(PrefRegistrySimple* registry) {
+   tracing::RegisterPrefs(registry);
+   update_client::RegisterPrefs(registry);
+   variations::VariationsService::RegisterPrefs(registry);
++#if !BUILDFLAG(IS_ANDROID)
++  zelium::startup_boost::RegisterLocalStatePrefs(registry);
++#endif
+ 
+   // Individual preferences. If you have multiple preferences that should
+   // clearly be grouped together, please group them together into a helper
+diff --git a/chrome/browser/resources/settings/system_page/system_page.html.ts b/chrome/browser/resources/settings/system_page/system_page.html.ts
+index b4e75da..4390950 100644
+--- a/chrome/browser/resources/settings/system_page/system_page.html.ts
++++ b/chrome/browser/resources/settings/system_page/system_page.html.ts
+@@ -25,6 +25,20 @@ export function getHtml(this: SettingsSystemPageElement) {
+       label="$i18n{backgroundAppsLabel}">
+   </settings-toggle-button>
+   <div class="hr"></div>
++</if>
++<if expr="is_linux or is_win">
++  <settings-toggle-button id="startupBoost"
++      pref-key="zelium.startup_boost.enabled"
++      label="$i18n{zeliumStartupBoost}"
++      sub-label="$i18n{zeliumStartupBoostDescription}">
++  </settings-toggle-button>
++  <settings-toggle-button class="hr" id="startupBoostAtLogin"
++      pref-key="zelium.startup_boost.launch_at_login"
++      label="$i18n{zeliumStartupBoostAtLogin}"
++      sub-label="$i18n{zeliumStartupBoostAtLoginDescription}"
++      ?disabled="${!this.startupBoostEnabledPref_?.value}">
++  </settings-toggle-button>
++  <div class="hr"></div>
+ </if>
+   <settings-toggle-button id="hardwareAcceleration"
+       pref-key="hardware_acceleration_mode.enabled"
+diff --git a/chrome/browser/resources/settings/system_page/system_page.ts b/chrome/browser/resources/settings/system_page/system_page.ts
+index 352bfee..8bbc02a 100644
+--- a/chrome/browser/resources/settings/system_page/system_page.ts
++++ b/chrome/browser/resources/settings/system_page/system_page.ts
+@@ -99,6 +99,9 @@ export class SettingsSystemPageElement extends SettingsSystemPageElementBase
+       // <if expr="is_win">
+       isolationStateEnabledPref_: {type: Object},
+       // </if>
++      // <if expr="is_linux or is_win">
++      startupBoostEnabledPref_: {type: Object},
++      // </if>
+     };
+   }
+ 
+@@ -129,6 +132,10 @@ export class SettingsSystemPageElement extends SettingsSystemPageElementBase
+   private accessor isolationStateEnabledPref_:
+       chrome.settingsPrivate.PrefObject<boolean>|undefined;
+   // </if>
++  // <if expr="is_linux or is_win">
++  protected accessor startupBoostEnabledPref_:
++      chrome.settingsPrivate.PrefObject<boolean>|undefined;
++  // </if>
+ 
+   override connectedCallback() {
+     super.connectedCallback();
+@@ -141,6 +148,9 @@ export class SettingsSystemPageElement extends SettingsSystemPageElementBase
+       // <if expr="is_win">
+       'isolation_state.enabled': 'isolationStateEnabledPref_',
+       // </if>
++      // <if expr="is_linux or is_win">
++      'zelium.startup_boost.enabled': 'startupBoostEnabledPref_',
++      // </if>
+     });
+ 
+     // <if expr="is_win">
+diff --git a/chrome/browser/startup/startup_launch_manager.h b/chrome/browser/startup/startup_launch_manager.h
+index 789ec25..7619182 100644
+--- a/chrome/browser/startup/startup_launch_manager.h
++++ b/chrome/browser/startup/startup_launch_manager.h
+@@ -33,10 +33,14 @@ enum class StartupLaunchReason {
+   kGlic = 1,
+   kForeground = 2,
+   kOmniboxEverywhere = 3,
++  // zelium: Startup boost's "Start in background at login", which checks in at
++  // every start, before the first windows open
++  // (chrome/browser/background/zelium/startup_boost_autostart_win.cc).
++  kZeliumStartupBoost = 4,
+ 
+   // Update these when adding/removing values.
+   kMinValue = kExtensions,
+-  kMaxValue = kOmniboxEverywhere,
++  kMaxValue = kZeliumStartupBoost,
+ };
+ 
+ // StartupLaunchManager registers with the OS so that Chrome launches on device
+diff --git a/chrome/browser/ui/startup/BUILD.gn b/chrome/browser/ui/startup/BUILD.gn
+index 6c8d76f..8abc49e 100644
+--- a/chrome/browser/ui/startup/BUILD.gn
++++ b/chrome/browser/ui/startup/BUILD.gn
+@@ -232,6 +232,7 @@ source_set("impl") {
+       "//chrome/browser/app_mode",
+       "//chrome/browser/apps/app_service",
+       "//chrome/browser/apps/platform_apps",
++      "//chrome/browser/background/zelium:hooks",
+       "//chrome/browser/custom_handlers",
+       "//chrome/browser/extensions",
+       "//chrome/browser/headless:command_processor",
+diff --git a/chrome/browser/ui/startup/startup_browser_creator.cc b/chrome/browser/ui/startup/startup_browser_creator.cc
+index 3d036df..8bc3f64 100644
+--- a/chrome/browser/ui/startup/startup_browser_creator.cc
++++ b/chrome/browser/ui/startup/startup_browser_creator.cc
+@@ -41,6 +41,7 @@
+ #include "chrome/browser/apps/app_service/app_service_proxy_factory.h"
+ #include "chrome/browser/apps/platform_apps/app_load_service.h"
+ #include "chrome/browser/apps/platform_apps/platform_app_launch.h"
++#include "chrome/browser/background/zelium/startup_boost_hooks.h"
+ #include "chrome/browser/browser_features.h"
+ #include "chrome/browser/browser_process.h"
+ #include "chrome/browser/extensions/startup_helper.h"
+@@ -1627,6 +1628,13 @@ void StartupBrowserCreator::ProcessCommandLineAlreadyRunning(
+     const base::CommandLine& command_line,
+     const base::FilePath& cur_dir,
+     const StartupProfilePathInfo& profile_path_info) {
++  // zelium: --zelium-quit quits Zelium, a background process of Startup boost
++  // too, and opens nothing.
++  if (zelium::startup_boost::HandleCommandLineFromAnotherProcess(
++          command_line)) {
++    return;
++  }
++
+   if (profile_path_info.mode == StartupProfileMode::kError) {
+     return;
+   }
+diff --git a/extensions/browser/process_manager.cc b/extensions/browser/process_manager.cc
+index 32c123e..eeaf4ca 100644
+--- a/extensions/browser/process_manager.cc
++++ b/extensions/browser/process_manager.cc
+@@ -60,8 +60,10 @@
+ #include "extensions/common/manifest_handlers/back_forward_cache_info.h"
+ #include "extensions/common/manifest_handlers/background_info.h"
+ #include "extensions/common/manifest_handlers/incognito_info.h"
++#include "extensions/common/mojom/api_permission_id.mojom-shared.h"
+ #include "extensions/common/mojom/renderer.mojom.h"
+ #include "extensions/common/mojom/view_type.mojom.h"
++#include "extensions/common/permissions/permissions_data.h"
+ 
+ using content::BrowserContext;
+ 
+@@ -648,6 +650,28 @@ void ProcessManager::SetEventPageSuspendingTimeForTesting(
+ void ProcessManager::OnExtensionLoaded(BrowserContext* browser_context,
+                                        const Extension* extension) {
+   if (ExtensionSystem::Get(browser_context)->ready().is_signaled()) {
++    // zelium: while the embedder holds the startup background pages back, as
++    // Startup boost's background launch does until its first window, the page
++    // of an extension that loads now (--load-extension, an install, an update,
++    // an enable) waits with them: once MaybeCreateStartupBackgroundHosts()
++    // defers no more, CreateStartupBackgroundHosts() creates the pages of all
++    // enabled extensions, this one's too. Those that block requests start at
++    // once, as Startup boost starts those that loaded before. Off the record,
++    // where Startup boost holds nothing back, and once the startup pages
++    // exist, as before.
++    if (!startup_background_hosts_created_ &&
++        !browser_context_->IsOffTheRecord() &&
++        !extension->permissions_data()->HasAPIPermission(
++            mojom::APIPermissionID::kWebRequestBlocking)) {
++      ProcessManagerDelegate* delegate =
++          ExtensionsBrowserClient::Get()->GetProcessManagerDelegate();
++      if (delegate &&
++          delegate->AreBackgroundPagesAllowedForContext(browser_context_) &&
++          delegate->DeferCreatingStartupBackgroundHosts(browser_context_)) {
++        return;
++      }
++    }
++
+     // The extension system is ready, so create the background host.
+     CreateBackgroundHostForExtensionLoad(this, extension);
+   }

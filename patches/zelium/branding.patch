@@ -1,0 +1,476 @@
+diff --git a/base/i18n/win/embedded_i18n/create_string_rc.py b/base/i18n/win/embedded_i18n/create_string_rc.py
+index 5dec2d2..dc2acb3 100755
+--- a/base/i18n/win/embedded_i18n/create_string_rc.py
++++ b/base/i18n/win/embedded_i18n/create_string_rc.py
+@@ -65,6 +65,7 @@ import collections
+ import glob
+ import io
+ import os
++import re
+ import sys
+ from xml import sax
+ 
+@@ -75,6 +76,21 @@ sys.path.insert(2, os.path.join(BASEDIR, '../../../../tools/python'))
+ from grit.extern import tclib  # noqa: E402
+ 
+ 
++# zelium: the browser is Zelium in every string, as grit writes them out
++# (tools/grit/grit/node/message.py, MessageNode.Translate, which this pattern
++# copies). The installer's strings come from here, not from grit: the names of
++# the shortcuts and of the entry in Windows' list of installed apps. Its
++# publisher is the company name, which names the Chromium Authors in Chromium's
++# strings, so it is set outright.
++_ZELIUM_NAME = re.compile(
++  r'(?:Google )?\b(?:Chrome|Chromium|Helium)(?!\w)'
++  r'(?! (?:Root Program|Web [Ss]tore|Remote Desktop|Authors|services|'
++  r'servers|partner)\b)(?!\'s GitHub)(?!</a>)'
++)
++_ZELIUM_COMPANY_NAME_ID = 'IDS_ABOUT_VERSION_COMPANY_NAME'
++_ZELIUM_COMPANY_NAME = 'The Zelium Authors'
++
++
+ class GrdHandler(sax.handler.ContentHandler):
+   """Extracts selected strings from a .grd file.
+ 
+@@ -493,9 +509,13 @@ Extra input files:
+     ) as outfile:
+       outfile.write(HEADER_TEXT)
+       for translation in translated_strings:
++        if translation.resource_id_str == _ZELIUM_COMPANY_NAME_ID:
++          text = _ZELIUM_COMPANY_NAME
++        else:
++          text = _ZELIUM_NAME.sub('Zelium', translation.translation)
+         # Escape special characters for the rc file.
+         escaped_text = (
+-          translation.translation.replace('"', '""')
++          text.replace('"', '""')
+           .replace('\t', '\\t')
+           .replace('\n', '\\n')
+         )
+diff --git a/base/version_info/nix/version_extra_utils.cc b/base/version_info/nix/version_extra_utils.cc
+index 5b6a6e0..5175fe6 100644
+--- a/base/version_info/nix/version_extra_utils.cc
++++ b/base/version_info/nix/version_extra_utils.cc
+@@ -109,14 +109,14 @@ std::string GetDesktopName(base::Environment& env) {
+   }
+   NOTREACHED();
+ #else  // BUILDFLAG(CHROMIUM_BRANDING)
+-  // Allow $CHROME_DESKTOP to override the built-in value, so that development
++  // Allow $ZELIUM_DESKTOP to override the built-in value, so that development
+   // versions can set themselves as the default without interfering with
+   // non-official, packaged versions using the built-in value.
+-  std::string name = env.GetVar("HELIUM_DESKTOP").value_or(std::string());
++  std::string name = env.GetVar("ZELIUM_DESKTOP").value_or(std::string());
+   if (!name.empty()) {
+     return name;
+   }
+-  return "helium.desktop";
++  return "zelium.desktop";
+ #endif
+ }
+ 
+diff --git a/chrome/BUILD.gn b/chrome/BUILD.gn
+index dc6aad1..5d72a22 100644
+--- a/chrome/BUILD.gn
++++ b/chrome/BUILD.gn
+@@ -119,7 +119,7 @@ if (!is_android && !is_mac) {
+   if (is_win) {
+     _chrome_output_name = "chrome"
+   } else {
+-    _chrome_output_name = "helium"
++    _chrome_output_name = "zelium"
+   }
+ 
+   executable("chrome_initial") {
+@@ -1903,20 +1903,20 @@ if (is_linux || is_chromeos) {
+     }
+ 
+     extract_symbols("chrome_symbols") {
+-      binary = "$root_out_dir/helium"
++      binary = "$root_out_dir/zelium"
+ 
+       if (current_cpu == "x86") {
+         # GYP used "ia32" so keep that naming for back-compat.
+-        symbol_file = "$root_out_dir/helium.breakpad.ia32"
++        symbol_file = "$root_out_dir/zelium.breakpad.ia32"
+       } else {
+-        symbol_file = "$root_out_dir/helium.breakpad.$current_cpu"
++        symbol_file = "$root_out_dir/zelium.breakpad.$current_cpu"
+       }
+ 
+       deps = [ ":chrome" ]
+     }
+ 
+     extract_symbols("chrome_crashpad_symbols") {
+-      binary = "$root_out_dir/helium_crashpad_handler"
++      binary = "$root_out_dir/zelium_crashpad_handler"
+ 
+       if (current_cpu == "x86") {
+         # GYP used "ia32" so keep that naming for back-compat.
+diff --git a/chrome/app/BUILD.gn b/chrome/app/BUILD.gn
+index 99f6223..bde8b25 100644
+--- a/chrome/app/BUILD.gn
++++ b/chrome/app/BUILD.gn
+@@ -116,11 +116,22 @@ grit_strings("generated_resources") {
+   output_dir = "$root_gen_dir/chrome"
+   outputs = [ "grit/generated_resources.h" ]
+ 
++  # zelium: lets what includes generated_resources.h use zelium_strings.h.
++  public_deps = [ ":zelium_strings" ]
++
+   if (is_android) {
+     create_android_resources = true
+   }
+ }
+ 
++# zelium: its own strings, so that a new one leaves generated_resources.h be.
++grit_strings("zelium_strings") {
++  source = "zelium_strings.grd"
++  defines = chrome_grit_defines
++  output_dir = "$root_gen_dir/chrome"
++  outputs = [ "grit/zelium_strings.h" ]
++}
++
+ if (is_android) {
+   java_strings_grd_prebuilt("branded_resources_grd") {
+     generating_target = ":branded_strings"
+diff --git a/chrome/app/theme/chromium/BRANDING b/chrome/app/theme/chromium/BRANDING
+index a486e9b..c51e125 100644
+--- a/chrome/app/theme/chromium/BRANDING
++++ b/chrome/app/theme/chromium/BRANDING
+@@ -1,10 +1,10 @@
+-COMPANY_FULLNAME=The Helium Authors
+-COMPANY_SHORTNAME=The Helium Authors
+-PRODUCT_FULLNAME=Helium
+-PRODUCT_SHORTNAME=Helium
+-PRODUCT_INSTALLER_FULLNAME=Helium Installer
+-PRODUCT_INSTALLER_SHORTNAME=Helium Installer
+-COPYRIGHT=Copyright @LASTCHANGE_YEAR@ The Helium Authors. All rights reserved.
+-MAC_BUNDLE_ID=net.imput.helium
++COMPANY_FULLNAME=The Zelium Authors
++COMPANY_SHORTNAME=The Zelium Authors
++PRODUCT_FULLNAME=Zelium
++PRODUCT_SHORTNAME=Zelium
++PRODUCT_INSTALLER_FULLNAME=Zelium Installer
++PRODUCT_INSTALLER_SHORTNAME=Zelium Installer
++COPYRIGHT=Copyright @LASTCHANGE_YEAR@ The Zelium Authors. All rights reserved.
++MAC_BUNDLE_ID=org.zelium.zelium
+ MAC_CREATOR_CODE=Cr24
+-MAC_TEAM_ID=S4Q33XPHB4
++MAC_TEAM_ID=
+diff --git a/chrome/browser/memory_details_linux.cc b/chrome/browser/memory_details_linux.cc
+index 0513cd0..65cde6b 100644
+--- a/chrome/browser/memory_details_linux.cc
++++ b/chrome/browser/memory_details_linux.cc
+@@ -117,7 +117,7 @@ void MemoryDetails::CollectProcessData(
+   ProcessData current_browser =
+       GetProcessDataMemoryInformation(GetAllChildren(process_map, getpid()));
+   current_browser.name = base::ASCIIToUTF16(version_info::GetProductName());
+-  current_browser.process_name = u"helium";
++  current_browser.process_name = u"zelium";
+ 
+   for (auto i = current_browser.processes.begin();
+        i != current_browser.processes.end(); ++i) {
+diff --git a/chrome/browser/resources/tab_search/tab_search_item.ts b/chrome/browser/resources/tab_search/tab_search_item.ts
+index 1af153f..091fd89 100644
+--- a/chrome/browser/resources/tab_search/tab_search_item.ts
++++ b/chrome/browser/resources/tab_search/tab_search_item.ts
+@@ -216,8 +216,8 @@ export class TabSearchItemElement extends TabSearchItemBase {
+ 
+     // Show chrome:// if it's a chrome internal url
+     const protocol = new URL(normalizeURL(data.tab.url)).protocol;
+-    if (protocol === 'chrome:' || protocol === 'helium:') {
+-      this.$.secondaryTextInner.prepend(document.createTextNode('helium://'));
++    if (protocol === 'chrome:' || protocol === 'zelium:') {
++      this.$.secondaryTextInner.prepend(document.createTextNode('zelium://'));
+     }
+   }
+ 
+diff --git a/chrome/browser/shell_integration_linux.cc b/chrome/browser/shell_integration_linux.cc
+index 0f2f1a9..05e0398 100644
+--- a/chrome/browser/shell_integration_linux.cc
++++ b/chrome/browser/shell_integration_linux.cc
+@@ -601,7 +601,7 @@ std::string GetProgramClassClass() {
+ }
+ 
+ std::string GetIconName() {
+-  return "helium";
++  return "zelium";
+ }
+ 
+ base::FilePath GetSnapRealHome(base::Environment* env) {
+diff --git a/chrome/chrome_repack_locales.gni b/chrome/chrome_repack_locales.gni
+index c7f6ed7..f6e2bfa 100644
+--- a/chrome/chrome_repack_locales.gni
++++ b/chrome/chrome_repack_locales.gni
+@@ -42,6 +42,7 @@ template("chrome_repack_locales") {
+       "${root_gen_dir}/ui/strings/auto_image_annotation_strings_",
+       "${root_gen_dir}/ui/strings/ax_strings_",
+       "${root_gen_dir}/ui/strings/ui_strings_",
++      "${root_gen_dir}/chrome/zelium_strings_",
+     ]
+     if (!defined(deps)) {
+       deps = []
+@@ -67,6 +68,7 @@ template("chrome_repack_locales") {
+       "//ui/strings:auto_image_annotation_strings",
+       "//ui/strings:ax_strings",
+       "//ui/strings:ui_strings",
++      "//chrome/app:zelium_strings",
+     ]
+     if (defined(invoker.deps)) {
+       deps += invoker.deps
+diff --git a/chrome/common/chrome_paths_linux.cc b/chrome/common/chrome_paths_linux.cc
+index 6c483a0..06747cb 100644
+--- a/chrome/common/chrome_paths_linux.cc
++++ b/chrome/common/chrome_paths_linux.cc
+@@ -81,8 +81,9 @@ bool GetDefaultUserDataDirectory(base::FilePath* result) {
+   std::unique_ptr<base::Environment> env(base::Environment::Create());
+   base::FilePath config_dir;
+   std::optional<std::string> chrome_config_home_str =
+-      env->GetVar("HELIUM_CONFIG_HOME");
++      env->GetVar("ZELIUM_CONFIG_HOME");
+   if (chrome_config_home_str.has_value() &&
++      !chrome_config_home_str->empty() &&
+       base::IsStringUTF8(chrome_config_home_str.value())) {
+     config_dir = base::FilePath::FromUTF8Unsafe(chrome_config_home_str.value());
+   } else {
+@@ -90,7 +91,7 @@ bool GetDefaultUserDataDirectory(base::FilePath* result) {
+         GetXDGDirectory(env.get(), kXdgConfigHomeEnvVar, kDotConfigDir);
+   }
+ 
+-  std::string data_dir_basename = "net.imput.helium";
++  std::string data_dir_basename = "zelium";
+   *result = config_dir.Append(data_dir_basename + GetChannelSuffixForDataDir());
+   return true;
+ }
+diff --git a/chrome/installer/linux/BUILD.gn b/chrome/installer/linux/BUILD.gn
+index a44148d..791759f 100644
+--- a/chrome/installer/linux/BUILD.gn
++++ b/chrome/installer/linux/BUILD.gn
+@@ -74,8 +74,8 @@ if (current_cpu == "x86") {
+ }
+ 
+ packaging_files_executables = [
+-  "$root_out_dir/helium",
+-  "$root_out_dir/helium_crashpad_handler",
++  "$root_out_dir/zelium",
++  "$root_out_dir/zelium_crashpad_handler",
+ ]
+ 
+ packaging_files_shlibs = []
+@@ -209,12 +209,12 @@ action("merge_rpm_dependencies") {
+ }
+ 
+ strip_binary("strip_chrome_binary") {
+-  binary_input = "$root_out_dir/helium"
++  binary_input = "$root_out_dir/zelium"
+   deps = [ "//chrome" ]
+ }
+ 
+ strip_binary("strip_chrome_crashpad_handler") {
+-  binary_input = "$root_out_dir/helium_crashpad_handler"
++  binary_input = "$root_out_dir/zelium_crashpad_handler"
+   deps = [ "//components/crash/core/app:chrome_crashpad_handler" ]
+ }
+ 
+diff --git a/components/crash/core/app/BUILD.gn b/components/crash/core/app/BUILD.gn
+index 55d4871..1496229 100644
+--- a/components/crash/core/app/BUILD.gn
++++ b/components/crash/core/app/BUILD.gn
+@@ -281,7 +281,7 @@ if (is_mac || is_android || is_linux || is_chromeos) {
+   # define custom UserStreamDataSources.
+   executable("chrome_crashpad_handler") {
+     if (is_linux) {
+-      output_name = "helium_crashpad_handler"
++      output_name = "zelium_crashpad_handler"
+     }
+     sources = [ "chrome_crashpad_handler.cc" ]
+ 
+diff --git a/components/crash/core/app/crashpad_linux.cc b/components/crash/core/app/crashpad_linux.cc
+index e869d7d..4805ab4 100644
+--- a/components/crash/core/app/crashpad_linux.cc
++++ b/components/crash/core/app/crashpad_linux.cc
+@@ -179,7 +179,7 @@ bool PlatformCrashpadInitialization(
+     if (!base::PathService::Get(base::DIR_EXE, &handler_path)) {
+       return false;
+     }
+-    handler_path = handler_path.Append("helium_crashpad_handler");
++    handler_path = handler_path.Append("zelium_crashpad_handler");
+ 
+     // When --use-cros-crash-reporter is set (below), the handler passes dumps
+     // to ChromeOS's /sbin/crash_reporter which in turn passes the dump to
+diff --git a/components/extstore_fixups/chrome-webstore.js b/components/extstore_fixups/chrome-webstore.js
+index 2f585a2..37894b6 100644
+--- a/components/extstore_fixups/chrome-webstore.js
++++ b/components/extstore_fixups/chrome-webstore.js
+@@ -20,7 +20,9 @@
+ 
+   const replaceDownloadButtonText = (el) => {
+     if (el.nodeType === Node.TEXT_NODE) {
+-      const replacement = el.nodeValue.replace(CHROME_NAME_REGEX, 'Helium');
++      // zelium: the store's install button names the browser, see
++      // docs/product-name.md.
++      const replacement = el.nodeValue.replace(CHROME_NAME_REGEX, 'Zelium');
+       if (replacement === el.nodeValue) {
+         return false;
+       }
+diff --git a/components/omnibox/browser/builtin_provider.cc b/components/omnibox/browser/builtin_provider.cc
+index 9542cde..a301842 100644
+--- a/components/omnibox/browser/builtin_provider.cc
++++ b/components/omnibox/browser/builtin_provider.cc
+@@ -74,7 +74,7 @@ void BuiltinProvider::DoBuiltinAutocompletion(const std::u16string& text) {
+     for (const std::u16string& url :
+          client_->GetBuiltinsToProvideAsUserTypes()) {
+       DCHECK(url.starts_with(u"chrome://"));
+-      AddBuiltinMatch(std::u16string(url).replace(0, 6, u"helium"),
++      AddBuiltinMatch(std::u16string(url).replace(0, 6, u"zelium"),
+                       std::u16string(), styles);
+     }
+   } else {
+diff --git a/components/omnibox/browser/shortcuts_backend.cc b/components/omnibox/browser/shortcuts_backend.cc
+index 5e9ee62..14271b4 100644
+--- a/components/omnibox/browser/shortcuts_backend.cc
++++ b/components/omnibox/browser/shortcuts_backend.cc
+@@ -35,6 +35,7 @@
+ #include "components/omnibox/common/omnibox_feature_configs.h"
+ #include "components/omnibox/common/omnibox_features.h"
+ #include "components/search_engines/template_url_service.h"
++#include "content/public/common/url_constants.h"
+ #include "ui/base/page_transition_types.h"
+ 
+ namespace {
+@@ -46,6 +47,39 @@ namespace {
+ // of that and `ShortcutsBackend` happen around the same time.
+ const int kInitialExpirationDelayMinutes = 2;
+ 
++// zelium: the scheme Helium showed its own pages with. Shortcuts that a profile
++// recorded under it no longer open anything, since zelium:// replaced it.
++constexpr char kHeliumScheme[] = "helium";
++static_assert(sizeof(kHeliumScheme) == sizeof(content::kHeliumUIScheme),
++              "the stored classifications of `contents` count on both schemes "
++              "having the same length");
++
++// Moves a shortcut off the helium:// scheme, in the address it opens and in
++// the text it shows, to the scheme the browser shows now. Returns whether the
++// shortcut changed and so has to be written back.
++bool MoveShortcutOffHeliumScheme(ShortcutsDatabase::Shortcut& shortcut) {
++  ShortcutsDatabase::Shortcut::MatchCore& core = shortcut.match_core;
++  bool changed = false;
++  if (core.destination_url.SchemeIs(kHeliumScheme)) {
++    core.destination_url =
++        GURL(base::StrCat({content::kHeliumUIScheme,
++                           core.destination_url.possibly_invalid_spec().substr(
++                               sizeof(kHeliumScheme) - 1)}));
++    changed = true;
++  }
++  const std::u16string old_prefix = base::StrCat(
++      {base::ASCIIToUTF16(std::string_view(kHeliumScheme)), u"://"});
++  const std::u16string new_prefix = base::StrCat(
++      {base::ASCIIToUTF16(std::string_view(content::kHeliumUIScheme)), u"://"});
++  for (std::u16string* text : {&core.fill_into_edit, &core.contents}) {
++    if (text->starts_with(old_prefix)) {
++      text->replace(0, old_prefix.size(), new_prefix);
++      changed = true;
++    }
++  }
++  return changed;
++}
++
+ // Takes Match classification vector and removes all matched positions,
+ // compacting repetitions if necessary.
+ std::string StripMatchMarkers(const ACMatchClassifications& matches) {
+@@ -522,11 +556,12 @@ void ShortcutsBackend::InitInternal() {
+ 
+   temp_shortcuts_map_ = std::make_unique<ShortcutMap>();
+   temp_guid_map_ = std::make_unique<GuidMap>();
+-  for (ShortcutsDatabase::GuidToShortcutMap::const_iterator it(
+-           shortcuts.begin());
+-       it != shortcuts.end(); ++it) {
+-    (*temp_guid_map_)[it->first] = temp_shortcuts_map_->insert(
+-        std::make_pair(base::i18n::ToLower(it->second.text), it->second));
++  for (auto& [guid, shortcut] : shortcuts) {
++    if (MoveShortcutOffHeliumScheme(shortcut)) {
++      db_->UpdateShortcut(shortcut);
++    }
++    (*temp_guid_map_)[guid] = temp_shortcuts_map_->insert(
++        std::make_pair(base::i18n::ToLower(shortcut.text), shortcut));
+   }
+ 
+   main_runner_->PostTask(
+diff --git a/components/url_formatter/url_fixer.cc b/components/url_formatter/url_fixer.cc
+index b557e76..ac0c2ac 100644
+--- a/components/url_formatter/url_fixer.cc
++++ b/components/url_formatter/url_fixer.cc
+@@ -40,7 +40,7 @@ namespace {
+ 
+ // Hardcode these constants to avoid dependences on //chrome and //content.
+ const char kChromeUIScheme[] = "chrome";
+-const char kHeliumUIScheme[] = "helium";
++const char kHeliumUIScheme[] = "zelium";
+ const char kDevToolsScheme[] = "devtools";
+ const char kChromeUIDefaultHost[] = "version";
+ const char kViewSourceScheme[] = "view-source";
+diff --git a/content/public/common/url_constants.h b/content/public/common/url_constants.h
+index e09f587..64e54a8 100644
+--- a/content/public/common/url_constants.h
++++ b/content/public/common/url_constants.h
+@@ -19,7 +19,9 @@ namespace content {
+ inline constexpr char kChromeDevToolsScheme[] = "devtools";
+ inline constexpr char kChromeErrorScheme[] = "chrome-error";
+ inline constexpr char kChromeUIScheme[] = "chrome";  // Used for WebUIs.
+-inline constexpr char kHeliumUIScheme[] = "helium";  // also used for webuis :3
++// zelium:// is what the address bar shows in place of chrome://, and opens the
++// same pages. The name is Helium's, whose patch adds the scheme.
++inline constexpr char kHeliumUIScheme[] = "zelium";
+ inline constexpr char kChromeNativeScheme[] = "chrome-native";
+ inline constexpr char kChromeUIUntrustedScheme[] = "chrome-untrusted";
+ inline constexpr char kViewSourceScheme[] = "view-source";
+diff --git a/media/audio/pulse/pulse_util.cc b/media/audio/pulse/pulse_util.cc
+index 39f0a45..c50ba5d 100644
+--- a/media/audio/pulse/pulse_util.cc
++++ b/media/audio/pulse/pulse_util.cc
+@@ -37,8 +37,8 @@ namespace {
+ constexpr char kBrowserDisplayName[] = "google-chrome";
+ #define PRODUCT_STRING "Google Chrome"
+ #else
+-constexpr char kBrowserDisplayName[] = "helium";
+-#define PRODUCT_STRING "Helium"
++constexpr char kBrowserDisplayName[] = "zelium";
++#define PRODUCT_STRING "Zelium"
+ #endif
+ 
+ #if defined(DLOPEN_PULSEAUDIO)
+diff --git a/tools/grit/grit/node/message.py b/tools/grit/grit/node/message.py
+index 74413e1..5d561ca 100644
+--- a/tools/grit/grit/node/message.py
++++ b/tools/grit/grit/node/message.py
+@@ -291,6 +291,13 @@ class MessageNode(base.ContentNode):
+       msg = _ELLIPSIS_PATTERN.sub(_ELLIPSIS_SYMBOL, msg)
+     # Always remove all byte order marks (\uFEFF) https://crbug.com/1033305
+     msg = msg.replace('\ufeff', '')
++    # zelium: the browser is Zelium in every string, see docs/product-name.md.
++    # A name that is part of another product's or Helium's services stays.
++    if 'hrom' in msg or 'Helium' in msg:
++      msg = re.sub(
++          r'(?:Google )?\b(?:Chrome|Chromium|Helium)(?!\w)'
++          r'(?! (?:Root Program|Web [Ss]tore|Remote Desktop|Authors|services|'
++          r'servers|partner)\b)(?!\'s GitHub)(?!</a>)', 'Zelium', msg)
+     return msg.replace('[GRITLANGCODE]', lang)
+ 
+   def NameOrOffset(self):
+diff --git a/tools/gritsettings/resource_ids.spec b/tools/gritsettings/resource_ids.spec
+index 2fa8020..27c72f8 100644
+--- a/tools/gritsettings/resource_ids.spec
++++ b/tools/gritsettings/resource_ids.spec
+@@ -1819,6 +1819,11 @@
+     "includes": [12000],
+   },
+ 
++  # zelium: last, so that a new string moves the IDs of no other file.
++  "chrome/app/zelium_strings.grd": {
++    "messages": [12900],
++  },
++
+   # END "everything else" section.
+   # Everything but chrome/, components/, content/, and ios/
+ 

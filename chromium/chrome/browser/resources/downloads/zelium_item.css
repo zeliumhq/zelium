@@ -1,0 +1,280 @@
+/* Copyright 2026 The zelium Authors
+ * You can use, redistribute, and/or modify this source code under
+ * the terms of the GPL-3.0 license that can be found in the LICENSE file. */
+
+/* #css_wrapper_metadata_start
+ * #type=style-lit
+ * #import=./item.css.js
+ * #scheme=relative
+ * #include=item
+ * #css_wrapper_metadata_end */
+
+/* A day of downloads is one bordered group. The day's name and count are a
+ * muted band at its top and every download is a 60 px row: the file's tile
+ * with its extension, the name over a muted line, the progress at the right
+ * while it runs, and ghost buttons for the actions. A download of which
+ * nothing is left is struck through. */
+:host-context([zelium-ui]) {
+  --controlled-by-active-color: var(--zl-muted-foreground);
+  --controlled-by-active-link-color: var(--zl-foreground);
+  --controlled-by-inactive-color: var(--zl-muted-foreground);
+
+  #date {
+    align-items: center;
+    background: var(--zl-muted);
+    border: 1px solid var(--zl-border);
+    border-radius: var(--zl-radius-lg) var(--zl-radius-lg) 0 0;
+    corner-shape: var(--zl-corner-shape);
+    box-sizing: border-box;
+    color: var(--zl-foreground);
+    display: flex;
+    font-size: 13px;
+    font-weight: 500;
+    gap: 8px;
+    height: 36px;
+    letter-spacing: 0;
+    line-height: 20px;
+    margin: 16px auto 0;
+    max-width: calc(100% - 2 * var(--downloads-card-margin));
+    padding: 0 16px;
+  }
+
+  #date-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  #date-count {
+    color: var(--zl-faint);
+    font-variant-numeric: tabular-nums;
+    font-weight: 400;
+  }
+
+  #content,
+  #content.is-active,
+  #content:not(.is-active) {
+    background-color: var(--zl-card);
+    border: 1px solid var(--zl-border);
+    border-bottom-color: var(--zl-row-border);
+    border-radius: 0;
+    border-top: none;
+    box-shadow: none;
+    box-sizing: border-box;
+    color: var(--zl-card-foreground);
+    margin: 0 auto;
+    min-height: 60px;
+  }
+
+  #content:is(:hover, :focus-within) {
+    background-color:
+        color-mix(in oklab, var(--zl-card), var(--zl-foreground) 2.5%);
+  }
+
+  #main-content {
+    align-items: center;
+    gap: 14px;
+    min-height: 59px;
+    padding: 0 16px;
+  }
+
+  #content:not(.is-active) .icon {
+    filter: none;
+    opacity: 1;
+  }
+
+  #file-icon-wrapper {
+    align-items: center;
+    align-self: center;
+    background: var(--zl-card);
+    border: 1px solid var(--zl-border);
+    border-radius: calc(8px * var(--zl-corner-scale));
+    corner-shape: var(--zl-corner-shape);
+    box-sizing: border-box;
+    display: flex;
+    height: 32px;
+    justify-content: center;
+    margin: 0;
+    overflow: visible;
+    position: relative;
+    width: 32px;
+  }
+
+  .icon {
+    height: 16px;
+    width: 16px;
+  }
+
+  #file-icon-wrapper cr-icon {
+    --cr-icon-size: 16px;
+    color: var(--zl-muted-foreground);
+  }
+
+  #file-icon-wrapper cr-icon[icon-color='red'],
+  .description[description-color='red'],
+  #meta[description-color='red'],
+  #meta[failed] {
+    color: var(--zl-destructive);
+  }
+
+  #extension {
+    align-items: center;
+    background: var(--zl-card);
+    border: 1px solid var(--zl-border);
+    border-radius: 5px;
+    bottom: -5px;
+    box-sizing: border-box;
+    color: var(--zl-muted-foreground);
+    display: flex;
+    font-size: 7px;
+    font-weight: 600;
+    height: 14px;
+    inset-inline-end: -8px;
+    letter-spacing: 0.06em;
+    line-height: 1;
+    padding: 0 5px;
+    position: absolute;
+    text-transform: uppercase;
+  }
+
+  /* The name and the meta line on the left, the progress text over its bar
+   * on the right. */
+  #details {
+    align-content: center;
+    column-gap: 16px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 0;
+  }
+
+  #details > * {
+    grid-column: 1;
+  }
+
+  #name,
+  #fileLink {
+    font-size: 13px;
+    line-height: 20px;
+  }
+
+  #content :is(#name, #fileLink) {
+    color: var(--zl-card-foreground);
+    text-decoration: none;
+  }
+
+  #content #fileLink:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  #content[gone] :is(#name, #fileLink) {
+    color: var(--zl-muted-foreground);
+    text-decoration: line-through;
+  }
+
+  #content[gone] #file-icon-wrapper {
+    opacity: 0.5;
+  }
+
+  #tag {
+    display: none;
+  }
+
+  #meta,
+  #initiator-origin,
+  #controlledBy {
+    color: var(--zl-muted-foreground);
+    font-size: 12px;
+    line-height: 16px;
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .description,
+  .is-active .description[description-color=''],
+  .description[description-color='grey'] {
+    color: var(--zl-muted-foreground);
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  .description:not(:empty) {
+    margin-top: 4px;
+  }
+
+  .controls {
+    margin-top: 0;
+  }
+
+  #deepScan {
+    margin-block: 8px 12px;
+  }
+
+  /* While a download runs its status line stands over the bar, and the two
+   * sit in the middle of the row's height. */
+  #details:has(#progress) > .description[description-color] {
+    align-self: end;
+    font-variant-numeric: tabular-nums;
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+    margin: 0;
+    translate: 0 2px;
+    white-space: nowrap;
+  }
+
+  #details > [role=gridcell]:has(> #progress) {
+    align-self: start;
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: end;
+    translate: 0 2px;
+    width: 160px;
+  }
+
+  #progress {
+    --cr-progress-active-color: var(--zl-foreground);
+    --cr-progress-container-color: var(--zl-row-border);
+    --cr-progress-height: 4px;
+    border-radius: 999px;
+    margin-top: 4px;
+    overflow: hidden;
+  }
+
+  .more-options {
+    flex-direction: row;
+  }
+
+  #action-icon-buttons {
+    --cr-icon-button-fill-color: var(--zl-muted-foreground);
+    --cr-icon-button-icon-size: 16px;
+    --cr-icon-button-size: 28px;
+    align-items: center;
+    gap: 2px;
+    margin: 0;
+  }
+
+  #quick-retry {
+    --cr-button-height: var(--zl-control-height-sm);
+    --cr-icon-size: 14px;
+    --iron-icon-height: 14px;
+    --iron-icon-width: 14px;
+    font-size: 12px;
+    padding: 0 10px;
+  }
+
+  #incognito {
+    margin: 0 6px;
+  }
+}
+
+:host-context([zelium-ui]):host([day-end]) #content {
+  border-bottom-color: var(--zl-border);
+  border-radius: 0 0 var(--zl-radius-lg) var(--zl-radius-lg);
+  corner-shape: var(--zl-corner-shape);
+  box-shadow: var(--zl-shadow-sm);
+}

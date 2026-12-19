@@ -1,0 +1,459 @@
+diff --git a/chrome/browser/ui/views/frame/BUILD.gn b/chrome/browser/ui/views/frame/BUILD.gn
+--- a/chrome/browser/ui/views/frame/BUILD.gn
++++ b/chrome/browser/ui/views/frame/BUILD.gn
+@@ -770,6 +770,7 @@ source_set("browser_view") {
+     ":contents_container_view",
+     ":contents_separator",
+     ":contents_web_view",
++    ":custom_corners_background",
+     ":custom_floating_corner",
+     ":horizontal_tab_strip_region_view",
+     ":main_background_region_view",
+@@ -924,6 +925,7 @@ source_set("browser_view") {
+     "//chrome/browser/ui/views/tabs/vertical",
+     "//chrome/browser/ui/views/toolbar",
+     "//chrome/browser/ui/views/toolbar:app_menu_control",
++    "//chrome/browser/ui/views/toolbar:toolbar_button",
+     "//chrome/browser/ui/views/translate",
+     "//chrome/browser/ui/views/user_education",
+     "//chrome/browser/ui/views/web_apps/frame_toolbar:web_app_frame_toolbar_view",
+diff --git a/chrome/browser/ui/views/frame/custom_corners_background.cc b/chrome/browser/ui/views/frame/custom_corners_background.cc
+--- a/chrome/browser/ui/views/frame/custom_corners_background.cc
++++ b/chrome/browser/ui/views/frame/custom_corners_background.cc
+@@ -20,6 +20,7 @@
+ #include "chrome/browser/ui/views/frame/custom_floating_corner.h"
+ #include "chrome/browser/ui/views/frame/safe_invoke/safe_invoke.h"
+ #include "chrome/browser/ui/views/frame/themed_background.h"
++#include "chrome/browser/ui/views/frame/zelium/hooks/custom_corners_background_hooks.h"
+ #include "chrome/browser/ui/views/helium/native_frame_materials.h"
+ #include "third_party/skia/include/core/SkPath.h"
+ #include "third_party/skia/include/core/SkPathBuilder.h"
+@@ -50,6 +51,13 @@ int CornerToRadius(const CustomCornersBackground::Corner& corner,
+              : corner.radius.value_or(default_radius);
+ }
+ 
++// zelium: `radii` as the x radius of each corner.
++gfx::RoundedCornersF ToRoundedCorners(
++    const CustomCornersBackground::CornerRadii& radii) {
++  return gfx::RoundedCornersF(radii[0].x(), radii[1].x(), radii[2].x(),
++                              radii[3].x());
++}
++
+ SkVector CornerToRadiusVector(const CustomCornersBackground::Corner& corner,
+                               int default_radius) {
+   const int radius = CornerToRadius(corner, default_radius);
+@@ -201,6 +209,13 @@ SkPath CustomCornersBackground::GetBackgroundPath(const gfx::Rect& in_bounds,
+                            default_radius_),
+       CornerToRadiusVector(corners[VisualCorner::kBottomLeft],
+                            default_radius_)};
++  // zelium: the floating sidebar card has the corner style's corners
++  // (docs/squircles.md).
++  if (const std::optional<views::SquircleRect> card =
++          zelium::GetFloatingCardShape(*view_, gfx::RectF(in_bounds),
++                                       ToRoundedCorners(*radii))) {
++    return card->GetPath();
++  }
+   return SkPath::RRect(
+       SkRRect::MakeRectRadii(gfx::RectToSkRect(in_bounds), radii->data()));
+ }
+@@ -333,6 +348,16 @@ void CustomCornersBackground::ClipViewToBackground(views::View* view) const {
+ 
+ void CustomCornersBackground::Paint(gfx::Canvas* canvas,
+                                     views::View* view) const {
++  // zelium: the top bar over the page in a window of glass paints its glass
++  // as it slides in too, while the layout hides the background of a window
++  // with a top border (BrowserViewTabbedLayoutImpl::
++  // ConfigureTopContainerBackground()): what grows into sight is glass at
++  // once (docs/glass.md).
++  if (zelium::PaintTopBarGlass(*canvas, *view,
++                               GetBackgroundPath(view_->GetLocalBounds(),
++                                                 /*radii=*/nullptr))) {
++    return;
++  }
+   if (!visible_) {
+     return;
+   }
+@@ -418,6 +443,13 @@ void CustomCornersBackground::Paint(gfx::Canvas* canvas,
+   CornerRadii radii;
+   const SkPath background_path =
+       GetBackgroundPath(view_->GetLocalBounds(), &radii);
++  // zelium: the floating sidebar card as frosted glass paints its tint,
++  // sheen, rim and hairline over the page its layer blurs, in place of the
++  // fill and the outline (docs/glass.md).
++  if (zelium::PaintFrostedBackground(*canvas, *view, background_path,
++                                     ToRoundedCorners(radii))) {
++    return;
++  }
+   const bool anti_alias = !radii[0].isZero() || !radii[1].isZero() ||
+                           !radii[2].isZero() || !radii[3].isZero();
+   // Anti-aliasing an axis-aligned rectangle at fractional pixel boundaries
+@@ -437,6 +469,15 @@ void CustomCornersBackground::Paint(gfx::Canvas* canvas,
+     stroke_flags.setStyle(cc::PaintFlags::kStroke_Style);
+     stroke_flags.setAntiAlias(true);
+ 
++    // zelium: around the floating sidebar card's corners in the corner style
++    // (docs/squircles.md).
++    if (zelium::PaintFloatingCardOutline(
++            *canvas, *view_, gfx::RectF(rect), ToRoundedCorners(radii),
++            outline.top, outline.trailing, outline.bottom, outline.leading,
++            stroke_flags)) {
++      return;
++    }
++
+     // Shrink the bounds and radii by half the stroke width.
+     const float kHalfStroke = views::Separator::kThickness * 0.5f;
+     gfx::RectF stroke_bounds(rect);
+diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
+--- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
++++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
+@@ -446,6 +446,10 @@ void VerticalTabStripRegionView::SetFloatingStyleForLayout(FloatingStyle style,
+   background->SetCorners(corners);
+   background->SetOutline(outline);
+   background->SetPaintWithNativeFrameMaterials(floating);
++  // zelium: a floating card is frosted glass while the window's material is,
++  // in the shape the corners now give it; a docked strip has no backdrop
++  // (docs/glass.md).
++  zelium::UpdateFloatingStripGlass(*this, floating);
+ }
+ 
+ void VerticalTabStripRegionView::AddedToWidget() {
+diff --git a/chrome/browser/ui/views/location_bar/location_bar_view.cc b/chrome/browser/ui/views/location_bar/location_bar_view.cc
+--- a/chrome/browser/ui/views/location_bar/location_bar_view.cc
++++ b/chrome/browser/ui/views/location_bar/location_bar_view.cc
+@@ -1722,11 +1722,15 @@ void LocationBarView::RefreshBackground() {
+     border_color = SK_ColorTRANSPARENT;
+   }
+ 
++  // zelium: what the field paints over frosted glass (docs/glass.md).
++  const SkColor paint_color = zelium::GetFieldPaintColor(
++      *this, *color_provider, background_color_, opacity,
++      ShouldUsePopupOpenAppearance());
+   if (is_popup_mode_) {
+-    SetBackground(views::CreateSolidBackground(background_color_));
++    SetBackground(views::CreateSolidBackground(paint_color));
+   } else {
+     SetBackground(CreateRoundRectBackground(
+-        background_color_, border_color, size(),
++        paint_color, border_color, size(),
+         /*blend_mode=*/SkBlendMode::kSrcOver,
+         /*antialias=*/true, /*should_border_scale=*/true));
+   }
+@@ -1734,7 +1738,7 @@ void LocationBarView::RefreshBackground() {
+   // see GetPowerbarFieldTopRadius().
+   if (zelium::HasPowerbarFieldLook(*this)) {
+     SetBackground(views::CreateRoundedRectBackground(
+-        background_color_, zelium::GetPowerbarFieldTopRadius(*this),
++        paint_color, zelium::GetPowerbarFieldTopRadius(*this),
+         /*bottom_radius=*/0));
+   }
+ 
+diff --git a/chrome/browser/ui/views/omnibox/omnibox_result_view.cc b/chrome/browser/ui/views/omnibox/omnibox_result_view.cc
+--- a/chrome/browser/ui/views/omnibox/omnibox_result_view.cc
++++ b/chrome/browser/ui/views/omnibox/omnibox_result_view.cc
+@@ -348,6 +348,17 @@ std::unique_ptr<views::Background> OmniboxResultView::GetPopupCellBackground(
+         /*for_border_thickness=*/0);
+   }
+ 
++  // zelium: a translucent wash in the powerbar's card of frosted glass
++  // (docs/glass.md).
++  if (part_state != OmniboxPartState::NORMAL) {
++    if (const std::optional<SkColor> wash = zelium::GetPowerbarRowGlassWash(
++            *view, part_state == OmniboxPartState::SELECTED)) {
++      return views::CreateSquircleBackground(
++          *wash,
++          zelium::GetPowerbarRowRadius(*view, kIPHBackgroundBorderRadius));
++    }
++  }
++
+   // zelium: see GetPowerbarRowRadius(), with the corner style's corners
+   // (docs/squircles.md).
+   return views::CreateSquircleBackground(
+diff --git a/chrome/browser/ui/views/toolbar/toolbar_button.cc b/chrome/browser/ui/views/toolbar/toolbar_button.cc
+--- a/chrome/browser/ui/views/toolbar/toolbar_button.cc
++++ b/chrome/browser/ui/views/toolbar/toolbar_button.cc
+@@ -25,6 +25,7 @@
+ #include "chrome/browser/ui/ui_features.h"
+ #include "chrome/browser/ui/views/chrome_layout_provider.h"
+ #include "chrome/browser/ui/views/chrome_typography.h"
++#include "chrome/browser/ui/views/frame/zelium/hooks/toolbar_button_hooks.h"
+ #include "chrome/browser/ui/views/toolbar/toolbar_ink_drop_util.h"
+ #include "components/user_education/common/user_education_class_properties.h"
+ #include "third_party/skia/include/core/SkPath.h"
+@@ -253,6 +254,13 @@ SkColor ToolbarButton::GetForegroundColor(ButtonState state) const {
+     case ButtonState::STATE_PRESSED:
+       return color_provider->GetColor(kColorToolbarButtonIconPressed);
+     case ButtonState::STATE_DISABLED:
++      // zelium: over frosted glass, the enabled colour made translucent
++      // (docs/glass.md).
++      if (const std::optional<SkColor> color =
++              zelium::GetDisabledIconColorOnGlass(
++                  *this, color_provider->GetColor(kColorToolbarButtonIcon))) {
++        return *color;
++      }
+       return color_provider->GetColor(kColorToolbarButtonIconInactive);
+     case ButtonState::STATE_NORMAL:
+       return color_provider->GetColor(kColorToolbarButtonIcon);
+diff --git a/components/viz/service/display/skia_renderer.cc b/components/viz/service/display/skia_renderer.cc
+--- a/components/viz/service/display/skia_renderer.cc
++++ b/components/viz/service/display/skia_renderer.cc
+@@ -985,7 +985,11 @@ void SkiaRenderer::DrawRPDQParams::ClearOutsideBackdropBounds(
+ 
+   if (backdrop_filter_bounds) {
+     canvas->save();
+-    canvas->clipPath(*backdrop_filter_bounds, SkClipOp::kDifference, aa);
++    // zelium: a shape that is not a rect, as a glass card's squircle, is
++    // anti-aliased whatever the quad's edges are: a quad on whole pixels has
++    // no anti-aliasing, and its curves crossed pixels in steps (glass.md).
++    canvas->clipPath(*backdrop_filter_bounds, SkClipOp::kDifference,
++                     aa || !backdrop_filter_bounds->isRect(nullptr));
+     canvas->clear(SK_ColorTRANSPARENT);
+     canvas->restore();
+   }
+diff --git a/ui/compositor/BUILD.gn b/ui/compositor/BUILD.gn
+--- a/ui/compositor/BUILD.gn
++++ b/ui/compositor/BUILD.gn
+@@ -98,6 +98,7 @@ component("compositor") {
+     "transform_animation_curve_adapter.h",
+     "transform_recorder.cc",
+     "transform_recorder.h",
++    "zelium_backdrop.h",
+   ]
+ 
+   if (is_mac) {
+diff --git a/ui/compositor/layer.cc b/ui/compositor/layer.cc
+--- a/ui/compositor/layer.cc
++++ b/ui/compositor/layer.cc
+@@ -14,11 +14,14 @@
+ #include "base/check.h"
+ #include "base/check_op.h"
+ #include "base/command_line.h"
++#include "base/containers/flat_map.h"
++#include "base/containers/flat_set.h"
+ #include "base/functional/bind.h"
+ #include "base/json/json_writer.h"
+ #include "base/logging.h"
+ #include "base/memory/ptr_util.h"
+ #include "base/memory/raw_ptr.h"
++#include "base/no_destructor.h"
+ #include "base/notreached.h"
+ #include "base/observer_list.h"
+ #include "base/trace_event/trace_event.h"
+@@ -43,6 +46,7 @@
+ #include "ui/compositor/layer_type.h"
+ #include "ui/compositor/layer_with_external_texture.h"
+ #include "ui/compositor/paint_context.h"
++#include "ui/compositor/zelium_backdrop.h"
+ #include "ui/gfx/animation/animation.h"
+ #include "ui/gfx/canvas.h"
+ #include "ui/gfx/geometry/dip_util.h"
+@@ -67,6 +71,20 @@ const Layer* GetRoot(const Layer* layer) {
+   return layer;
+ }
+ 
++// zelium: the backdrop saturation of the layers that have one, see
++// zelium_backdrop.h. Layers live on the UI thread alone. A layer leaves the
++// map when it is destroyed.
++base::flat_map<const Layer*, float>& GetBackdropSaturations() {
++  static base::NoDestructor<base::flat_map<const Layer*, float>> saturations;
++  return *saturations;
++}
++
++// zelium: the layers whose backdrop is made opaque, see zelium_backdrop.h.
++base::flat_set<const Layer*>& GetOpaqueBackdrops() {
++  static base::NoDestructor<base::flat_set<const Layer*>> layers;
++  return *layers;
++}
++
+ #if DCHECK_IS_ON()
+ void CheckSnapped(float snapped_position) {
+   // The acceptable error epsilon should be small enough to detect visible
+@@ -233,6 +251,9 @@ Layer::Layer(LayerType type)
+ 
+ Layer::~Layer() {
+   CHECK(!cc_layer_);
++  // zelium: see zelium_backdrop.h.
++  GetBackdropSaturations().erase(this);
++  GetOpaqueBackdrops().erase(this);
+ }
+ 
+ void Layer::Destroy() {
+@@ -267,6 +288,9 @@ std::unique_ptr<Layer> Layer::Clone() const {
+   clone->SetBackgroundInverted(background_inverted_);
+   clone->SetBackgroundZoom(zoom_, zoom_inset_);
+   clone->SetBackdropFilterQuality(backdrop_filter_quality_);
++  // zelium: see zelium_backdrop.h.
++  SetLayerBackdropSaturation(clone.get(), GetLayerBackdropSaturation(this));
++  SetLayerBackdropOpaque(clone.get(), IsLayerBackdropOpaque(this));
+   if (has_explicit_backdrop_filter_bounds_) {
+     auto backdrop_filter_bounds = cc_layer_->backdrop_filter_bounds();
+     if (backdrop_filter_bounds) {
+@@ -777,6 +801,27 @@ void Layer::SetLayerBackgroundFilters() {
+                                                          SkTileMode::kClamp));
+   }
+ 
++  // zelium: frosted glass saturates what it blurred, as CSS's
++  // `backdrop-filter: blur() saturate()` does, see zelium_backdrop.h. After
++  // the blur, which averages the colours that are then made more vivid, so
++  // the saturation clips fewer of them.
++  if (const float saturation = GetLayerBackdropSaturation(this);
++      saturation != 1.0f) {
++    filters.Append(cc::FilterOperation::CreateSaturateFilter(saturation));
++  }
++
++  // zelium: what the filters made of a backdrop that is partly transparent
++  // takes alpha 1 and keeps its unpremultiplied colours, see
++  // zelium_backdrop.h. Last, so the blur has averaged the transparent part
++  // with the rest.
++  if (IsLayerBackdropOpaque(this)) {
++    filters.Append(cc::FilterOperation::CreateColorMatrixFilter(
++        {1, 0, 0, 0, 0,  //
++         0, 1, 0, 0, 0,  //
++         0, 0, 1, 0, 0,  //
++         0, 0, 0, 0, 1}));
++  }
++
+   // The background zoom is applied after the background offset to support
+   // positioning of the background *before* magnifying it. Offsetting after
+   // magnifying is almost equivalent except it can lead to surprising clipping
+@@ -796,7 +841,11 @@ void Layer::RecomputeBackdropFilterBounds() {
+   }
+ 
+   // Only set bounds when backdrop filters are active.
+-  if (!background_blur_sigma_ && zoom_ == 1 && !background_inverted_) {
++  // zelium: a backdrop saturation and an opaque backdrop are ones too, see
++  // zelium_backdrop.h.
++  if (!background_blur_sigma_ && zoom_ == 1 && !background_inverted_ &&
++      GetLayerBackdropSaturation(this) == 1.0f &&
++      !IsLayerBackdropOpaque(this)) {
+     cc_layer_->ClearBackdropFilterBounds();
+     return;
+   }
+@@ -1649,4 +1698,44 @@ bool Layer::GetTransformRelativeToImpl(const Layer* ancestor,
+   return p == ancestor;
+ }
+ 
++// zelium: see zelium_backdrop.h.
++void SetLayerBackdropSaturation(Layer* layer, float saturation) {
++  base::flat_map<const Layer*, float>& saturations = GetBackdropSaturations();
++  if (saturation == GetLayerBackdropSaturation(layer)) {
++    return;
++  }
++  if (saturation == 1.0f) {
++    saturations.erase(layer);
++  } else {
++    saturations.insert_or_assign(layer, saturation);
++  }
++  // Has the layer build its backdrop filters again, and its backdrop's bounds
++  // where they are not set: SetLayerBackgroundFilters() is private.
++  layer->SetBackgroundBlur(layer->background_blur());
++}
++
++float GetLayerBackdropSaturation(const Layer* layer) {
++  const base::flat_map<const Layer*, float>& saturations =
++      GetBackdropSaturations();
++  const auto it = saturations.find(layer);
++  return it == saturations.end() ? 1.0f : it->second;
++}
++
++void SetLayerBackdropOpaque(Layer* layer, bool opaque) {
++  if (opaque == IsLayerBackdropOpaque(layer)) {
++    return;
++  }
++  if (opaque) {
++    GetOpaqueBackdrops().insert(layer);
++  } else {
++    GetOpaqueBackdrops().erase(layer);
++  }
++  // As SetLayerBackdropSaturation() does.
++  layer->SetBackgroundBlur(layer->background_blur());
++}
++
++bool IsLayerBackdropOpaque(const Layer* layer) {
++  return GetOpaqueBackdrops().contains(layer);
++}
++
+ }  // namespace ui
+diff --git a/ui/views/controls/label.cc b/ui/views/controls/label.cc
+--- a/ui/views/controls/label.cc
++++ b/ui/views/controls/label.cc
+@@ -66,6 +66,24 @@
+   return SkColorGetA(color) == SK_AlphaOPAQUE;
+ }
+ 
++// zelium: whether `view` paints over opaque pixels, by Chromium's
++// approximation: the first view up the parents with an opaque background says
++// yes, and otherwise the first with a layer says whether that layer is opaque.
++bool PaintsOverOpaque(views::View* view) {
++  for (; view; view = view->parent()) {
++    const views::Background* const background = view->background();
++    const ui::ColorProvider* const color_provider = view->GetColorProvider();
++    if (background && color_provider &&
++        IsOpaque(background->color().ResolveToSkColor(color_provider))) {
++      return true;
++    }
++    if (view->layer()) {
++      return view->layer()->fills_bounds_opaquely();
++    }
++  }
++  return true;
++}
++
+ }  // namespace
+ 
+ namespace views {
+@@ -971,47 +989,17 @@
+ void Label::PaintText(gfx::Canvas* canvas) {
+   MaybeBuildDisplayText();
+ 
+-  if (display_text_) {
+-    display_text_->Draw(canvas);
+-  }
+-
+-#if !BUILDFLAG(IS_CHROMEOS)
+-  // TODO(crbug.com/40725997): Enable this DCHECK on ChromeOS by fixing either
+-  // this check (to correctly idenfify more paints-on-opaque cases), refactoring
+-  // parents to use background() or by fixing subpixel-rendering issues that the
+-  // DCHECK detects.
+-  if (!display_text_ || display_text_->subpixel_rendering_suppressed() ||
+-      skip_subpixel_rendering_opacity_check_) {
++  if (!display_text_) {
+     return;
+   }
+ 
+-  // Ensure that, if we're using subpixel rendering, we're painted to an opaque
+-  // region. Subpixel rendering will sample from the r,g,b color channels of the
+-  // canvas. These values are incorrect when sampling from transparent pixels.
+-  // Note that these checks may need to be amended for other methods of painting
+-  // opaquely underneath the Label. For now, individual cases can skip this
+-  // DCHECK by calling Label::SetSkipSubpixelRenderingOpacityCheck().
+-  for (View* view = this; view; view = view->parent()) {
+-    // This is our approximation of being painted on an opaque region. If any
+-    // parent has an opaque background we assume that that background covers the
+-    // text bounds. This is not necessarily true as the background could be
+-    // inset from the parent bounds, and color() does not imply that all of
+-    // the background is painted with the same opaque color.
+-    const auto* background = view->background();
+-    auto* color_provider = view->GetColorProvider();
+-    if (background && color_provider &&
+-        IsOpaque(background->color().ResolveToSkColor(color_provider))) {
+-      break;
+-    }
+-
+-    if (view->layer()) {
+-      // If we aren't painted to an opaque background, we must paint to an
+-      // opaque layer.
+-      CHECK(view->layer()->fills_bounds_opaquely(), base::NotFatalUntil::M163);
+-      break;
+-    }
+-  }
+-#endif  // !BUILDFLAG(IS_CHROMEOS)
++  // zelium: subpixel text needs opaque pixels under it. A label over a layer
++  // that is not opaque, as on frosted glass, draws its text greyscale instead
++  // of failing Chromium's check of the same walk (docs/glass.md).
++  display_text_->set_subpixel_rendering_suppressed(
++      !subpixel_rendering_enabled_ || !IsOpaque(GetBackgroundColor()) ||
++      (!skip_subpixel_rendering_opacity_check_ && !PaintsOverOpaque(this)));
++  display_text_->Draw(canvas);
+ }
+ 
+ void Label::OnBoundsChanged(const gfx::Rect& previous_bounds) {

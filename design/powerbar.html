@@ -1,0 +1,542 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Powerbar</title>
+<!--
+  zelium: the powerbar, redesigned after Aster's command bar. A 560 DIP card with a 20 DIP radius
+  and a hairline, a 48 DIP field with 16 px text and nothing else in it, and 36 DIP rows inset 8
+  from the card, each a 12 DIP pill (20 - 8, concentric): favicon and title on the left, the bare
+  host on the right. An open tab trades its host for a "Switch to tab" chip only while the row is
+  hovered or selected. Fills are neutral, the same as Zen's wash today (kZenHoverAlpha and
+  kZenPressedAlpha over the card: #f3f3f3 / #e7e7e7 light, #242424 / #2e2e2e dark).
+
+  "Before vs After" draws today's powerbar from powerbar_panel.cc and powerbar_state.cc: 640 wide,
+  radius 12, no border, the 30% + 10% shadow, a 48 DIP field with a magnifier and 13 px text,
+  38 DIP rows with radius 8, "url – title" with the URL in the link colour, and a permanent
+  "Switch to this tab" button.
+
+  Everything is 1:1 DIP; a stage narrower than its card zooms the card down. Self-contained: no
+  network fonts or images. Favicons are drawn here (GitHub's mark is Octicons' mark-github, MIT;
+  the search glyph is Lucide's, ISC).
+-->
+<style>
+  :root {
+    --ui-fg: var(--foreground, #18181b);
+    --ui-muted: var(--muted-foreground, #71717a);
+    --ui-border: var(--border, rgba(24, 24, 27, .12));
+    --ui-wash: color-mix(in srgb, var(--ui-fg) 7%, transparent);
+    --ui-wash-on: color-mix(in srgb, var(--ui-fg) 11%, transparent);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ui-fg: var(--foreground, #f4f4f5);
+      --ui-muted: var(--muted-foreground, #a1a1aa);
+      --ui-border: var(--border, rgba(244, 244, 245, .14));
+    }
+  }
+  html, body { margin: 0; padding: 0; background: transparent; }
+  * { box-sizing: border-box; }
+  .mk {
+    display: flex; flex-direction: column; gap: 12px;
+    color: var(--ui-fg);
+    font: 12.5px/1.4 "Inter", "Noto Sans", "Liberation Sans", "DejaVu Sans", system-ui, -apple-system, sans-serif;
+  }
+
+  /* ---------------- controls (outside the stages, host-neutral) ---------------- */
+  .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+  .seg {
+    display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px;
+    border: 1px solid var(--ui-border); border-radius: 9px;
+  }
+  .seg button {
+    all: unset; cursor: pointer; padding: 4px 10px; border-radius: 7px;
+    color: var(--ui-muted); font-weight: 500; white-space: nowrap;
+    transition: background-color .12s, color .12s;
+  }
+  .seg button:hover { color: var(--ui-fg); background: var(--ui-wash); }
+  .seg button[aria-pressed="true"] { color: var(--ui-fg); background: var(--ui-wash-on); }
+  .seg button:focus-visible { outline: 2px solid color-mix(in srgb, var(--ui-fg) 40%, transparent); outline-offset: 1px; }
+  .seg.small button { padding: 3px 9px; font-size: 12px; }
+  .chk { display: inline-flex; align-items: center; gap: 6px; color: var(--ui-muted); cursor: pointer; user-select: none; }
+  .chk input { margin: 0; accent-color: var(--ui-fg); }
+  .hint { color: var(--ui-muted); font-size: 12px; }
+  .row-between { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+  kbd {
+    font: 500 11px/1 "Inter", "Noto Sans", "Liberation Sans", "DejaVu Sans", system-ui, sans-serif; padding: 2px 5px; border-radius: 4px;
+    border: 1px solid var(--ui-border); color: var(--ui-fg);
+  }
+
+  .view { display: none; flex-direction: column; gap: 12px; }
+  .view.on { display: flex; }
+
+  /* ---------------- stages: a page under the powerbar ---------------- */
+  .stage {
+    position: relative; overflow: hidden; border-radius: 10px;
+    padding: 36px 16px 44px;
+    display: flex; justify-content: center;
+    box-shadow: inset 0 0 0 1px rgba(127, 127, 127, .14);
+  }
+  .stage[data-theme="light"] { background: #f4f4f5; }
+  .stage[data-theme="dark"] { background: #111111; }
+  .stage-label {
+    position: absolute; left: 14px; right: 14px; top: 11px;
+    display: flex; justify-content: space-between; gap: 12px;
+    font: 500 11px/1.2 "Inter", "Noto Sans", "Liberation Sans", "DejaVu Sans", system-ui, sans-serif; letter-spacing: .01em;
+    white-space: nowrap; overflow: hidden;
+  }
+  .stage-label span:last-child { overflow: hidden; text-overflow: ellipsis; }
+  .stage[data-theme="light"] .stage-label { color: #8b8b93; }
+  .stage[data-theme="dark"] .stage-label { color: #6e6e6e; }
+  .stage-label b { font-weight: 600; }
+  .stage[data-theme="light"] .stage-label b { color: #52525b; }
+  .stage[data-theme="dark"] .stage-label b { color: #a3a3a3; }
+  .scaler { flex: none; }
+
+  /* ---------------- shared card behaviour ---------------- */
+  .card {
+    position: relative; overflow: hidden;
+    font-family: "Inter", "Noto Sans", "Liberation Sans", "DejaVu Sans", system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    user-select: none; -webkit-user-select: none;
+  }
+  .card input {
+    all: unset; display: block; width: 100%; min-width: 0; height: 100%;
+    font-family: inherit; user-select: text; -webkit-user-select: text; cursor: text;
+  }
+  .mirror { position: absolute; visibility: hidden; white-space: pre; pointer-events: none; left: 0; top: 0; }
+  .caret { position: absolute; width: 1px; pointer-events: none; }
+  .field:focus-within .caret { display: none; }
+  .ico { width: 16px; height: 16px; flex: none; display: block; }
+  .ico svg { width: 16px; height: 16px; display: block; }
+  .rows { display: flex; flex-direction: column; }
+  .rows:empty { display: none; }
+  .row { display: flex; align-items: center; cursor: default; }
+  .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* ================= PROPOSED: Aster-inspired ================= */
+  .stage[data-theme="light"] {
+    --pb-bg: #ffffff; --pb-border: rgba(155, 155, 155, .35);
+    --pb-shadow: 0 14px 48px rgba(0, 0, 0, .133), 0 2px 8px rgba(0, 0, 0, .05);
+    --pb-text: #171717; --pb-host: #737373; --pb-ph: #737373; --pb-icon: #737373;
+    --pb-hover: #f3f3f3; --pb-sel: #e7e7e7;
+    --chip-bg: #ffffff; --chip-border: #d4d4d4; --chip-text: #262626;
+    --mark-mono: #181717; --mark-zelium: #1f1f1f;
+    --ob-bg: #ffffff; --ob-field: #f3f3f3; --ob-text: #333333; --ob-dim: #737373; --ob-ph: #adadad;
+    --ob-url: #0b57d0; --ob-hover: #f3f3f3; --ob-sel: #e7e7e7; --ob-btn-border: rgba(0, 0, 0, .16);
+    --ob-shadow: 0 24px 80px rgba(0, 0, 0, .30), 0 4px 16px rgba(0, 0, 0, .10);
+  }
+  .stage[data-theme="dark"] {
+    --pb-bg: #1a1a1a; --pb-border: rgba(80, 80, 80, .45);
+    --pb-shadow: 0 20px 64px rgba(0, 0, 0, .45), 0 4px 16px rgba(0, 0, 0, .22);
+    --pb-text: #e6e6e6; --pb-host: #8e8e8e; --pb-ph: #8a8a8a; --pb-icon: #8e8e8e;
+    --pb-hover: #242424; --pb-sel: #2e2e2e;
+    --chip-bg: rgba(255, 255, 255, .08); --chip-border: rgba(255, 255, 255, .12); --chip-text: #e6e6e6;
+    --mark-mono: #f0f0f0; --mark-zelium: #ececec;
+    --ob-bg: #1a1a1a; --ob-field: #242424; --ob-text: #d1d1d1; --ob-dim: #989898; --ob-ph: #6f6f6f;
+    --ob-url: #a8c7fa; --ob-hover: #242424; --ob-sel: #2e2e2e; --ob-btn-border: rgba(255, 255, 255, .18);
+    --ob-shadow: 0 24px 80px rgba(0, 0, 0, .30), 0 4px 16px rgba(0, 0, 0, .10);
+  }
+
+  .pb {
+    width: 560px; border-radius: 20px;
+    background: var(--pb-bg); border: 1px solid var(--pb-border); box-shadow: var(--pb-shadow);
+    color: var(--pb-text);
+  }
+  .pb .field { position: relative; height: 48px; padding: 0 18px; }
+  .pb input, .pb .mirror {
+    font-size: 16px; font-weight: 400; letter-spacing: -0.01em; color: var(--pb-text);
+    caret-color: var(--pb-text);
+  }
+  .pb input::placeholder { color: var(--pb-ph); opacity: 1; }
+  .pb .caret { top: 14px; height: 20px; background: var(--pb-text); }
+  .pb .rows { padding: 0 8px 8px; gap: 2px; }
+  .pb .row {
+    height: 36px; padding: 0 10px; border-radius: 12px; gap: 10px;
+    transition: background-color .08s linear;
+  }
+  .pb .row:hover { background: var(--pb-hover); }
+  .pb .row.sel { background: var(--pb-sel); }
+  .pb .title { font-size: 13px; font-weight: 500; line-height: 16px; color: var(--pb-text); }
+  .pb .right {
+    flex: none; display: grid; justify-items: end; align-items: center;
+    margin-left: 6px; /* 10 gap + 6 = 16 min between title and host */
+  }
+  .pb .right > * { grid-area: 1 / 1; transition: opacity .1s linear; }
+  .pb .host { font-size: 13px; font-weight: 400; line-height: 16px; color: var(--pb-host); white-space: nowrap; }
+  .pb .chip {
+    height: 22px; padding: 0 8px; border-radius: 6px; display: inline-flex; align-items: center;
+    font-size: 11.5px; font-weight: 500; line-height: 1; white-space: nowrap;
+    background: var(--chip-bg); color: var(--chip-text);
+    box-shadow: inset 0 0 0 1px var(--chip-border);
+    opacity: 0; pointer-events: none;
+  }
+  .pb .row.tab:hover .host, .pb .row.tab.sel .host { opacity: 0; }
+  .pb .row.tab:hover .chip, .pb .row.tab.sel .chip { opacity: 1; pointer-events: auto; cursor: pointer; }
+  .pb .glyph { color: var(--pb-icon); }
+
+  /* ================= BEFORE: today's powerbar ================= */
+  .ob {
+    width: 640px; border-radius: 12px; padding: 6px 0 0;
+    background: var(--ob-bg); box-shadow: var(--ob-shadow); color: var(--ob-text);
+  }
+  .ob .field {
+    position: relative; height: 48px; margin: 0 6px 6px; border-radius: 8px; background: var(--ob-field);
+    display: flex; align-items: center; gap: 10px; padding: 0 14px;
+  }
+  .ob .field .ico { color: var(--ob-dim); }
+  .ob .field .in { position: relative; flex: 1; min-width: 0; height: 100%; }
+  .ob input, .ob .mirror { font-size: 13px; font-weight: 400; color: var(--ob-text); caret-color: var(--ob-text); }
+  .ob input::placeholder { color: var(--ob-ph); opacity: 1; }
+  .ob .caret { top: 16px; height: 16px; background: var(--ob-text); }
+  .ob .rows { padding: 0 8px 8px; }
+  .ob .row { height: 38px; margin-top: 2px; padding: 0 12px; border-radius: 8px; gap: 12px; font-size: 13px; }
+  .ob .row:hover { background: var(--ob-hover); }
+  .ob .row.sel { background: var(--ob-sel); }
+  .ob .title { line-height: 16px; color: var(--ob-text); }
+  .ob .title .u { color: var(--ob-url); }
+  .ob .title .d { color: var(--ob-dim); }
+  .ob .glyph { color: var(--ob-dim); }
+  .ob .btn {
+    flex: none; height: 26px; padding: 0 11px 0 9px; border-radius: 13px;
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 12px; font-weight: 500; color: var(--ob-text);
+    box-shadow: inset 0 0 0 1px var(--ob-btn-border);
+  }
+  .ob .btn svg { width: 14px; height: 14px; }
+
+  /* ---------------- guides ---------------- */
+  .guides { position: absolute; inset: 0; pointer-events: none; display: none; }
+  .mk.show-guides .guides { display: block; }
+  .guides i { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(236, 72, 153, .75); }
+  .guides .band { position: absolute; background: rgba(236, 72, 153, .10); }
+  .mk.show-guides .pb .row { box-shadow: inset 0 0 0 1px rgba(236, 72, 153, .35); }
+</style>
+</head>
+<body>
+
+<!-- glyphs and favicons, drawn once -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <clipPath id="clip-linear"><circle cx="8" cy="8" r="6"/></clipPath>
+    <clipPath id="clip-tile"><rect width="16" height="16" rx="3.5"/></clipPath>
+  </defs>
+  <symbol id="g-search" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="11" cy="11" r="7.5"/><path d="m20.5 20.5-4.3-4.3"/>
+    </g>
+  </symbol>
+  <symbol id="g-switch" viewBox="0 0 16 16">
+    <g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="1.7" y="3.2" width="12.6" height="9.6" rx="2"/><path d="M1.7 6.2h5"/><path d="M8.6 9.3h3.4m-1.4-1.6 1.6 1.6-1.6 1.6"/>
+    </g>
+  </symbol>
+  <symbol id="f-cloudflare" viewBox="0 0 16 16">
+    <g fill="#FBAE40"><circle cx="12.9" cy="9.7" r="2.4"/><rect x="10.5" y="9.7" width="4.8" height="2.4"/></g>
+    <g fill="#F38020"><circle cx="3.9" cy="9.5" r="2.6"/><circle cx="8.3" cy="7.3" r="4.3"/><rect x="1.3" y="9.5" width="10.4" height="2.6" rx="1.2"/></g>
+  </symbol>
+  <symbol id="f-linear" viewBox="0 0 16 16">
+    <rect width="16" height="16" rx="3.5" fill="#5E6AD2"/>
+    <g clip-path="url(#clip-linear)">
+      <circle cx="8" cy="8" r="6" fill="#fff"/>
+      <g stroke="#5E6AD2" stroke-width="1.1">
+        <path d="M-1 7.4 8.6 17"/><path d="M-1 4.2 11.8 17"/><path d="M-1 1 15 17"/>
+      </g>
+    </g>
+  </symbol>
+  <symbol id="f-github" viewBox="0 0 16 16">
+    <path fill="var(--mark-mono)" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/>
+  </symbol>
+  <symbol id="f-wikipedia" viewBox="0 0 16 16">
+    <rect x=".5" y=".5" width="15" height="15" rx="3" fill="#fff" stroke="#d6d6d6"/>
+    <text x="8" y="12" text-anchor="middle" font-family="'Linux Libertine','Georgia','Times New Roman','Noto Serif',serif" font-size="11.5" fill="#111">W</text>
+  </symbol>
+  <symbol id="f-youtube" viewBox="0 0 16 16">
+    <rect x=".3" y="2.6" width="15.4" height="10.8" rx="3.2" fill="#FF0000"/>
+    <path fill="#fff" d="M6.4 5.5v5l4.3-2.5z"/>
+  </symbol>
+  <symbol id="f-zelium" viewBox="0 0 16 16">
+    <path fill="var(--mark-zelium)" d="M 8.76 5.99 A 4.03 4.03 0 0 0 8 0.5 A 4.03 4.03 0 0 0 7.24 5.99 Z M 10.12 7.65 A 4.03 4.03 0 0 0 14.5 4.25 A 4.03 4.03 0 0 0 9.37 6.34 Z M 9.37 9.66 A 4.03 4.03 0 0 0 14.5 11.75 A 4.03 4.03 0 0 0 10.12 8.35 Z M 7.24 10.01 A 4.03 4.03 0 0 0 8 15.5 A 4.03 4.03 0 0 0 8.76 10.01 Z M 5.88 8.35 A 4.03 4.03 0 0 0 1.5 11.75 A 4.03 4.03 0 0 0 6.63 9.66 Z M 6.63 6.34 A 4.03 4.03 0 0 0 1.5 4.25 A 4.03 4.03 0 0 0 5.88 7.65 Z"/>
+  </symbol>
+</svg>
+
+<div class="mk" id="mk">
+  <div class="bar">
+    <div class="seg" role="group" aria-label="View">
+      <button type="button" data-view="proposed" aria-pressed="true">Proposed (Light + Dark)</button>
+      <button type="button" data-view="typing" aria-pressed="false">Typing + Open Tab</button>
+      <button type="button" data-view="compare" aria-pressed="false">Before vs After</button>
+    </div>
+    <label class="chk"><input type="checkbox" id="guides"> Guides</label>
+  </div>
+
+  <!-- 1. Proposed: empty field, top sites -->
+  <section class="view on" data-view="proposed">
+    <div class="stage" data-theme="light">
+      <div class="stage-label"><span><b>Light</b> · page #f4f4f5</span><span>560 · r20 · hairline · rows 36 / r12</span></div>
+      <div class="scaler"><div class="card pb" data-preset="sites" data-sel="3"></div></div>
+    </div>
+    <div class="stage" data-theme="dark">
+      <div class="stage-label"><span><b>Dark</b> · page #111111</span><span>empty field · top sites</span></div>
+      <div class="scaler"><div class="card pb" data-preset="sites" data-sel="3"></div></div>
+    </div>
+    <div class="hint">Hover a row · click it, or <kbd>↑</kbd> <kbd>↓</kbd> in the field, to move the selection · type to filter, clear to get the sites back.</div>
+  </section>
+
+  <!-- 2. Typing "zel": a search, an open tab, three sites -->
+  <section class="view" data-view="typing">
+    <div class="stage" data-theme="light">
+      <div class="stage-label"><span><b>Light</b> · default match selected</span><span>open tab at rest: host only</span></div>
+      <div class="scaler"><div class="card pb" data-preset="zel" data-sel="0"></div></div>
+    </div>
+    <div class="stage" data-theme="dark">
+      <div class="stage-label"><span><b>Dark</b> · open tab selected</span><span>host → “Switch to tab”</span></div>
+      <div class="scaler"><div class="card pb" data-preset="zel" data-sel="1"></div></div>
+    </div>
+    <div class="hint">Hover the Zelium row to see its host give way to the chip · the GitHub title elides, its host stays whole.</div>
+  </section>
+
+  <!-- 3. Before vs After, same query -->
+  <section class="view" data-view="compare">
+    <div class="row-between">
+      <span class="hint">Same query, same five results, same selection.</span>
+      <div class="seg small" role="group" aria-label="Theme" id="cmp-theme">
+        <button type="button" data-theme="light" aria-pressed="true">Light</button>
+        <button type="button" data-theme="dark" aria-pressed="false">Dark</button>
+      </div>
+    </div>
+    <div class="stage cmp" data-theme="light">
+      <div class="stage-label"><span><b>Before</b> · today’s powerbar</span><span>640 · r12 · no border · 30% shadow · rows 38 / r8</span></div>
+      <div class="scaler"><div class="card ob" data-preset="zel" data-sel="0"></div></div>
+    </div>
+    <div class="stage cmp" data-theme="light">
+      <div class="stage-label"><span><b>After</b> · Aster-inspired</span><span>560 · r20 · hairline · rows 36 / r12</span></div>
+      <div class="scaler"><div class="card pb" data-preset="zel" data-sel="0"></div></div>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+  // ---------------------------------------------------------------- data
+  const SITES = [
+    { fav: 'cloudflare', title: 'Cloudflare | Connect, protect and build everywhere', host: 'www.cloudflare.com', path: '' },
+    { fav: 'linear', title: 'Inbox · Linear', host: 'linear.app', path: '/zelium/inbox' },
+    { fav: 'github', title: 'GitHub', host: 'github.com', path: '' },
+    { fav: 'wikipedia', title: 'Wikipedia, the free encyclopedia', host: 'en.wikipedia.org', path: '/wiki/Main_Page' },
+    { fav: 'youtube', title: 'YouTube', host: 'www.youtube.com', path: '' },
+  ];
+  // What a typed query matches, open tabs first.
+  const POOL = [
+    { fav: 'zelium', title: 'Zelium — a calmer Chromium', host: 'zelium.org', path: '', tab: true },
+    { fav: 'github', title: 'zeliumhq/zelium: A calmer Chromium with vertical tabs, Spaces, Essentials and a powerbar that stays out of the way', host: 'github.com', path: '/zeliumhq/zelium' },
+    { fav: 'linear', title: 'ZEL-142 Powerbar: Aster-style rows and a hairline card', host: 'linear.app', path: '/zelium/issue/ZEL-142' },
+    { fav: 'wikipedia', title: 'The Legend of Zelda: Tears of the Kingdom – Wikipedia', host: 'en.wikipedia.org', path: '/wiki/Tears_of_the_Kingdom' },
+    { fav: 'cloudflare', title: 'Cloudflare Dashboard', host: 'dash.cloudflare.com', path: '', tab: true },
+    { fav: 'github', title: 'GitHub', host: 'github.com', path: '' },
+    { fav: 'linear', title: 'Inbox · Linear', host: 'linear.app', path: '/zelium/inbox' },
+    { fav: 'wikipedia', title: 'Wikipedia, the free encyclopedia', host: 'en.wikipedia.org', path: '/wiki/Main_Page' },
+    { fav: 'youtube', title: 'YouTube', host: 'www.youtube.com', path: '' },
+    { fav: 'youtube', title: 'Lo-fi beats to write C++ to – YouTube', host: 'www.youtube.com', path: '/watch?v=jfKfPfyJRdk' },
+  ];
+  const SEARCHES = [
+    'zelium browser', 'zelda tears of the kingdom', 'github actions cache', 'linear keyboard shortcuts',
+    'cloudflare tunnel', 'wikipedia random article', 'youtube music', 'chromium views layout',
+  ];
+  const PRESETS = { sites: '', zel: 'zel' };
+
+  function results(query) {
+    const q = query.trim().toLowerCase();
+    if (!q) return SITES.map(s => ({ kind: 'site', ...s }));
+    const search = SEARCHES.find(s => s.startsWith(q)) || query.trim();
+    const sites = POOL.filter(p => (p.title + ' ' + p.host + p.path).toLowerCase().includes(q))
+      .sort((a, b) => (b.tab ? 1 : 0) - (a.tab ? 1 : 0))
+      .slice(0, 4);
+    return [{ kind: 'search', title: search }, ...sites.map(s => ({ kind: s.tab ? 'tab' : 'site', ...s }))];
+  }
+
+  // ---------------------------------------------------------------- dom
+  const h = (tag, cls, text) => {
+    const el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text != null) el.textContent = text;
+    return el;
+  };
+  const icon = (id, cls) => {
+    const span = h('span', 'ico' + (cls ? ' ' + cls : ''));
+    span.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><use href="#${id}"/></svg>`;
+    return span;
+  };
+
+  function rowProposed(r) {
+    const row = h('div', 'row' + (r.kind === 'tab' ? ' tab' : ''));
+    row.setAttribute('role', 'option');
+    row.append(r.kind === 'search' ? icon('g-search', 'glyph') : icon('f-' + r.fav));
+    row.append(h('span', 'title', r.title));
+    if (r.kind !== 'search') {
+      const right = h('span', 'right');
+      right.append(h('span', 'host', r.host));
+      if (r.kind === 'tab') right.append(h('span', 'chip', 'Switch to tab'));
+      row.append(right);
+    }
+    return row;
+  }
+
+  function rowBefore(r) {
+    const row = h('div', 'row');
+    row.setAttribute('role', 'option');
+    row.append(r.kind === 'search' ? icon('g-search', 'glyph') : icon('f-' + r.fav));
+    const title = h('span', 'title');
+    if (r.kind === 'search') {
+      title.textContent = r.title;
+    } else {
+      title.append(h('span', 'u', r.host + (r.path || '')), h('span', 'd', ' – ' + r.title));
+    }
+    row.append(title);
+    if (r.kind === 'tab') {
+      const btn = h('span', 'btn');
+      btn.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><use href="#g-switch"/></svg>';
+      btn.append('Switch to this tab');
+      row.append(btn);
+    }
+    return row;
+  }
+
+  function guidesProposed() {
+    const g = h('div', 'guides');
+    // The text and icon axis 18 from the inside of the hairline, and the host's edge
+    // the same distance from the right; the 8 DIP inset around the pills.
+    g.innerHTML =
+      '<i style="left:18px"></i><i style="right:18px"></i>' +
+      '<div class="band" style="left:0;top:48px;bottom:0;width:8px"></div>' +
+      '<div class="band" style="right:0;top:48px;bottom:0;width:8px"></div>' +
+      '<div class="band" style="left:8px;right:8px;bottom:0;height:8px"></div>';
+    return g;
+  }
+
+  function guidesBefore() {
+    const g = h('div', 'guides');
+    g.innerHTML = '<i style="left:20px"></i><i style="left:46px"></i>';
+    return g;
+  }
+
+  // ---------------------------------------------------------------- cards
+  const cards = [];
+
+  function buildCard(card) {
+    const old = card.classList.contains('ob');
+    const field = h('div', 'field');
+    const input = h('input');
+    input.type = 'text';
+    input.spellcheck = false;
+    input.autocomplete = 'off';
+    input.setAttribute('aria-label', 'Search or type a URL');
+    input.placeholder = old ? 'Search DuckDuckGo or type a URL' : 'Search with DuckDuckGo';
+    input.value = PRESETS[card.dataset.preset] || '';
+    const mirror = h('span', 'mirror');
+    const caret = h('span', 'caret');
+    if (old) {
+      field.append(icon('g-search'));
+      const wrap = h('div', 'in');
+      wrap.append(input, mirror, caret);
+      field.append(wrap);
+    } else {
+      field.append(input, mirror, caret);
+    }
+    const rows = h('div', 'rows');
+    rows.setAttribute('role', 'listbox');
+    card.append(field, rows, old ? guidesBefore() : guidesProposed());
+
+    const state = { card, old, input, mirror, caret, rows, list: [], sel: Number(card.dataset.sel || 0) };
+    cards.push(state);
+    render(state);
+    placeCaret(state);
+
+    input.addEventListener('input', () => {
+      state.sel = 0;
+      render(state);
+      placeCaret(state);
+    });
+    input.addEventListener('keydown', e => {
+      const n = state.list.length;
+      if (!n) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        state.sel = (state.sel + (e.key === 'ArrowDown' ? 1 : -1) + n) % n;
+        paintSelection(state);
+      } else if (e.key === 'Escape') {
+        input.blur();
+      }
+    });
+    // Keep focus where it is: a click picks a row, as the selection would.
+    rows.addEventListener('mousedown', e => e.preventDefault());
+    rows.addEventListener('click', e => {
+      const row = e.target.closest('.row');
+      if (!row) return;
+      state.sel = [...rows.children].indexOf(row);
+      paintSelection(state);
+    });
+  }
+
+  function render(state) {
+    state.list = results(state.input.value);
+    state.sel = Math.min(state.sel, Math.max(0, state.list.length - 1));
+    state.rows.replaceChildren(...state.list.map(state.old ? rowBefore : rowProposed));
+    paintSelection(state);
+  }
+
+  function paintSelection(state) {
+    [...state.rows.children].forEach((row, i) => {
+      row.classList.toggle('sel', i === state.sel);
+      row.setAttribute('aria-selected', i === state.sel ? 'true' : 'false');
+    });
+  }
+
+  // A caret where the text ends, for a field that isn't focused: the powerbar is
+  // always focused while it is open.
+  function placeCaret(state) {
+    state.mirror.textContent = state.input.value;
+    const pad = parseFloat(getComputedStyle(state.input.parentElement).paddingLeft) || 0;
+    const x = (state.old ? 0 : pad) + (state.input.value ? state.mirror.getBoundingClientRect().width / zoomOf(state.card) : 0);
+    state.caret.style.left = Math.round(x) + 'px';
+  }
+  function zoomOf(el) {
+    const s = el.closest('.scaler');
+    return s ? (parseFloat(s.style.zoom) || 1) : 1;
+  }
+
+  document.querySelectorAll('.card').forEach(buildCard);
+
+  // ---------------------------------------------------------------- scaling
+  const fit = stage => {
+    const scaler = stage.querySelector('.scaler');
+    const width = scaler.firstElementChild.classList.contains('ob') ? 640 : 560;
+    const room = stage.clientWidth - 32;
+    if (room <= 0) return;
+    const z = Math.min(1, room / width);
+    scaler.style.zoom = z < 1 ? z.toFixed(4) : '';
+  };
+  const ro = new ResizeObserver(entries => entries.forEach(e => fit(e.target)));
+  document.querySelectorAll('.stage').forEach(s => { fit(s); ro.observe(s); });
+
+  // ---------------------------------------------------------------- controls
+  const mk = document.getElementById('mk');
+  mk.querySelectorAll('.bar .seg button').forEach(btn => btn.addEventListener('click', () => {
+    mk.querySelectorAll('.bar .seg button').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+    mk.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.dataset.view === btn.dataset.view));
+    mk.querySelectorAll('.view.on .stage').forEach(fit);
+    cards.forEach(placeCaret);
+  }));
+  document.getElementById('guides').addEventListener('change', e => mk.classList.toggle('show-guides', e.target.checked));
+  document.querySelectorAll('#cmp-theme button').forEach(btn => btn.addEventListener('click', () => {
+    document.querySelectorAll('#cmp-theme button').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+    document.querySelectorAll('.stage.cmp').forEach(s => { s.dataset.theme = btn.dataset.theme; });
+  }));
+
+  // Fonts can arrive after the first layout; put the carets where the text ends then.
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => cards.forEach(placeCaret));
+})();
+</script>
+</body>
+</html>
