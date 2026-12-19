@@ -108,7 +108,7 @@ New tab switch didn't turn the row off and the row couldn't go to the top or the
   show and turns to point along the text when they are collapsed, and it stays while they are.
   Collapsed pinned tabs fold away, shrinking on the strip's spring and fading over Zen's 180 ms,
   but the one the workspace showed last, which stays (`WorkspaceStrip::IsRowFolded()`). The rows
-  leave the layout only once the spring is done (320 ms), else the rows below would jump the
+  leave the layout only once the spring is done (200 ms), else the rows below would jump the
   last few DIP. The state is the workspace's, kept in the pref, so every window follows it;
   pinning a tab into collapsed pinned tabs opens them. This follows screenshots of Zen
   (2026-12-12).

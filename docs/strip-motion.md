@@ -21,7 +21,8 @@ recording, where the row covers a quarter of its way in the first 33 ms.
 `x = 1 - (1 + wt) e^-wt` (`SpringProgress()`), which is what Apple's springs without bounce are.
 The time given ends at `wt = 7.5`, where less than half a percent of the way is left; the
 result is divided by that so it ends at 1. `TabStripCollectionController` asks for it in the
-vertical strip with 320 ms: 90 % of the way is done after 166 ms, the rest is the landing.
+vertical strip with 200 ms (`kSpringDuration`, 320 ms until 2026-12-19): 90 % of the way is done
+after 104 ms, the rest is the landing.
 
 - Chromium has no spring: `gfx::Tween` is a list of fixed curves, and the compositor's keyframe
   curves are cubic Béziers, steps and `linear()` points. A tween type of its own would have
@@ -53,6 +54,21 @@ Verified on 2026-12-13 on a headless screen at scale 1.25, drawn on the CPU: fou
 clicks 200 ms apart on a close button closed two tabs and made two active before, and closed all
 four after. The row that slid up showed its lit close button in the first shot after the click.
 Clicks 150 ms apart still made one of four tabs active there. Not verified on a GPU.
+
+The refresh alone left a window right after each close. The close button only takes a press on
+its icon, not its padding (`TabCloseButton::TargetForRect()`), so until the row that slides up
+has brought the icon under a still pointer, a press lands on the row and makes it the active tab.
+With the 320 ms spring that took about 80 ms, and the close itself reaches the strip a few frames
+after the release, so clicks about 190 ms apart made a row active within six clicks.
+The spring was cut to 200 ms on 2026-12-19 for that, the owner having found the close too long to
+close many tabs in a row.
+
+Verified on 2026-12-19 in a `gui` session on the desktop's GPU, 1440x900 at scale 1, recorded at
+60 fps: after a single close the next row was within a pixel of its place at 150 ms, against
+200 ms before. Six clicks about 190 ms apart on a close button closed all six tabs in three runs
+out of three, where the old build closed three and made the fourth row active each time. Clicks
+the test tool sent faster than that were partly lost on both builds, so a quicker rhythm is not
+verified.
 
 ## Rows of other workspaces
 

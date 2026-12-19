@@ -76,9 +76,9 @@ class WorkspaceLine;
 
 // Zen's height of a workspace's header (zen-workspaces.css), in DIP.
 inline constexpr int kHeaderHeight = 44;
-// Rows of collapsed pinned tabs move on the strip's spring of 320 ms
+// Rows of collapsed pinned tabs move on the strip's spring of 200 ms
 // (docs/strip-motion.md) and leave the layout once it is done.
-inline constexpr base::TimeDelta kFoldDuration = base::Milliseconds(320);
+inline constexpr base::TimeDelta kFoldDuration = base::Milliseconds(200);
 
 // The tab a row of the unpinned container stands for: its own, the first of a
 // split, the first of a tab group.
