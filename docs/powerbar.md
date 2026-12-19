@@ -49,7 +49,10 @@ accept path.
   flat, hence the zoom. What goes out is a copy of the card's last frame, the field and the rows in
   it (`wm::RecreateLayers()`, `PowerbarPanel::FadeOutCopy()`): the field is back in the toolbar at
   once, and the panel view is hidden, so nothing over the page takes events. Before that copy the
-  field left the card at once and an empty card faded.
+  field left the card at once and an empty card faded. The copy has no caret: the caret is a
+  layer of its own that moves as soon as the field's text changes, and Return gives the field the
+  tab's address before the copy is made. Until 2026-12-19 the copy showed the URL that was opened
+  with the caret where the tab's address ends, in the middle of that URL.
 - The shadow is wide and soft (in CSS: `0 24px 80px` at 30% and `0 4px 16px` at 10%), which replaced
   the first one, of the floating strip's height: the panel is alone in the middle of the page. The
   view is larger than the card by the room that shadow takes (`kShadowRoom`). The shadow helper of
