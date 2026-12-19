@@ -291,6 +291,14 @@ Helium's default keeps the 200 it wrote.
 - `zelium::StyleNewTabRow()` gives the "New Tab" row the style's height, corners, favicon place,
   gap, font and colour, when it is made and when the style changes. Comfortable fades its text and
   icon layers to 60%.
+- The close button and a pinned tab's "−" share one plate under the pointer
+  (`zelium::PaintTabRowButtonPlate()` in `tabs/zelium/tab_row_buttons.cc`): the whole 26 DIP
+  button in the glyph's colour at 10%, 20% while pressed, with corners concentric with the row's
+  (`GetConcentricRadius()` for the button's distance from the fill's edges, 6.7 DIP in
+  Comfortable, 6.3 in Compact). `zelium::StyleTabRowCloseButton()` turns off Chromium's ink drop,
+  a smaller round rect with 4 DIP corners, and drops the button's padding so all of the plate is
+  its target, as the "−"'s is. The user asked for it on 2026-12-19 ("сделай крестик таким же, а не
+  только unload", "почини здесь раундинг тоже").
 
 ## Verified
 

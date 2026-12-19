@@ -355,7 +355,8 @@ plate to hold the slash, and its plate stops where Zen's does:
 - A pinned tab unloaded by a close comes back at its home, so it has no button meanwhile.
 
 A loaded pinned tab also has Zen's "−" where its close button would be, and when it would show:
-a 12 by 1.5 DIP line in the title's colour, on a plate of 10 % under the pointer. A click unloads
+a 12 by 1.5 DIP line in the title's colour, on the close button's plate under the pointer
+([tab rows](tab-rows.md)). A click unloads
 the tab, as closing it does. An unloaded pinned tab shows the close button again, which closes
 it, as in Zen. The user asked for the "−" on 2026-12-12 ("надо доделать -").
 

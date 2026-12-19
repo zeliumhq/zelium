@@ -976,19 +976,20 @@ index 6a284e1..f3eb7bc 100644
  #include "chrome/browser/ui/views/tabs/zelium/hooks/tab_view_hooks.h"
  #include "chrome/browser/ui/window_metadata/window_metadata_controller.h"
  #include "chrome/common/buildflags.h"
-@@ -370,6 +371,11 @@ TabView::TabView(TabCollectionNode* collection_node)
+@@ -370,6 +371,12 @@ TabView::TabView(TabCollectionNode* collection_node)
  
    title_->SetProperty(views::kElementIdentifierKey, kVerticalTabTitleElementId);
    SetProperty(views::kElementIdentifierKey, kTabElementId);
 +  // zelium: the reset button of a tab pinned in its workspace, see
-+  // pin_reset_button.h.
++  // pin_reset_button.h, and the plate of the row's buttons, tab_row_buttons.h.
 +  if (orientation_ == TabStripOrientation::kVertical) {
 +    zelium::InstallPinResetButton(*this, *title_);
++    zelium::StyleTabRowCloseButton(*close_button_);
 +  }
    // Layout manager must be set after child views are created because the
    // vertical layout stores pointers to those children.
    SetLayoutManager(CreateTabViewLayout(orientation_));
-@@ -1343,6 +1349,8 @@ void TabView::UpdateTabData(const tabs::TabData& data) {
+@@ -1343,6 +1350,8 @@ void TabView::UpdateTabData(const tabs::TabData& data) {
    SetHoverCardDataFrom(tab_data_);
    // zelium: an Essentials tile shows hibernation, attention and media.
    zelium::UpdateEssentialTile(*this, *icon_, collapsed_);
@@ -997,7 +998,7 @@ index 6a284e1..f3eb7bc 100644
  }
  
  void TabView::SetDataForTesting(const tabs::TabData& data) {
-@@ -1358,6 +1366,8 @@ void TabView::UpdateTitle(std::u16string title,
+@@ -1358,6 +1367,8 @@ void TabView::UpdateTitle(std::u16string title,
    } else {
      title = WindowMetadataController::FormatTitleForDisplay(title);
    }
