@@ -147,9 +147,9 @@ class PowerbarPanel : public views::View, public views::ViewObserver {
   // The card goes as it was, the field and the rows in it, while its views
   // may change at once: the panel's layers, the field's among them, are kept
   // as last painted and fade out and get smaller, and the views get new
-  // ones. The copy is layers alone, takes no events and is deleted when it
-  // faded; a copy still fading from before goes at once. Nothing without
-  // animations, or when the panel isn't seen.
+  // ones. The copy is layers alone, has no caret, takes no events and is
+  // deleted when it faded; a copy still fading from before goes at once.
+  // Nothing without animations, or when the panel isn't seen.
   void FadeOutCopy();
 
   // views::ViewObserver:

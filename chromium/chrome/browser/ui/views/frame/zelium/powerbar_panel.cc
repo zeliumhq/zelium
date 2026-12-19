@@ -8,6 +8,7 @@
 #include <cmath>
 #include <iterator>
 #include <utility>
+#include <vector>
 
 #include "base/functional/bind.h"
 #include "base/task/sequenced_task_runner.h"
@@ -42,6 +43,7 @@
 #include "ui/gfx/scoped_canvas.h"
 #include "ui/gfx/skia_paint_util.h"
 #include "ui/views/animation/animation_builder.h"
+#include "ui/views/controls/textfield/textfield.h"
 #include "ui/views/layout/flex_layout_types.h"
 #include "ui/views/view_class_properties.h"
 #include "ui/views/zelium_squircle.h"
@@ -143,6 +145,17 @@ int GetPanelRadius(bool classic) {
     return 12;
   }
   return views::SquircleRect::UsesSquircles() ? 16 : 20;
+}
+
+// Adds the text fields under `view` whose caret is on to `fields`.
+void CollectCarets(views::View& view, std::vector<views::Textfield*>& fields) {
+  if (auto* const field = views::AsViewClass<views::Textfield>(&view);
+      field && field->GetCursorEnabled()) {
+    fields.push_back(field);
+  }
+  for (views::View* const child : view.children()) {
+    CollectCarets(*child, fields);
+  }
 }
 
 }  // namespace
@@ -388,7 +401,19 @@ void PowerbarPanel::FadeOutCopy() {
   // The end of a fade from before mustn't delete this one's copy, which
   // replacing that copy aborts.
   weak_factory_.InvalidateWeakPtrs();
+  // The copy goes without the caret. Its layer is apart from the text's and
+  // moves at once, while the text stays as last painted: Return has the field
+  // take the tab's address before the copy is made, and the caret showed
+  // where that address ends, within the URL that was opened.
+  std::vector<views::Textfield*> carets;
+  CollectCarets(*this, carets);
+  for (views::Textfield* const field : carets) {
+    field->SetCursorEnabled(false);
+  }
   fading_copy_ = wm::RecreateLayers(this);
+  for (views::Textfield* const field : carets) {
+    field->SetCursorEnabled(true);
+  }
   if (!fading_copy_ || !fading_copy_->root()) {
     fading_copy_.reset();
     return;
