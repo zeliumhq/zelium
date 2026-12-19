@@ -284,7 +284,7 @@ still the system's, as an extension's icon within the extensions container).
   to left.
 - When the slot moves the toolbar is laid out at once and every item that moved slides from where
   it was seen to its new place (`ZoneMotion`, a FLIP of layer transforms), on the strip's spring:
-  critically damped, 320 ms, as the rows move (docs/strip-motion.md). A change while they move
+  critically damped as the rows move (docs/strip-motion.md), over 320 ms. A change while they move
   starts from where they are.
 - The release writes the pref (`MoveItem()`, the slot's zone and index) and the item lands from
   under the pointer to its place, shrinking back on the same spring. Escape puts it back where it

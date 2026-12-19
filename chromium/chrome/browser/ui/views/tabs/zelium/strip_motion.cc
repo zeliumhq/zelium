@@ -28,8 +28,10 @@ namespace zelium {
 
 namespace {
 
-// How long the rows take to come to rest.
-constexpr base::TimeDelta kSpringDuration = base::Milliseconds(320);
+// How long the rows take to come to rest. Tabs closed in a row wait for the
+// next row to slide under the pointer, so it stays short. kFoldDuration in
+// workspace_strip_internal.h follows it.
+constexpr base::TimeDelta kSpringDuration = base::Milliseconds(200);
 
 // Set on a widget's root view while a hover refresh is posted for it, which
 // coalesces the calls of the several layouts of one pass into one refresh.
