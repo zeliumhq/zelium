@@ -43,7 +43,7 @@ How it is done:
   `zelium_layout_page.html.ts` and the strings in `zelium_settings_strings.h`, all of them reached
   through hooks that earlier patches add.
 
-Verified in the VM (2026-12-10): a hibernated YouTube row and an unloaded Hacker News Essential, the
+Verified on 2026-12-10: a hibernated YouTube row and an unloaded Hacker News Essential, the
 four combinations of the two settings, each change showing at once; the values survive a restart.
 An Essential that came back unloaded after a restart: with its setting off the tile has the plate
 of a loaded one and its icon at full strength, with it on the well and the faded icon.
@@ -51,7 +51,7 @@ of a loaded one and its icon at full strength, with it on the well and the faded
 Not verified: the horizontal tab strip, a second window open while the setting changes, incognito
 (it reads the main profile's prefs through its own), dark theme. A tab that is being dragged in a
 window of its own has no browser view above it, so its icon would be dimmed during the drag whatever
-the setting says (from the review, not tried).
+the setting says (from the code, not tried).
 
-Reviewed by Claude Sonnet 5.5 (medium) on 2026-12-10: nothing above low. An unlisted header
-(`unloaded_tabs_prefs.h` is in no `BUILD.gn`) and the order of one `#include` were left.
+An unlisted header (`unloaded_tabs_prefs.h` is in no `BUILD.gn`) and the order of one `#include`
+were left as they are.

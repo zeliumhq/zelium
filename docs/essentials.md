@@ -13,7 +13,7 @@ References:
   layout" below). Helium patches: `helium-linux/helium-chromium/patches/helium/...`.
 - Argon: `github.com/Act0r1/helium`, branch `ws`, `patches/helium-ws/workspaces-core.patch`
   (`argon-core:N`) and `workspaces-vertical-ui.patch` (`argon-ui:N`); N is a line in the patch file.
-- Includer counts are direct `#include` lines under `chrome/` and `components/` in the buildbox
+- Includer counts are direct `#include` lines under `chrome/` and `components/` in a built
   tree.
 
 Anything marked (inference) was reasoned from code, not run.
@@ -267,7 +267,7 @@ M1 totals about 35 hook lines in five existing files.
 - Helium's pins are young and moving (23 commits since 2026-09-01; the grid layout is three weeks
   old). Our hooks in its overlay files must stay single calls; re-check the grid layout and
   `HeliumPinsService` on every Helium bump. Overlay files are plain copies in our tree
-  (`mount.py:114` copies by default; regular files on the buildbox), so patching them is safe, and
+  (`mount.py:114` copies by default; regular files in the tree), so patching them is safe, and
   `sync_patches.py` reverses our patch before applying the new one.
 - Shared files: `tab_view.cc` (5 Helium patches plus our tree hook), `tab_view_vertical_layout.cc`
   (`vertical.patch`, ungoogled's close-button flag), `tab_menu_model.cc` (6 Helium patches),

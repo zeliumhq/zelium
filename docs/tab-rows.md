@@ -282,12 +282,12 @@ Helium's default keeps the 200 it wrote.
 
 ## Verified
 
-The builds of the queue, packed and run on the owner's desktop on 2026-12-11 and 12, in a headless
-sway of `gui`'s at 1800x1125 and a scale of 1.25 (the screenshot's), Wayland, GPU, through
+The builds, run on a desktop on 2026-12-11 and 12, in a headless sway at 1800x1125
+and a scale of 1.25 (the screenshot's), Wayland, GPU, through
 `steam-run`, with a profile of its own and the desktop's GTK font settings (Noto Sans 10). Local
 pages with coloured favicons, three to five of them in Essentials. Prefs were changed live through
 `chrome.settingsPrivate.setPref()` on the settings page over the DevTools protocol, and the
-pointer and the keys came from `gui`. Screenshots were measured with ImageMagick against the
+pointer and the keys were simulated. Screenshots were measured with ImageMagick against the
 user's screenshot of Zen. Pixels below are screenshot pixels.
 
 Build 42, Comfortable against Zen, dark theme of the time:

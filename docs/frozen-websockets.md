@@ -45,7 +45,7 @@ every freeze, with no switch.
 
 ## Measured
 
-On the buildbox, the dev build headless (`--ozone-platform=headless --window-size=1280,800`, a
+The dev build headless (`--ozone-platform=headless --window-size=1280,800`, a
 size is needed or hidden tabs report themselves visible). A local server opens one WebSocket to a
 tab and sends a message every 5 s. Then 7 more tabs open in front of it, and the server logs when
 the connection ends. 220 s per run:

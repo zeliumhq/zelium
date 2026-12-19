@@ -5,7 +5,7 @@ Patch `update-toggle`.
 zelium doesn't update itself. On Linux a new version comes as a new package
 (zeliumhq/zelium-linux), and on Windows as a new installer: helium-windows' WinSparkle updater
 would offer Helium's updates, so zelium-windows never turns it on (`UPDATER_ENV` in its
-`zelium_windows/gn_args.py`). The development build is replaced by `scripts/pack`
+`zelium_windows/gn_args.py`). The development build is replaced by a new package of it
 ([dev-build.md](dev-build.md)).
 
 ## The toggle

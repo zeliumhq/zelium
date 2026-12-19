@@ -27,7 +27,7 @@ Blink starts the main-thread isolate of an extension's process in background mod
   while the process idles.
 
 uBlock Origin reads its compiled filters (its selfie) at every start and is ready about 1.5 s
-after its first script runs, 3 s after a windowless Startup boost launch on the buildbox. Its own
+after its first script runs, 3 s after a windowless Startup boost launch. Its own
 first full GC, when its heap first reaches its limit, comes while it is still loading and frees
 little. The memory of its start then stays: the process's `Private_Dirty` is 86 MiB from about
 4 s on and 54 MiB after the reducer's GCs at 31 to 32 s. Almost all of it is outside V8's own heap,
@@ -75,7 +75,7 @@ What stays the same:
 
 ## Measured
 
-On the buildbox, 2026-12-17: `out/Dev` with Startup boost on, a windowless launch
+On 2026-12-17: `out/Dev` with Startup boost on, a windowless launch
 (`--no-startup-window`, headless ozone) on a copy of a profile whose uBlock Origin had written its
 selfie, made fresh for each run, with every host name but the test's mapped away. One binary: with
 `--js-flags=` (empty) the patch adds nothing, so those runs have V8's defaults; three runs of the
@@ -105,6 +105,6 @@ patch: the reducer at 31 s had taken that page's garbage as well. Twenty pages 1
 10 s on (3 runs each, 3600 image requests, `--trace-gc` and the patch's flags given by hand): 87 ms
 an image request with the defaults and 70 ms with the patch (p90 172 and 101 ms),
 `loadEventEnd` 162 and 123 ms; the slowest pages with the defaults came around their reducer GCs
-at 31 s and with the buildbox busy, so this says no slower, not faster. uBlock Origin's process ran
+at 31 s and with the machine busy, so this says no slower, not faster. uBlock Origin's process ran
 3 to 4 full GCs in those 45 s either way, with 84 to 104 ms of main-thread GC pauses with the
 defaults and 63 to 74 ms with the patch.

@@ -1,5 +1,5 @@
-# Development build on the buildbox, merged over Helium's flags.gn and flags.linux.gn by
-# scripts/remote.sh. Fast incremental builds (component build, no LTO, no PGO, no symbols);
+# The development build's GN args, merged over Helium's flags.gn and flags.linux.gn (see
+# docs/development.md). Fast incremental builds (component build, no LTO, no PGO, no symbols);
 # releases keep Helium's official configuration.
 is_official_build=false
 is_component_build=true

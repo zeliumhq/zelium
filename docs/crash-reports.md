@@ -52,8 +52,8 @@ The two messages of chrome://crashes are new English, translated in `i18n/zelium
 
 ## Verified
 
-On the buildbox, the development build in a headless window: a browser process killed with
-SIGSEGV left a minidump in `~/.config/zelium.dev/Crash Reports/pending`, and chrome://crashes
-(read over DevTools) listed it as not uploaded, with no "Send now", under zelium's message. In the
-VM, Settings → Helium services has no crash reporting row, and chrome://crashes of a profile with
+The development build in a headless window: a browser process killed with SIGSEGV left a
+minidump in `~/.config/zelium.dev/Crash Reports/pending`, and chrome://crashes (read over
+DevTools) listed it as not uploaded, with no "Send now", under zelium's message. In a window on screen,
+Settings → Helium services has no crash reporting row, and chrome://crashes of a profile with
 no reports shows the message and the empty list.

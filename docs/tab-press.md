@@ -54,15 +54,15 @@ Not there: a press by touch or by the keyboard, and the split tab as one row. Ea
 row narrows by itself; in a split tile of the Essentials grid only the favicons do, the tile's
 fill being the split view's.
 
-Reviewed by Gemini 4 Neon (2026-12-10); its findings are the hooks at the drag's start and at the
-row's removal, the shared layer and the vertical-only rule above.
+A review on 2026-12-10 found the need for the hooks at the drag's start and at the row's removal,
+the shared layer and the vertical-only rule above.
 
-The compositor's animation was verified in the VM's sway on 2026-12-10 with frames taken 16 ms
+The compositor's animation was verified under sway on 2026-12-10 with frames taken 16 ms
 apart: the row's edge moves by parts of a pixel, the text is drawn narrower and a little soft
-while the button is held, and is sharp at its full width after the release. Reviewed by Claude
-Sonnet 5.5; its findings are the aborted release, the posted task and the transform's animation
-alone being stopped. Not verified: a press held for more than a minute, a press while the strip
-expands, a drag started from a pressed row with the new animation.
+while the button is held, and is sharp at its full width after the release. A second review
+found the aborted release, the posted task and the transform's animation alone being stopped.
+Not verified: a press held for more than a minute, a press while the strip expands, a drag
+started from a pressed row with the new animation.
 
 ## A press away from the tabs drops the selection
 
@@ -79,5 +79,5 @@ the selection themselves. A press with Ctrl or Shift keeps the selection, since 
 Menus and bubbles are windows of their own, so choosing "Close 3 tabs" in a tab's menu still acts
 on all three.
 
-Verified on 2026-12-13 on the container's virtual screen: three tabs selected, then a click in the
+Verified on 2026-12-13 on a headless screen: three tabs selected, then a click in the
 strip's empty part, in the page, and on the workspace's header each left only the active one.

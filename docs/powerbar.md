@@ -329,7 +329,7 @@ animation of the suggestions, too little padding, too wide.
 - The buttons are in the middle of the row's height: `OmniboxSuggestionButtonRowLayout` centers
   them for the spacious density alone and otherwise puts them 1 DIP from the top, which fits a
   row of 28 DIP and left 1 px above the button and 7 under it in the powerbar's 34 (the user,
-  2026-12-11). Measured in the VM after: 4 and 4.
+  2026-12-11). Measured after: 4 and 4.
 - Closing, the card's copy fades and gets smaller with the rows in it as they were last painted
   (`ReleasePowerbarRows()` where upstream fades its window; `Hide()` takes them out of the
   panel, also rows that are somehow still open, which then open a window of their own next
@@ -356,20 +356,20 @@ animation of the suggestions, too little padding, too wide.
   With "Centered address bar" off the field comes back to the very bounds it is then left
   with, and it kept the clip it had in the panel: it showed cut off at the panel's width, 1024
   DIP then, with square ends (the user's screenshot, 2026-12-10). Not reproduced before the
-  fix: the VM ran with the setting on, where the layout moves the field and the clip follows.
+  fix: the test ran with the setting on, where the layout moves the field and the clip follows.
 
-Reviewed by Claude Sonnet 5.5, medium. Fixed after it: reduced motion, a comment on presses over
-the suggestions, and the card shrinking on a press beside it before it faded. Left as it is: an
-aura window can't reach out of the browser window, so a powerbar in a window too low for its
+Fixed after review: reduced motion, a comment on presses over the suggestions, and the card
+shrinking on a press beside it before it faded. Left as it is: an aura window can't reach out of
+the browser window, so a powerbar in a window too low for its
 rows has them cut at the window's edge, where a subsurface could go further (with the rows in
 the card, the card is cut there too). Left then, fixed on 2026-12-14: `HasPowerbarField()` was
 one answer for all windows, so an ordinary address field's suggestions in a second window got
 the powerbar's rows if they opened while the first window's powerbar was still open; the rows
 ask `IsInPowerbarCard()` for themselves now.
 
-The rows in the card were reviewed again (Claude Sonnet 5.5, medium, 2026-12-13). Fixed after
-it: rows taken from the toolbar's popup window while that still fades out were laid out once
-more by it, at the window's place, so the panel watches their bounds and puts them back
+The rows in the card were reviewed again on 2026-12-13. Fixed after it: rows taken from the
+toolbar's popup window while that still fades out were laid out once more by it, at the window's
+place, so the panel watches their bounds and puts them back
 (`PowerbarPanel::OnViewBoundsChanged()`); rows that closed as the focus left the field stayed in the
 card when the focus came back; `Hide()` takes out rows that are still open too; the open path
 no longer drops the metrics callbacks twice. Left as it is: the rows are in the browser
@@ -377,7 +377,7 @@ window's focus order now, but the field keeps Tab while they are open (it steps 
 and closed rows stay a task or a fade; the popup window's metrics (first paint, visibility)
 aren't logged for rows in the card; the card's shadow is worked out on every paint.
 
-Frame by frame in the VM (sway, 1440x900, 16 ms apart, dark theme over a white page, a profile
+Frame by frame under sway (1440x900, 16 ms apart, dark theme over a white page, a profile
 with history), with the rows in the card (2026-12-13): the card with its five rows comes in as
 one, faint and 4 % smaller in the first frame and whole about 100 ms later; mid-fade the field
 and the rows' background are the same shade in every frame, and there is no line around the
@@ -395,14 +395,13 @@ the powerbar stays (nothing matched what was typed: a search always does).
 default) lists no sites: the field alone, in the same place. The provider reads the pref, so an
 address field the user emptied lists none either.
 
-Verified in the VM's sway, 1400x900, a profile with six sites typed in an earlier run: five rows
+Verified under sway, 1400x900, a profile with six sites typed in an earlier run: five rows
 under the empty field, the card and the rows one surface from the first frame (frames of the
 opening taken 16 ms apart), the card at 350 to 550 of 900; the page the user is on is not in the
 list; a site open in another tab has "Switch to this tab"; over `chrome://settings` the list is
 the same; with "Compact powerbar" on the field alone is at 350; a new profile shows the field
-alone, and typed text gets its suggestion. Reviewed by Claude Sonnet 5.5 (Neon was not
-available); its findings are the second window's field, the request without sites and the
-wording below.
+alone, and typed text gets its suggestion. Review found the second window's field, the request
+without sites and the wording below.
 
 Not verified: Return and a click on a row, the switch button's click, an incognito window (the
 provider gives none there), two windows, a window too low for five rows, the address field of
@@ -512,7 +511,7 @@ measured.
 
 ## Verified
 
-In the VM's sway, 1400x900, new profile: Ctrl+T shows the panel at the window's centre and no new
+Under sway, 1400x900, new profile: Ctrl+T shows the panel at the window's centre and no new
 tab; typed text is in the field and its suggestion in the card below it; Return on
 `chrome://version` opens it in a second tab and the address field is back in the strip with that
 address; Ctrl+T, text, Escape closes the panel, opens no tab and leaves the tab's address in the
@@ -520,7 +519,7 @@ field; Ctrl+L while it is open closes it and selects the tab's address in the st
 the strip's "New Tab" opens it, a click on the page closes it. The card with a suggestion is one
 surface with the shadow around all of it. (In sway the browser's window is never the active one
 after a click, so the field opened by the click shows without a caret there; under KWin it has
-one.) Under KWin in the VM, compact mode, window of 868x658: a click on "New Tab" in the
+one.) Under KWin, compact mode, window of 868x658: a click on "New Tab" in the
 floating strip opens the panel, the strip leaves with the pointer on the page and the panel
 stays; a click in the field keeps it, a click on the page closes it, and the strip then shows the
 address field with the tab's address.

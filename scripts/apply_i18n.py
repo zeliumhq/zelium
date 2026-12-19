@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Writes Helium's translations and zelium's own into the .xtb files of a Chromium tree.
 
-    apply_i18n.py --tree SRC [--quiet]  write them (scripts/remote.sh, on every sync)
+    apply_i18n.py --tree SRC [--quiet]  write them (on every sync of the tree)
     apply_i18n.py --tree SRC --check    check and count everything, writing nothing
     apply_i18n.py --check               check zelium's own translations, without a tree
     apply_i18n.py --write-source NAME   take the current English of NAME into source.json

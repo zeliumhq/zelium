@@ -18,7 +18,7 @@ chrome, and leaving it brings it back.
 In compact mode a page that leaves its fullscreen gives the window back with the sidebar hidden
 at once. Until 2026-12-15 the docked sidebar showed at the window's edge and slid out of the
 window over 260 ms every time, as a YouTube video left fullscreen: reproduced with "Only sidebar"
-and `requestFullscreen()` / `exitFullscreen()` on `igui`.
+and `requestFullscreen()` / `exitFullscreen()`.
 
 ## How
 

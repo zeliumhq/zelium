@@ -104,7 +104,7 @@ func dialUpstream(ctx context.Context, f upstreamFlags) (*upstream, error) {
 		return nil, fmt.Errorf("client certificate: %w", err)
 	}
 	tlsConfig := &tls.Config{
-		MinVersion:   tls.VersionTLS13, // the server (HAProxy) speaks 1.3 only
+		MinVersion:   tls.VersionTLS13, // the server speaks 1.3 only
 		RootCAs:      roots,            // pinned: only our CA, never the system store
 		Certificates: []tls.Certificate{cert},
 		ServerName:   serverName,

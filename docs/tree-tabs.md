@@ -54,7 +54,7 @@ tree, parents and folds.
 Before 2026-12-14 turning the tree off or on made every tab a root, unfolded, and the tree was not
 saved while off. A session saved then simply has no tree keys, and its tabs come back as roots.
 
-Seen in the VM on 2026-12-14, tree R > A > (A1 > A11, A2), B: with A folded, off showed all six
+Seen on 2026-12-14, tree R > A > (A1 > A11, A2), B: with A folded, off showed all six
 tabs flat, and a favicon click there folded nothing; on brought back A folded with its count and,
 unfolded, every level. With A11 active (activated while off) inside the folds of A and A1 and B > B1
 folded, on unfolded A and A1 and left B folded. Off: closing A1 lifted A11 to A, and Ctrl+Shift+T
@@ -197,7 +197,7 @@ Drags move branches (added after M1, `TabTreeModel::AddBranchesToDrag` and frien
   has the line between them in part, so the line fades as the row moves over it. A closing row
   is put among the rows it is seen between and keeps its lines for as long as it has a height.
   A line is painted a row at a time, each piece down from where the one above ended.
-  Frame by frame in the VM: the head of a three-level branch closed (the second line fades
+  Frame by frame: the head of a three-level branch closed (the second line fades
   over the slide, the first stays whole beside the rows that keep it), the last row of a
   branch closed and a branch folded (the line's end follows the shrinking rows). Not tried:
   rows inside a tab group, the strip on the right, drags after this change.
@@ -291,7 +291,7 @@ Known gaps:
   right after.
 - A split in a branch that closes with its root comes back as two separate tabs, and the tabs
   below it may lose their parent.
-- No unit tests yet; `unit_tests` is too big a target to build casually on the buildbox.
+- No unit tests yet; `unit_tests` is too big a target to build casually.
 
 ## Milestone 2 and later
 

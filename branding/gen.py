@@ -402,8 +402,8 @@ def color_icon():
 # The largest size that gets the small drawing: the 24 px taskbar of a 150% screen is 36, and 32 is
 # also the 16 px icon of a 200% screen.
 SMALL_MAX = 40
-# Chromium's resources take all but 22, which is only for the Linux icon theme (scripts/pack and
-# zelium-linux): a 22 px panel would otherwise scale another size.
+# Chromium's resources take all but 22, which is only for the Linux icon theme (the development
+# package and zelium-linux): a 22 px panel would otherwise scale another size.
 SIZES = (16, 22, 24, 32, 48, 64, 128, 256)
 # Windows' .ico: the sizes Windows asks for at 100% to 250% scaling (Microsoft's list), and 128.
 ICO_SIZES = (16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72, 80, 96, 128, 256)

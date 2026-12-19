@@ -82,7 +82,7 @@ packaging finds them.
   Chromium's logo where Helium leaves it, and chrome://setup's logo and tab icon in Helium's
   onboarding (`components/helium_onboarding/`, [onboarding.md](onboarding.md)).
 - `scripts/apply_branding.py` writes them. Helium's resources go into a tree once, when the tree
-  is made; `scripts/remote.sh` runs `apply_branding.py` after them on every sync, and it writes a
+  is made; `apply_branding.py` runs after them on every sync, and it writes a
   file only when its content differs, so an unchanged logo rebuilds nothing. Helium's mount tool,
   which copies `chromium/` in, can't replace these: a file Helium's resources put in the tree is
   not one it mounted, and it reports a conflict.
@@ -90,7 +90,7 @@ packaging finds them.
   the `zl:lotus` twin in `chromium/ui/webui/resources/cr_elements/zelium_icons.ts`, the path of
   `branding/svg/mark-24.svg`.
 
-The development package (`scripts/pack`) carries `branding/png/` in every size, 22 px included,
+The development package carries `branding/png/` in every size, 22 px included,
 and its installer puts them in the user's hicolor icon theme as `zelium-dev`, the name its
 desktop entry gives. A desktop entry that names one 256 px file makes a 22 px panel scale that
 down, full drawing and all.

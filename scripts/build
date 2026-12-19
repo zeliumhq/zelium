@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# Builds zelium's development build on this machine. The first run makes a Chromium tree in SRC
+# with Helium's patches (download, prune, patches, resources), which takes long and needs about
+# 150 GiB. Every run then brings zelium's patches, files, logo and translations up to date in it
+# and builds `chrome` in SRC/out/Dev with flags.dev.gn. See docs/development.md.
+#
+#   scripts/build SRC        SRC is the Chromium tree, a directory outside the checkout
+#
+# ZELIUM_JOBS sets the number of compile jobs (default: every CPU). Downloads are kept in
+# ~/.cache/zelium/downloads, so a new tree on the same Helium does not fetch them again.
+set -euo pipefail
+
+root=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
+[[ $# == 1 ]] || { sed -n 's/^#   //p' "$0" >&2; exit 2; }
+src=$(realpath -m "$1")
+case $src/ in
+  "$root"/*) echo "build: SRC must be outside the checkout" >&2; exit 2 ;;
+esac
+
+platform=$root/helium-linux
+helium=$platform/helium-chromium
+[[ -f $helium/utils/downloads.py ]] ||
+  { echo "build: Helium is not checked out; run: git submodule update --init --recursive" >&2; exit 1; }
+downloads=${XDG_CACHE_HOME:-$HOME/.cache}/zelium/downloads
+out=out/Dev
+jobs=${ZELIUM_JOBS:-$(nproc)}
+base=$(git -C "$platform" rev-parse HEAD)-$(git -C "$helium" rev-parse HEAD)
+
+say() { printf '%s %s\n' "$(date '+%T')" "$*"; }
+
+# A tree belongs to one Helium. After a Helium update the checkout needs a new tree, and this
+# script leaves deleting the old one to you.
+if [[ -f $src/.zelium-base && $(<"$src/.zelium-base") != "$base" ]]; then
+  echo "build: $src was made for another Helium; delete it or give a new SRC" >&2
+  exit 1
+fi
+
+if [[ ! -f $src/.zelium-unpacked ]]; then
+  if [[ -e $src && -n $(ls -A "$src") ]]; then
+    echo "build: $src is not empty and holds no unpacked tree of ours" >&2
+    exit 1
+  fi
+  say "downloading and unpacking Chromium $(<"$helium/chromium_version.txt")"
+  mkdir -p "$src" "$downloads"
+  echo "$base" > "$src/.zelium-base"
+  # -i takes every argument up to the next option, so -c has to come after it.
+  python3 "$helium/utils/downloads.py" retrieve -i "$helium/downloads.ini" "$platform/downloads.ini" -c "$downloads"
+  python3 "$helium/utils/downloads.py" unpack -i "$helium/downloads.ini" "$platform/downloads.ini" -c "$downloads" "$src"
+  python3 "$helium/utils/downloads.py" retrieve -i "$helium/deps.ini" -c "$downloads"
+  python3 "$helium/utils/downloads.py" unpack -i "$helium/deps.ini" -c "$downloads" "$src"
+  touch "$src/.zelium-unpacked"
+fi
+if [[ ! -f $src/.zelium-patched ]]; then
+  say "pruning binaries and applying Helium's patches"
+  python3 "$helium/utils/prune_binaries.py" --keep-build-dependencies "$src" "$helium/pruning.list"
+  python3 "$helium/utils/patches.py" apply "$src" "$helium/patches"
+  touch "$src/.zelium-patched"
+fi
+if [[ ! -f $src/.zelium-stamped ]]; then
+  say "adding Helium's resources and version"
+  python3 "$helium/utils/generate_resources.py" "$helium/resources/generate_resources.txt" "$helium/resources"
+  python3 "$helium/utils/replace_resources.py" "$helium/resources/helium_resources.txt" "$helium/resources" "$src"
+  # helium_version.py appends to chrome/VERSION, so it must run exactly once per tree.
+  python3 "$helium/utils/helium_version.py" --tree "$helium" --platform-tree "$platform" --chromium-tree "$src"
+  touch "$src/.zelium-stamped"
+fi
+
+say "syncing zelium's patches and files"
+python3 "$root/scripts/check_patches.py"
+python3 "$root/scripts/sync_patches.py" "$src" "$root/patches" "$src/.zelium-applied"
+python3 "$helium/utils/mount.py" mount -d "$root/chromium" "$src"
+python3 "$root/scripts/apply_branding.py" "$src"
+python3 "$root/scripts/apply_i18n.py" --tree "$src" --quiet
+
+# Helium's flags, then Linux's, then ours. Later files win, and GN refuses a second assignment, so
+# they are merged by key. gn gen runs only when the args change or out/Dev is new: the build
+# regenerates its files by itself when a BUILD.gn changes.
+mkdir -p "$src/$out"
+python3 - "$helium/flags.gn" "$platform/flags.linux.gn" "$root/flags.dev.gn" > "$src/$out/args.gn.new" <<'EOF'
+import sys
+args = {}
+for path in sys.argv[1:]:
+    for line in open(path, encoding='utf-8'):
+        line = line.split('#', 1)[0].strip()
+        if line:
+            key, _, value = line.partition('=')
+            args[key.strip()] = value.strip()
+print(''.join(f'{key}={value}\n' for key, value in args.items()), end='')
+EOF
+if cmp -s "$src/$out/args.gn.new" "$src/$out/args.gn" && [[ -s $src/$out/build.ninja ]]; then
+  rm "$src/$out/args.gn.new"
+else
+  mv "$src/$out/args.gn.new" "$src/$out/args.gn"
+  say "writing GN args for $out"
+  (cd "$src" && ./buildtools/linux64/gn gen "$out" --fail-on-unused-args)
+fi
+
+say "building chrome with $jobs jobs"
+cd "$src"
+python3 third_party/depot_tools/autoninja.py -j "$jobs" -C "$out" chrome
+say "done: $src/$out/zelium"

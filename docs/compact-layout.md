@@ -56,7 +56,7 @@ foot's start zone kept 2 DIP of spacing before its first button, which stood at 
 ([`toolbar-zones.md`](toolbar-zones.md)). On the user's KDE a screenshot shows one pixel more
 at the window's left and bottom edges than inside the window, 11 and 9: the outermost column and
 row are the frame's own edge line, drawn over the window's border, not room the browser view
-keeps; in the VM, without that line, the same layout measures 10 and 8.
+keeps; under sway, without that line, the same layout measures 10 and 8.
 
 ## The toolbar moves, it is not rebuilt
 
@@ -129,7 +129,7 @@ In the strip:
   rule then depended on where the field was, and the field is asked while it moves: taken out
   of the powerbar's panel it loses the focus, which is when it aligns its text, and it was not
   in the strip at that moment, so the text came back centered with the setting off ("то
-  centered то не centered", the user, the same day). Seen in the VM with the setting off and
+  centered то не centered", the user, the same day). Seen with the setting off and
   the minimal URL on: left-aligned text in the strip and in a toolbar on top, the same pixels
   before and after the powerbar was opened and closed. The field aligns its text again when
   the pref changes; that wasn't tried in a running browser.
@@ -233,7 +233,7 @@ it moved ("иногда оно непонятно почему просто ос
   no strip above it, no buttons in its header. With "Hide the top bar" the toolbar on top
   stops at the side panel in the same way ([`frameless.md`](frameless.md)).
 
-  Verified on 2026-12-16 in the VM under sway, 1440x900, with "Customize Zelium" open, the
+  Verified on 2026-12-16 under sway, 1440x900, with "Customize Zelium" open, the
   rounded frame on and off: the pointer going up over the side panel, along the top edge above it
   and onto its close button leaves the bar closed; the top edge above the page opens it over the
   column alone, its close button about 19 DIP from the card's edge beside the side panel, the
@@ -257,9 +257,9 @@ it moved ("иногда оно непонятно почему просто ос
   the user, 2026-12-13). Only the row takes the pointer (a `ViewTargeterDelegate`), not the
   rounded corners: the page under them does, and the bar closes over them as over the rest of
   the page.
-  Measured in the VM (dark theme, a white page): the card's top under the open bar matches the
+  Measured (dark theme, a white page): the card's top under the open bar matches the
   closed bar's pixel for pixel from 3 px above the card's top to 31 px below it, but for the
-  antialiasing of the curve. Reviewed by Claude Sonnet 5.5, medium; left as it is: the card's
+  antialiasing of the curve. Left as it is: the card's
   shadow above its top darkens the row's lower 8 DIP a little, as it does the surface there with
   the bar closed.
   Without the rounded frame the bar is its row alone. Something between the page and the
@@ -350,7 +350,7 @@ it moved ("иногда оно непонятно почему просто ос
 - Not in the card of a hidden sidebar either, which is not the window's corner: there they are in
   the bar that opens above the page ([`sidebar-hide.md`](sidebar-hide.md)).
 
-Verified on 2026-12-13 in the VM (sway, 1440x900, light, white page, rounded frame at the default
+Verified on 2026-12-13 (sway, 1440x900, light, white page, rounded frame at the default
 20 DIP window radius): with only the sidebar on the left the bar opens over the page and the page's
 text stays where it was; the card's top shows at 40 DIP (the row's height then), level with the address field's row, with
 both top corners rounded at 12 DIP under the bar (zoomed). With compact mode the open bar and

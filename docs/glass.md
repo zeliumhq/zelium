@@ -101,7 +101,7 @@ the card is glass (`PaintFrostedBackground()`): the hairline and the rim replace
 | 40 | 1.3 | 72% / 76% | 0.25 |
 
 Until 2026-12-18 these were the "Heavy" of three presets (`zelium.glass_preset`), beside "Arc
-frost" (30, 1.4, 55% / 60%, 0.35) and "Subtle" (16, 1.6, 40% / 48%, 0.55). The owner kept Heavy
+frost" (30, 1.4, 55% / 60%, 0.35) and "Subtle" (16, 1.6, 40% / 48%, 0.55). Heavy was kept
 alone, and the pref is gone: a profile that still has it ignores it.
 
 A dark surface gets a little more tint, so light text keeps its contrast over a light page. The
@@ -490,7 +490,7 @@ follow the corners and no shadow is painted inside the window.
 "Window opacity" (`zelium.glass_window_opacity`), a slider under "Window background", sets the
 opacity of the window's tint, from 25% to 100% in steps of 1 (`GetWindowGlassLook()`). 100 is a
 solid window. The default is 85: at the old presets' 40% to 76% the desktop
-showed through more than the owner wanted of a window. A value outside the range counts as the
+showed through too much of a window. A value outside the range counts as the
 nearest end. Only the frame's tint takes it.
 The floating sidebar card, the powerbar, the Ctrl+Tab preview and the bars that frost the page
 under them keep the glass's own tint: they lie over a page, which can be as light or as busy as

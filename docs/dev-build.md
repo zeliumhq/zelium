@@ -1,9 +1,9 @@
 # The development build
 
-`scripts/pack` packs `out/Dev` of the buildbox with a launcher (`zelium-dev`) and an installer for
-the menu entry; `--publish` puts the archive into the `dev` pre-release. It is a component build
-(`flags.dev.gn`: every component is a shared library), which links in seconds and is what the
-buildbox can rebuild all day. It is not what CI builds.
+The `dev` pre-release holds `zelium-dev.tar.zst`: `out/Dev` of a development build
+([development.md](development.md)) with a launcher (`zelium-dev`) and an installer for the menu
+entry. It is a component build (`flags.dev.gn`: every component is a shared library), which links
+in seconds and can be rebuilt all day. It is not what CI builds.
 
 ## Its own desktop entry
 
@@ -40,7 +40,7 @@ hardware acceleration off for the session after a few of those.
 
 A build that isn't a component build has one copy and decodes with VA-API as Helium does. The
 switches cost the development build CPU time on video and nothing else. Not tried on a machine
-with VA-API: the VM has none, which is why this wasn't seen there. `use_vaapi=false` in
+with VA-API: the machines it was tested on have none, which is why this wasn't seen there. `use_vaapi=false` in
 `flags.dev.gn` would do the same at the price of a wide rebuild.
 
 ## Architectural & verification rules for frame/sidebar changes
@@ -61,7 +61,7 @@ with VA-API: the VM has none, which is why this wasn't seen there. `use_vaapi=fa
    - Every child `View` with `SetPaintToLayer()` that can slide past `BrowserView`'s edges must
      clip its layer (`SetClipLayerToVisibleBounds(true)` and refresh clip on `VisibilityChanged` if
      it hides/shows without moving).
-3. **Mandatory KWin VM verification matrix** before pushing frame/sidebar/toolbar changes (sway
+3. **Mandatory KWin verification matrix** before pushing frame/sidebar/toolbar changes (sway
    hides CSD shadow leaks, inactive-window bugs, and popup chrome):
    - Floating window under nested `kwin_wayland` (with CSD shadows) + maximized window; capture
      mid-animation frames (`t ≈ 100ms, 200ms`) and verify zero pixels leak into the shadow band.

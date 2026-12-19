@@ -199,10 +199,9 @@ the page without its rounded frame, and `zelium.sidebar_hidden` not looked at.
 
 ## Verified
 
-Build 8 of the queue compiled and linked with this patch. The packed build ran on the owner's
-desktop in a headless sway of `gui`'s (1400x900, Wayland, GPU), with a profile of its own, through
-`steam-run`, on 2026-12-11. The pointer was set by `swaymsg`, the keys came from `wtype`. Seen
-there:
+A build compiled and linked with this patch. The build ran in a headless
+sway (1400x900, Wayland, GPU), with a profile of its own, through `steam-run`, on 2026-12-11. The
+pointer was set by `swaymsg`, the keys came from `wtype`. Seen there:
 
 - A new profile opens in the sidebar layout with the toolbar in the strip.
 - Ctrl+S hides the strip and the page takes the window's width. Ctrl+S again docks it.

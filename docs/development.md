@@ -14,53 +14,57 @@ want to run it.
   [`dev-build.md`](dev-build.md) is about the development build itself.
 - `design/`: HTML mockups the features were designed with.
 - `branding/`: the logo, its generator and where its files go (`docs/branding.md`).
-- `scripts/`: the build, packing and patch tools below.
+- `scripts/`: the build, patch, branding and translation tools below.
 
-## Running the development build
+## Building
 
-The development build runs on the instabox GUI machine through `igui` (the same machine and
-virtual screen sonora uses): `scripts/ship` copies the files chrome needs at runtime there (gn's
-runtime_deps, 1.1 GB the first time, then only what changed), `scripts/ship --libs` once installs
-the system libraries gui's container image lacks, and `igui start scripts/zelium-gui` starts it,
-with its profile in `~/zelium-run/profile` on that machine. `igui shot`, `click`, `type` and `key`
-drive it; `igui stop` gives the machine back.
+`scripts/build SRC` builds the development build on your own computer. SRC is the Chromium tree
+it works in, a directory outside the checkout. The first run makes that tree the way Helium's
+build does: it downloads Chromium's source and Helium's dependencies (kept in
+`~/.cache/zelium/downloads`), prunes the binaries, applies Helium's patches and adds Helium's
+resources. That needs about 150 GiB of disk. Every run, the first included, then brings zelium's
+changes up to date in the tree and builds `chrome` in `SRC/out/Dev`:
 
-On a desktop, `scripts/pack` packs the same files with a launcher into
-`.rbuild/dist/zelium-dev.tar.zst` (about 260 MB). Unpacked with
-`tar --zstd -xf zelium-dev.tar.zst -C ~/.local/share`, `~/.local/share/zelium-dev/install` adds
-"Zelium (dev)" to the application menu; it keeps its own profile in `~/.config/zelium-dev`.
+- the patches applied last time are reversed and the current `patches/series` applied
+  (`scripts/sync_patches.py`). Files that end up unchanged keep their timestamps, so only real
+  changes recompile;
+- `chromium/` is copied in with Helium's mount tool;
+- `scripts/apply_branding.py` writes zelium's logo over Helium's (`docs/branding.md`);
+- `scripts/apply_i18n.py` writes Helium's and zelium's translations into the tree's `.xtb` files,
+  only those whose content changes (`docs/translations.md`);
+- the GN args are Helium's `flags.gn`, then `helium-linux/flags.linux.gn`, then `flags.dev.gn`,
+  later files winning.
 
-## Building on the buildbox
+The machine needs Linux on x86-64 and what Helium's build image installs
+(`helium-linux/docker/build.Dockerfile`, Debian trixie): the development packages listed there,
+Python 3 with Pillow and requests, and NSS, which tools that run during the build link against.
+The toolchain comes with the source. A first build compiles about 47 000 files, which took 13 hours
+of a 4-core CI runner's time. After that a change rebuilds only what it touches. `ZELIUM_JOBS`
+sets the number of compile jobs, and memory is what usually limits it: plan on 2 GiB a job.
 
-`scripts/bb start` syncs the checkout to the buildbox and builds `chrome` in the background in the
-checkout's own Chromium tree, `~/zelium/trees/<checkout>/src/out/Dev` (`scripts/bb path` names it).
-`scripts/bb status`, `log`, `pause`, `resume` and `stop` control it, `scripts/bb trees` lists your
-trees. Every clone and worktree gets its own tree, so builds of different branches never step on
-each other; trees unused for a week are deleted.
+A tree belongs to one Helium. After the checkout moves to a new Helium, `scripts/build` refuses the
+old tree, and the next build starts in a new directory.
 
-A new tree does not start from scratch. `/home/.buildcache/zelium.dev/@main` holds a built tree of
-the main branch for every user of the buildbox, and a new tree begins as a copy-on-write clone of
-it, ready in a minute or two, that then builds only what its checkout changes. A successful build
-of a checkout on `main` replaces that shared build when it is more than an hour old (or on another
-Helium); `scripts/bb publish` replaces it at once. Siso records the files of a tree by absolute
-path, so a copied tree gets that record rewritten for its own path first; without that, siso would
-rebuild all of Chromium. A tree belongs to one Helium: after a Helium update it starts over, from
-the shared build when that is on the same Helium, else from scratch (download, prune, patches).
+## Running it
 
-Every start also brings zelium's own changes up to date in the tree: the patches applied last time
-are reversed and the current `patches/series` applied (files that end up unchanged keep their
-timestamps, so only real changes recompile), `chromium/` is copied in with Helium's mount tool,
-`scripts/apply_branding.py` writes zelium's logo over Helium's (`docs/branding.md`), and
-`scripts/apply_i18n.py` writes Helium's and zelium's translations into the tree's `.xtb` files,
-both only the files whose content changes (`docs/translations.md`).
+The browser is `SRC/out/Dev/zelium`. Give it a profile of its own, so an installed Helium or
+Chromium is left alone, and leave hardware video decoding off as the packaged development build
+does (`docs/dev-build.md` says why):
 
-To work on a patch, `.src/` is a local git mirror of the Chromium files we touch (gitignored, the
-list is `.src.list`). `master` is pristine Helium; every patch is a branch stacked in `series` order
+```sh
+SRC/out/Dev/zelium --user-data-dir=$HOME/.config/zelium-local \
+  --disable-accelerated-video-decode --disable-accelerated-video-encode
+```
+
+## Working on a patch
+
+`.src/` is a local git mirror of the Chromium files we touch (gitignored, the list is
+`.src.list`). `master` is pristine Helium. Every patch is a branch stacked in `series` order
 (`branding`, then `defaults` on top of it, and so on), and `git -C .src diff <parent> <branch>`
 gives its patch. Patches worked on in parallel get their own worktree in `.src-wt/<branch>`. A file
-not yet in the mirror is fetched pristine from the buildbox
-(`ssh buildbox tar -C $(scripts/bb path)/src -c <path> | tar -x -C .src-wt/<branch>`) and committed
-on its own before it is edited, so the patch only carries our changes.
+not yet in the mirror is copied pristine from a tree with Helium's patches only (one made by
+`scripts/build` before zelium's are applied, or with them reversed) and committed on its own before
+it is edited, so the patch only carries our changes.
 
 Patches apply without fuzz, so a hunk whose context moved after a Helium update is refused rather
 than placed a few lines off. Before every build, `scripts/check_patches.py` compares the Helium
@@ -69,17 +73,10 @@ conflict resolved against new Helium code can drop one of Helium's lines while e
 applies, and this is where it shows up. When a removal is meant, `scripts/check_patches.py --write`
 rewrites the list, and its diff in the commit names every Helium line we now take out.
 
-The build runs the way sonora's do: on any CPU, with as many jobs as the buildbox's CPU quota allows
-(12), at nice 0; downloads, copies and deletes run at the lowest CPU and I/O priority. Only one
-zelium build runs on the buildbox at a time, whoever starts it; the others wait for it. A build
-stops when the buildbox's memory runs short and continues once there is room again. `ZELIUM_CPUS` (a
-taskset CPU list), `ZELIUM_JOBS`, `ZELIUM_NICE`, `ZELIUM_MEM_STOP_GIB` and `ZELIUM_MEM_RESUME_GIB`
-change the limits.
-
 ## Keeping rebuilds small
 
 A changed header rebuilds every file that includes it, and in Chromium that is soon a thousand files
-and an hour of the buildbox. These rules keep zelium's changes from spreading:
+and an hour of building. These rules keep zelium's changes from spreading:
 
 - New strings go into `chromium/chrome/app/zelium_strings.grdp`, the messages of zelium's own
   `zelium_strings.grd`: its header is `chrome/grit/zelium_strings.h`, it has a pak per locale, and

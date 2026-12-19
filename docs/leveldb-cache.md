@@ -41,14 +41,14 @@ The patch also adds `CacheTest.OversizedEntryIsNotCached` to `cache_test.cc`: an
 evicts none of 200 small ones, is not found by `Lookup()`, is freed on `Release()`, and replaces a
 cached entry with its key, held or not. zelium does not build `leveldb_unittests`: its
 `//base/test:test_support` needs the test fonts Helium prunes from the tree. On 2026-12-17 the
-suite's objects were built in a buildbox tree and linked with a `main()` of their own (a
+suite's objects were built in a Chromium tree and linked with a `main()` of their own (a
 `base::SingleThreadTaskExecutor` and the thread pool, then gtest). With the patch all 224 tests
 pass but one compression test that skips for want of zstd; with the unpatched `cache.cc` the new
 test is the only one to fail.
 
 ## Measured
 
-On the buildbox, 2026-12-17: `out/Dev` headless with Startup boost on, on a copy of one profile
+On 2026-12-17: `out/Dev` headless with Startup boost on, on a copy of one profile
 whose uBO had written its selfie, made fresh for each run. The browser process 45 s after a
 windowless start, and 30 s after a window opened; medians of 3 runs of each build, the unpatched
 one being the shared main build.

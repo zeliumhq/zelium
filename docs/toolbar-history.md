@@ -26,7 +26,7 @@ The button is not pinned by default.
 
 ## Verified
 
-Under KWin in the VM, with a new profile in compact mode: the entry is in the list after
+Under KWin, with a new profile in compact mode: the entry is in the list after
 "Bookmarks"; switching it on puts the button in the strip's foot, between the extensions button
 and the button of the open side panel; its tooltip is "History" and a click opens the history
 page in a new tab. The first build crashed at the switch, see above.
@@ -39,5 +39,5 @@ in an incognito window, the overflow menu of a narrow toolbar.
 The user asked for a Settings button as well (2026-12-10). `kActionOptions`, the app menu's
 Settings item, gets the same four things: pinnable in `browser_actions.cc`, the name
 `kActionOptions` in `chrome_actions.cc`, `ActionId.kOptions` in the mojom, and both mappings and
-a place after History in `customize_toolbar_handler.cc`. Verified under KWin in the VM: the
+a place after History in `customize_toolbar_handler.cc`. Verified under KWin: the
 switch pins a gear to the strip's foot, and a click on it opens the settings in a new tab.

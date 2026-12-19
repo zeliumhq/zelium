@@ -6,9 +6,8 @@ does that work before zelium moves, in parallel.
 
 ## What happens
 
-1. **The watcher notices.** [tools/helium-watcher](../../tools/helium-watcher/README.md) is a
-   small Cloudflare Worker that checks Helium's releases every 10 minutes. On a release newer than
-   the one zelium is on, it starts the warm-up in zelium-linux (and in zelium-windows once Helium
+1. **The release is noticed.** Helium's releases are checked every 10 minutes. On a release newer
+   than the one zelium is on, the warm-up starts in zelium-linux (and in zelium-windows once Helium
    has the same release for Windows).
 2. **The warm-up compiles.** `warm-helium-cache.yml` prepares the new Helium with zelium's patches
    (as far as they still apply) and splits the compiles between 12 Linux or 16 Windows jobs by default. Each job
@@ -18,8 +17,6 @@ does that work before zelium moves, in parallel.
 4. **The release build** of the new Helium loads the warm-up's lists next to its own and takes
    nearly every compile from the cache. Its packages are smoke-tested and published as
    pre-releases.
-
-In warm-only mode, start steps 3 and 4 manually using [helium-update.md](helium-update.md).
 
 ## How long
 

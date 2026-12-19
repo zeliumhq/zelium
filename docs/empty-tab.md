@@ -71,7 +71,7 @@ navigation entry and never reaches the session file. The one Helium line the pat
 
 ## Verified
 
-On the testbox (Debian, Xfce, 1440×900), 2026-12-12: a fresh profile starts on the empty tab with
+On Debian with Xfce, 1440×900, 2026-12-12: a fresh profile starts on the empty tab with
 the placeholder in the address field; a typed URL opens a tab and the empty tab goes ("Close other
 tabs" disabled); Ctrl+W on the last tab brings it back with the window open; creating a workspace
 and switching to it show it; Ctrl+W on the active pinned tab and on the active Essential unload
@@ -80,7 +80,7 @@ it.
 
 Ctrl+W on the empty tab closes its window.
 
-On the T3 container's virtual screen, 2026-12-13: Ctrl+H opens History from the empty tab at
+On a headless screen, 2026-12-13: Ctrl+H opens History from the empty tab at
 startup after a click on the blank page, and again after Ctrl+W on a focused page brought the empty
 tab back. The build before the fix ignored Ctrl+H in the second case and opened History once the
 address field had been clicked.

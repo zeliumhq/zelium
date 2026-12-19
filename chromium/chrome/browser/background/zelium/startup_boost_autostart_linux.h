@@ -26,8 +26,8 @@ void SetLaunchAtLogin(bool enabled);
 // build, an installed one and a custom --user-data-dir each have their own.
 std::string GetAutostartFileName(const base::FilePath& user_data_dir);
 
-// The command the entry runs: the launcher in ZELIUM_LAUNCHER (scripts/pack's
-// launcher exports it, and it passes its own --user-data-dir before the
+// The command the entry runs: the launcher in ZELIUM_LAUNCHER (the development
+// build's launcher exports it, and it passes its own --user-data-dir before the
 // arguments it is given), else the wrapper in CHROME_WRAPPER (Helium's
 // packages), else this binary; with this process's --user-data-dir if it was
 // given one, which wins over the launcher's; and --no-startup-window.

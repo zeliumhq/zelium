@@ -2,8 +2,8 @@
 
 Switching the browser language (`docs/language-switch.md`) translates Chromium's strings, Helium's
 and zelium's own. Chromium's come with its tree. Helium's and zelium's are written into the tree's
-`.xtb` files by `scripts/apply_i18n.py`, which `scripts/remote.sh` runs on every sync, right after
-zelium's files are copied in.
+`.xtb` files by `scripts/apply_i18n.py`, which runs on every sync, right after zelium's files are
+copied in.
 
 | Strings | Translations | Written to |
 | --- | --- | --- |
@@ -61,7 +61,7 @@ translates is left out of the block: grit refuses a second translation of one me
 A file is written only when its content differs, through a temporary file and a rename, and
 keeps its timestamp otherwise. grit reads the `.xtb` files through its depfile, so a changed file
 repacks the locales of its `.grd` and nothing else, and a sync that changes no translation
-repacks nothing. A run takes about 2.5 seconds on the buildbox; the first writes 424 files (405 of
+repacks nothing. A run takes about 2.5 seconds; the first writes 424 files (405 of
 Chromium's, 19 of zelium's), the next ones none.
 
 ## The name in a translation
@@ -162,7 +162,7 @@ are not the English's, when it has markup of its own or is no well-formed XML, w
 ICU form or its `other` case, or when it drops "Zelium". Helium's translations are checked the
 same way for XML and placeholders; one that fails is left out with a warning.
 
-Verified on 2026-12-15 on the buildbox, against a copy of the `.grd`, `.grdp` and `.xtb` files of
+Verified on 2026-12-15 against a copy of the `.grd`, `.grdp` and `.xtb` files of
 the main tree with this checkout's files copied in: the first run wrote 424 files, the second none
 and left every timestamp; with the blocks taken out all 405 of Chromium's files equal the main
 tree's. grit built `zelium_strings.grd` and `generated_resources.grd` from them with the build's
@@ -222,11 +222,12 @@ and the same label can differ by 4 px between the two.
 **The strings.** zelium's come from `i18n/zelium` as `apply_i18n.py` writes them (English where
 a translation is missing or out of date). The sidebar's other names (General, Search engine,
 Reset settings, About Zelium) and Relaunch are Chromium's: they are read from the
-`locales/<lang>.pak` of a built tree, by default over ssh from the shared main build on the
-buildbox (`--tree [HOST:]SRC`, `--out-dir`), and kept in `~/.cache/zelium/check_l10n_fit.json`
-(`--refresh` reads them again, `--offline` never connects). Without a pak they are measured in
-English, and the run says so. fr-CA and zh-HK have no pak on Linux (Chromium lists them as
-extended locales), so Chromium shows fr's and zh-TW's names there, as zelium's strings do.
+`locales/<lang>.pak` of the built tree that `--tree` names, a Chromium `src` directory, local or
+`HOST:SRC` over ssh (`--out-dir` picks its build directory), and kept in
+`~/.cache/zelium/check_l10n_fit.json` (`--refresh` reads them again, `--offline` never connects).
+Without a pak they are measured in English, and the run says so. fr-CA and zh-HK have no pak on
+Linux (Chromium lists them as extended locales), so Chromium shows fr's and zh-TW's names there,
+as zelium's strings do.
 
 **The browser and fonts.** `--chrome` picks the browser; by default `$CHROME`, then chromium,
 google-chrome, helium or zelium on `PATH`, then `nixpkgs#chromium`. Where nix is, the run adds

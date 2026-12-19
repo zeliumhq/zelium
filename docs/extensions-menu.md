@@ -42,7 +42,7 @@ ended 8 DIP from the card's right edge, 4 DIP inside the fills of the rows and o
 extensions": its dots' ink 20.5 DIP from the edge against the icons' 12 on the left, and its fill
 not concentric with the card's corners. The user caught it on a screenshot.
 
-Seen in the VM on 2026-12-16 with uBlock Origin at 1440x900, dark and light: the card is 268 px
+Seen on 2026-12-16 with uBlock Origin at 1440x900, dark and light: the card is 268 px
 inside its border and 86 px tall, the row's fill is 34 px tall from 4 px under the card's top and 4
 px in from its sides, the icon's and the gear's ink start 12 px in and the names' ink 41 (the
 labels' 40 plus the glyphs' bearing), the separator ends 12 px from either side, and the menu
@@ -50,7 +50,7 @@ button's dots are centred 22 px from the right edge. The pin's ink is 14 px tall
 the dots' 12; unpinned it is the muted outline. Not seen: an extension that requests access, a long
 list, a long name, RTL.
 
-Seen again in the VM on 2026-12-16 at 1440x900 after the menu button moved, on Helium's dark theme
+Seen again on 2026-12-16 at 1440x900 after the menu button moved, on Helium's dark theme
 (the card `#1A1C1C`) and on zelium's: the menu button's fill is 28 px square from 236 to 264 px,
 4 px from the right edge, as "Manage extensions" fills from 4 to 264 px and the row's own fill
 starts 4 px in; the dots are centred 18 px from the right edge and their ink ends 16.7 px from it.
@@ -111,10 +111,10 @@ less the card's shadow, and takes the largest; the frame mirrors the arrow towar
 A footer button gets the room above it, a button in the first row the room below it. Outside the
 strip Chromium's measure is kept.
 
-Seen in the VM on 2026-12-16: uBlock Origin's popup from the first row is 252 by 393 px under
+Seen on 2026-12-16: uBlock Origin's popup from the first row is 252 by 393 px under
 Wayland and X11, where X11 had 100 px with a horizontal scroll bar, and in a window 360 px tall it
-ends inside the window and scrolls. Not seen: a popup from the strip's foot, which drags in the VM
-can't put there.
+ends inside the window and scrolls. Not seen: a popup from the strip's foot, which the test's drags
+couldn't put there.
 
 ## New extensions are not pinned
 
@@ -137,5 +137,5 @@ while one of them is hovered, pressed or focused (`ToolbarIconContainerView`'s h
 the widget's coordinates when the container's bounds change, so in the sidebar's zones it stayed
 behind when the strip moved, off the buttons by some pixels. The user found it on 2026-12-13
 ("тут ещё какая-то непонятная обводка с экстеншенов"). The container is made without the
-highlight, as the container of the pinned actions is. Not seen in the VM, which has no extension
-to hover.
+highlight, as the container of the pinned actions is. Not seen on screen: the test profile had no
+extension to hover.

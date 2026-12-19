@@ -10,10 +10,10 @@ zelium's own logo followed on 2026-12-16 (`docs/branding.md`).
 
 Helium renames Chromium with `utils/name_substitution.py`, which rewrites every .grd, .grdp and
 .xtb file of the tree and the ids that tie a translation to its message. The development build
-never ran it, so its strings said Chromium. Running it there has a price: `scripts/remote.sh`
-reverses and applies zelium's patches on every start, some of them change string files, and
-those patches are written against the names as Chromium has them. The substitution would have to
-be undone before every sync and done again after it.
+never ran it, so its strings said Chromium. Running it there has a price: its sync reverses
+and applies zelium's patches on every start, some of them change string files, and those patches
+are written against the names as Chromium has them. The substitution would have to be undone
+before every sync and done again after it.
 
 So the name goes in where a string is written out. `MessageNode.Translate()` in
 `tools/grit/grit/node/message.py` returns a message in one language, and every output of grit
@@ -84,15 +84,14 @@ patch puts Zelium there, so the button reads "Add to Zelium".
 ## Rebuilds
 
 grit's Python files are inputs of every grit action (`action_with_pydeps`), so a change to the
-pattern runs all of them again and repacks the locales, a few minutes on the buildbox. grit
-writes a header only when its content changed (`--write-only-new`), so no C++ is compiled.
+pattern runs all of them again and repacks the locales, a few minutes. grit writes
+a header only when its content changed (`--write-only-new`), so no C++ is compiled.
 
 ## Verified
 
-A grit run over a sample .grd on the buildbox, with the patched `message.py`: "About Chromium"
-became "About Zelium", "Meet Helium" became "Meet Zelium", "Open in Google Chrome" became "Open
-in Zelium", and "Helium services", "Google Chrome Web Store" and the linked Chromium of the
-credit stayed.
+A grit run over a sample .grd, with the patched `message.py`: "About Chromium" became "About
+Zelium", "Meet Helium" became "Meet Zelium", "Open in Google Chrome" became "Open in Zelium", and
+"Helium services", "Google Chrome Web Store" and the linked Chromium of the credit stayed.
 
 In the build, chrome://settings/help in a headless window (English): the heading and the menu
 item say "About Zelium", the product line says "Zelium", the version line still names Chromium

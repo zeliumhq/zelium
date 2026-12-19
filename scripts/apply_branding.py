@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Writes zelium's logo over Helium's in a Chromium tree.
 
-    apply_branding.py SRC   (scripts/remote.sh, on every sync)
+    apply_branding.py SRC   (on every sync of the tree, docs/development.md)
 
-Helium's resources go into a tree once, when it is made (remote.sh); this runs after them on every
+Helium's resources go into a tree once, when it is made; this runs after them on every
 start, with the list in branding/resources.txt. A file is written only when its content differs
 and keeps its timestamp otherwise, so a sync that changes nothing rebuilds nothing. Helium's mount
 tool can't do this: a file Helium's resources put there is not its own, and it refuses to replace

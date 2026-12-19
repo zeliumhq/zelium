@@ -216,13 +216,13 @@ directly.
   permissions and Delete data buttons and their dialogs, All sites' clear and remove dialogs,
   chooser exceptions' reset, Downloads' Clear for files opened automatically and the custom
   avatar's Clear. Pages hidden in zelium (autofill, AI, glic) are not changed.
-- Verified in screenshots of the queue's headless build at 1280 px, light and dark: every page of
+- Verified in screenshots of a headless build at 1280 px, light and dark: every page of
   the menu, /searchEngines, /cookies, /security, /content/notifications, the Delete browsing data,
   Add site search and Add languages dialogs, search results for "cookies", and a hint opened by
   hovering a mark. Navigation between tabs, deep links into the middle of a tab, subpages and back
   were checked by script. At 900 px the toolbar runs across the top and the menu opens as the
   drawer with the same areas.
-- The cards, the tighter rows and the native rules were verified in builds 48 to 59 of the queue
+- The cards, the tighter rows and the native rules were verified in later builds
   at 1280x860, light and dark, before and after at the same size. With the real pointer: a click on
   a subpage's back button left a ring on the row's arrow before and leaves none now, the Delete
   browsing data dialog opened from its URL no longer rings Cancel, a click on System in the menu
@@ -347,7 +347,7 @@ its other layouts are gone. The browser is always the vertical layout (`sidebar-
   The address field's picture is `no-search`. While a query is on, the page's index hides the
   groups of the Appearance view that hold no hit.
 
-Verified with the queue's screenshots in light and dark at 1280 px and at 560 and 600 px, with JavaScript
+Verified with headless screenshots in light and dark at 1280 px and at 560 and 600 px, with JavaScript
 in the spec that clicks and reads the prefs back with `chrome.settingsPrivate.getPref`: a click on
 the second card sets `zelium.toolbar_on_top`, ArrowRight on the chosen card moves the choice and
 the focus, the chips flip their prefs, the "Sidebar on the right" row flips
@@ -479,7 +479,7 @@ neither the `--cr-*` nor the `--color-*` variables reached the tokens. The files
   the values of the details, the errors and the code, the arrow cursor on buttons, no autofocus of
   the search field, and no focus ring after a click (`trackPointerFocus()` in `manager.ts`).
 
-Verified in the queue's headless screenshots at 1280 px, light and dark, with the uBlock Origin
+Verified in headless screenshots at 1280 px, light and dark, with the uBlock Origin
 component Helium ships: the list, the list with Developer mode turned on by a real click, the
 details page opened by a real click on Details, and the keyboard shortcuts. Not verified: the error
 page with a real error, the site permissions pages, the drop overlay, and the narrow layout below
@@ -573,7 +573,7 @@ field on load, so a page opens without a focus ring. "/" and Ctrl+F focus it. A 
   styled in `toolbar.css`, since cr_elements has no ghost variant. "Delete browsing data" in
   history only opens settings and stays muted.
 
-Verified in headless screenshots through the build queue, light and dark, at 1280x860 and
+Verified in headless screenshots, light and dark, at 1280x860 and
 700x860, with history seeded from the local test site (a very long title among the pages) and
 downloads from it plus a slow server for an in-progress file. The shot tool moves the real pointer
 and presses real keys, so hover and keyboard focus show. History: a hovered row, two selected rows
@@ -616,6 +616,6 @@ download that ends while the spec runs, and the history case without the overrid
 ## Rebuilds
 
 The patch touches WebUI resources and one C++ file, `settings_localized_strings_provider.cc`, for
-the two group names. A change to cr_elements rebuilds every WebUI bundle on the buildbox, a few
-minutes; a change to a page only that page. `stylelint` runs on settings' CSS in the build, with
-Chromium's config.
+the two group names. A change to cr_elements rebuilds every WebUI bundle, a few minutes; a
+change to a page only that page. `stylelint` runs on settings' CSS in the build, with Chromium's
+config.

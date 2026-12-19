@@ -97,7 +97,7 @@ from the window's left edge and 3 from its top.
 
 ## Verified
 
-In the VM's sway, 1400x900, a new profile with the pref on: the bar is across the window with
+Under sway, 1400x900, a new profile with the pref on: the bar is across the window with
 the strip's toggle at its left end and the window buttons at its right, the strip below shows
 two tabs and "New Tab", and Ctrl+T opens the powerbar over the page. The toggle is in the
 settings page with its description (seen under KWin in a frameless window).

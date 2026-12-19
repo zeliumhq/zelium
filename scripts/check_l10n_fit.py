@@ -23,8 +23,8 @@ sidebar's items and the chips are read from zelium_tabs.ts and zelium_layout_pag
 
 zelium's strings come from i18n/zelium/<lang>.json as apply_i18n.py would write them. The
 sidebar also shows Chromium's own page names (General, Search engine, Reset settings, About
-Zelium...), which only a built tree has: they are read from its locales/<lang>.pak, by default
-on the buildbox (buildbox:/home/.buildcache/zelium.dev/@main/src), and kept in
+Zelium...), which only a built tree has: they are read from its locales/<lang>.pak, from the tree
+that --tree or ZELIUM_L10N_TREE names (local or HOST:SRC over ssh), and kept in
 ~/.cache/zelium/check_l10n_fit.json. Without one they stay English and the run says so.
 
 See docs/translations.md.
@@ -55,7 +55,8 @@ WEBUI_PATCH = ROOT / 'patches' / 'zelium' / 'webui-design.patch'
 ZELIUM_SETTINGS_STRINGS = (ROOT / 'chromium' / 'chrome' / 'browser' / 'ui' / 'webui' / 'settings' /
                            'zelium_settings_strings.h')
 
-DEFAULT_TREE = 'buildbox:/home/.buildcache/zelium.dev/@main/src'
+# The built tree to read Chromium's labels from when --tree names none.
+DEFAULT_TREE = os.environ.get('ZELIUM_L10N_TREE', '')
 CACHE = Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache') / 'zelium' / \
     'check_l10n_fit.json'
 
@@ -460,6 +461,8 @@ def chromium_strings(args, pak_locales, names):
                 and set(names) <= set(cached.get('names', []))):
             return strings, f'{cached["source"]} (cached {cached["fetched"]})'
     tree = args.tree or DEFAULT_TREE
+    if not tree:
+        return {}, 'not read (no --tree or ZELIUM_L10N_TREE): Chromium\'s labels stay English'
     if args.offline:
         return {}, 'not read (--offline and nothing cached): Chromium\'s labels stay English'
     data, error = fetch_chromium(tree, args.out_dir, pak_locales, names)
@@ -1131,8 +1134,8 @@ def main():
                         'nixpkgs#chromium)')
     parser.add_argument('--tree',
                         metavar='[HOST:]SRC',
-                        help=f'a built Chromium tree for Chromium\'s labels (default: the cache, '
-                        f'else {DEFAULT_TREE})')
+                        help='a built Chromium tree for Chromium\'s labels (default: the cache, '
+                        'else $ZELIUM_L10N_TREE)')
     parser.add_argument('--out-dir',
                         metavar='DIR',
                         help='its build directory, relative to SRC (default: out/Dev or the first '

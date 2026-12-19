@@ -11,8 +11,8 @@ be springs "as Apple does".
 
 `TabCollectionAnimatingLayoutManager::AnimationCoordinator` runs one `gfx::SlideAnimation` for
 all the layouts of a strip, 200 ms with `gfx::Tween::EASE_IN_OUT` in the vertical strip (the
-horizontal one sets `EASE_OUT`). Frame by frame in the VM, a row that had 32 DIP to go moved 1,
-2 and 4 DIP in its first three frames: the slow start is what read as sluggish beside the
+horizontal one sets `EASE_OUT`). Frame by frame, a row that had 32 DIP to go moved 1, 2 and 4
+DIP in its first three frames: the slow start is what read as sluggish beside the
 recording, where the row covers a quarter of its way in the first 33 ms.
 
 ## The spring
@@ -50,7 +50,7 @@ lays the window out, so the newly hovered row shows its close button, and synthe
 move, which reaches that button and lights it up. It does nothing when the pointer is not on the
 container. This holds for every strip that uses the coordinator, the horizontal one included.
 
-Verified on 2026-12-13 on the container's virtual screen at scale 1.25, drawn on the CPU: four
+Verified on 2026-12-13 on a headless screen at scale 1.25, drawn on the CPU: four
 clicks 200 ms apart on a close button closed two tabs and made two active before, and closed all
 four after. The row that slid up showed its lit close button in the first shot after the click.
 Clicks 150 ms apart still made one of four tabs active there. Not verified on a GPU.
@@ -67,10 +67,10 @@ middle click ("вкладка налазит на верхнюю"). Rows that ar
 
 ## Verified
 
-In the VM's sway, 1400x900, bursts of screenshots 16 ms apart: closing the first of four tabs,
+Under sway, 1400x900, bursts of screenshots 16 ms apart: closing the first of four tabs,
 the next row moved 2, 10, 4, 4, 3, 2, 2 DIP and then 1 DIP a frame to its place, and the closed
 row was gone by the fourth frame; a child tab opened from a page pushed the rows below down
 the same way and came in under its parent, indented.
 
-Not verified: a real 120 or 144 Hz screen (the VM's is 60 Hz), folding a branch, dragging tabs,
+Not verified: a real 120 or 144 Hz screen (sway's was 60 Hz), folding a branch, dragging tabs,
 tab groups, pinned tabs and Essentials (they use the same coordinator), the horizontal strip.

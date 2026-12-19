@@ -20,7 +20,7 @@ A tab that isn't loaded has no renderer yet, so nothing can arrive in time and t
 the whole deadline. Its page then commits, the view embeds a surface of the new page, and the
 window waits again for the page's first frame.
 
-A trace of a workspace switch to a session-restored Hacker News tab on the desktop's GPU, from
+A trace of a workspace switch to a session-restored Hacker News tab on a desktop GPU, from
 the key press:
 
 | | Frames in the first 140 ms | Longest gap between frames |
@@ -61,7 +61,7 @@ inside a page can likewise show empty for a frame when they appear or resize.
 
 ## Verified
 
-On the desktop's GPU on 2026-12-17, with traces of a workspace switch to a session-restored tab
+On a desktop GPU on 2026-12-17, with traces of a workspace switch to a session-restored tab
 (`--trace-startup` with the `viz`, `cc` and `ui` categories). The table's rows come from the
 installed build of main with and without the switch. The patched build without the switch, twice
 in a row: no `Surface deadline passed`, a frame every 12 to 21 ms from the first frame after the

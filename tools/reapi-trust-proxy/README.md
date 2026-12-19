@@ -62,7 +62,7 @@ reapi-trust-proxy push-manifest -slot win-x64-official -in ac.new.zst $UPSTREAM
 
 `$UPSTREAM` is `-upstream grpcs://HOST:443 -upstream-ca ca.crt -upstream-cert
 client.crt -upstream-key client.key`. The CA file is the only root trusted,
-TLS 1.3 is required (as on the server's HAProxy), and there is no plaintext
+TLS 1.3 is required (the server speaks nothing older), and there is no plaintext
 mode.
 
 Jobs that only read the cache run `serve` without `-allow-write`. That

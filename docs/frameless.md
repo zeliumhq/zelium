@@ -17,7 +17,7 @@ mode это разве не ctrl + s? разве это не один и тот 
 
 The two were nearly one state. With the toolbar in the strip both float the strip over the page,
 bring it at the window's edge and open the bar with the window buttons at the top edge. What told
-them apart only confused, as seen in the VM before the change:
+them apart only confused, as seen before the change:
 
 - The chip turned the rounded frame off with "Rounded frame" still lit: the page reached the
   window's edges.
@@ -45,7 +45,7 @@ Now:
   place, which is how the user had it (compact mode, "Sidebar and top toolbar" and "Always show
   the top bar").
 
-Verified under KWin in the VM, 2026-12-12: a profile with zen mode on opened with the sidebar
+Verified under KWin, 2026-12-12: a profile with zen mode on opened with the sidebar
 hidden, the page in its rounded frame and the pref cleared; the chip hides and docks the sidebar,
 and is lit and unlit as the card's sidebar button hides and docks it; no chip comes or goes; the
 layout pictures draw the card over the page. Not verified: a shortcut set for "Toggle compact
@@ -124,12 +124,12 @@ was left to hide the top.
     room, so the layout puts it back on that side. A side panel keeps the top bar out as zen mode
     keeps its top chrome for one (`BrowserView::HasOpenBubbleFromTopContainer()`); while it slides
     out, the top edge above it doesn't bring the bar (`BrowserViewParts::RevealFromCursor()`).
-    Verified on 2026-12-16 in the VM under sway with "Customize Zelium" open: the toolbar ends at
+    Verified on 2026-12-16 under sway with "Customize Zelium" open: the toolbar ends at
     the side panel with the window buttons, its corner there square, the side panel's header as
     it is; a click on the side panel's close button lets the top bar slide away while the side
     panel slides out, before the bar's close button gets to the resting pointer.
 
-  Verified on 2026-12-13 in the VM under sway, toolbar on top and the sidebar hidden: in 15 frames
+  Verified on 2026-12-13 under sway, toolbar on top and the sidebar hidden: in 15 frames
   of the bar opening the page's heading stays at the same height; the buttons come down with the
   toolbar on its colour; the pointer over one shows its highlight and tooltip, and a click on
   close closes the window; the chip turns the mode off and on in place; the floating sidebar opens
@@ -145,7 +145,7 @@ was left to hide the top.
 - The floating card is 8 DIP from the window's top with the toolbar in the strip, under the bar
   once it is open; with the toolbar on top it moves with the bar as in zen mode.
 
-Verified on 2026-12-12 in the VM, with the toolbar on top and with the navigation layout that was
+Verified on 2026-12-12, with the toolbar on top and with the navigation layout that was
 there for a build (sidebar-hide.md): the bar hides with
 the chip and opens at the top edge, the hidden sidebar keeps its button, and Ctrl+L (under sway;
 keys don't reach the browser in nested KWin) brings the toolbar on top with the address selected
@@ -210,7 +210,7 @@ How it is done:
   back with the next move of the pointer. The user saw it with the extensions button
   (2026-12-10). On Wayland every bubble of an active window does that
   (`WaylandWindow::ActivateBubble()`); both are read from the source, and the nested KWin below
-  agrees. It did not show in the VM: sway's window there is not active, so nothing was
+  agrees. It did not show under sway: the window there is not active, so nothing was
   deactivated, and nothing of this runs there.
 - A pointer that leaves the window lets the chrome go after 1000 ms, as Zen does and the user
   asked for (2026-12-10); Helium waits 3000 (`kZenModeCursorExitGracePeriod`). Before this it
@@ -226,7 +226,7 @@ How it is done:
   `GetCursorLocationInBrowserView()`). The screen is asked every time the place is wanted, not
   once at the leave: a pointer that went into a menu of the window and out of that sends this
   window nothing more, and the strip would stay when the menu closes (found in review, not
-  tried in the VM). The 6 DIP outside the window's edge still count as the
+  tried). The 6 DIP outside the window's edge still count as the
   edge, as in Helium: a pointer at rest on the window's resize border keeps the strip.
 - While the side panel shows "Customize Chromium", the strip stays in sight when the toolbar is
   in it (`zelium::IsCustomizingToolbar()`), so that what the panel pins and unpins is seen; the
@@ -295,7 +295,7 @@ How it is done:
   painted layer was rastered late, was wrong: the nine-patch showed the same cut. The browser
   view's bounds are observed too, as the window may be resized with the strip keeping its bounds.
 
-Verified in the VM (sway, Wayland, 2026-12-10), light and dark: the card on either side with its
+Verified under sway (Wayland, 2026-12-10), light and dark: the card on either side with its
 shadow over a light and a dark page; Ctrl+L, Ctrl+D and Alt+F with the card hidden; an extension's
 popup from the card's foot; the bar on the top edge, the card under the open bar, no bar from above
 the card; a click on the top pixel row of the close button in the bar; "Always show the top bar"
@@ -303,8 +303,8 @@ with and without the bookmarks bar; "Always show the sidebar" and back; the dock
 with the toolbar on the top edge (before the strip lost its collapsed form). Frame by frame, the
 card sliding in and out on the right: the shadow whole (top, side, foot) from the first frame to
 the last.
-In a KWin nested in the VM's sway (kwin_wayland 6.3.6, started on the machine itself, as it is not
-in gui's image; 2026-12-10), where the window is active: before the fix a click on the extensions
+In a KWin nested in sway (kwin_wayland 6.3.6, 2026-12-10), where the window is active: before the
+fix a click on the extensions
 button sent the card away under the opening menu, and the next move of the pointer brought it
 back. After it the card stays through the click, frame by frame, and with the pointer moved away
 over the page; so with the profile menu and the page info bubble. A click on the page closes the
@@ -336,7 +336,7 @@ The floating strip's content is 6 DIP from both of its sides. Docked, the strip 
 at the window's edge, so its content is as far from that edge as the page card is from the
 strip (`GetStripRoomAtWindowEdge()`); in the floating card that read as a lopsided margin, which
 the user pointed out on 2026-12-10, and the card has no window edge beside it. A pinned sidebar
-is a column of the window and keeps the room. Measured under KWin in the VM: 6 and 6.
+is a column of the window and keeps the room. Measured under KWin: 6 and 6.
 
 The card is resized at its inner edge as the docked strip is (`ShouldShowResizeArea()` let no
 floating strip be resized; the one that only expands while hovered still isn't). The width is the
@@ -349,8 +349,8 @@ things differ from the docked strip:
 - Dragged below its least width (160) the card stops there. So does the docked strip, which
   has no collapsed form to snap to ([`sidebar-hide.md`](sidebar-hide.md)).
 
-Tried in the VM under sway with a virtual pointer: the card's edge follows the pointer, stops at
+Tried under sway with a virtual pointer: the card's edge follows the pointer, stops at
 the width of 400 with the pointer 190 DIP ahead and at 160 with the pointer inside the card,
 keeps the width it has when the button is let go, hides 1 s later and comes back that wide. `swaymsg seat cursor set` doesn't tell the program where
-the pointer is while a button is held; `igui drag` and `gui-pointer` do. Not tried: the strip on
+the pointer is while a button is held; a real pointer drag does. Not tried: the strip on
 the right, RTL, a touch drag, the arrow keys on the focused resize area.

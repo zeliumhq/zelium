@@ -36,7 +36,7 @@ namespace zelium::startup_boost {
 
 namespace {
 
-// Set by scripts/pack's launcher to its own path.
+// Set by the development build's launcher to its own path.
 constexpr char kLauncherEnvVar[] = "ZELIUM_LAUNCHER";
 // Set by Helium's wrapper scripts, as by Chromium's.
 constexpr char kWrapperEnvVar[] = "CHROME_WRAPPER";

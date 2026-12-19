@@ -57,7 +57,7 @@ enum {
 };
 
 // The switches a launch may carry through here: those of desktop entries,
-// xdg-open, the launcher of scripts/pack and scripts/zelium-gui. The browser
+// xdg-open and the development build's launcher. The browser
 // handles any other switch, and every switch it acts on before the process
 // singleton (--version, --help, --type, --headless, --pack-extension,
 // --remote-debugging-port, ...), itself.

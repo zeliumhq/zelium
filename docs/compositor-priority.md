@@ -18,7 +18,7 @@ on the UI thread's default queue.
 A page that is loading sends its subresource requests through the browser when an extension
 watches them with `webRequest`, as uBlock Origin does: `WebRequestProxyingURLLoaderFactory`,
 `TrustedHeaderClient` and `WebRequestHost` run on the UI thread, a few messages for each request.
-Those land on the same default queue. A trace of a switch to the owner's Work workspace, whose tab
+Those land on the same default queue. A trace of a switch to a Work workspace, whose tab
 is a GitHub pull request, counted 3230 tasks on the UI thread in the 180 ms after the page
 committed, 160 ms of work in all, and 16758 calls of `KeyedServiceFactory::GetServiceForContext`
 among them. The thread was never busy for long at a time, but each step of the compositor waited
@@ -56,9 +56,9 @@ way.
 
 ## Verified
 
-On the owner's desktop on 2026-12-18 (Ryzen 5 9600X, AMD GPU, its screen 180 Hz), in a `gui`
-session with its sway output set to 180 Hz, on a copy of the owner's profile with Frosted glass and
-the transparent window on, as the owner runs it. Each run restarted the browser, so the Work
+On a desktop on 2026-12-18 (Ryzen 5 9600X, AMD GPU, its screen 180 Hz), in a sway session with
+its output set to 180 Hz, on a copy of a long-used profile with Frosted glass and the transparent
+window on. Each run restarted the browser, so the Work
 workspace's GitHub tab came back unloaded, switched to it with a click on its dot, then to Space,
 to Work again and back. Traces with `--trace-startup`, frames counted from `Display::DrawAndSwap`
 on `VizCompositorThread` in the 300 ms after the click, the same build with and without the

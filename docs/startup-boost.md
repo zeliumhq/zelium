@@ -70,7 +70,7 @@ window is open, so the first window that activates takes it and KWin on Wayland 
 A launch into a running Zelium still starts the browser binary: the dynamic loader maps its
 libraries (close to 600 in the component build), `ChromeMain()` sets up crash reporting, ICU, the
 feature list and the user data directory, and only then does `ProcessSingleton` find the other
-process and send it the command line. On the buildbox that took the dev build 1.1 to 1.5 s, the
+process and send it the command line. In the dev build that took 1.1 to 1.5 s, the
 same order as a cold start of the window it was meant to spare.
 
 `zelium-launch` (`zelium_launch_linux.c`) does what `ProcessSingleton::NotifyOtherProcess()` does
@@ -125,24 +125,24 @@ does. So it can only take a launch over, never change one.
 `ZELIUM_LAUNCH_DISABLE=1` starts the browser binary at once, to tell a problem of zelium-launch from
 one of the browser.
 
-On the buildbox, into a background process of the dev build: 3.4 ms from `execv()` of
-zelium-launch to its exit (median of 20; 2.4 to 6.3), 5.4 ms through `scripts/pack`'s launcher (a
-bash script), against 1.14 s for the browser binary itself. Its message is the browser binary's,
-byte for byte the same length; only the token sits after the URLs rather than among the switches,
-which `base::CommandLine` reads back the same.
+Into a background process of the dev build: 3.4 ms from `execv()` of zelium-launch to its exit
+(median of 20; 2.4 to 6.3), 5.4 ms through the development build's launcher (a bash script),
+against 1.14 s for the browser binary itself. Its message is the browser binary's, byte for byte
+the same length; only the token sits after the URLs rather than among the switches, which
+`base::CommandLine` reads back the same.
 
 **Where it is.** `executable("zelium_launch")` in `chrome/browser/background/zelium/BUILD.gn`
 (Linux only) makes `zelium-launch` next to the browser binary, with `no_default_deps` and without
 `//build/config:default_libs`: glibc before 2.34, the Debian sysroot's, has `connect()`, `send()`
 and `read()` in libpthread as well, which `-lpthread` would have bound them to. `ldd` shows libc
-alone. `//chrome:chrome` has it among its `data_deps` (in `startup-boost.patch`), so
-`scripts/bb start` builds it and the browser's `runtime_deps`, which `scripts/pack` and
-`scripts/ship` take their files from, list `./zelium-launch`.
+alone. `//chrome:chrome` has it among its `data_deps` (in `startup-boost.patch`), so a build of
+the browser builds it and the browser's `runtime_deps` list `./zelium-launch`.
 
-`scripts/pack`'s launcher (`zelium-dev`) ends in `exec "$here/zelium-launch" "$here/zelium" ...`,
-with its own switches before the arguments it gets. The menu entry, the "Quit Zelium" action and
-the autostart entry (`$ZELIUM_LAUNCHER`) all go through it. At login no Zelium runs, so there it
-finds no `SingletonSocket` and starts the browser, a millisecond later than before.
+The development build's launcher (`zelium-dev`) ends in
+`exec "$here/zelium-launch" "$here/zelium" ...`, with its own switches before the arguments it
+gets. The menu entry, the "Quit Zelium" action and the autostart entry (`$ZELIUM_LAUNCHER`) all go
+through it. At login no Zelium runs, so there it finds no `SingletonSocket` and starts the
+browser, a millisecond later than before.
 
 **Not in a release yet.** CI packages what `helium-linux` lists, not the `runtime_deps`: its
 `package/runtime-files.txt` names the files of the tarball and the AppImage, and
@@ -187,7 +187,7 @@ Chromium asks again when a profile loads (`OnProfileAdded()`) and when a window 
 from `Browser::Create()`, after the window's views are built and before `Widget::Show()`: starting
 the extensions there, as Chromium does, put their background pages, the `runtime.onStartup` of
 their workers and the processes they start between the user's launch and the window on the screen.
-On the buildbox (dev build, X11 on Xvfb, a launch through zelium-launch into a background process
+In the dev build under Xvfb (X11, a launch through zelium-launch into a background process
 with four waiting extensions: two MV2 persistent pages, two MV3 workers) `StartDeferredExtensions()`
 takes 25 to 37 ms of the UI thread, and moving it after the first frame brought the end of the
 first window's `Widget::Show()` from 179 to 156 ms after the launch (medians of 7 runs each; the
@@ -208,7 +208,7 @@ the manager ends the deferral itself:
   and calls `MaybeCreateStartupBackgroundHosts()` for every loaded profile, the window's included
   (it starts a profile's extensions once, whoever asks). From then on nothing is held back, also
   when the windows close again and the process stays.
-- On the buildbox (X11 on Xvfb) the first frame came 135 to 190 ms after the window's creation and
+- Under Xvfb (X11) the first frame came 135 to 190 ms after the window's creation and
   80 to 100 ms after the end of its `Widget::Show()`; headless ozone shows no frame, and the timer
   started the extensions after 1.00 s.
 
@@ -322,7 +322,7 @@ No relaunch either when:
   update, a flag change);
 - the browser is driven by a script (`--enable-automation`, `--remote-debugging-pipe`,
   `--headless`). `--test-type` is not
-  excluded: `scripts/zelium-gui` passes it to every instabox run;
+  excluded: test runs pass it;
 - a loaded profile is marked for deletion;
 - the crash-loop guard says so (below).
 
@@ -395,8 +395,8 @@ X-GNOME-Autostart-Delay=15
 
 `Exec` runs, in this order:
 
-1. `$ZELIUM_LAUNCHER`, which `scripts/pack`'s launcher sets to its own path, so the login starts
-   the browser with the launcher's user data directory, flags and `ZELIUM_DESKTOP`;
+1. `$ZELIUM_LAUNCHER`, which the development build's launcher sets to its own path, so the login
+   starts the browser with the launcher's user data directory, flags and `ZELIUM_DESKTOP`;
 2. `$CHROME_WRAPPER`, which Helium's wrapper script sets;
 3. the binary itself.
 
@@ -538,8 +538,8 @@ added to `startup_launch_manager.h` in `startup-boost.patch`. The process has on
   toggles in `system_page`, for Linux and Windows.
 - `zelium_prefs.h` (the settings page may set both prefs), `zelium_settings_strings.h`,
   `zelium_strings.grdp`.
-- `scripts/pack`: `ZELIUM_LAUNCHER` and zelium-launch in the launcher, the "Quit Zelium" action in
-  the desktop entry. Its id is `quit`, lowercase like the entry's other actions; the name is what
+- The development build's launcher: `ZELIUM_LAUNCHER` and zelium-launch, the "Quit Zelium" action
+  in its desktop entry. Its id is `quit`, lowercase like the entry's other actions; the name is what
   menus show.
 
 ## Not covered yet
@@ -564,9 +564,9 @@ added to `startup_launch_manager.h` in `startup-boost.patch`. The process has on
   start with the first window or a profile that loads. Extensions that load after that start at
   once.
 - A first window closed, or a quit, within about 100 ms of a launch into a background process, the
-  first frame not yet shown: the process exits, and no background launch follows. Seen on the
-  buildbox with this change and without it, probably because the launch's keep-alives are still
-  held when the window closes, which makes the close no `kWindowClose`; not looked into further.
+  first frame not yet shown: the process exits, and no background launch follows. Seen with
+  this change and without it, probably because the launch's keep-alives are still held when the
+  window closes, which makes the close no `kWindowClose`; not looked into further.
 - The first frame's callback is checked on X11 (Xvfb) and headless ozone only, not yet on Wayland
   (KWin); the timer covers a compositor that never shows one. A window that opens minimized waits
   for the timer.
@@ -583,10 +583,10 @@ added to `startup_launch_manager.h` in `startup-boost.patch`. The process has on
   six-hour check (`OnAutoupdateTimer()`) still restarts a background process for it every six
   hours. zelium-windows' installer would have to quit Zelium before setup.exe (`--zelium-quit`)
   or do the rename itself.
-- zelium-launch isn't in a release (above), and `scripts/zelium-gui` still starts the browser
-  binary itself on the instabox; a launch through zelium-launch there takes `scripts/pack`'s
-  launcher or `out/Dev/zelium-launch out/Dev/zelium ...` by hand.
-- No unit tests yet. To check by hand, on the instabox: the close, relaunch, open, close cycle;
+- zelium-launch isn't in a release (above), and test runs still start the browser binary itself;
+  a launch through zelium-launch takes the development build's launcher or
+  `out/Dev/zelium-launch out/Dev/zelium ...` by hand.
+- No unit tests yet. To check by hand: the close, relaunch, open, close cycle;
   Quit from the menu and from the desktop entry; a killed background process twice in a row; the
   autostart entry on KDE; a new build unpacked while a background process waits; the focus of a
   restored session's window on KWin; the extensions' processes in the task manager before and

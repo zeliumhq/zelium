@@ -69,9 +69,9 @@ without hardware video decoding ([why](docs/dev-build.md)).
 
 Zelium is a patch series on top of Helium's Linux build: `patches/series` applies after Helium's
 patches, new source files in `chromium/` are copied into the tree, and `flags.dev.gn` adds to
-Helium's GN flags. Release builds run on GitHub Actions in zelium-linux and zelium-windows
-([docs/ci](docs/ci/README.md) says how); the development build runs on a build machine through
-`scripts/bb`, described in [docs/development.md](docs/development.md).
+Helium's GN flags. `scripts/build` builds the development build on your own computer
+([docs/development.md](docs/development.md)). Release builds run on GitHub Actions in zelium-linux
+and zelium-windows ([docs/ci](docs/ci/README.md) says how).
 
 Each feature has a page in [docs](docs) on how it behaves and where its code is.
 

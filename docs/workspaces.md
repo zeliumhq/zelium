@@ -74,7 +74,7 @@ With one workspace the header takes no room and hides (`WorkspaceColumns`, `head
 name "Space" over the tabs said nothing, and the user asked for it to go then ("давай сделаем
 так, чтобы индикатор спейса не показывался, когда спейс один", 2026-12-13). Pinned tabs a header
 collapsed unfold while it is hidden, as nothing would open them. With a second workspace the
-headers come back. Seen in the VM with one workspace.
+headers come back. Seen with one workspace.
 
 The line hides with one workspace too, unless that workspace has pinned tabs of its own
 (`WorkspaceColumns::Column::line_shows`): under the Essentials alone it parted nothing their grid
@@ -172,8 +172,8 @@ for them came first on 2026-12-13 ("сделай еще так чтоб я мо�
 mode"), then the plus apart from it ("сделай тогда так, чтобы можно было в тулбаре убрать кнопку
 Create Space"); the same day the user took the Spaces switch out again ("может быть, имеет смысл
 не добавлять иконку Spaces в кастомайз Zelium? оставить только Create Space"), and dropped a
-switch in the settings that would turn workspaces off. Seen in the VM: the switch hides the plus,
-the row closes when it is gone with one workspace, and it comes back. Not seen: the reset, the
+switch in the settings that would turn workspaces off. Seen in a running build: the switch hides
+the plus, the row closes when it is gone with one workspace, and it comes back. Not seen: the reset, the
 foot with the toolbar on top.
 
 Dragging a dot sideways moves its workspace in the list, the way a tab dragged in the strip
@@ -327,7 +327,7 @@ still. Any switch away cancels too. Zen's Profile row and Theme button are left 
 The user asked for it on 2026-12-12: "сделай такое же поведение закрепленных вкладок как в зене.
 слева иконка чтобы перейти на изначальную страницу которую закреплял, она должна запоминаться",
 and "вид тоже такой же как в зене, сравнишь запустив настоящий зен". Zen 1.26b ran beside the
-build on the testbox for the comparison; the measures come from its `vertical-tabs.css`
+build for the comparison; the measures come from its `vertical-tabs.css`
 (`.tab-reset-pin-button`, `zen-pinned-changed`) and its screen.
 
 A tab pinned in its workspace whose page isn't its home (the fragment ignored, as for Reset
@@ -376,7 +376,7 @@ edge.
 
 ## Verified
 
-On the CPU-rendered virtual screen of the T3 container (1400x900, sway, grim every 16 ms):
+On a CPU-rendered headless sway screen (1400x900, grim every 16 ms):
 
 - Ctrl+1 from the second workspace: the columns moved 31, 87, 140, 180, 209, 228, 243, 250, 255
   DIP of 262 in consecutive frames and came to rest; nothing flashed before the slide. A first

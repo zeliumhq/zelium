@@ -335,7 +335,7 @@ the toggle wherever the user put them.
 
 ## Verified
 
-In the VM's sway, 1440x900, the strip on the left, History and Downloads pinned and the zones
+Under sway, 1440x900, the strip on the left, History and Downloads pinned and the zones
 pref set to the user's (`{"top_start": ["actions"]}`, both pinned buttons in the first row):
 
 - History dragged alone to the foot lands before the profile button; Downloads stays. The pref
@@ -365,23 +365,22 @@ pref set to the user's (`{"top_start": ["actions"]}`, both pinned buttons in the
   Both dragged back to the edge: the pref's near list is `["app_menu", "collapse", ...]`, and the
   rail had the app menu above the toggle again.
 
-Reviewed by Claude Sonnet 5.5 (medium). The review of the app menu and the toggle as items found
-that the far zone's least width came before the near zone's, which could push the app menu out,
-and that a strip becoming a rail in the middle of a drag let the rest of the press reach the
-button; both fixed. An earlier review found that
+Fixed after review of the app menu and the toggle as items: the far zone's least width came
+before the near zone's, which could push the app menu out, and a strip becoming a rail in the
+middle of a drag let the rest of the press reach the button. An earlier review found that
 `ToolbarView::FinalizeHideGlicActorTaskIcon()` takes the profile button's index among the
 toolbar's children, which it no longer is while it is in a zone. That function returns at once
 without Glic's button, which Helium doesn't have; a build with Glic would need the button put
 back first.
 
-The row above the foot, in the VM's sway on 2026-12-13, with two workspaces: the dots and the
+The row above the foot, under sway on 2026-12-13, with two workspaces: the dots and the
 plus in the middle above the foot; the dots dragged down into the foot after forward; the plus
 dragged up into the first row, the row above the foot closing and the tabs getting its room;
 a dot dragged sideways in the foot reordering the workspaces without lifting the dots; the plus
 dragged back above the foot, the row opening for its slot. The creation form keeps its Cancel
 above the row.
 
-A window closed with the toolbar in the strip, in the VM's sway on 2026-12-14 (`swaymsg kill`, then
+A window closed with the toolbar in the strip, under sway on 2026-12-14 (`swaymsg kill`, then
 the profile's `exit_type`): six pinned actions in the foot and the bookmarks side panel open, its
 button popped out into Chromium's container. The build before the fix crashed with the user's stack;
 the fixed one exits cleanly, twice, and again with the container in the first row and the sidebar

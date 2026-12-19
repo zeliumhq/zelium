@@ -127,7 +127,7 @@ and show state too while those could square the cards.
 
 ## Verified
 
-In the VM (sway, Wayland, 2026-12-10):
+Under sway (Wayland, 2026-12-10):
 
 - With the automatic value still there: the row in Settings sets the pref; with 32 px the floating
   tab strip and its shadow have a radius of 24, and the strip's first row and foot still fit; the
@@ -142,6 +142,4 @@ to the pixel; the card's outline 11 px (its 1 px outline and 8 DIP) from the fir
 beside it. The build of that day's reference screenshot had a 19 DIP card and 11 DIP tiles.
 
 Not verified: a real KDE session with the effect, the fix of 2026-12-14 on a build, a split view,
-X11; without the automatic value, the page card and a profile with a stored value. The version with the automatic value was reviewed by Claude Opus in place of
-Gemini 4 Neon, whose quota ran out on 2026-12-10; this one by Claude Sonnet 5.5, which the user
-named for the time Neon is out.
+X11; without the automatic value, the page card and a profile with a stored value.
