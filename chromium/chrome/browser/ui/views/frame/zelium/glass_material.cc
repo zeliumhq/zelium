@@ -752,9 +752,10 @@ void SetOnGlassChanged(views::View& view, base::RepeatingClosure callback) {
 void PaintFrostedSurface(gfx::Canvas& canvas,
                          const views::SquircleRect& shape,
                          SkColor surface,
-                         const GlassLook& look) {
+                         const GlassLook& look,
+                         const views::SquircleRect* outer) {
   PaintGlass(
-      canvas, shape.GetPath(),
+      canvas, (outer ? *outer : shape).GetPath(),
       [&shape](float inset) -> std::optional<SkPath> {
         views::SquircleRect inner = shape;
         inner.Inset(inset);

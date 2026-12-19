@@ -75,9 +75,13 @@ circular. Otherwise, for a requested radius `r` and half the shorter side `m`:
   linearly to 1 at `r / m = 1` (`kRoundShare`). A parameter within 0.01 of 1 uses the
   rounded rectangle fast path. The reach stays independent of that interpolation so the
   corners of a 36 DIP tab with radius 11 reach 17.6 DIP along each edge.
-- Expanded Essentials have their own base radius in `GetTileRadius()`, concentric with the
-  floating card 8 DIP inside it (`zelium::GetConcentricRadius()`). The default frame gives them 6
-  DIP in Squircle and 5 DIP in Round. See [tab rows](tab-rows.md).
+- Compact tabs use a 7 DIP base radius in Squircle. Each bend reaches 11.2 DIP, leaving
+  6.6 DIP of straight edge on a 29 DIP fill. The old 8 DIP base left just 3.4 DIP.
+  Round keeps its 8 DIP radius. Comfortable and other sidebar controls keep their sizes.
+- Expanded Essentials share one radius across the grid. At the default frame radius this
+  gives 12 DIP docked. Floating tiles follow the card's curvature 8 DIP inside it
+  (`zelium::GetConcentricRadius()`), giving 6 DIP in Squircle and 5 DIP in Round.
+  See [tab rows](tab-rows.md).
 
 `Inset()`, `Offset()` and `Scale()` keep each corner's kind, so a hairline inside a card and a card
 drawn in pixels stay concentric with the card. `Concentric(rect, outer_radius, gap)` gives the
@@ -110,8 +114,15 @@ The mask of an Essentials tile supplies its outer contour. Once the mask matches
 tile, its well or plate fills to the bounds and clips out only the inside of the border.
 Applying the outer shape twice would square its coverage at the edge. A split has no
 mask and supplies its own outer path.
-For a dark plate or raised tab, painting the highlight already antialiases its outside edge.
-Only the copy shifted down by one DIP needs a difference clip.
+
+On a Compact squircle tab the top of the fill coincides with the view's clip.
+The mask supplies that edge once. The fill and the outer edge of the glass rim paint
+through the upper corners under the mask. The inner rim follows the full squircle.
+The lower corners still need their own curve because the fill ends 1 DIP above
+the bottom of the view. Comfortable has a gap above and below the fill.
+
+For a dark plate or raised tab, the highlight uses a difference clip against a copy
+shifted down by one DIP.
 
 A layer's fast rounded corners can only clip circles. `TabView` passes its size and radius
 to `GetEnclosingCircularRadius()` so the enclosing circle is measured on the same Béziers
@@ -131,8 +142,8 @@ That does three things:
 
 - Everything zelium paints works its corners out as it paints, so a repaint is enough.
 - `TabView::OnThemeChanged()` takes its clip path and its layer's corners again (`squircles.patch`).
-  An Essentials tile in a corner of the floating card posts its own clip from its next paint
-  (`essentials_tile.cc`).
+  When the grid radius changes without a resize, an Essentials tile updates its clip and
+  enclosing layer radius after paint (`essentials_tile.cc`).
 - The window's WebContents are told their colors changed, and each WebUI page loads
   `chrome://theme/colors.css` again (`ColorChangeHandler`). `ThemeSource::SendColorsCss()` adds the
   corner style to that sheet (`zelium::GetCornerStyleCss()`, `zelium_corner_style_css.h`):

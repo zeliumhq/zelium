@@ -5,7 +5,7 @@
 #include "chrome/browser/ui/views/frame/zelium/tab_rows.h"
 
 #include <algorithm>
-#include <array>
+#include <cmath>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -22,6 +22,7 @@
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h"
 #include "chrome/browser/ui/views/frame/zelium/glass_material.h"
+#include "chrome/browser/ui/views/frame/zelium/sidebar_hide.h"
 #include "chrome/browser/ui/views/frame/zelium/sidebar_metrics.h"
 #include "chrome/browser/ui/views/frame/zelium/sidebar_surface.h"
 #include "chrome/browser/ui/views/frame/zelium/window_corners.h"
@@ -36,7 +37,6 @@
 #include "ui/gfx/font_list.h"
 #include "ui/gfx/geometry/insets.h"
 #include "ui/gfx/geometry/insets_f.h"
-#include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/rect_f.h"
 #include "ui/gfx/geometry/size.h"
 #include "ui/views/controls/label.h"
@@ -46,6 +46,7 @@
 #include "ui/views/view_observer.h"
 #include "ui/views/view_utils.h"
 #include "ui/views/widget/widget.h"
+#include "ui/views/zelium_squircle.h"
 
 namespace zelium {
 
@@ -153,35 +154,32 @@ void RestyleTree(views::View& view) {
   view.InvalidateLayout();
 }
 
-// The radius of an expanded tile in the window of `browser_view`, concentric
-// with the floating card's corner, into which the first tile sits
-// kSidebarEdgeInset from both edges (GetConcentricRadius()). The same docked
-// as floating, and no more than half the tile's height, so the fill, mask,
-// focus ring and drop slot all take it as it is.
+// Every corner in the grid follows the outermost tile's inset. During
+// docking, follow the same transition as the sidebar's card and padding.
 int GetTileRadius(const BrowserView* browser_view) {
   const TabRowMetrics& metrics = GetMetrics();
-  const int radius =
-      UsesSidebarSurface(browser_view)
-          ? base::ClampRound(GetConcentricRadius(
-                GetFloatingSidebarCornerRadius(browser_view),
-                kSidebarEdgeInset))
-          : metrics.tile_corner_radius;
-  return std::min(radius, metrics.tile_height / 2);
+  if (!UsesSidebarSurface(browser_view)) {
+    return metrics.tile_corner_radius;
+  }
+  const int limit = metrics.tile_height / 2;
+  const int docked = std::min(
+      limit, GetRadiusInWindowCorner(browser_view, kSidebarEdgeInset));
+  const float look =
+      IsSidebarFloating(browser_view) ? 1.0f : GetSidebarCardLook(browser_view);
+  if (look <= 0.0f) {
+    return docked;
+  }
+  const int floating = base::ClampRound(GetConcentricRadius(
+      GetFloatingSidebarCornerRadius(browser_view), kSidebarEdgeInset));
+  return base::ClampRound(std::lerp(docked, std::min(limit, floating), look));
 }
 
 }  // namespace
 
 // Owned by the browser view, so it goes before the profile does.
 //
-// Also repaints the Essentials tiles whenever their radius
-// (GetEssentialTileExpandedCornerRadius(const views::View&)) changes with the
-// Corner Radius setting. The tiles work their shape out as they paint, and
-// nothing else repaints them for a docked strip beside a page with square
-// corners (Helium's rounded frame off, compact mode with the toolbar in the
-// strip): the page card's radius doesn't change there, nor the floating
-// card's (UpdatePageCardRadius(), VerticalTabStripRegionView::
-// SetFloatingStyleForLayout()). And the tiles in the window's corners, whose
-// shape goes by those (GetCornersKey()).
+// A radius change must also repaint a docked strip with the rounded
+// frame off, where neither the page nor the floating card changes.
 class TabRowStyleWatcher : public views::ViewObserver {
  public:
   explicit TabRowStyleWatcher(BrowserView& browser_view)
@@ -191,19 +189,12 @@ class TabRowStyleWatcher : public views::ViewObserver {
         {kTabRowStylePref, kTabDepthPref},
         base::BindRepeating(&TabRowStyleWatcher::Update,
                             base::Unretained(this)));
-    // A tile in a corner of the window follows the pref even when the
-    // tiles' own radius doesn't change with it, capped (GetCornersInStrip()).
     pref_registrar_.Add(
         prefs::kZeliumWindowCornerRadius,
-        base::BindRepeating(&TabRowStyleWatcher::ScheduleCornersRepaint,
+        base::BindRepeating(&TabRowStyleWatcher::ScheduleStripRepaint,
                             base::Unretained(this)));
     view_observation_.Observe(&browser_view);
-    if (views::View* const region = FindRegion()) {
-      region_observation_.Observe(region);
-    }
     Update();
-    // With the style in force, which Update() took.
-    tile_radius_ = GetTileRadius(&browser_view);
   }
   TabRowStyleWatcher(const TabRowStyleWatcher&) = delete;
   TabRowStyleWatcher& operator=(const TabRowStyleWatcher&) = delete;
@@ -211,33 +202,11 @@ class TabRowStyleWatcher : public views::ViewObserver {
 
   // views::ViewObserver:
   void OnViewAddedToWidget(views::View* observed_view) override {
-    ScheduleTileRadiusCheck();
-  }
-  void OnChildViewAdded(views::View* observed_view,
-                        views::View* child) override {
-    if (observed_view == &*browser_view_ &&
-        views::IsViewClass<VerticalTabStripRegionView>(child) &&
-        !region_observation_.IsObserving()) {
-      region_observation_.Observe(child);
-    }
-  }
-  // The browser view's size changes as the window maximizes, restores or
-  // goes fullscreen, and the strip's place as it moves or changes sides.
-  void OnViewBoundsChanged(views::View* observed_view) override {
-    const std::array<int, 5> corners = GetCornersKey();
-    if (corners != corners_key_) {
-      corners_key_ = corners;
-      RepaintStrip();
-    }
+    ScheduleStripRepaint();
   }
   void OnViewIsDeleting(views::View* observed_view) override {
-    if (observed_view != &*browser_view_) {
-      region_observation_.Reset();
-      return;
-    }
     weak_factory_.InvalidateWeakPtrs();
     pref_registrar_.RemoveAll();
-    region_observation_.Reset();
     view_observation_.Reset();
   }
 
@@ -245,69 +214,23 @@ class TabRowStyleWatcher : public views::ViewObserver {
   // A task later: a view added to its widget hasn't settled yet whether it
   // has the sidebar surface, which the tiles' radius goes by
   // (UpdateSidebarSurface()).
-  void ScheduleTileRadiusCheck() {
-    if (tile_radius_check_scheduled_) {
+  void ScheduleStripRepaint() {
+    if (repaint_scheduled_) {
       return;
     }
-    tile_radius_check_scheduled_ = true;
+    repaint_scheduled_ = true;
     base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
-        FROM_HERE, base::BindOnce(&TabRowStyleWatcher::CheckTileRadius,
+        FROM_HERE, base::BindOnce(&TabRowStyleWatcher::RepaintStrip,
                                   weak_factory_.GetWeakPtr()));
   }
 
-  void ScheduleCornersRepaint() {
-    repaint_corners_ = true;
-    ScheduleTileRadiusCheck();
-  }
-
-  void CheckTileRadius() {
-    tile_radius_check_scheduled_ = false;
-    const int radius = GetTileRadius(&*browser_view_);
-    const bool repaint = radius != tile_radius_ || repaint_corners_;
-    repaint_corners_ = false;
-    corners_key_ = GetCornersKey();
-    if (!repaint) {
-      return;
-    }
-    tile_radius_ = radius;
-    RepaintStrip();
-  }
-
-  views::View* FindRegion() const {
+  void RepaintStrip() {
+    repaint_scheduled_ = false;
     for (views::View* const child : browser_view_->children()) {
       if (views::IsViewClass<VerticalTabStripRegionView>(child)) {
-        return child;
+        RepaintCornersInStrip(*child);
       }
     }
-    return nullptr;
-  }
-
-  void RepaintStrip() {
-    if (views::View* const region = FindRegion()) {
-      RepaintCornersInStrip(*region);
-    }
-  }
-
-  // Where the strip is against the window's rounded corners, which the
-  // tiles in them go by (GetCornersInStrip()): the corners' radius, 0 in a
-  // maximized or fullscreen window or under the system title bar
-  // (GetWindowCornerRadius()), and the strip's distance from each of the
-  // window's edges, from -1, out over it, to that radius, beyond which it is
-  // out of the corners. A strip that slides out or in changes it in its
-  // first or last frames, not in every one.
-  std::array<int, 5> GetCornersKey() const {
-    const int radius = GetWindowCornerRadius(&*browser_view_);
-    const views::View* const region = FindRegion();
-    if (!region || radius <= 0) {
-      return {radius, 0, 0, 0, 0};
-    }
-    const auto clamp = [radius](int distance) {
-      return std::clamp(distance, -1, radius);
-    };
-    const gfx::Rect& bounds = region->bounds();
-    return {radius, clamp(bounds.x()), clamp(bounds.y()),
-            clamp(browser_view_->width() - bounds.right()),
-            clamp(browser_view_->height() - bounds.bottom())};
   }
 
   void Update() {
@@ -333,28 +256,15 @@ class TabRowStyleWatcher : public views::ViewObserver {
         widget->ThemeChanged();
       }
       browser_view_->SchedulePaint();
-      // The style's tiles have another height, and outside the sidebar
-      // surface another radius, which the restyle above paints.
-      tile_radius_ = GetTileRadius(&*browser_view_);
     }
   }
 
   const raw_ref<BrowserView> browser_view_;
   PrefChangeRegistrar pref_registrar_;
   std::optional<std::pair<TabRowStyle, bool>> laid_out_style_;
-  // What the tiles were last painted with, see CheckTileRadius().
-  int tile_radius_ = 0;
-  // The window's corners the tiles were last painted in, see
-  // GetCornersKey().
-  std::array<int, 5> corners_key_ = {};
-  bool tile_radius_check_scheduled_ = false;
-  // The pref changed: repaint whatever the tiles' own radius is now.
-  bool repaint_corners_ = false;
+  bool repaint_scheduled_ = false;
   base::ScopedObservation<views::View, views::ViewObserver> view_observation_{
       this};
-  // The vertical tab strip's region, a child of the browser view.
-  base::ScopedObservation<views::View, views::ViewObserver>
-      region_observation_{this};
   base::WeakPtrFactory<TabRowStyleWatcher> weak_factory_{this};
 };
 
@@ -395,6 +305,15 @@ gfx::RectF GetTabRowFillBounds(const gfx::RectF& bounds) {
 
 int GetTabRowCornerRadius() {
   return GetMetrics().corner_radius;
+}
+
+int GetVerticalTabRowCornerRadius() {
+  // Leave a straight side between the two 11.2 DIP bends on a 29 DIP row.
+  if (g_tab_row_style == TabRowStyle::kCompact &&
+      views::SquircleRect::UsesSquircles()) {
+    return 7;
+  }
+  return GetTabRowCornerRadius();
 }
 
 gfx::Insets GetTabRowContentsInsets() {

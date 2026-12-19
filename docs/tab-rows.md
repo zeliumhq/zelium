@@ -55,7 +55,7 @@ Sizes in DIP. A screenshot pixel at the user's display scale of 1.25 is 0.8 DIP.
 | --- | --- | --- |
 | Row view | 38: a 36 fill and a line above and below | 30: a 29 fill and the last line free |
 | Between two fills | 4 | 3 |
-| Corner radius | 11 | 8 |
+| Tab corner radius | 11 | 7 in Squircle, 8 in Round |
 | Favicon | 16, 9 from the fill's edge | 16, 7 from the edge |
 | Favicon to title | 10 | 7 |
 | Title font | the system's family at 13 | Chromium's label font, 15 on the test screen |
@@ -135,8 +135,8 @@ the active row's fill. A tile that is selected but not active never has the tint
 
 ## Spacing and corners
 
-The sidebar's content keeps one distance from its edges, 8 DIP, the page card's inset from the
-window's edges (`kPageCardInset`). It is made of Helium's strip padding
+The sidebar's content keeps 8 DIP from its edges (`kSidebarEdgeInset`), 1 DIP more than the page
+card's inset from the window. It is made of Helium's strip padding
 (`LayoutConstant::kVerticalTabStripHorizontalPadding`, 6 in the normal density) and 2 DIP of room
 on top of it:
 
@@ -167,41 +167,21 @@ The strip and its tiles follow the window corner setting.
 
 - The floating card has the page card's radius (`window-corners.md`), including when the sidebar
   is hidden or compact. The inset is 7 DIP, giving a 13 DIP card at the default 20 DIP.
-- An expanded Essentials tile is concentric with the floating card's corner, into which the first
-  tile sits 8 DIP from both edges (`GetEssentialTileExpandedCornerRadius(view)`,
-  `zelium::GetConcentricRadius()`): the gap between the two is as wide around the corner as along
-  the edges. In Round that is `card - 8`. A squircle's corner is no offset of another squircle, so
-  in Squircle the tile takes the squircle that crosses the diagonal 8 DIP from the card's, which
-  keeps the gap within 0.2 DIP of 8 along the whole corner: `card - 7`, 6 DIP in the default 13 DIP
-  card, where Round gives 5. The reach less the gap, `card - 5`, left the gap 0.9 DIP wider on the
-  diagonal, and the 7 DIP of the scaled formula before it 0.45 DIP wider (the user, 2026-12-18,
-  "разве не кривой радиус у essentials? concentric надо"). A tile corner that comes out under 6 DIP
-  is the circle that crosses the diagonal there, at most 5 DIP. The radius goes to 0 with the card
-  and stops at half the tile's height, and it is the same docked and floating, with the toolbar on
-  top or in the sidebar. `TabRowStyleWatcher` repaints tiles when `kZeliumWindowCornerRadius`
-  changes, even with `rounded_frame` off. Without the sidebar surface the style supplies 11 or 12
-  DIP.
-- A tile in one of the card's corners would take, at that corner alone, the radius concentric with
-  the card's for its inset, `max(dx, dy)` from the card's edges (`GetConcentricRadius()`), up to half the tile's side, but never less than
-  its own radius (`zelium::GetCornersInStrip()`): one corner squarer than the other three looks
-  chipped. An expanded tile's own radius is already that, so it applies to the icon-only strip's
-  smaller tiles in a card with a large radius. The tile clips itself with that shape, worked out
-  when it paints, and the region repaints its tiles when the card's radius or style changes, and
-  when the page card's radius does (`zelium::RepaintCornersInStrip()`).
-- A docked strip has the window's corners: a tile in one of them takes, at that corner, the
-  window's radius less its inset, as in the card's (`zelium::GetWindowCornerRadius()`, the pref's
-  radius, 0 in a maximized or fullscreen window and under the system title bar). That is the
-  docked strip under a top bar that slides over the page, whose first tiles are 8 DIP from the
-  window's top: at a radius of 22 the tile's corner there is 14 DIP and its other three keep 8 in either shape.
-  With the card's rule alone the tile came out nearly square in the window's corner, and the user
-  set the radius to 26 to make it look right, which then made the floating card too round (the
-  user, 2026-12-17, with screenshots of both at 22 and 26: "здесь неправильные корнер-радиусы").
-  The tiles repaint when the window maximizes, restores or goes fullscreen, when the strip
-  moves against the window's corners (changes sides, a bar above it comes or goes), and when the
-  pref changes even if their own radius doesn't (`TabRowStyleWatcher::GetCornersKey()`). The
-  browser view's corners stand for the window's: a frameless window has nothing of the frame
-  around it. While a sidebar docks the
-  rounder of the two corners counts, which goes from the card's to the window's.
+- All four corners of every expanded Essentials tile share one radius. The fill, clip,
+  focus ring, split tiles and drop slots get it from `GetEssentialTileExpandedCornerRadius(view)`.
+  The old adjustment only rounded the one corner nearest the window, leaving a grid of
+  visibly different shapes. The icon-only strip keeps its own uniform pin radius.
+- Docked, the entire grid takes the radius of the outermost tile's corner, inset 8 DIP
+  from the window (`GetRadiusInWindowCorner()`). A window radius of 20 gives 12 DIP on
+  every tile, 22 gives 14. The setting still applies when maximized or fullscreen and
+  when a toolbar sits above the grid.
+- Floating, the grid is inset 8 DIP from the sidebar card. In Round the radius is
+  `card - 8`. In Squircle, `GetConcentricRadius()` matches the diagonal gap to the edge
+  gap. This gives 6 DIP on the default 13 DIP card, compared with 5 in Round.
+- While the card docks, `GetSidebarCardLook()` interpolates between the two grid radii.
+  Both stop at half the tile height. Without the sidebar surface the style supplies
+  11 or 12 DIP. `TabRowStyleWatcher` repaints the strip on a radius change even with
+  the rounded frame off. A tile updates its mask and layer clip together after painting.
 - History: from build 0090f5a the card had the tiles' radius plus the padding, 11 + 8 = 19 DIP in
   Comfortable and 20 in Compact, which kept the tiles concentric at any setting. That is the
   user's "вот как должно быть" of 2026-12-14. The page card under it kept following the setting
@@ -216,7 +196,7 @@ The strip and its tiles follow the window corner setting.
   radii 8 DIP apart, the gap between them widening around the corner, and in a maximized window,
   which held both at 10 DIP, every setting looked the same. The user, 2026-12-14, with a screenshot of
   10 DIP tiles in a 10 DIP card: "оно же должно подгонять ессеншлс под радиус окна, чтоб красиво
-  было". Now the tiles are concentric with the card at every setting, and the setting works in a
+  было". Floating tiles follow the card at every setting, and the setting works in a
   maximized window (window-corners.md). Before all that the card took the window's radius less
   its gap, at least 12, and put 11 DIP tiles 6 px into a 12 DIP corner.
 - The active tile's flat fill is the tile's radius less its 2 DIP rim.
@@ -275,7 +255,7 @@ Helium's default keeps the 200 it wrote.
 - `LayoutConstant::kVerticalTabHeight` is `zelium::GetTabRowViewHeight()`. Everything that sized a
   row by it follows: the row's view, the containers' minimum heights, the "New Tab" row.
 - `VerticalTabStyleViews` asks `zelium::GetTabRowContentsInsets()` for where the favicon and the
-  close button go and `zelium::GetTabRowCornerRadius()` for the corners. `TabViewVerticalLayout`
+  close button go and `zelium::GetVerticalTabRowCornerRadius()` for the corners. `TabViewVerticalLayout`
   asks `zelium::GetTabRowIconGap()` for the gap to the title at every layout,
   `zelium::ShowsCloseButtonOnActiveRow()` for the close button, and gives the title its font
   through `zelium::StyleTabRowTitle()`.
@@ -295,7 +275,7 @@ Helium's default keeps the 200 it wrote.
   (`zelium::PaintTabRowButtonPlate()` in `tabs/zelium/tab_row_buttons.cc`): the whole 26 DIP
   button in the glyph's colour at 10%, 20% while pressed, with corners concentric with the row's
   (`GetConcentricRadius()` for the button's distance from the fill's edges, 6.7 DIP in
-  Comfortable, 6.3 in Compact). `zelium::StyleTabRowCloseButton()` turns off Chromium's ink drop,
+  Comfortable, 5 in Compact with Squircle). `zelium::StyleTabRowCloseButton()` turns off Chromium's ink drop,
   a smaller round rect with 4 DIP corners, and drops the button's padding so all of the plate is
   its target, as the "−"'s is. The user asked for it on 2026-12-19 ("сделай крестик таким же, а не
   только unload", "почини здесь раундинг тоже").

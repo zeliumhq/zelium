@@ -52,6 +52,7 @@
 #include "ui/base/class_property.h"
 #include "ui/base/models/image_model.h"
 #include "ui/color/color_provider.h"
+#include "ui/compositor/layer.h"
 #include "ui/events/event.h"
 #include "ui/events/event_constants.h"
 #include "ui/events/keycodes/keyboard_codes.h"
@@ -61,6 +62,7 @@
 #include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/rect_f.h"
+#include "ui/gfx/geometry/rounded_corners_f.h"
 #include "ui/gfx/geometry/rrect_f.h"
 #include "ui/gfx/geometry/size.h"
 #include "ui/gfx/image/image_skia.h"
@@ -171,19 +173,10 @@ SkColor WithAlpha(SkColor color, float alpha) {
                                                SK_AlphaOPAQUE));
 }
 
-float GetTileCornerRadius(const views::View& view, bool collapsed) {
+int GetTileCornerRadius(const views::View& view, bool collapsed) {
   return collapsed
              ? GetLayoutConstant(LayoutConstant::kVerticalTabCornerRadius)
              : GetEssentialTileExpandedCornerRadius(view);
-}
-
-// The shape of a tile at `bounds` in `view`: corners of `radius`, and those
-// in a corner of the sidebar's floating card concentric with the card's
-// (zelium::GetCornersInStrip()).
-gfx::RRectF GetTileShape(const views::View& view,
-                         const gfx::RectF& bounds,
-                         float radius) {
-  return gfx::RRectF(bounds, zelium::GetCornersInStrip(view, bounds, radius));
 }
 
 // The outline of `shape` with its corners as the corner style draws them
@@ -650,19 +643,19 @@ int GetEssentialTileHeight(bool collapsed) {
 
 std::optional<int> GetEssentialTileCornerRadius(const views::View& tab_view) {
   const auto* const tile = views::AsViewClass<TabView>(&tab_view);
-  if (!tile || !IsEssentialTile(*tile) ||
-      GetTileController(*tile)->collapsed()) {
+  if (!tile || !IsEssentialTile(*tile)) {
     return std::nullopt;
   }
-  return GetEssentialTileExpandedCornerRadius(tab_view);
+  return GetTileCornerRadius(tab_view, GetTileController(*tile)->collapsed());
 }
 
 int GetEssentialTileRadiusDelta(const views::View& tab_view) {
   const std::optional<int> radius = GetEssentialTileCornerRadius(tab_view);
-  if (!radius) {
-    return 0;
-  }
-  return *radius - GetLayoutConstant(LayoutConstant::kVerticalTabCornerRadius);
+  // A tighter Compact row must also fit inside the layer's circular clip.
+  const int standard =
+      GetLayoutConstant(LayoutConstant::kVerticalTabCornerRadius);
+  return radius.value_or(std::min(standard, GetVerticalTabRowCornerRadius())) -
+         standard;
 }
 
 void UpdateEssentialTile(TabView& tab_view, TabIcon& icon, bool collapsed) {
@@ -714,29 +707,40 @@ bool PaintEssentialTile(TabView& tab_view, gfx::Canvas* canvas) {
 
   // The tiles of a split share the fill that SplitTabView paints.
   if (!tab_view.split()) {
-    const gfx::RRectF shape =
-        GetTileShape(tab_view, gfx::RectF(tab_view.GetLocalBounds()),
-                     GetTileCornerRadius(tab_view, controller.collapsed()));
-    // TabView clips itself to round corners of one radius whenever its
-    // bounds change (TabView::GetPath()). In a corner of the floating card
-    // the tile has another shape, which is only known here, once the strip
-    // is laid out. The clip changes after this paint: a new clip path
-    // replaces the tile's mask layer, and the compositor is painting the
-    // layers it listed, the old mask among them.
+    const gfx::RRectF shape(
+        gfx::RectF(tab_view.GetLocalBounds()),
+        GetTileCornerRadius(tab_view, controller.collapsed()));
+    // A change of radius can leave the bounds unchanged. Replace the old
+    // mask after this paint, once the compositor is done with its layers.
     const SkPath clip = GetPath(shape);
     const bool masked = tab_view.clip_path() == clip;
     if (!masked) {
       base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
           FROM_HERE,
           base::BindOnce(
-              [](std::unique_ptr<views::ViewTracker> tracker, SkPath clip) {
+              [](std::unique_ptr<views::ViewTracker> tracker) {
                 views::View* const view = tracker->view();
-                if (view && view->clip_path() != clip) {
-                  view->SetClipPath(clip);
-                  view->SchedulePaint();
+                if (!view) {
+                  return;
                 }
+                // The strip may have moved again since paint. Use the
+                // current radius for both the mask and the layer clip.
+                const std::optional<int> radius =
+                    GetEssentialTileCornerRadius(*view);
+                if (!radius) {
+                  return;
+                }
+                const gfx::RectF bounds(view->GetLocalBounds());
+                view->SetClipPath(
+                    views::SquircleRect(bounds, *radius).GetPath());
+                if (ui::Layer* layer = view->layer()) {
+                  layer->SetRoundedCornerRadius(gfx::RoundedCornersF(
+                      views::SquircleRect::GetEnclosingCircularRadius(
+                          *radius, bounds.size())));
+                }
+                view->SchedulePaint();
               },
-              std::make_unique<views::ViewTracker>(&tab_view), clip));
+              std::make_unique<views::ViewTracker>(&tab_view)));
     }
     // Drawing the same antialiased edge under its mask squares the
     // coverage. Paint to the bounds once the mask matches the tile.
@@ -828,8 +832,8 @@ bool PaintEssentialSplitTile(SplitTabView& split_view, gfx::Canvas* canvas) {
     return false;
   }
 
-  const gfx::RRectF shape = GetTileShape(
-      split_view, gfx::RectF(split_view.GetContentsBounds()),
+  const gfx::RRectF shape(
+      gfx::RectF(split_view.GetContentsBounds()),
       GetTileCornerRadius(split_view,
                           GetTileController(*tiles.front())->collapsed()));
 

@@ -37,13 +37,11 @@ namespace zelium {
 // Returns the height of a pinned row of the vertical tab strip.
 int GetEssentialTileHeight(bool collapsed);
 
-// Returns the corner radius of the vertical tab `tab_view` if it is a tile of
-// the expanded grid, which is rounder than a tab row.
+// Returns the corner radius of the vertical tab `tab_view` if it is an
+// Essentials tile, including a pin in the icon-only strip.
 std::optional<int> GetEssentialTileCornerRadius(const views::View& tab_view);
 
-// How much rounder than LayoutConstant::kVerticalTabCornerRadius, the radius
-// of Helium's tabs, that makes the corners of `tab_view`. 0 for anything but
-// a tile of the expanded grid.
+// Adjustment to the layer's circular clip for a tile or a tighter tab row.
 int GetEssentialTileRadiusDelta(const views::View& tab_view);
 
 // Brings the tile `tab_view`, with favicon `icon`, up to date. Called when its
