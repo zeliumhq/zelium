@@ -74,7 +74,7 @@ class LinuxApplyTest(unittest.TestCase):
         for name, lines in files.items():
             path = self.tree / name
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(''.join(f'{line}\n' for line in lines))
+            path.write_text(''.join(f'{line}\n' for line in lines), newline='\n')
         self.pristine = self.snapshot()
         patches = self.zelium / 'patches'
         (patches / 'z').mkdir(parents=True)
@@ -84,14 +84,16 @@ class LinuxApplyTest(unittest.TestCase):
             'From: someone\n\nA commit message.\n---\n'
             + diff('a.cc', ['a1', 'a2'], ['a1', 'A2'])
             + diff('b.cc', ['b1', 'b2'], ['b1', 'B2'])
-            + diff('x/BUILD.gn', ['g1'], ['G1']))
+            + diff('x/BUILD.gn', ['g1'], ['G1']), newline='\n')
         (patches / 'z' / 'two.patch').write_text(
-            diff('b.cc', ['b1', 'gone'], ['b1', 'BB']) + diff('c.cc', ['c1'], ['C1']))
-        (patches / 'series').write_text('# zelium\nz/one.patch\nz/two.patch  # second\n')
+            diff('b.cc', ['b1', 'gone'], ['b1', 'BB']) + diff('c.cc', ['c1'], ['C1']),
+            newline='\n')
+        (patches / 'series').write_text('# zelium\nz/one.patch\nz/two.patch  # second\n',
+                                        newline='\n')
         overlay = self.zelium / 'chromium'
         (overlay / 'new').mkdir(parents=True)
-        (overlay / 'new' / 'n.cc').write_text('new\n')
-        (overlay / 'c.cc').write_text('clash\n')
+        (overlay / 'new' / 'n.cc').write_text('new\n', newline='\n')
+        (overlay / 'c.cc').write_text('clash\n', newline='\n')
 
     def snapshot(self):
         return {p.relative_to(self.tree).as_posix(): p.read_bytes()
