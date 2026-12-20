@@ -73,20 +73,11 @@ python3 "$root/scripts/apply_branding.py" "$src"
 python3 "$root/scripts/apply_i18n.py" --tree "$src" --quiet
 
 # Helium's flags, then Linux's, then ours. Later files win, and GN refuses a second assignment, so
-# they are merged by key. gn gen runs only when the args change or out/Dev is new: the build
-# regenerates its files by itself when a BUILD.gn changes.
+# they are merged by key (ci/zelium_ci/gn_args.py, as CI does). gn gen runs only when the args
+# change or out/Dev is new: the build regenerates its files by itself when a BUILD.gn changes.
 mkdir -p "$src/$out"
-python3 - "$helium/flags.gn" "$platform/flags.linux.gn" "$root/flags.dev.gn" > "$src/$out/args.gn.new" <<'EOF'
-import sys
-args = {}
-for path in sys.argv[1:]:
-    for line in open(path, encoding='utf-8'):
-        line = line.split('#', 1)[0].strip()
-        if line:
-            key, _, value = line.partition('=')
-            args[key.strip()] = value.strip()
-print(''.join(f'{key}={value}\n' for key, value in args.items()), end='')
-EOF
+python3 "$root/ci/zelium_ci" gn-args --order first --style compact \
+  "$helium/flags.gn" "$platform/flags.linux.gn" "$root/flags.dev.gn" > "$src/$out/args.gn.new"
 if cmp -s "$src/$out/args.gn.new" "$src/$out/args.gn" && [[ -s $src/$out/build.ninja ]]; then
   rm "$src/$out/args.gn.new"
 else
