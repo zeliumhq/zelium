@@ -50,6 +50,27 @@ Two parts, one in the compositor and one painted:
    page showed there as a light line under the card (seen 2026-12-19). The card's bounds are
    scaled to the painted size (`GetPaintScaleOverLayerScale()`), and taken again when a move
    rounds that size another way.
+
+   The blurred backdrop is dithered too. viz draws a render pass with a backdrop filter into a
+   layer of its own: the filtered backdrop first, then the card over it, and the layer goes back
+   onto the frame when it is restored. In an 8-bit layer each of the blur's downscaled passes
+   rounded to whole levels, and the blend with the tint rounded again, so the soft gradient a
+   blur makes near the window's edge came out as flat bands one level apart, tens of pixels
+   wide, along the card's right side and around its top right corner. Measured 2026-12-20 over
+   a flat #222 page in a niri window at 1.25x, the sidebar on the right: averaged down the card,
+   its last 50 px fell from 28.6 to 27.6 and 26.6 in two steps, where the half float blur gives
+   28.7 to 28.66. The sheen's dither can't help there: the tint's pixels are whole levels
+   already, and a whole level added to the blend doesn't move where it rounds. Skia dithers a
+   layer as it restores it only through the layer paint's image filter, so glass.patch changes
+   `SkiaRenderer::PrepareCanvasForRPDQ()`: when the backdrop filters blur, the layer is in half
+   floats (`kF16ColorType`), the blur and the blend keep their fractions, and the layer paint
+   gets `MakeBackdropDither()`, a runtime image filter that adds interleaved gradient noise of
+   one level to the premultiplied colour after any filter of the pass's own. That covers every
+   blurred backdrop the GPU compositor draws, a page's CSS `backdrop-filter` included. A GPU
+   that can't render half floats gets an 8-bit layer from Skia, where the dither rounds back to
+   what was there. The software compositor, a target deeper than 8 bits and a frame with HDR
+   content keep the layer they had: the dither is one 8-bit level, and its clamp to the alpha
+   would cut HDR colours.
 2. The view paints the glass over that (`PaintFrostedSurface()`):
    - the tint: the surface's colour, `kColorZeliumSidebar` for the sidebar and
      `kColorOmniboxResultsBackground` for the powerbar and the preview, at the glass's alpha;
