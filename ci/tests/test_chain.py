@@ -255,6 +255,7 @@ class ChainTest(unittest.TestCase):
                     self.assertIn(job_id, sign_ids)
                     self.assertEqual(job['runs-on'], 'ubuntu-latest')
                     self.assertFalse(any(step.get('uses', '').startswith('./')
+                                         and step.get('uses') != './.github/actions/zelium-ci'
                                          for step in job.get('steps') or []))
                 # The cache's secrets: unconditional only in the jobs that sign; the build
                 # jobs get them only when the build uses the cache.
@@ -315,8 +316,9 @@ class ChainTest(unittest.TestCase):
         self.assertIn("!inputs.release-check", package['gpg-private-key'])
         self.assertTrue(jobs['cache_part_1']['continue-on-error'])
         setup = jobs['setup']['steps']
-        self.assertEqual(setup[0]['with']['submodules'], 'true')
-        self.assertIn("--legacy-job 'Check the ThinLTO cache'", setup[1]['run'])
+        self.assertEqual(setup[0]['with'], {'persist-credentials': 'false'})
+        self.assertEqual(setup[1]['uses'], './.github/actions/zelium-ci')
+        self.assertIn("--legacy-job 'Check the ThinLTO cache'", setup[2]['run'])
 
     def test_windows(self):
         workflow = load(generated('windows'))
@@ -326,8 +328,9 @@ class ChainTest(unittest.TestCase):
                                                 'incomplete', 'gate', 'thinlto', 'delete-tree'],
                           stages, signs + ['thinlto'], 'ZELIUM_STAGE')
         jobs = workflow['jobs']
-        trusted = jobs['setup']['steps'][0]
-        self.assertEqual(trusted['with'], {'persist-credentials': 'false', 'submodules': 'true'})
+        setup = jobs['setup']['steps']
+        self.assertEqual(setup[0]['with'], {'persist-credentials': 'false'})
+        self.assertEqual(setup[1]['uses'], './.github/actions/zelium-ci')
         self.assertIs(jobs['cache-7']['steps'], jobs['cache-1']['steps'])  # an alias
         self.assertEqual(jobs['incomplete']['needs'], 'stage-12')
         # Signing credentials only in the package job, and only for a release of main.
@@ -378,7 +381,9 @@ class ChainTest(unittest.TestCase):
 RUNNER_TEMP = '/home/runner/work/_temp'
 # What the runner sets in every job.
 RUNNER_ENV = {'RUNNER_TEMP': RUNNER_TEMP, 'GITHUB_REPOSITORY': 'zeliumhq/zelium-windows',
-              'GITHUB_RUN_ID': '12345678901', 'GITHUB_WORKSPACE': '/home/runner/work/x/x'}
+              'GITHUB_RUN_ID': '12345678901', 'GITHUB_WORKSPACE': '/home/runner/work/x/x',
+              'ZELIUM_CI': f'{RUNNER_TEMP}/zelium-ci/ci',
+              'ZELIUM_CI_ROOT': f'{RUNNER_TEMP}/zelium-ci'}
 # The values an expression of the chains' env can take, by the first pattern it matches. An
 # expression that matches none fails the test: a new one needs its values here.
 EXPRESSION_VALUES = (
@@ -516,7 +521,7 @@ class ContractTest(unittest.TestCase):
     shell's variables, is one the package's own parser accepts; and every steps.ID.outputs.NAME
     a job reads is an output its step's command writes"""
 
-    PREFIX = shlex.split(chain.CI)
+    PREFIX = ['python3', f'{RUNNER_TEMP}/zelium-ci/ci/zelium_ci']
 
     def commands(self, platform):
         """[(job id, step, argv, namespace)] of a chain, in every combination of values"""

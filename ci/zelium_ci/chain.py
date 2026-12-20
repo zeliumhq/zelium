@@ -90,9 +90,9 @@ import sys
 import textwrap
 from pathlib import Path
 
-CI = 'python3 zelium/ci/zelium_ci'
+CI = 'python3 "$ZELIUM_CI/zelium_ci"'
 # The jobs that publish build reapi-trust-proxy once, and give it to each cache command.
-PROXY_BUILD = (f'{CI} proxy build\n'
+PROXY_BUILD = (f'{CI} proxy build --zelium-root "$ZELIUM_CI_ROOT"\n'
                '          --out "$RUNNER_TEMP/zelium-proxy/reapi-trust-proxy" --output sha256 '
                '--path-output path')
 PROXY_ENV = ('          PROXY: ${{ steps.proxy.outputs.path }}\n'
@@ -195,6 +195,13 @@ def secret_declarations(names):
     return ''.join(f'      {name}:\n        required: false\n' for name in names)
 
 
+TRUSTED = '''\
+      - uses: actions/checkout@PIN
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/zelium-ci
+'''
+
 SETUP = '''\
   # No build code: whether the build compares its link with one without the ThinLTO cache
   # (`thinlto plan`: auto checks until three checks in a row passed, then weekly; a release
@@ -210,7 +217,6 @@ SETUP = '''\
       check: ${{ steps.plan.outputs.check }}
     steps:
       # The CI package that every job which runs no build code uses.
-      - &zelium
 %TRUSTED%      - id: plan
         env:
           GH_TOKEN: ${{ github.token }}
@@ -239,10 +245,9 @@ SIGN_FIRST = '''\
     env:
       %NUMBER%: "%N%"
     steps: &sign-manifest
-      - *zelium
-      - uses: actions/setup-go@PIN
+%TRUSTED%      - uses: actions/setup-go@PIN
         with:
-          go-version-file: zelium/tools/reapi-trust-proxy/go.mod
+          go-version-file: ${{ env.ZELIUM_CI_ROOT }}/tools/reapi-trust-proxy/go.mod
           cache: false
       - uses: actions/download-artifact@PIN
         with:
@@ -312,8 +317,7 @@ THINLTO = '''\
       BASE: ${{ %BASE% }}
       VERDICT: ${{ %VERDICT% }}
     steps:
-      - *zelium
-      - name: Decide what to publish
+%TRUSTED%      - name: Decide what to publish
         id: decide
         run: >-
           %CI% thinlto publish-action --verdict "$VERDICT"
@@ -329,7 +333,7 @@ THINLTO = '''\
       - uses: actions/setup-go@PIN
         if: steps.decide.outputs.action != 'none'
         with:
-          go-version-file: zelium/tools/reapi-trust-proxy/go.mod
+          go-version-file: ${{ env.ZELIUM_CI_ROOT }}/tools/reapi-trust-proxy/go.mod
           cache: false
       - name: Build reapi-trust-proxy
         id: proxy
@@ -390,8 +394,7 @@ GATE = '''\
     outputs:
       ok: ${{ steps.gate.outputs.ok }}
     steps:
-      - *zelium
-      - id: gate
+%TRUSTED%      - id: gate
         env:
           RELEASE: %RELEASE%
           BASE: ${{ %BASE% }}
@@ -415,8 +418,7 @@ DELETE_TREE = '''\
       contents: read
       actions: write
     steps:
-      - *zelium
-      - env:
+%TRUSTED%      - env:
           GH_TOKEN: ${{ github.token }}
           ARCH: ${{ inputs.arch }}
         run: %CI% artifact delete %ARTIFACTS%
@@ -432,18 +434,16 @@ def on_error(continue_on_error):
     return '    continue-on-error: true\n' if continue_on_error else ''
 
 
-def setup(trusted, release, eligible, why, legacy_job=None):
+def setup(release, eligible, why, legacy_job=None):
     legacy = f"\n          --legacy-job '{legacy_job}'" if legacy_job else ''
-    # The checkout's lines without their '      - ', under the anchor.
-    anchored = trusted.replace('      - uses:', '        uses:', 1)
-    return fill(SETUP, trusted=anchored, release=release, eligible=eligible, why=why,
+    return fill(SETUP, trusted=TRUSTED, release=release, eligible=eligible, why=why,
                 legacy=legacy, ci=CI)
 
 
 def publishing(template, mode, continue_on_error, **values):
     """The template of a job that publishes to the cache, filled; mode: the cache's mode"""
-    return fill(template, mode=mode, proxy_build=PROXY_BUILD, proxy_env=PROXY_ENV,
-                proxy_args=PROXY_ARGS, ci=CI, secrets=cache_env(),
+    return fill(template, trusted=TRUSTED, mode=mode, proxy_build=PROXY_BUILD,
+                proxy_env=PROXY_ENV, proxy_args=PROXY_ARGS, ci=CI, secrets=cache_env(),
                 on_error=on_error(continue_on_error), **values)
 
 
@@ -465,12 +465,13 @@ def thinlto(needs, write, platform, mode, continue_on_error):
 
 
 def gate(needs, when, release):
-    return fill(GATE, needs=flow(needs), when=when, release=release, ci=CI,
+    return fill(GATE, trusted=TRUSTED, needs=flow(needs), when=when, release=release, ci=CI,
                 base=joined('thinlto-base'), verdict=joined('thinlto-verdict'))
 
 
 def delete_tree(job_id, needs, when, artifacts):
-    return fill(DELETE_TREE, id=job_id, needs=flow(needs), when=when, ci=CI, artifacts=artifacts)
+    return fill(DELETE_TREE, trusted=TRUSTED, id=job_id, needs=flow(needs), when=when, ci=CI,
+                artifacts=artifacts)
 
 
 # --- Linux: build-parts.yml. ---
@@ -562,13 +563,6 @@ env:
     inputs.repro && '-repro' || '') }}
 
 jobs:
-'''
-
-LINUX_TRUSTED = '''\
-      - uses: actions/checkout@PIN
-        with:
-          persist-credentials: false
-          submodules: true
 '''
 
 LINUX_CHECKOUT = '''\
@@ -742,7 +736,7 @@ def linux(parts):
     text = [fill(LINUX_HEADER, jobs=parts, secrets=secret_declarations(
         ('GPG_PRIVATE_KEY', 'GPG_PASSPHRASE', *CACHE_SECRETS)))]
     text.append(setup(
-        LINUX_TRUSTED, '${{ env.RELEASE_BUILD }}',
+        '${{ env.RELEASE_BUILD }}',
         "inputs.use-cache && inputs.zelium-ref == '' && inputs.arch == 'x86_64' &&\n"
         "            !inputs.repro && !inputs.cold-link && github.ref == 'refs/heads/main'",
         'only x86_64 builds of main that write the cache publish a ThinLTO cache',
@@ -872,13 +866,6 @@ env:
   SIGNING: ${{ inputs.release-build && !inputs.release-check && inputs.repro-slot == '' && github.ref == 'refs/heads/main' }}
 
 jobs:
-'''
-
-WINDOWS_TRUSTED = '''\
-      - uses: actions/checkout@PIN
-        with:
-          persist-credentials: false
-          submodules: true
 '''
 
 WINDOWS_CHECKOUT = '''\
@@ -1034,7 +1021,7 @@ def windows(stages):
                                  10),
                  secrets=secret_declarations((*CACHE_SECRETS, *SIGNING_SECRETS)))]
     text.append(setup(
-        WINDOWS_TRUSTED, '${{ inputs.release-build }}',
+        '${{ inputs.release-build }}',
         "inputs.cache == 'write' && inputs.profile == 'official' && inputs.arch == 'x64' &&\n"
         "            inputs.repro-slot == '' && !inputs.cold-link",
         'only official x64 builds that write the cache publish a ThinLTO cache'))
