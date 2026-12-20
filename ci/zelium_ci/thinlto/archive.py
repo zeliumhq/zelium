@@ -44,8 +44,12 @@ MAX_ENTRIES = 400000
 END_BLOCKS = 2 * tarfile.BLOCKSIZE
 MAX_TAIL = 1 << 20
 # What a slot holds after a check found that its cache changed a build's output: builds take it
-# for "no cache".
+# for "no cache". RESET_MARKER alone is the marker of old, which nobody signed; reset_marker(slot)
+# is the one the publishing job attests, bound to the slot it resets.
 RESET_MARKER = b'zelium-thinlto-reset-1'
+_SLOT = re.compile(rb'[A-Za-z0-9_.-]{1,64}')
+_BOUND_MARKER = re.compile(rb'zelium-thinlto-reset-1 slot=([A-Za-z0-9_.-]{1,64})\n')
+MAX_MARKER = len(RESET_MARKER) + len(b' slot=') + 64 + 1
 
 
 def tarinfo(name, size):
@@ -257,12 +261,32 @@ def extract(archive, format_name, slot, directory, accept_meta=None, zstd=('zstd
         raise
 
 
-def is_reset_marker(path):
-    """Whether the file a slot held is the reset marker, not an archive"""
+def reset_marker(slot):
+    """The reset marker of slot (a ThinLTO cache slot), byte for byte: the same for every job
+    that writes it, so that the bytes one job attests are the bytes another pushes"""
+    encoded = str(slot).encode('ascii', 'replace')
+    if not _SLOT.fullmatch(encoded):
+        raise Refused(f'invalid slot {slot!r} for a reset marker')
+    return RESET_MARKER + b' slot=' + encoded + b'\n'
+
+
+def reset_marker_slot(path):
+    """What reset marker the file a slot held is: None when it is none (an archive, or nothing
+    readable), '' for the unbound marker of old, else the slot a bound marker names"""
     try:
-        if os.path.getsize(path) != len(RESET_MARKER):
-            return False
+        if os.path.getsize(path) > MAX_MARKER:
+            return None
         with os.fdopen(open_regular(path), 'rb') as stream:
-            return stream.read(len(RESET_MARKER) + 1) == RESET_MARKER
+            data = stream.read(MAX_MARKER + 1)
     except (OSError, Refused):
-        return False
+        return None
+    if data == RESET_MARKER:
+        return ''
+    match = _BOUND_MARKER.fullmatch(data)
+    return match[1].decode('ascii') if match else None
+
+
+def is_reset_marker(path):
+    """Whether the file a slot held is a reset marker (of old, or bound to a slot), not an
+    archive"""
+    return reset_marker_slot(path) is not None

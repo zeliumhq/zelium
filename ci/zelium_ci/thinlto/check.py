@@ -23,15 +23,24 @@ Only `differ` resets the slot's cache; `incomplete` leaves it as it is (and publ
 
 Which binaries: by default every one of the platform's linked binaries (PlatformAdapter.linked)
 and the other shipped binaries it links with ThinLTO (EXTRA_BINARIES) that the tree has; or the
-ones given, such as chrome.dll alone as before. A binary in ADVISORY is compared and reported,
-but a difference in it alone does not make the verdict `differ`: the mini installer embeds an
-archive of the files it installs, with their times, which no relink keeps.
+ones given, such as chrome.dll alone as before. --from-release-file adds every .exe and .dll that
+a release list ships (release_binaries: the installer's chrome.release, or a FILES.cfg), so that
+a binary the list gains is compared without a change here. A binary in ADVISORY is compared and
+reported, but a difference in it alone does not make the verdict `differ`: the mini installer
+embeds an archive of the files it installs, with their times, which no relink keeps.
+
+A binary the tree does not have is skipped, unless --require-all: then any one missing fails the
+check (a binary of ALTERNATIVES counts when the tree has one of its names), so a check never
+passes for want of what it should have compared.
 """
 
 from __future__ import annotations
 
+import ast
+import configparser
 import json
 import os
+import re
 import shutil
 from pathlib import Path
 
@@ -49,11 +58,21 @@ EXTRA_BINARIES = {
               'libqt6_shim.so'),
     'windows': ('chrome_elf.dll', 'chrome_proxy.exe', 'chrome_pwa_launcher.exe',
                 'elevation_service.exe', 'notification_helper.exe', 'libEGL.dll',
-                'libGLESv2.dll', 'vk_swiftshader.dll', 'vulkan-1.dll'),
+                'libGLESv2.dll', 'vk_swiftshader.dll', 'vulkan-1.dll',
+                'helium_update_helper.exe', 'chrome_wer.dll'),
 }
 ADVISORY = {
     'windows': ('mini_installer.exe',),
 }
+# One shipped binary under either name: a tree has one of them.
+ALTERNATIVES = {
+    'linux': (('zelium', 'helium'), ('zelium_crashpad_handler', 'helium_crashpad_handler')),
+}
+# What release_binaries takes from a release list: the shipped programs and libraries.
+SHIPPED = re.compile(r'[A-Za-z0-9_.+-]+\.(?:exe|dll)', re.IGNORECASE)
+# chrome.release's sections of files that only Google's own builds ship.
+BRANDED_SECTIONS = frozenset({'GOOGLE_CHROME'})
+MAX_RELEASE_FILE = 1 << 20
 
 
 def default_binaries(adapter):
@@ -69,12 +88,101 @@ def _plain_name(name):
     return name
 
 
-def aside(out_dir, check_dir, binaries, advisory=()):
-    """Sets the cache and the binaries of binaries that out_dir has aside; returns their names"""
+def _release_ini(text, path):
+    parser = configparser.ConfigParser(delimiters=(':',), comment_prefixes=('#', ';'),
+                                       interpolation=None, strict=False,
+                                       allow_no_value=True)
+    parser.optionxform = str  # file names keep their case
+    try:
+        parser.read_string(text, source=str(path))
+    except configparser.Error as error:
+        raise Refused(f'{path} is not a release file: {error}') from error
+    names = []
+    for section in parser.sections():
+        if section.upper() not in BRANDED_SECTIONS:
+            names += parser.options(section)
+    return names
+
+
+def _files_cfg(text, path, arch):
+    try:
+        tree = ast.parse(text, filename=str(path))
+        values = [node.value for node in tree.body if isinstance(node, ast.Assign)
+                  and any(isinstance(target, ast.Name) and target.id == 'FILES'
+                          for target in node.targets)]
+        if len(values) != 1:
+            raise ValueError('no single FILES = [...]')
+        files = ast.literal_eval(values[0])
+        if not isinstance(files, list):
+            raise ValueError('FILES is not a list')
+    except (SyntaxError, ValueError) as error:
+        raise Refused(f'{path} is not a FILES.cfg: {error}') from error
+    names = []
+    for entry in files:
+        if not isinstance(entry, dict) or not isinstance(entry.get('filename'), str):
+            raise Refused(f'{path}: an entry without a file name: {entry!r}')
+        if 'official' not in entry.get('buildtype', ()) or 'official' in entry.get('optional', ()):
+            continue
+        if 'arch' in entry and arch not in entry['arch']:
+            continue
+        names.append(entry['filename'])
+    return names
+
+
+def release_binaries(path, arch=None):
+    """The .exe and .dll files of the build directory a release list ships, in its order
+
+    path: chrome.release (an INI file of name: destination lines; Google's branded sections are
+    left out) or FILES.cfg (a Python list of entries; those of the official build type that are
+    not optional there, and of arch when an entry names its architectures). Names with a
+    directory or a wildcard are not of the build directory itself and are left out. Refused
+    when the file is not one of these, or ships none.
+    """
+    path = Path(path)
+    try:
+        text = read_regular(path, MAX_RELEASE_FILE).decode('utf-8')
+    except UnicodeDecodeError as error:
+        raise Refused(f'{path} is not text: {error}') from error
+    if path.name.lower() == 'files.cfg':
+        names = _files_cfg(text, path, arch)
+    else:
+        names = _release_ini(text, path)
+    found = list(dict.fromkeys(name.strip() for name in names
+                               if SHIPPED.fullmatch(name.strip())))
+    if not found:
+        raise Refused(f'{path} ships no .exe or .dll of the build directory')
+    return tuple(found)
+
+
+def missing_binaries(out_dir, binaries, alternatives=()):
+    """Which binaries out_dir does not have: names, or 'a or b' for an alternative of none"""
+    out_dir = Path(out_dir)
+    names = [_plain_name(name) for name in binaries]
+    grouped = {name for group in alternatives for name in group}
+    missing = [name for name in names
+               if name not in grouped and not os.path.lexists(out_dir / name)]
+    for group in alternatives:
+        members = [name for name in group if name in names]
+        if members and not any(os.path.lexists(out_dir / name) for name in members):
+            missing.append(' or '.join(members))
+    return missing
+
+
+def aside(out_dir, check_dir, binaries, advisory=(), *, require_all=False, alternatives=()):
+    """Sets the cache and the binaries of binaries that out_dir has aside; returns their names
+
+    require_all: Refused when out_dir lacks any of them (see missing_binaries), before anything
+    is moved.
+    """
     out_dir, check_dir = Path(out_dir), Path(check_dir)
     cache_dir = out_dir / CACHE_DIR
     if not real_dir(cache_dir):
         raise Refused(f'{cache_dir} is not a directory')
+    if require_all:
+        missing = missing_binaries(out_dir, binaries, alternatives)
+        if missing:
+            raise Refused(f'{out_dir} lacks {", ".join(missing)}: the check compares every '
+                          'binary it is given')
     present = [name for name in map(_plain_name, binaries) if os.path.lexists(out_dir / name)]
     for name in present:
         if not regular(out_dir / name):

@@ -9,7 +9,8 @@ GitHub-hosted runner, with min_epoch and revoked digests when given). A build st
 
     python3 ci/zelium_ci cache run --platform linux|windows --mode off|read|write --slot SLOT
         [--signer-workflow FILE] [--warm-key KEY] [--thinlto-out PATH] [--thinlto-archive PATH]
-        [--repo OWNER/REPO] [--min-epoch N] [--revoked-digest SHA256]...
+        [--thinlto-base-in cold|SHA256] [--repo OWNER/REPO] [--min-epoch N]
+        [--revoked-digest SHA256]... [--revoked-file PATH]... [--revoked-file-optional]
         [--proxy PATH --proxy-sha256 HEX | --zelium-root DIR] [--go PROGRAM] [--go-cache DIR]
         [--listen-host IP] [--mem-budget-mib N] [--state-dir DIR] [--manifest-out PATH]
         [--stats-out PATH] [--ok-status CODES] [--address-env NAME]... [--mode-env NAME]...
@@ -24,7 +25,8 @@ which, in order:
      --proxy-sha256), and writes the client key, readable by this user alone
   3. pulls the slot's manifest, and loads it only when gh attestation verify and the proxy's
      inspect accept it; with --warm-key, each warm-up shard's manifest of that Helium likewise
-     (signed by the warm-up's workflow); with --thinlto-out, the slot's ThinLTO cache archive. All
+     (signed by the warm-up's workflow); with --thinlto-out, the slot's ThinLTO cache archive, or
+     the reset marker a check left there (signed too, and bound to the slot). All
      the pulls' output goes to pull.log, and a SECURITY: line there (a blob that did not match its
      digest) fails the job at once, before it builds anything. A server that cannot be reached
      makes the build read-only, so that siso does not wait on uploads to it
@@ -38,10 +40,23 @@ which, in order:
      missing, not an integer from 0, or not 0
   7. writes the step outputs, and only then: cache-mode, base, warm-manifests, thinlto,
      thinlto-sha256, build-status, build-ok, cas-mismatches, ac-writes, should-publish,
-     publish-reason, manifest, manifest-sha256 and security; with --thinlto-archive also
-     thinlto-base, thinlto-check, thinlto-publish, thinlto-reset and thinlto-archive-sha256
+     publish-reason, manifest, manifest-sha256 and security; with --thinlto-out,
+     --thinlto-base-in or --thinlto-archive also thinlto-base; with --thinlto-archive also
+     thinlto-check, thinlto-publish, thinlto-reset, thinlto-reason and thinlto-archive-sha256
 
 and exits with the build's status (0 for the --ok-status ones), or 1 when the cache failed the job.
+
+thinlto-base, what the link started from, is this process's own finding, never the build's word
+(trusted_thinlto_base): the SHA-256 of the verified archive it put at --thinlto-out for the build,
+or the one --thinlto-base-in names (an earlier job's thinlto-base, handed on through job outputs);
+'cold' when neither job handed the build an archive; '' when nothing is known. A build that
+restored no archive it was given still counts as restored, so a link that may have used it is
+published only after a check.
+
+--min-epoch N (an empty value or 0: none) turns down every file of an epoch below N (attest.py,
+with the epoch of the slot it came from), and a slot whose own epoch is below N fails the job:
+its manifests would all be turned down. --revoked-file reads the digests of attest.read_revoked;
+a malformed file fails the job.
 
 The other subcommands:
 
@@ -66,10 +81,19 @@ proxy as `run` does (--proxy PATH --proxy-sha256 HEX, which `proxy build` report
     cache publish-manifest --manifest PATH --expected-sha256 HEX --slot SLOT --mode write
                                               checks it the same way, then pushes it
     cache publish-file --file PATH --expected-sha256 HEX --slot SLOT --base cold|SHA256
-        --mode write                          pushes a file (a ThinLTO cache archive, which
+        --mode write [--revoked-digest SHA256]... [--revoked-file PATH]...
+                                              pushes a file (a ThinLTO cache archive, which
                                               `thinlto check` checked) if the slot still holds
-                                              what the build started from
-    cache reset-file --slot SLOT --mode write replaces a slot's file with the reset marker, which
+                                              what the build started from, by stat-file, for
+                                              every base: SHA256, the archive it restored; cold,
+                                              nothing usable (no file, a reset marker or a
+                                              revoked digest). A slot that cannot be read, or
+                                              that got something else since, is left alone
+    cache reset-file --slot SLOT --mode write [--expected-sha256 HEX]
+                                              replaces a slot's file with its reset marker
+                                              (thinlto.archive.reset_marker, the same bytes
+                                              `thinlto reset-marker` writes for the attestation
+                                              step; --expected-sha256 checks they are), which
                                               builds take for none: they link cold
 """
 
@@ -78,6 +102,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import dataclasses
+import hashlib
 import json
 import os
 import re
@@ -94,6 +119,9 @@ from .retry import Backoff
 # the server must not fill the runner's disk.
 from .thinlto.archive import MAX_ARCHIVE as THINLTO_MAX_SIZE
 from .thinlto.archive import RESET_MARKER as THINLTO_RESET_MARKER
+from .thinlto.archive import reset_marker as thinlto_reset_marker
+from .thinlto.archive import reset_marker_slot as thinlto_reset_marker_slot
+from .thinlto.files import Refused as ThinltoRefused
 
 MODES = siso.MODES
 SECRETS = ('ZELIUM_CACHE_ENDPOINT', 'ZELIUM_CACHE_CA_CERT', 'ZELIUM_CACHE_CLIENT_CERT',
@@ -122,7 +150,7 @@ BASES = ('missing', 'loaded', 'unverified', 'unchecked', 'unloadable', 'unreacha
 # A slot whose manifest is one of these may get this build's: it is gone, or not main's.
 PUBLISHABLE_BASES = frozenset({'missing', 'loaded', 'unverified'})
 # The ThinLTO cache a build linked with: none at all (''), none in the slot (cold), or the
-# verified archive it restored; and what a check of a restored one found.
+# verified archive it was handed (restored); and what a check of a restored one found.
 THINLTO_BASES = ('', 'cold', 'restored')
 THINLTO_CHECKS = ('none', 'match', 'differ', 'incomplete')
 
@@ -132,6 +160,9 @@ OUTPUTS = ('cache-mode', 'base', 'warm-manifests', 'thinlto', 'thinlto-sha256', 
            'build-ok', 'cas-mismatches', 'ac-writes', 'should-publish', 'publish-reason',
            'manifest', 'manifest-sha256', 'security', 'thinlto-base', 'thinlto-check',
            'thinlto-publish', 'thinlto-reset', 'thinlto-archive-sha256', 'thinlto-reason')
+# Names no build reports (--forward-output): the cache's own, and what the link started from by
+# any other name, which only this process knows.
+RESERVED_OUTPUTS = frozenset(OUTPUTS) | {'thinlto-link-base', 'thinlto-base-out'}
 
 
 class CacheError(Exception):
@@ -396,6 +427,7 @@ class CacheJob:
         self.repo = repo or self.platform.ci_repository
         self.warm_key, self.thinlto_out = warm_key or '', thinlto_out or ''
         self.min_epoch, self.revoked = min_epoch, frozenset(revoked or ())
+        check_epoch(self.slot, min_epoch)
         try:
             self.policy(self.signer)
         except ValueError as error:
@@ -601,7 +633,11 @@ class CacheJob:
 
     def pull_thinlto(self, loads):
         """With thinlto_out, the slot's ThinLTO cache archive, signed by the build's workflow on
-        main, moved to thinlto_out. Whatever goes wrong, the build links without it."""
+        main, moved to thinlto_out. Whatever goes wrong, the build links without it.
+
+        A reset marker counts only signed like an archive and bound to this slot (reset); the
+        unsigned one of old, or another slot's, is unverified. Either way the build links cold.
+        """
         if not self.thinlto_out:
             return
         with contextlib.suppress(FileNotFoundError):
@@ -622,15 +658,11 @@ class CacheJob:
         if result == 'missing':
             loads.thinlto, loads.thinlto_note = 'missing', f'none in `{slot}` yet: a cold link'
             return
-        with open(path, 'rb') as file:
-            head = file.read(len(THINLTO_RESET_MARKER) + 1)
-        if head == THINLTO_RESET_MARKER:
-            os.remove(path)
-            loads.thinlto = 'reset'
-            loads.thinlto_note = ('reset by a ThinLTO cache check that found differences: '
-                                  'a cold link')
-            return
         workflow = self.platform.build_signer
+        marker = thinlto_reset_marker_slot(path)
+        if marker is not None:
+            self.pull_reset_marker(loads, path, slot, marker, workflow)
+            return
         verdict = self.verify(path, workflow, slot)
         if verdict is attest.Verdict.VERIFIED:
             size = os.path.getsize(path)
@@ -653,6 +685,37 @@ class CacheJob:
             loads.thinlto_note = ('**unchecked**: gh attestation verify could not reach GitHub or '
                                   'Sigstore; not loaded')
             self._warn(f'the ThinLTO cache of {slot} could not be checked; linking without it')
+
+    def pull_reset_marker(self, loads, path, slot, marker, workflow):
+        try:
+            if marker != slot:
+                loads.thinlto = 'unverified'
+                what = (f"a reset marker of another slot (`{marker}`)" if marker
+                        else 'an unsigned reset marker')
+                loads.thinlto_note = f'**unverified**: {what}; a cold link'
+                self._warn(f'{slot} holds {what.replace("`", "")}, which no check of this slot '
+                           'signed; linking without a ThinLTO cache')
+                return
+            verdict = self.verify(path, workflow, slot)
+        finally:
+            with contextlib.suppress(FileNotFoundError):
+                os.remove(path)
+        if verdict is attest.Verdict.VERIFIED:
+            loads.thinlto = 'reset'
+            loads.thinlto_note = (f'reset by a ThinLTO cache check that found differences '
+                                  f'(verified: `{workflow}` on `{MAIN}`): a cold link')
+        elif verdict is attest.Verdict.REJECTED:
+            loads.thinlto = 'unverified'
+            loads.thinlto_note = (f'**unverified**: a reset marker not signed by `{workflow}` on '
+                                  f'`{MAIN}`; a cold link')
+            self._warn(f'the reset marker of {slot} failed gh attestation verify; linking '
+                       'without a ThinLTO cache')
+        else:
+            loads.thinlto = 'unchecked'
+            loads.thinlto_note = ('**unchecked**: a reset marker gh attestation verify could not '
+                                  'check; a cold link')
+            self._warn(f'the reset marker of {slot} could not be checked; linking without a '
+                       'ThinLTO cache')
 
     def prepare(self):
         """Pulls and checks everything the build starts from: a Loads. Writes the client key
@@ -754,19 +817,51 @@ def read_child_output(path, allowed):
     return values
 
 
-def thinlto_from_child(reported, restored_sha256):
-    """(thinlto_base, thinlto_check) from what the build reported: thinlto-base is cold or the
-    SHA-256 of the archive it restored, which must be the one this process verified"""
-    base = reported.get('thinlto-base', '').strip().lower()
-    if base == 'cold':
-        base = 'cold'
-    elif base and restored_sha256 and base == restored_sha256:
-        base = 'restored'
-    else:
-        base = ''
+def thinlto_base_value(text):
+    """--thinlto-base-in: '', 'cold' or a SHA-256 in hex (lower-cased); ValueError otherwise"""
+    value = (text or '').strip().lower()
+    if value and value != 'cold' and not artifact.DIGEST.fullmatch(value):
+        raise ValueError(f"a ThinLTO base is 'cold' or a SHA-256, not {text!r}")
+    return value
+
+
+def trusted_thinlto_base(base_in='', *, pulled=False, loads=None):
+    """What the link starts from as this process knows it: the SHA-256 of a verified archive a
+    job of this build handed it, 'cold' when none did, '' when nothing is known
+
+    base_in: the thinlto-base an earlier job of the build found ('', cold or a SHA-256). pulled:
+    this job fetched the slot's archive for the build (--thinlto-out), and loads says what came
+    of it. Whatever the build reports plays no part: a build given an archive may have used it,
+    so a restored base from either job wins over a cold one.
+    """
+    base_in = thinlto_base_value(base_in)
+    if artifact.DIGEST.fullmatch(base_in):
+        return base_in
+    if pulled:
+        restored = loads.thinlto_sha256 if loads is not None and loads.thinlto == 'verified' \
+            else ''
+        return restored if artifact.DIGEST.fullmatch(restored or '') else 'cold'
+    return base_in
+
+
+def thinlto_check_from_child(reported):
+    """What the build's own comparison found (thinlto-check): none, match, differ or incomplete"""
     check = reported.get('thinlto-check', 'none').strip().lower() or 'none'
     check = {'identical': 'match'}.get(check, check)
-    return base, check if check in THINLTO_CHECKS else 'none'
+    return check if check in THINLTO_CHECKS else 'none'
+
+
+def check_epoch(slot, min_epoch):
+    """CacheError when slot's epoch is below min_epoch: everything in it would be turned down"""
+    if not min_epoch:
+        return
+    try:
+        epoch = slots.parse(slot).epoch
+    except slots.SlotError as error:
+        raise CacheError(str(error)) from error
+    if (epoch or 0) < min_epoch:
+        raise CacheError(f'the slot {slot} is of epoch {epoch or 0}, below the oldest accepted, '
+                         f'{min_epoch}: give the slot _e{min_epoch} (ZELIUM_CACHE_MIN_EPOCH)')
 
 
 # --- cache run. ---
@@ -781,6 +876,7 @@ class RunOptions:
     warm_key: str = ''
     thinlto_out: str = ''
     thinlto_archive: str = ''
+    thinlto_base_in: str = ''
     min_epoch: int | None = None
     revoked: tuple = ()
     proxy_path: str | None = None
@@ -931,7 +1027,7 @@ class _Run:
     def child_output_env(self):
         names = set(self.o.forward_outputs)
         if self.o.thinlto_archive:
-            names |= {'thinlto-base', 'thinlto-check'}
+            names.add('thinlto-check')
         if not names:
             return None, {}, names
         directory = tempfile.mkdtemp(prefix='zelium-child-output-',
@@ -942,6 +1038,14 @@ class _Run:
 
     def execute(self):
         o = self.o
+        try:
+            thinlto_base_value(o.thinlto_base_in)
+        except ValueError as error:
+            raise CacheError(str(error)) from error
+        if o.thinlto_out:
+            # Only an archive this run verified is ever there for the build.
+            with contextlib.suppress(FileNotFoundError):
+                os.remove(o.thinlto_out)
         mode = self.settle_mode()
         loads = Loads(mode)
         if mode != 'off':
@@ -1056,11 +1160,16 @@ class _Run:
         manifest_path = stop.manifest if stop is not None else ''
         manifest_saved = bool(manifest_path) and os.path.isfile(manifest_path) \
             and os.path.getsize(manifest_path) > 0
-        thinlto_base, thinlto_check = '', 'none'
+        base_known = bool(o.thinlto_out or o.thinlto_base_in or o.thinlto_archive)
+        base_digest = trusted_thinlto_base(o.thinlto_base_in, pulled=bool(o.thinlto_out),
+                                           loads=loads)
+        thinlto_base = ('cold' if base_digest == 'cold' else
+                        'restored' if base_digest else '')
+        thinlto_check = 'none'
         archive = o.thinlto_archive
         archive_ok = False
         if archive:
-            thinlto_base, thinlto_check = thinlto_from_child(reported, loads.thinlto_sha256)
+            thinlto_check = thinlto_check_from_child(reported)
             with contextlib.suppress(artifact.ArtifactError):
                 archive_ok = artifact.regular_file(archive) and os.path.getsize(archive) > 0
         state = CacheState(
@@ -1113,11 +1222,13 @@ class _Run:
             'manifest-sha256': manifest_sha256,
             'security': str(decision.security).lower(),
         })
+        if base_known:
+            self.outputs['thinlto-base'] = base_digest
+            self.echo(f'The link started from: {base_digest or "nothing known"} (what this job '
+                      'and the jobs before it handed the build, not what the build reports)')
         if archive:
             archive_sha256 = artifact.file_sha256(archive) if decision.thinlto else ''
             self.outputs.update({
-                'thinlto-base': ('cold' if thinlto_base == 'cold' else
-                                 loads.thinlto_sha256 if thinlto_base == 'restored' else ''),
                 'thinlto-check': thinlto_check,
                 'thinlto-publish': str(decision.thinlto).lower(),
                 'thinlto-reset': str(decision.thinlto_reset).lower(),
@@ -1157,7 +1268,7 @@ def run_cache(options, command, *, environ=None, proxy_command=None, runner=subp
     """
     if not command:
         raise CacheError('no build command')
-    reserved = set(OUTPUTS) & set(options.forward_outputs)
+    reserved = RESERVED_OUTPUTS & set(options.forward_outputs)
     if reserved:
         raise CacheError(f'the build cannot report the outputs of the cache: '
                          f'{", ".join(sorted(reserved))}')
@@ -1231,6 +1342,16 @@ def _push(proxy_command, kind, slot, path, timeout, upstream, environ, *, backof
     return None
 
 
+def cold_slot_digests(slot, revoked=()):
+    """What a slot may hold for a build that linked cold to replace it: no file (''), a reset
+    marker (the unsigned one of old, or this slot's own), or a revoked file. Anything else came
+    after the build looked, or is a file nobody may overwrite unseen."""
+    accepted = {'', hashlib.sha256(THINLTO_RESET_MARKER).hexdigest()}
+    with contextlib.suppress(ThinltoRefused):
+        accepted.add(hashlib.sha256(thinlto_reset_marker(slot)).hexdigest())
+    return accepted | set(revoked)
+
+
 def stat_file(proxy_command, slot, upstream, environ, *, runner=subprocess.run,
               backoff=PULL_BACKOFF, sleep=time.sleep):
     """The digest a slot's file pointer names ('' when there is none), or None when it cannot be
@@ -1271,6 +1392,45 @@ def _bool(text):
     raise argparse.ArgumentTypeError(f'expected true or false, not {text!r}')
 
 
+def _epoch(text):
+    """--min-epoch: a number from 0, or empty for none (an unset repository variable)"""
+    value = str(text).strip()
+    if not value:
+        return None
+    if not re.fullmatch(r'[0-9]{1,6}', value):
+        raise argparse.ArgumentTypeError(f'an epoch is a number from 0, not {text!r}')
+    return int(value)
+
+
+def _thinlto_base(text):
+    try:
+        return thinlto_base_value(text)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(str(error)) from error
+
+
+def _revoked_args(p):
+    p.add_argument('--revoked-digest', action='append', default=[],
+                   help='turn down a file of this SHA-256 (repeatable)')
+    p.add_argument('--revoked-file', action='append', default=[],
+                   help='turn down every file this list names (attest.read_revoked; repeatable)')
+    p.add_argument('--revoked-file-optional', action='store_true',
+                   help='a --revoked-file that is not there lists nothing')
+
+
+def _revoked(args):
+    """The revoked digests of --revoked-digest and --revoked-file; CacheError for a bad list"""
+    try:
+        digests = attest.revoked(args.revoked_digest, args.revoked_file,
+                                 optional=args.revoked_file_optional)
+    except ValueError as error:
+        raise CacheError(f'the revoked digests cannot be read: {error}') from error
+    bad = [digest for digest in digests if not artifact.DIGEST.fullmatch(digest)]
+    if bad:
+        raise CacheError(f'not SHA-256 digests in hex: {", ".join(sorted(bad))}')
+    return digests
+
+
 def _proxy_args(p):
     p.add_argument('--proxy', help='a reapi-trust-proxy binary (default: build it from '
                    '--zelium-root)')
@@ -1295,8 +1455,9 @@ def _loads_args(p):
                    "manifests a warm-up of that Helium left")
     p.add_argument('--thinlto-out', default='', help="where to put the slot's verified ThinLTO "
                    'cache archive')
-    p.add_argument('--min-epoch', type=int)
-    p.add_argument('--revoked-digest', action='append', default=[])
+    p.add_argument('--min-epoch', type=_epoch, help='turn down files of an older epoch, and fail '
+                   'for a slot of one (empty or 0: none)')
+    _revoked_args(p)
     p.add_argument('--gh', default='gh')
     _proxy_args(p)
 
@@ -1309,6 +1470,9 @@ def _parser():
     _loads_args(p)
     p.add_argument('--thinlto-archive', default='', help='where the build packs its ThinLTO '
                    'cache to publish')
+    p.add_argument('--thinlto-base-in', type=_thinlto_base, default='',
+                   help="an earlier job's thinlto-base: cold, or the SHA-256 of the archive it "
+                   'handed the build')
     p.add_argument('--listen-host', help="the proxy's address (default: loopback, or Docker's "
                    "bridge gateway)")
     p.add_argument('--mem-budget-mib', type=int)
@@ -1368,11 +1532,14 @@ def _parser():
     p.add_argument('--slot', required=True)
     p.add_argument('--base', required=True, help='cold, or the SHA-256 the slot must still hold')
     p.add_argument('--mode', required=True, choices=MODES)
+    _revoked_args(p)
     _proxy_args(p)
 
-    p = commands.add_parser('reset-file', help="replace a slot's file with the reset marker")
+    p = commands.add_parser('reset-file', help="replace a slot's file with its reset marker")
     p.add_argument('--slot', required=True)
     p.add_argument('--mode', required=True, choices=MODES)
+    p.add_argument('--expected-sha256', help='the SHA-256 the marker must have: the one '
+                   '`thinlto reset-marker` wrote for the attestation')
     _proxy_args(p)
 
     p = commands.add_parser('cleanup', help='delete the state directory and the client key')
@@ -1459,7 +1626,8 @@ def main(argv=None, *, runner=subprocess.run, sleep=time.sleep):
                 platform=args.platform, mode=args.mode, slot=args.slot,
                 signer=args.signer_workflow, repo=args.repo, warm_key=args.warm_key,
                 thinlto_out=args.thinlto_out, thinlto_archive=args.thinlto_archive,
-                min_epoch=args.min_epoch, revoked=tuple(args.revoked_digest),
+                thinlto_base_in=args.thinlto_base_in, min_epoch=args.min_epoch,
+                revoked=tuple(sorted(_revoked(args))),
                 proxy_path=args.proxy, proxy_sha256=args.proxy_sha256,
                 zelium_root=args.zelium_root, go=args.go, go_cache=args.go_cache, gh=args.gh,
                 listen_host=args.listen_host, mem_budget_mib=args.mem_budget_mib,
@@ -1501,7 +1669,7 @@ def _pull_manifests(args, state_dir, runner, sleep):
     job = CacheJob(args.platform, args.slot, command, state_dir, mode=mode,
                    signer=args.signer_workflow, repo=args.repo, warm_key=args.warm_key,
                    thinlto_out=args.thinlto_out, min_epoch=args.min_epoch,
-                   revoked=args.revoked_digest, gh=args.gh, runner=runner, sleep=sleep,
+                   revoked=_revoked(args), gh=args.gh, runner=runner, sleep=sleep,
                    echo=lambda text: print(text, file=sys.stderr))
     try:
         loads = job.prepare()
@@ -1550,8 +1718,18 @@ def _publish(args, state_dir, environ, runner, sleep):
     upstream = write_pki(os.path.join(state_dir, 'pki'), environ)
     if args.command == 'reset-file':
         marker = os.path.join(state_dir, 'reset')
+        try:
+            data = thinlto_reset_marker(args.slot)
+        except ThinltoRefused as error:
+            raise CacheError(str(error)) from error
         with open(marker, 'wb') as file:
-            file.write(THINLTO_RESET_MARKER)
+            file.write(data)
+        if args.expected_sha256:
+            try:
+                artifact.verify_file(marker, args.expected_sha256)
+            except artifact.ArtifactError as error:
+                raise CacheError(f'the reset marker of {args.slot} is not the one attested: '
+                                 f'{error}') from error
         if not _push(command, 'file', args.slot, marker, '5m', upstream, environ, sleep=sleep,
                      runner=runner):
             raise CacheError(f'could not reset {args.slot}: the next builds may use what it held')
@@ -1561,19 +1739,25 @@ def _publish(args, state_dir, environ, runner, sleep):
     base = args.base.strip().lower()
     if base != 'cold' and not artifact.DIGEST.fullmatch(base):
         raise CacheError("--base is neither 'cold' nor the SHA-256 of a restored file")
+    revoked = _revoked(args)
     copy = os.path.join(state_dir, 'file')
     # Moved, not copied: it may be gigabytes, on the runner's small disk.
     shutil.move(args.file, copy)
     artifact.verify_file(copy, args.expected_sha256)
-    if base != 'cold':
-        current = stat_file(command, args.slot, upstream, environ, runner=runner, sleep=sleep)
-        if current != base:
-            what = 'could not be read' if current is None else (
-                f'holds `{current[:12] or "nothing"}`, not `{base[:12]}`')
-            gha.warning(f'{args.slot} changed since this build restored it (or {what}); not '
-                        'publishing', title='Remote cache')
-            gha.summary(f'Not published: `{args.slot}` {what}.\n')
-            return 0
+    current = stat_file(command, args.slot, upstream, environ, runner=runner, sleep=sleep)
+    accepted = cold_slot_digests(args.slot, revoked) if base == 'cold' else {base}
+    if current is None or current not in accepted:
+        if current is None:
+            what = 'could not be read'
+        elif base == 'cold':
+            what = (f'holds `{current[:12]}`, which this build did not start from (it linked '
+                    'cold)')
+        else:
+            what = f'holds `{current[:12] or "nothing"}`, not `{base[:12]}`'
+        gha.warning(f'{args.slot} changed since this build started (or {what}); not '
+                    'publishing', title='Remote cache')
+        gha.summary(f'Not published: `{args.slot}` {what}.\n')
+        return 0
     pushed = _push(command, 'file', args.slot, copy, '30m', upstream, environ, sleep=sleep,
                    runner=runner)
     if pushed:

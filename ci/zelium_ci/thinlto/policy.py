@@ -11,7 +11,8 @@ stage_plan()     in the job that finishes the build: whether to compare there, b
                  and whether to package there. A comparison links the browser once more, so it
                  runs there only with time left for it, and for putting the build back and
                  packaging should it not finish (should_check_in_stage); otherwise a fresh
-                 runner does it.
+                 runner does it. compare_only (a chain whose package job always packages): the
+                 comparison alone, with the time it needs, and never packaging.
 publish_action() what the publishing job does with the archive the build packed: reset the slot
                  (only when a check found differences), publish it (after a link without a
                  restored cache, or a restored one this run checked), or nothing (a check that
@@ -221,17 +222,27 @@ class StagePlan:
 
 
 def stage_plan(*, finished, restored, check, mark=True, package_allowed=True, elapsed_seconds,
-               job_seconds, check_reserve=CHECK_RESERVE, package_reserve=PACKAGE_RESERVE):
+               job_seconds, check_reserve=CHECK_RESERVE, package_reserve=PACKAGE_RESERVE,
+               compare_only=False):
     """What the job that finished the build does before it ends
 
     check_required: the build linked with a restored cache that this run checks (plan) and
     publishes (mark). The comparison and packaging stay in this job when the time left exceeds
     their reserve; otherwise both go to a fresh runner (the tree keeps the link and its cache).
+    compare_only: packaging is never here; the comparison is, with check_reserve left.
     """
     remaining = job_seconds - elapsed_seconds
     check_required = bool(finished and restored and mark and check)
     if not finished:
         return StagePlan(check_required, False, False, 'the build is not finished')
+    if compare_only:
+        if not check_required:
+            return StagePlan(False, False, False, 'nothing to compare; the package job packages')
+        if not should_check_in_stage(remaining, check_reserve):
+            return StagePlan(True, False, False,
+                             f'{remaining // 60} minutes left, {check_reserve // 60} needed: a '
+                             'fresh runner compares')
+        return StagePlan(True, True, False, f'{remaining // 60} minutes left: compares here')
     if not package_allowed:
         return StagePlan(check_required, False, False, 'packaging is left to the package job')
     reserve = check_reserve if check_required else package_reserve

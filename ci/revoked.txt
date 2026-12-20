@@ -1,0 +1,7 @@
+# Revoked files of the remote cache: one SHA-256 in hex per line.
+#
+# A file listed here is turned down even though its attestation still holds: an action-cache
+# manifest, a warm-up manifest, a ThinLTO cache archive or a reset marker. The chains pass this
+# file to every job that verifies or replaces such a file (--revoked-file). '#' starts a
+# comment; any other line that is not a digest fails those jobs, so a typo never lets a revoked
+# file back in. See ci/README.md, "Revoking cache files".

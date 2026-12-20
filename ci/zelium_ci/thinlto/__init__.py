@@ -16,14 +16,23 @@ unpacked into a fresh directory with O_EXCL and O_NOFOLLOW (archive.py).
                                      zstd's checksums, tar's end, nothing after it (the
                                      publishing job, before it attests the archive)
     verify ARCHIVE SLOT              gh attestation verify of a fetched archive, with the slot's
-                                     epoch, --min-epoch and --revoked-digest (attest.Policy)
+                                     epoch, --min-epoch, --revoked-digest and --revoked-file
+                                     (attest.Policy)
+    reset-marker --out PATH --slot SLOT
+                                     writes the slot's reset marker (archive.reset_marker), for
+                                     the publishing job to attest before `cache reset-file`
+                                     pushes the same bytes: outputs path and sha256
     restore ARCHIVE SLOT OUT_DIR     unpacks a verified archive whose salt is the tree's
-    aside OUT_DIR CHECK_DIR          sets the cache and the linked binaries aside (check.py)
+    aside OUT_DIR CHECK_DIR          sets the cache and the linked binaries aside (check.py);
+                                     --from-release-file adds what a release list ships,
+                                     --require-all fails for any binary the tree lacks
     targets CHECK_DIR                the binaries set aside, which the link without cache builds
     put-back CHECK_DIR OUT_DIR       puts them back after a link that did not finish
     verdict CHECK_DIR OUT_DIR        identical, differ or incomplete
     plan                             whether this build checks the cache (policy.py)
     stage-plan                       whether the finishing job compares and packages itself
+                                     (--compare-only: compares, and leaves packaging to the
+                                     package job)
     publish-action                   reset, publish or none, for the publishing job
     gate                             whether a release may ship this link (ok=true|false;
                                      fails a release that may not)
@@ -75,6 +84,23 @@ def output(**values):
     for name, value in values.items():
         print(f'{name}={value}')
         gha.set_output(name, value)
+
+
+def _epoch(text):
+    value = str(text).strip()
+    if not value:
+        return None
+    if not value.isdigit():
+        raise argparse.ArgumentTypeError(f'an epoch is a number from 0, not {text!r}')
+    return int(value)
+
+
+def _revoked(args):
+    try:
+        return attest.revoked(args.revoked_digest, args.revoked_file,
+                              optional=args.revoked_file_optional)
+    except ValueError as error:
+        raise Refused(f'the revoked digests cannot be read: {error}') from error
 
 
 def verify(path, platform, slot, *, min_epoch=None, revoked_digests=(), **kwargs):
@@ -185,8 +211,10 @@ def _parser():
             p.add_argument('--verify', action='store_true',
                            help='verify its attestation first; unless verified, link cold')
             p.add_argument('--helium-key')
-        p.add_argument('--min-epoch', type=int)
+        p.add_argument('--min-epoch', type=_epoch, help='empty or 0: none')
         p.add_argument('--revoked-digest', action='append', default=[])
+        p.add_argument('--revoked-file', action='append', default=[])
+        p.add_argument('--revoked-file-optional', action='store_true')
         p.add_argument('--attempts', type=int, default=attest.BACKOFF.attempts)
         p.add_argument('--gh', default='gh')
     p = command('aside', 'set the cache and the linked binaries aside', platform=True)
@@ -194,6 +222,14 @@ def _parser():
     p.add_argument('check_dir')
     p.add_argument('--binary', action='append', default=[],
                    help='compare only this binary (repeatable); default: all the platform links')
+    p.add_argument('--from-release-file', action='append', default=[],
+                   help="also every .exe and .dll this chrome.release or FILES.cfg ships")
+    p.add_argument('--release-arch', help="FILES.cfg's architecture (32bit, 64bit, arm64)")
+    p.add_argument('--require-all', action='store_true',
+                   help='fail when the tree lacks any of the binaries, instead of skipping it')
+    p = command('reset-marker', "write a slot's reset marker, to attest")
+    p.add_argument('--out', required=True)
+    p.add_argument('--slot', type=_slot, required=True)
     p = command('targets', 'the binaries set aside, one a line')
     p.add_argument('check_dir')
     p = command('put-back', 'put the cache and binaries back')
@@ -221,6 +257,10 @@ def _parser():
     p.add_argument('--package-allowed', type=_bool, default=True)
     p.add_argument('--elapsed', type=int, required=True, help='seconds since the job started')
     p.add_argument('--job-minutes', type=int, required=True)
+    p.add_argument('--compare-only', action='store_true',
+                   help='compare here when there is time; never package here')
+    p.add_argument('--check-reserve-minutes', type=int,
+                   help=f'the time a comparison needs (default {policy.CHECK_RESERVE // 60})')
     p = command('publish-action', 'reset, publish or none')
     p.add_argument('--verdict', default='')
     p.add_argument('--archive-sha256', default='')
@@ -262,7 +302,7 @@ def _run(args):  # pylint: disable=too-many-branches,too-many-return-statements
         output(entries=meta['entries'], bytes=meta['bytes'])
     elif args.command == 'verify':
         result = verify(args.archive, args.platform, args.slot, min_epoch=args.min_epoch,
-                        revoked_digests=args.revoked_digest, gh=(args.gh,),
+                        revoked_digests=_revoked(args), gh=(args.gh,),
                         backoff=retry.Backoff(attempts=args.attempts, delay=attest.BACKOFF.delay))
         print(f'{args.archive}: {result.verdict} ({result.reason})', file=sys.stderr)
         output(verdict=result.verdict.value)
@@ -271,7 +311,7 @@ def _run(args):  # pylint: disable=too-many-branches,too-many-return-statements
         expected = args.expected_sha256
         if args.verify:
             result = verify(args.archive, args.platform, args.slot, min_epoch=args.min_epoch,
-                            revoked_digests=args.revoked_digest, gh=(args.gh,),
+                            revoked_digests=_revoked(args), gh=(args.gh,),
                             backoff=retry.Backoff(attempts=args.attempts,
                                                   delay=attest.BACKOFF.delay))
             if not result:
@@ -285,10 +325,23 @@ def _run(args):  # pylint: disable=too-many-branches,too-many-return-statements
                              expected, args.helium_key)
         output(status=done['status'], restored=done['restored'])
     elif args.command == 'aside':
-        binaries = args.binary or check.default_binaries(args.platform)
+        binaries = list(args.binary or check.default_binaries(args.platform))
+        for path in args.from_release_file:
+            binaries += check.release_binaries(path, args.release_arch)
+        binaries = list(dict.fromkeys(binaries))
         present = check.aside(args.out_dir, args.check_dir, binaries,
-                              check.ADVISORY.get(args.platform.name, ()))
+                              check.ADVISORY.get(args.platform.name, ()),
+                              require_all=args.require_all,
+                              alternatives=check.ALTERNATIVES.get(args.platform.name, ()))
         output(binaries=' '.join(present))
+    elif args.command == 'reset-marker':
+        data = archive.reset_marker(args.slot)
+        directory = os.path.dirname(os.path.abspath(args.out))
+        os.makedirs(directory, exist_ok=True)
+        with open(args.out, 'wb') as file:
+            file.write(data)
+        print(f'{args.out}: the reset marker of {args.slot}')
+        output(path=args.out, sha256=attest.file_digest(args.out))
     elif args.command == 'targets':
         print('\n'.join(check.read_aside(args.check_dir)[0]))
     elif args.command == 'put-back':
@@ -307,11 +360,14 @@ def _run(args):  # pylint: disable=too-many-branches,too-many-return-statements
         output(check=str(decision.value).lower())
         _summary(f'ThinLTO cache check: **{str(decision.value).lower()}** ({decision.reason})')
     elif args.command == 'stage-plan':
+        reserve = {} if args.check_reserve_minutes is None else {
+            'check_reserve': args.check_reserve_minutes * 60}
         found = policy.stage_plan(finished=args.finished, restored=args.restored,
                                   check=args.check, mark=args.mark,
                                   package_allowed=args.package_allowed,
                                   elapsed_seconds=args.elapsed,
-                                  job_seconds=args.job_minutes * 60)
+                                  job_seconds=args.job_minutes * 60,
+                                  compare_only=args.compare_only, **reserve)
         print(found.reason)
         output(**{'check-required': str(found.check_required).lower(),
                   'check-here': str(found.check_here).lower(),

@@ -102,6 +102,9 @@ def stop_commands(out=None):
 
     For the output of code the job does not trust, which could otherwise print ::add-mask:: or
     ::error:: lines of its own. The token that resumes them is random and printed only here.
+
+    The resume line starts with a newline of its own: a child that ends without one would
+    otherwise glue its last line to the token, and the runner would not see the command.
     """
     out = out or sys.stdout
     resume_token = secrets.token_hex(16)
@@ -109,7 +112,7 @@ def stop_commands(out=None):
     try:
         yield resume_token
     finally:
-        print(f'::{resume_token}::', file=out, flush=True)
+        print(f'\n::{resume_token}::', file=out, flush=True)
 
 
 # --- File commands. ---

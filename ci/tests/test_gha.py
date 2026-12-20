@@ -132,8 +132,16 @@ class WorkflowCommandTest(unittest.TestCase):
             out.write('::error::from the build\n')
         lines = out.getvalue().splitlines()
         self.assertRegex(token, r'^[0-9a-f]{32}$')
-        self.assertEqual(lines, [f'::stop-commands::{token}', '::error::from the build',
+        self.assertEqual(lines, [f'::stop-commands::{token}', '::error::from the build', '',
                                  f'::{token}::'])
+
+    def test_stop_commands_resume_on_a_line_of_its_own(self):
+        # A child whose output ends without a newline must not glue its last line to the token.
+        out = io.StringIO()
+        with gha.stop_commands(out=out) as token:
+            out.write('no newline at the end')
+        lines = out.getvalue().splitlines()
+        self.assertEqual(lines[-2:], ['no newline at the end', f'::{token}::'])
 
     def test_stop_commands_resumes_after_an_error(self):
         out = io.StringIO()

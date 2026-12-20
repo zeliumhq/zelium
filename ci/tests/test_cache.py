@@ -178,15 +178,55 @@ class SettingsTest(unittest.TestCase):
                              {'finished': 'true', 'path': 'C:\\a b\\c'})
             self.assertEqual(cache.read_child_output(path / 'none', {'x'}), {})
 
-    def test_thinlto_from_child(self):
-        digest = 'a' * 64
-        self.assertEqual(cache.thinlto_from_child({'thinlto-base': 'cold'}, ''), ('cold', 'none'))
-        self.assertEqual(cache.thinlto_from_child(
-            {'thinlto-base': digest, 'thinlto-check': 'identical'}, digest), ('restored', 'match'))
-        # A digest that is not the archive this job verified is no base at all.
-        self.assertEqual(cache.thinlto_from_child({'thinlto-base': 'b' * 64}, digest)[0], '')
-        self.assertEqual(cache.thinlto_from_child({'thinlto-base': digest}, '')[0], '')
-        self.assertEqual(cache.thinlto_from_child({'thinlto-check': 'maybe'}, '')[1], 'none')
+    def test_trusted_thinlto_base(self):
+        digest, other = 'a' * 64, 'b' * 64
+        verified = cache.Loads('write', thinlto='verified', thinlto_sha256=digest)
+        base = cache.trusted_thinlto_base
+        # This job handed the build a verified archive: restored, whatever happens next.
+        self.assertEqual(base('', pulled=True, loads=verified), digest)
+        # It fetched nothing usable: cold.
+        for status in ('', 'missing', 'reset', 'unverified', 'unchecked', 'unreachable'):
+            loads = cache.Loads('write', thinlto=status)
+            self.assertEqual(base('', pulled=True, loads=loads), 'cold', status)
+        self.assertEqual(base('', pulled=True, loads=cache.Loads('write', thinlto='verified')),
+                         'cold')
+        # An earlier job's restored base wins over anything this job found.
+        self.assertEqual(base(other.upper(), pulled=True, loads=verified), other)
+        self.assertEqual(base(other, pulled=True, loads=cache.Loads('write')), other)
+        self.assertEqual(base('cold', pulled=True, loads=verified), digest)
+        # Without a pull, the earlier job's word; without either, nothing known.
+        self.assertEqual(base('cold'), 'cold')
+        self.assertEqual(base(digest), digest)
+        self.assertEqual(base(''), '')
+        for bad in ('restored', 'a' * 63, 'cold ', 'x'):
+            if bad.strip() == 'cold':
+                continue
+            with self.assertRaises(ValueError):
+                base(bad)
+
+    def test_thinlto_check_from_child(self):
+        check = cache.thinlto_check_from_child
+        self.assertEqual(check({'thinlto-check': 'identical'}), 'match')
+        self.assertEqual(check({'thinlto-check': 'differ'}), 'differ')
+        self.assertEqual(check({'thinlto-check': 'maybe'}), 'none')
+        self.assertEqual(check({}), 'none')
+
+    def test_check_epoch(self):
+        cache.check_epoch('linux-x64-official', None)
+        cache.check_epoch('linux-x64-official', 0)
+        cache.check_epoch('linux-x64-official_e2', 2)
+        cache.check_epoch('linux-x64-official_e3.thinlto', 2)
+        for slot in ('linux-x64-official', 'linux-x64-official_e1', 'linux-x64-official_e1.thinlto'):
+            with self.assertRaisesRegex(cache.CacheError, 'below the oldest accepted, 2'):
+                cache.check_epoch(slot, 2)
+
+    def test_cold_slot_digests(self):
+        slot = 'linux-x64-official.thinlto'
+        from zelium_ci.thinlto import archive
+        accepted = cache.cold_slot_digests(slot, {'c' * 64})
+        self.assertEqual(accepted, {'', hashlib.sha256(archive.RESET_MARKER).hexdigest(),
+                                    hashlib.sha256(archive.reset_marker(slot)).hexdigest(),
+                                    'c' * 64})
 
 
 class Verifier:
@@ -472,12 +512,18 @@ class RunTest(unittest.TestCase):
         digest = hashlib.sha256(archive).hexdigest()
         out = self.path / 'restore' / 'thinlto.tar.zst'
         packed = self.path / 'packed.tar.zst'
+        # thinlto-base is what this process handed the build, never what the build reports.
         cases = (
             (f'thinlto-base={digest}\nthinlto-check=identical\n', 'true', 'false', digest),
+            ('thinlto-check=identical\n', 'true', 'false', digest),
             (f'thinlto-base={digest}\nthinlto-check=differ\n', 'false', 'true', digest),
             (f'thinlto-base={digest}\nthinlto-check=incomplete\n', 'false', 'false', digest),
-            (f'thinlto-base={"0" * 64}\nthinlto-check=identical\n', 'false', 'false', ''),
-            ('thinlto-base=cold\n', 'true', 'false', 'cold'),
+            (f'thinlto-base={"0" * 64}\nthinlto-check=identical\n', 'true', 'false', digest),
+            # A build that claims a cold link after it was handed a verified archive does not
+            # get its cache published unchecked.
+            ('thinlto-base=cold\n', 'false', 'false', digest),
+            ('thinlto-base=cold\nthinlto-check=none\n', 'false', 'false', digest),
+            ('', 'false', 'false', digest),
         )
         for report, publish, reset, base in cases:
             with self.subTest(report=report):
@@ -499,9 +545,67 @@ class RunTest(unittest.TestCase):
                                  hashlib.sha256(b'new archive').hexdigest()
                                  if publish == 'true' else '')
 
+    def test_thinlto_cold_when_nothing_was_handed_on(self):
+        # The slot has nothing: the build links cold, whatever it says it restored.
+        out = self.path / 'restore' / 'thinlto.tar.zst'
+        packed = self.path / 'packed.tar.zst'
+        for report in ('thinlto-base=cold\n', f'thinlto-base={"a" * 64}\n'
+                       'thinlto-check=identical\n'):
+            with self.subTest(report=report):
+                (self.path / 'output').unlink(missing_ok=True)
+                packed.write_bytes(b'new archive')
+                status = self.run_cache(self.options(thinlto_out=str(out),
+                                                     thinlto_archive=str(packed)),
+                                        build=Build(self.state, report=report))
+                self.assertEqual(status, 0, self.out.getvalue())
+                outputs = self.outputs()
+                self.assertEqual((outputs['thinlto'], outputs['thinlto-base'],
+                                  outputs['thinlto-publish']), ('missing', 'cold', 'true'))
+
+    def test_thinlto_base_from_the_job_before(self):
+        digest = 'd' * 64
+        packed = self.path / 'packed.tar.zst'
+        cases = (
+            # (base in, the build's report, thinlto-base, thinlto-publish)
+            (digest, 'thinlto-base=cold\n', digest, 'false'),
+            (digest, 'thinlto-check=identical\n', digest, 'true'),
+            ('cold', f'thinlto-base={digest}\n', 'cold', 'true'),
+            ('', 'thinlto-base=cold\n', '', 'false'),
+        )
+        for base_in, report, base, publish in cases:
+            with self.subTest(base_in=base_in, report=report):
+                (self.path / 'output').unlink(missing_ok=True)
+                packed.write_bytes(b'new archive')
+                status = self.run_cache(self.options(thinlto_base_in=base_in,
+                                                     thinlto_archive=str(packed)),
+                                        build=Build(self.state, report=report))
+                self.assertEqual(status, 0, self.out.getvalue())
+                outputs = self.outputs()
+                self.assertEqual((outputs['thinlto-base'], outputs['thinlto-publish']),
+                                 (base, publish))
+                self.assertNotIn('ZELIUM_THINLTO', ' '.join(self.build.calls[0]['env']))
+        # A part that packs nothing still hands its base on, for the parts after it.
+        (self.path / 'output').unlink(missing_ok=True)
+        self.assertEqual(self.run_cache(self.options(thinlto_base_in=digest)), 0)
+        self.assertEqual(self.outputs()['thinlto-base'], digest)
+        self.assertNotIn('thinlto-publish', self.outputs())
+        with self.assertRaisesRegex(cache.CacheError, 'cold.*SHA-256'):
+            self.run_cache(self.options(thinlto_base_in='restored'))
+
+    def test_thinlto_out_holds_only_what_was_verified(self):
+        out = self.path / 'restore' / 'thinlto.tar.zst'
+        out.parent.mkdir(parents=True)
+        out.write_bytes(b'left over')
+        environ = {key: value for key, value in self.environ.items() if key not in SECRETS}
+        self.assertEqual(self.run_cache(self.options(thinlto_out=str(out)), environ=environ), 0)
+        self.assertFalse(out.exists())
+        self.assertEqual(self.outputs()['thinlto-base'], 'cold')
+
     def test_thinlto_cache_not_loaded(self):
         out = self.path / 'thinlto.tar.zst'
-        for content, status in (('zelium-thinlto-reset-1', 'reset'), ('bad', 'unverified'),
+        # The unsigned reset marker of old no longer counts as a reset: it is unverified, and the
+        # build links cold either way.
+        for content, status in (('zelium-thinlto-reset-1', 'unverified'), ('bad', 'unverified'),
                                 ('nobody knows', 'unchecked'), (None, 'missing')):
             with self.subTest(status=status):
                 (self.path / 'output').unlink(missing_ok=True)
@@ -511,6 +615,38 @@ class RunTest(unittest.TestCase):
                 self.assertEqual(self.run_cache(self.options(thinlto_out=str(out))), 0)
                 self.assertFalse(out.exists())
                 self.assertEqual(self.outputs()['thinlto'], status)
+                self.assertEqual(self.outputs()['thinlto-base'], 'cold')
+
+    def test_signed_reset_markers(self):
+        from zelium_ci.thinlto import archive
+        out = self.path / 'thinlto.tar.zst'
+        slot = f'{SLOT}.thinlto'
+        own = archive.reset_marker(slot).decode()
+        other = archive.reset_marker('win-arm64-official.thinlto').decode()
+        verdicts = {}
+
+        def verifier(path, policy, epoch):
+            verdict = verdicts[Path(path).read_text()]
+            self.assertEqual(policy.cert_identity, 'https://github.com/zeliumhq/zelium-windows/'
+                             '.github/workflows/build-steps.yml@refs/heads/main')
+            return attest.Result(verdict, 'fake')
+
+        self.verifier = verifier
+        for content, verdict, status in (
+                (own, attest.Verdict.VERIFIED, 'reset'),
+                (own, attest.Verdict.REJECTED, 'unverified'),
+                (own, attest.Verdict.UNCHECKED, 'unchecked'),
+                # Another slot's marker, signed or not, resets nothing here.
+                (other, attest.Verdict.VERIFIED, 'unverified')):
+            with self.subTest(content=content, verdict=verdict):
+                verdicts[content] = verdict
+                (self.path / 'output').unlink(missing_ok=True)
+                self.fake.configure({'pulls': {slot: {'result': 'pulled', 'content': content}}})
+                self.assertEqual(self.run_cache(self.options(thinlto_out=str(out))), 0)
+                self.assertFalse(out.exists())
+                outputs = self.outputs()
+                self.assertEqual((outputs['thinlto'], outputs['thinlto-sha256'],
+                                  outputs['thinlto-base']), (status, '', 'cold'))
 
     def test_forwarded_outputs(self):
         report = 'finished=true\nevil=1\npackage-here=false\nnote=a"b\n'
@@ -524,6 +660,10 @@ class RunTest(unittest.TestCase):
         self.assertNotIn('note', outputs)
         with self.assertRaisesRegex(cache.CacheError, 'should-publish'):
             self.run_cache(self.options(forward_outputs=('should-publish',)))
+        # Nor what the link started from, by any name.
+        for name in ('thinlto-base', 'thinlto-link-base', 'thinlto-base-out'):
+            with self.assertRaisesRegex(cache.CacheError, name):
+                self.run_cache(self.options(forward_outputs=(name,)))
 
     def test_only_main_writes_in_actions(self):
         environ = {**self.environ, 'GITHUB_ACTIONS': 'true', 'GITHUB_REF': 'refs/pull/9/merge',
@@ -583,6 +723,16 @@ class RunTest(unittest.TestCase):
                          (2, 3, frozenset({'a' * 64})))
         self.assertTrue(policy.deny_self_hosted_runners)
         self.assertEqual(policy.source_ref, 'refs/heads/main')
+        # A slot below the oldest epoch accepted fails the job before anything is pulled.
+        with self.assertRaisesRegex(cache.CacheError, 'below the oldest accepted, 4'):
+            self.run_cache(self.options(slot=f'{SLOT}_e3', min_epoch=4))
+        with self.assertRaisesRegex(cache.CacheError, 'below the oldest accepted, 1'):
+            self.run_cache(self.options(min_epoch=1))
+        # 0: nothing turned down, and the slot keeps its name.
+        policies.clear()
+        self.fake.configure({'pulls': {SLOT: {'result': 'pulled', 'content': 'good'}}})
+        self.run_cache(self.options(min_epoch=0))
+        self.assertEqual((policies[0][0].min_epoch, policies[0][1]), (0, None))
 
 
 class JobTest(unittest.TestCase):
@@ -770,33 +920,75 @@ class CommandTest(unittest.TestCase):
         self.assertIn('binary mismatch', err)
 
     def test_publish_file_compares_the_base(self):
+        from zelium_ci.thinlto import archive as archives
         archive = self.path / 'archive'
         digest = hashlib.sha256(b'archive').hexdigest()
         base = 'c' * 64
-        for stat, published in (({'s.thinlto': base}, True), ({'s.thinlto': 'd' * 64}, False),
-                                ({}, False)):
-            with self.subTest(stat=stat):
+        legacy = hashlib.sha256(archives.RESET_MARKER).hexdigest()
+        own_marker = hashlib.sha256(archives.reset_marker('s.thinlto')).hexdigest()
+        other_marker = hashlib.sha256(archives.reset_marker('t.thinlto')).hexdigest()
+        revoked = self.path / 'revoked.txt'
+        revoked.write_text(f'# revoked\n{"e" * 64}\n')
+        cases = (
+            # (base, the slot's file, extra options, published)
+            (base, {'s.thinlto': base}, [], True),
+            (base, {'s.thinlto': 'd' * 64}, [], False),
+            (base, {}, [], False),
+            (base, {'stat_fail': True}, [], False),
+            # A cold link stats too: it replaces only nothing usable.
+            ('cold', {}, [], True),
+            ('cold', {'s.thinlto': legacy}, [], True),
+            ('cold', {'s.thinlto': own_marker}, [], True),
+            ('cold', {'s.thinlto': other_marker}, [], False),
+            ('cold', {'s.thinlto': 'd' * 64}, [], False),
+            ('cold', {'s.thinlto': 'e' * 64}, [], False),
+            ('cold', {'s.thinlto': 'e' * 64}, ['--revoked-file', str(revoked)], True),
+            ('cold', {'s.thinlto': 'e' * 64}, ['--revoked-digest', 'E' * 64], True),
+            ('cold', {'stat_fail': True}, [], False),
+        )
+        for base_, stat, extra, published in cases:
+            with self.subTest(base=base_, stat=stat, extra=extra):
                 archive.write_bytes(b'archive')
-                self.fake.configure({'stat': stat})
+                config = {'stat_fail': True} if stat.get('stat_fail') else {'stat': stat}
+                self.fake.configure(config)
                 status, _, err = self.main('publish-file', '--file', str(archive),
                                            '--expected-sha256', digest, '--slot', 's.thinlto',
-                                           '--base', base, '--mode', 'write', *self.proxy_args())
+                                           '--base', base_, '--mode', 'write', *extra,
+                                           *self.proxy_args())
                 self.assertEqual(status, 0, err)
+                self.assertTrue(self.fake.calls('stat-file'))
                 self.assertEqual(bool(self.fake.calls('push-file')), published)
                 self.fake.record.unlink(missing_ok=True)
+        # A revocation list that does not read fails the job.
+        revoked.write_text('not a digest\n')
         archive.write_bytes(b'archive')
-        status, _, _ = self.main('publish-file', '--file', str(archive), '--expected-sha256',
-                                 digest, '--slot', 's.thinlto', '--base', 'cold', '--mode',
-                                 'write', *self.proxy_args())
-        self.assertEqual((status, len(self.fake.calls('push-file'))), (0, 1))
-        self.assertEqual(self.fake.calls('stat-file'), [])
+        status, _, err = self.main('publish-file', '--file', str(archive), '--expected-sha256',
+                                   digest, '--slot', 's.thinlto', '--base', 'cold', '--mode',
+                                   'write', '--revoked-file', str(revoked), *self.proxy_args())
+        self.assertEqual(status, 1)
+        self.assertIn('revoked', err)
+        self.assertEqual(self.fake.calls('push-file'), [])
 
     def test_reset_file(self):
+        from zelium_ci.thinlto import archive
         status, _, err = self.main('reset-file', '--slot', 's.thinlto', '--mode', 'write',
                                    *self.proxy_args())
         self.assertEqual(status, 0, err)
         push = self.fake.calls('push-file')[0]['args']
         self.assertEqual(push[push.index('-slot') + 1], 's.thinlto')
+        # The marker is the one `thinlto reset-marker` wrote for the attestation, or none.
+        marker = hashlib.sha256(archive.reset_marker('s.thinlto')).hexdigest()
+        self.fake.record.unlink()
+        status, _, err = self.main('reset-file', '--slot', 's.thinlto', '--mode', 'write',
+                                   '--expected-sha256', marker, *self.proxy_args())
+        self.assertEqual((status, len(self.fake.calls('push-file'))), (0, 1), err)
+        self.fake.record.unlink()
+        other = hashlib.sha256(archive.reset_marker('t.thinlto')).hexdigest()
+        status, _, err = self.main('reset-file', '--slot', 's.thinlto', '--mode', 'write',
+                                   '--expected-sha256', other, *self.proxy_args())
+        self.assertEqual(status, 1)
+        self.assertIn('not the one attested', err)
+        self.assertEqual(self.fake.calls('push-file'), [])
         status, _, err = self.main('reset-file', '--slot', 's.thinlto', '--mode', 'read',
                                    *self.proxy_args())
         self.assertEqual(status, 1)
@@ -811,6 +1003,7 @@ class CommandTest(unittest.TestCase):
         """What reset-file writes is what builds take for a reset slot"""
         from zelium_ci.thinlto import archive
         self.assertIs(cache.THINLTO_RESET_MARKER, archive.RESET_MARKER)
+        self.assertIs(cache.thinlto_reset_marker, archive.reset_marker)
         self.assertEqual(cache.THINLTO_MAX_SIZE, archive.MAX_ARCHIVE)
 
     def test_publish_options_are_the_commands_own(self):
@@ -843,6 +1036,30 @@ class CommandTest(unittest.TestCase):
                                    '--slot', SLOT, *self.proxy_args())
         self.assertEqual(status, 1)
         self.assertIn('SECURITY', err)
+
+    def test_epoch_and_revocation_options(self):
+        self.fake.configure({'pulls': {SLOT: {'result': 'missing'}}})
+        common = ['pull-manifests', '--platform', 'linux', '--mode', 'read', '--slot', SLOT,
+                  '--gh', str(self.path / 'no-gh'), *self.proxy_args()]
+        revoked = self.path / 'revoked.txt'
+        revoked.write_text('# none yet\n')
+        # An unset repository variable is no epoch; 0 accepts the slot as it is named.
+        for extra in (['--min-epoch', ''], ['--min-epoch', '0'], ['--revoked-file', str(revoked)],
+                      ['--revoked-file', str(self.path / 'none'), '--revoked-file-optional']):
+            with self.subTest(extra=extra):
+                status, _, err = self.main(*common, *extra)
+                self.assertEqual(status, 0, err)
+        for extra, message in ((['--min-epoch', '1'], 'below the oldest accepted'),
+                               (['--revoked-file', str(self.path / 'none')], 'no revocation file')):
+            with self.subTest(extra=extra):
+                status, _, err = self.main(*common, *extra)
+                self.assertEqual(status, 1)
+                self.assertIn(message, err)
+        for value in ('-1', 'x', '1.5'):
+            with self.subTest(value=value), support.captured(), \
+                    self.assertRaises(SystemExit) as raised:
+                cache.main([*common, '--min-epoch', value])
+            self.assertEqual(raised.exception.code, 2)
 
 
 if __name__ == '__main__':

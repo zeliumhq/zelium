@@ -364,9 +364,31 @@ class ArchiveTest(unittest.TestCase):
         path = self.dir / 'reset'
         path.write_bytes(archive.RESET_MARKER)
         self.assertTrue(archive.is_reset_marker(path))
+        self.assertEqual(archive.reset_marker_slot(path), '')
         path.write_bytes(archive.RESET_MARKER + b'\n')
         self.assertFalse(archive.is_reset_marker(path))
         self.assertFalse(archive.is_reset_marker(self.dir / 'missing'))
+
+    def test_bound_reset_marker(self):
+        slot = 'linux-x86_64-official_e2.thinlto'
+        marker = archive.reset_marker(slot)
+        # Deterministic: what one job attests, another writes again byte for byte.
+        self.assertEqual(marker, b'zelium-thinlto-reset-1 slot=' + slot.encode() + b'\n')
+        self.assertEqual(marker, archive.reset_marker(slot))
+        path = self.dir / 'reset'
+        path.write_bytes(marker)
+        self.assertTrue(archive.is_reset_marker(path))
+        self.assertEqual(archive.reset_marker_slot(path), slot)
+        for data in (marker[:-1], marker + b'\n', marker.replace(b' slot=', b' slot:'),
+                     archive.RESET_MARKER + b' slot=a b\n', marker + b'x' * 200):
+            path.write_bytes(data)
+            self.assertIsNone(archive.reset_marker_slot(path), data)
+        longest = 'a' * 64
+        path.write_bytes(archive.reset_marker(longest))
+        self.assertEqual(archive.reset_marker_slot(path), longest)
+        for bad in ('', 'a b', 'a' * 65, 'ü'):
+            with self.assertRaises(Refused):
+                archive.reset_marker(bad)
 
 
 class StateTest(unittest.TestCase):
@@ -567,6 +589,85 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(len(os.listdir(self.out / cache.CACHE_DIR)), 3)
         self.assertEqual((self.out / 'chrome.dll').read_bytes(), b'chrome.dll')
 
+    def test_require_all(self):
+        quiet(check.put_back, self.check, self.out)
+        shutil.rmtree(self.check)
+        binaries = check.default_binaries(platforms.get('windows'))
+        self.assertIn('helium_update_helper.exe', binaries)
+        self.assertIn('chrome_wer.dll', binaries)
+        # Without --require-all a binary the tree lacks is skipped; with it, the check fails
+        # before it moves anything.
+        with self.assertRaisesRegex(Refused, 'lacks chrome_elf.dll, chrome_proxy.exe'):
+            check.aside(self.out, self.check, binaries, require_all=True)
+        self.assertFalse(self.check.exists())
+        self.assertTrue((self.out / cache.CACHE_DIR).is_dir())
+        for name in binaries:
+            (self.out / name).write_bytes(name.encode())
+        present = quiet(check.aside, self.out, self.check, binaries, require_all=True)
+        self.assertEqual(present, list(binaries))
+
+    def test_alternatives(self):
+        out = self.dir / 'linux'
+        (out / cache.CACHE_DIR).mkdir(parents=True)
+        binaries = check.default_binaries(platforms.get('linux'))
+        alternatives = check.ALTERNATIVES['linux']
+        for name in binaries:
+            if name not in ('helium', 'helium_crashpad_handler'):
+                (out / name).write_bytes(b'x')
+        self.assertEqual(check.missing_binaries(out, binaries, alternatives), [])
+        (out / 'zelium').unlink()
+        self.assertEqual(check.missing_binaries(out, binaries, alternatives), ['zelium or helium'])
+        (out / 'helium').write_bytes(b'x')
+        (out / 'libEGL.so').unlink()
+        self.assertEqual(check.missing_binaries(out, binaries, alternatives), ['libEGL.so'])
+
+    def test_release_binaries(self):
+        release = self.dir / 'chrome.release'
+        release.write_text(
+            '# Copyright\n[GENERAL]\n#\n# Chrome Application dir entries.\n#\n'
+            'chrome.exe: %(ChromeDir)s\\\nchrome_proxy.exe: %(ChromeDir)s\\\n'
+            'chrome.dll: %(VersionDir)s\\\nchrome_wer.dll: %(VersionDir)s\\\n'
+            'helium_update_helper.exe: %(VersionDir)s\\\nresources.pak: %(VersionDir)s\\\n'
+            'Locales\\*.pak: %(VersionDir)s\\Locales\nMEIPreload\\preloaded_data.pb: x\n'
+            'vk_swiftshader.dll: %(VersionDir)s\\\nChrome.exe: %(ChromeDir)s\\\n'
+            '[HIDPI]\nchrome_200_percent.pak: %(VersionDir)s\\\n'
+            '[GOOGLE_CHROME]\ngoogle_only.dll: %(VersionDir)s\\\n')
+        self.assertEqual(check.release_binaries(release),
+                         ('chrome.exe', 'chrome_proxy.exe', 'chrome.dll', 'chrome_wer.dll',
+                          'helium_update_helper.exe', 'vk_swiftshader.dll', 'Chrome.exe'))
+        files = self.dir / 'FILES.cfg'
+        files.write_text(
+            '# a comment\nFILES = [\n'
+            "  {'filename': 'chrome.exe', 'buildtype': ['dev', 'official']},\n"
+            "  {'filename': 'chrome.dll', 'buildtype': ['dev', 'official']},\n"
+            "  {'filename': 'chrome.dll.pdb', 'buildtype': ['dev', 'official']},\n"
+            "  {'filename': 'dev_only.exe', 'buildtype': ['dev']},\n"
+            "  {'filename': 'maybe.dll', 'buildtype': ['official'], 'optional': ['official']},\n"
+            "  {'filename': 'x64_only.dll', 'buildtype': ['official'], 'arch': ['64bit']},\n"
+            "  {'filename': 'Locales/en-US.pak', 'buildtype': ['official']},\n"
+            "  {'filename': 'sub/dir.dll', 'buildtype': ['official']},\n"
+            ']\n')
+        self.assertEqual(check.release_binaries(files), ('chrome.exe', 'chrome.dll'))
+        self.assertEqual(check.release_binaries(files, '64bit'),
+                         ('chrome.exe', 'chrome.dll', 'x64_only.dll'))
+        bad = (
+            ('chrome.release', '[GENERAL]\nresources.pak: x\n'),
+            ('chrome.release', 'no section: here\n'),
+            ('FILES.cfg', 'FILES = [x for x in y]\n'),
+            ('FILES.cfg', "FILES = [{'buildtype': ['official']}]\n"),
+            ('FILES.cfg', 'OTHER = []\n'),
+            ('FILES.cfg', 'FILES = [\n'),
+        )
+        for name, text in bad:
+            with self.subTest(text=text):
+                path = self.dir / 'bad' / name
+                path.parent.mkdir(exist_ok=True)
+                path.write_text(text)
+                with self.assertRaises(Refused):
+                    check.release_binaries(path)
+        with self.assertRaises(Refused):
+            check.release_binaries(self.dir / 'missing.release')
+
     def test_refuses_odd_names(self):
         for name in ('../x', 'a/b', 'C:x', '.'):
             with self.assertRaises(Refused):
@@ -669,6 +770,14 @@ class PolicyTest(unittest.TestCase):
         self.assertEqual(plan(finished=False), (False, False, False))
         self.assertEqual(plan(package_allowed=False), (True, False, False))
         self.assertEqual(plan(mark=False), (False, False, True))
+        # A chain whose package job packages: the comparison alone, when there is time for it.
+        self.assertEqual(plan(compare_only=True), (True, True, False))
+        self.assertEqual(plan(compare_only=True, package_allowed=False), (True, True, False))
+        self.assertEqual(plan(compare_only=True, elapsed_seconds=200 * 60), (True, False, False))
+        self.assertEqual(plan(compare_only=True, elapsed_seconds=200 * 60,
+                              check_reserve=120 * 60), (True, True, False))
+        self.assertEqual(plan(compare_only=True, check=False), (False, False, False))
+        self.assertEqual(plan(compare_only=True, finished=False), (False, False, False))
         self.assertTrue(policy.should_check_in_stage(policy.CHECK_RESERVE + 1))
         self.assertFalse(policy.should_check_in_stage(policy.CHECK_RESERVE))
         self.assertFalse(policy.should_check_in_stage(None))
@@ -741,6 +850,65 @@ class CliTest(unittest.TestCase):
                                       '--check', 'true', '--elapsed', '600', '--job-minutes',
                                       '360')
         self.assertEqual((code, found['check-here'], found['package-here']), (0, 'true', 'true'))
+        code, found, _ = self.run_cli('stage-plan', '--finished', 'true', '--restored', 'true',
+                                      '--check', 'true', '--elapsed', str(200 * 60),
+                                      '--job-minutes', '360', '--compare-only',
+                                      '--check-reserve-minutes', '120')
+        self.assertEqual((code, found['check-required'], found['check-here'],
+                          found['package-here']), (0, 'true', 'true', 'false'))
+
+    def test_aside_options(self):
+        with support.temporary_dir() as d:
+            out = d / 'out'
+            (out / cache.CACHE_DIR).mkdir(parents=True)
+            for name in ('chrome.dll', 'chrome.exe', 'extra.dll'):
+                (out / name).write_bytes(b'x')
+            release = d / 'chrome.release'
+            release.write_text('[GENERAL]\nchrome.exe: a\nextra.dll: a\nshipped.exe: a\n')
+            code, _, text = self.run_cli('aside', '--platform', 'windows', out, d / 'check',
+                                         '--binary', 'chrome.dll', '--from-release-file',
+                                         release, '--require-all')
+            self.assertEqual(code, 1)
+            self.assertIn('lacks shipped.exe', text)
+            (out / 'shipped.exe').write_bytes(b'x')
+            code, found, _ = self.run_cli('aside', '--platform', 'windows', out, d / 'check',
+                                          '--binary', 'chrome.dll', '--from-release-file',
+                                          release, '--require-all')
+            self.assertEqual((code, found['binaries']),
+                             (0, 'chrome.dll chrome.exe extra.dll shipped.exe'))
+
+    def test_reset_marker(self):
+        with support.temporary_dir() as d:
+            path = d / 'marker' / 'reset'
+            slot = 'linux-x86_64-official.thinlto'
+            code, found, _ = self.run_cli('reset-marker', '--out', path, '--slot', slot)
+            self.assertEqual(code, 0)
+            self.assertEqual(path.read_bytes(), archive.reset_marker(slot))
+            self.assertEqual(found, {'path': str(path),
+                                     'sha256': hashlib.sha256(path.read_bytes()).hexdigest()})
+            self.assertEqual(archive.reset_marker_slot(path), slot)
+
+    def test_verify_options(self):
+        with support.temporary_dir() as d:
+            path = d / 'a.tar.zst'
+            path.write_bytes(b'archive')
+            revoked = d / 'revoked.txt'
+            revoked.write_text(hashlib.sha256(b'archive').hexdigest() + '\n')
+            # Revoked: turned down without asking GitHub (no gh here).
+            code, found, _ = self.run_cli('verify', '--platform', 'linux', path, SLOT,
+                                          '--revoked-file', revoked, '--min-epoch', '',
+                                          '--gh', d / 'no-gh')
+            self.assertEqual((code, found['verdict']), (1, 'rejected'))
+            # A list that does not read fails closed.
+            revoked.write_text('nope\n')
+            code, found, text = self.run_cli('verify', '--platform', 'linux', path, SLOT,
+                                             '--revoked-file', revoked, '--gh', d / 'no-gh')
+            self.assertEqual((code, found), (1, {}))
+            self.assertIn('revoked digests cannot be read', text)
+            code, found, _ = self.run_cli('verify', '--platform', 'linux', path, SLOT,
+                                          '--revoked-file', d / 'none', '--revoked-file-optional',
+                                          '--attempts', '1', '--gh', d / 'no-gh')
+            self.assertEqual((code, found['verdict']), (2, 'unchecked'))
 
     @unittest.skipUnless(HAS_ZSTD, 'no zstd')
     def test_check(self):
@@ -764,9 +932,11 @@ class CliTest(unittest.TestCase):
             path.write_bytes(archive.RESET_MARKER)
             self.assertEqual(self.run_cli('check', '--platform', 'linux', path, SLOT)[0], 1)
 
-    def test_no_second_way_to_reset(self):
-        with support.captured(), self.assertRaises(SystemExit):
-            thinlto.main(['reset-marker', 'm'])
+    def test_reset_marker_needs_out_and_slot(self):
+        for argv in (['reset-marker', 'm'], ['reset-marker', '--out', 'm'],
+                     ['reset-marker', '--out', 'm', '--slot', 'not a slot']):
+            with support.captured(), self.assertRaises(SystemExit):
+                thinlto.main(argv)
 
     def test_usage_errors(self):
         with support.captured(), self.assertRaises(SystemExit):

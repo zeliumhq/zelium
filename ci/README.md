@@ -16,13 +16,13 @@ python3 ci/smoke.py ...                # the smoke test, with the flags it alway
 | Command | Module | What it does |
 |---|---|---|
 | `retry` | `retry.py` | Runs a command until it succeeds, with exponential (or linear) backoff. `call()` does the same for a Python function. |
-| `attest verify` | `attest.py` | `gh attestation verify` with a verdict: `verified`, `rejected` or `unchecked` (exit 0, 1, 2). |
+| `attest verify` | `attest.py` | `gh attestation verify` with a verdict: `verified`, `rejected` or `unchecked` (exit 0, 1, 2). `--revoked-file` turns down the digests a list names (see "Revoking cache files"). |
 | `artifact` | `artifact.py` | SHA-256 digests of a file or a set of files (`hash`), and their checks (`verify`, `verify-set`). `delete` deletes a run's artifacts by name once nothing needs them; it warns, and never fails a job, when GitHub refuses. |
 | `slot` | `slots.py` | Builds, takes apart and checks the remote cache's slot names. |
 | `siso-flags` | `siso.py` | siso's flags for the remote cache: look up, never execute remotely. |
 | `proxy` | `proxy.py` | Builds reapi-trust-proxy from this checkout (`proxy build`), and finds `SECURITY:` lines in its logs (`proxy scan`). `ProxySession` runs it around a build. |
-| `cache` | `cache.py` | The remote cache around a build (`cache run -- COMMAND`): fetches, verifies and loads the manifests, runs the build against the proxy, and decides what may be published. `inspect-manifest`, `publish-manifest`, `publish-file` and `reset-file` are the publishing jobs' side; each requires `--mode write`. |
-| `thinlto` | `thinlto/` | The linker's ThinLTO cache from one build to the next: `salt`, `mark`, `note`, `pack` and `restore` in the build; `check` (format, slot, and that the archive is whole) and `verify` (its attestation); `aside`, `targets`, `put-back` and `verdict` to compare a link with one without the cache; `plan`, `stage-plan`, `publish-action` and `gate` decide when to check, what to publish and whether a release may ship the link. |
+| `cache` | `cache.py` | The remote cache around a build (`cache run -- COMMAND`): fetches, verifies and loads the manifests, runs the build against the proxy, and decides what may be published. It reports what the link started from (`thinlto-base`) from what it verified itself, never from the build, and hands it on with `--thinlto-base-in`. `inspect-manifest`, `publish-manifest`, `publish-file` and `reset-file` are the publishing jobs' side; each requires `--mode write`. |
+| `thinlto` | `thinlto/` | The linker's ThinLTO cache from one build to the next: `salt`, `mark`, `note`, `pack` and `restore` in the build; `check` (format, slot, and that the archive is whole) and `verify` (its attestation); `aside` (with `--from-release-file` and `--require-all`: every binary a release ships), `targets`, `put-back` and `verdict` to compare a link with one without the cache; `plan`, `stage-plan`, `publish-action` and `gate` decide when to check, what to publish and whether a release may ship the link; `reset-marker` writes a slot's reset marker for the publishing job to attest. |
 | `warm` | `warm/` | The remote cache's warm-up for a new Helium: `apply` and `revert` zelium's patches file by file, `pick` one shard's share of the compiles, `shard` an output's shard. |
 | `gn-args` | `gn_args.py` | Merges GN args files; a later file's value wins. |
 | `smoke` | `smoke.py` | Starts a packaged browser headless and checks that it works. |
@@ -46,11 +46,39 @@ python3 zelium/ci/zelium_ci chain --platform linux --output .github/workflows/bu
 
 The jobs of the chain that run no build code call `thinlto plan`, `proxy build`, `cache
 inspect-manifest`, `cache publish-manifest`, `thinlto publish-action`, `artifact verify`, `thinlto
-check`, `cache publish-file`, `cache reset-file`, `thinlto gate` and `artifact delete`.
+check`, `thinlto reset-marker`, `cache publish-file`, `cache reset-file`, `thinlto gate`,
+`artifact verify-set`, `artifact hash` and `artifact delete`.
 `tests/test_chain.py` takes every one of these lines from both generated workflows, puts realistic
 values in place of the expressions and shell variables, and parses each with the command's own
 parser, so a renamed command or flag fails the tests, not a build. The steps' outputs that later
 steps read are checked against what the commands write, and actionlint checks both workflows.
+
+The jobs that sign a release run in the environment `release`, the jobs that write the cache in
+`cache-write`; neither runs build code, and each checks what it signs against the digest the job
+before reported. `chain.py`'s docstring lists who may do what, and what the chains expect of the
+platforms' composite actions.
+
+## Revoking cache files
+
+A file in the remote cache stays trusted as long as its attestation holds: an action-cache
+manifest, a warm-up manifest, a ThinLTO archive or a ThinLTO reset marker. Two ways turn such files
+down after the fact:
+
+- **One file:** add its SHA-256 to [revoked.txt](revoked.txt), one digest a line (`#` starts a
+  comment). Every job that verifies or replaces a cache file is given it (`--revoked-file`), so a
+  revoked file is never loaded again, and a ThinLTO slot that holds one
+  counts as empty: the next cold link replaces it. A line that is not a digest fails those jobs, so
+  a typo cannot let a file back in.
+- **Everything:** raise the repository variable `ZELIUM_CACHE_MIN_EPOCH` of zelium-linux and
+  zelium-windows. Empty or `0` changes nothing; a number N above 0 gives every slot name the suffix
+  `_e<N>`, so the builds start from empty slots, and `cache run --min-epoch N` turns down every
+  file of an older epoch. Every workflow that names a slot, the warm-ups included, adds the same
+  suffix.
+
+A ThinLTO check that finds a difference resets the slot with a reset marker that the publishing
+job attests, bound to the slot's name: a build links cold only for a marker it verified as its own
+workflow's, of that slot. A marker it cannot verify counts as no cache at all, and the slot heals
+with the next archive that `cache publish-file` may put in its place.
 
 ## Rules the modules keep
 

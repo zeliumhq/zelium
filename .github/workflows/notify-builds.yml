@@ -6,8 +6,10 @@ name: Notify builds
 # - zeliumhq/zelium-windows runs bump.yml when the push moved the helium-linux submodule, which
 #   moves helium-windows to the commit that pins the same Helium (a pull request, if it exists).
 #
-# Needs the secret HELIUM_WATCHER_GH_TOKEN: a fine-grained token with Actions: Read and write on
-# both repositories. Reading this repository uses the workflow's own token.
+# Needs the secret HELIUM_WATCHER_GH_TOKEN of the environment watcher, which only main may use: a
+# fine-grained token with Actions: Read and write on both repositories. Kept in the environment, it
+# reaches these two jobs and no other workflow of this repository. Reading this repository uses
+# the workflow's own token.
 
 on:
   push:
@@ -23,6 +25,7 @@ jobs:
     if: github.repository == 'zeliumhq/zelium'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    environment: watcher
     # bump.yml always takes main's newest commit, so a burst of pushes needs one dispatch, not
     # one each: a waiting run that a newer push replaces loses nothing.
     concurrency:
@@ -34,7 +37,7 @@ jobs:
           GH_TOKEN: ${{ secrets.HELIUM_WATCHER_GH_TOKEN }}
         run: |
           if [ -z "$GH_TOKEN" ]; then
-            echo "::error::Set the secret HELIUM_WATCHER_GH_TOKEN to a token with Actions: Read and write on zeliumhq/zelium-linux and zeliumhq/zelium-windows"
+            echo "::error::Set the secret HELIUM_WATCHER_GH_TOKEN of the environment watcher to a token with Actions: Read and write on zeliumhq/zelium-linux and zeliumhq/zelium-windows"
             exit 1
           fi
 
@@ -60,6 +63,7 @@ jobs:
     if: github.repository == 'zeliumhq/zelium'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    environment: watcher
     # No concurrency group: a waiting run that a newer push replaced would take its range of
     # commits along, and with it a helium-linux move that only that range holds.
     steps:
@@ -106,7 +110,7 @@ jobs:
           fi
 
           if [ -z "$DISPATCH_TOKEN" ]; then
-            echo "::error::Set the secret HELIUM_WATCHER_GH_TOKEN to a token with Actions: Read and write on zeliumhq/zelium-linux and zeliumhq/zelium-windows"
+            echo "::error::Set the secret HELIUM_WATCHER_GH_TOKEN of the environment watcher to a token with Actions: Read and write on zeliumhq/zelium-linux and zeliumhq/zelium-windows"
             exit 1
           fi
           GH_TOKEN="$DISPATCH_TOKEN" retry gh workflow run bump.yml --repo zeliumhq/zelium-windows --ref main

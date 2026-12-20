@@ -20,45 +20,100 @@ YAML anchors, the others alias them.
 
 Who may do what, in both chains:
 
-- The build jobs (parts, stages, the package and comparison jobs) run the build's code with
-  contents: read and attestations: read (to verify what they load). They sign nothing, get the
-  cache's credentials only when the build uses the cache, and the signing keys only in the job
-  that packages a release of main. No job gets a token that writes to another repository.
+- The build jobs (parts, stages, the package, comparison and repack jobs) run the build's code
+  with contents: read and attestations: read (to verify what they load). They sign nothing, get
+  the cache's credentials only when the build uses the cache, and never a signing key: no job
+  that touches the source or build tree has GPG_*, AZURE_*, WINDOWS_PFX_* or EVS_* in its
+  reach. No job gets a token that writes to another repository.
 - The jobs that sign (cache_part_N or cache-N, thinlto, and on Linux attest) run no build code,
   on GitHub-hosted runners, with the CI package of a trusted zelium: on Linux the submodule the
-  repository pins, on Windows the zelium commit, which write mode requires to be on zelium's
+  repository pins, which the setup job checks is on zelium's main (trusted-zelium) before
+  anything loads it; on Windows the zelium commit, which write mode requires to be on zelium's
   main. Only they have id-token: write and attestations: write, and their workflow file on main
-  is the certificate identity that builds verify, so its name never changes.
+  is the certificate identity that builds verify, so its name never changes. Those that write
+  the cache run in the environment cache-write.
+- The release's signing keys reach only jobs in the environment release that run no build code
+  and see only the files they sign, each checked against the digest the job before reported: on
+  Linux gpg_sign (the tarball's detached signature), on Windows sign (the binaries) and
+  sign-installers (the installers repack assembled from them).
 - Every hand-over is bound to a SHA-256 that the producing job reported as a job output, which
-  no other job can set: the tree (tree-sha256), each cache manifest (manifest-sha256, in an
-  artifact of its own per job, zelium-cache-manifest-<arch>-<N>), the ThinLTO archive
-  (thinlto-sha256) and the packages (packages-sha256: sha256sum lines).
+  no other job can set: the tree (tree-sha256, from the prep job on), each cache manifest
+  (manifest-sha256, in an artifact of its own per job, zelium-cache-manifest-<arch>-<N>), the
+  ThinLTO archive (thinlto-sha256), the packages (packages-sha256: sha256sum lines), and on the
+  way to a signed release the unsigned and signed binaries, the repacked packages and the
+  signatures (unsigned-pe-sha256, signed-pe-sha256, repacked-sha256, signatures-sha256: digests
+  of `artifact hash` sets).
+- What the link started from (thinlto-base) is `cache run`'s own finding, handed from job to job
+  (thinlto-base-out, thinlto-base-in), never the build's word.
 - The jobs that need reapi-trust-proxy build it from their own checkout of zelium.
 
-What the chains expect of the platform repositories' composite actions (inputs -> outputs):
+The cache's epoch: the repository variable ZELIUM_CACHE_MIN_EPOCH (empty or 0: none) appends
+_e<N> to every slot name and turns down every file of an older epoch (cache run --min-epoch N).
+Raising it starts every slot over; ci/revoked.txt turns down single files for good (README.md,
+"Revoking cache files").
+
+What the chains expect of the platform repositories' composite actions (inputs -> outputs). A
+name in brackets is new in this version of the chains:
 
     linux    ./.github/actions/sources, builder-image, upload-artifact: as in the prep job
-             ./.github/actions/build: step | part, final, tree-sha256, thinlto-check,
-               manifest-artifact, cache, cache-slot, cache-endpoint, cache-ca-cert,
+             ./.github/actions/build: step | part, final, tree-sha256 (part 1: the prep job's),
+               thinlto-check, [in-part-check], manifest-artifact, cache, cache-slot,
+               [cache-min-epoch], [cache-warm-key] ('' for a release: no warm-up manifests;
+               auto: the tree's Helium), [thinlto-base-in], cache-endpoint, cache-ca-cert,
                cache-client-cert, cache-client-key -> status (running or completed),
-               tree-sha256, manifest-sha256, thinlto-sha256, thinlto-base, thinlto-verdict
+               tree-sha256 (prepare too), manifest-sha256, thinlto-sha256, thinlto-base,
+               [thinlto-base-out], thinlto-verdict
+               `cache run` gets --min-epoch, --revoked-file "$ZELIUM_CI/revoked.txt" and
+               --thinlto-base-in; thinlto-base and thinlto-base-out are its thinlto-base output
+               (thinlto-base of the completing part only), never what the build reports. With
+               in-part-check, the completing part links again without the cache when `thinlto
+               stage-plan --compare-only` finds the time, and reports thinlto-verdict as
+               `thinlto verdict` finds it on the host, outside the build's container
              ./.github/actions/thinlto-check: tree-sha256 -> verdict
-             ./.github/actions/package: tree-sha256, gpg-private-key, gpg-passphrase ->
-               version, checksums
+             ./.github/actions/package: tree-sha256 -> version, checksums; it gets no GPG key
+               and signs nothing: gpg_sign signs the tarball, from its artifact
+               zelium-<version>-<arch>-linux, which then holds the tarball alone
+             ./.github/workflows/smoke.yml: arch
     windows  ./.github/actions/prepare-environment: zelium-sha
              ./.github/actions/stage: arch, profile, tree-sha256, save-tree, job-minutes,
-               manifest-artifact, cache, cache-endpoint, cache-ca-cert, cache-client-cert,
-               cache-client-key, cache-warm-key, thinlto-check, repro-slot, package-allowed ->
+               manifest-artifact, cache, [cache-slot], [cache-min-epoch], cache-endpoint,
+               cache-ca-cert, cache-client-cert, cache-client-key, cache-warm-key ('' for a
+               release), thinlto-check, [thinlto-base-in], repro-slot, package-allowed ->
                finished, package-here, tree-sha256, manifest-sha256, thinlto-check,
-               thinlto-sha256, thinlto-base, thinlto-verdict
-             ./.github/actions/package: arch and the signing inputs -> packages-sha256
+               thinlto-sha256, thinlto-base, [thinlto-base-out], thinlto-verdict
+               `cache run` as on Linux; the build forwards no thinlto-link-base (cache run
+               refuses the name)
+             ./.github/actions/package: arch, [prepare-signing] -> packages-sha256 (uploads
+               zelium-windows-<arch>), or with prepare-signing true: [unsigned-pe-sha256]
+               (uploads zelium-unsigned-pe-<arch>: the binaries to sign, and what repack needs
+               besides the tree), no packages-sha256; it gets no signing input
+             [./.github/actions/sign]: what (binaries or installers), input, output (directories
+               of the job's workspace), and the signing inputs: azure-tenant-id,
+               azure-client-id, azure-client-secret, azure-signing-endpoint,
+               azure-signing-account, azure-signing-certificate-name, windows-pfx-base64,
+               windows-pfx-password, and for binaries evs-account-name and evs-passwd ->
+               output holds exactly the signed files (installers: the three packages)
+             [./.github/actions/repack]: arch, signed-pe (a checked directory), tree-sha256 ->
+               repacked-sha256, uploading zelium-repacked-<arch> (installers not signed yet)
+             ./.github/workflows/smoke.yml: arch
 
 An empty output means none: no tree handed on, no manifest, no archive, no packages. The job that
-finishes the build reports thinlto-base (cold, or the SHA-256 of the archive it restored) and
+finishes the build reports thinlto-base (cold, or the SHA-256 of the archive restored) and
 uploads its archive as zelium-thinlto-<arch> (thinlto-<arch>.tar.zst); the job that compared
 the link with one without the cache reports thinlto-verdict (identical, differ or incomplete).
-The finishing job decides with `thinlto stage-plan` whether it compares and packages itself; the
-package job of Windows compares when the stage did not.
+The finishing job decides with `thinlto stage-plan` whether it compares (and on Windows packages)
+itself; the package job of Windows compares when the stage did not, and the thinlto_check job of
+Linux when the part did not. With the input smoke, the chain runs smoke.yml as soon as the
+packages are there, without waiting for the ThinLTO cache's publishing (on Linux, nor for the
+tarball's signature); a failed smoke test fails the chain's workflow, and so the job that calls
+it.
+
+The callers: they call the chain with smoke: true in place of a smoke job of their own. Linux's
+passes GPG_PRIVATE_KEY and GPG_PASSPHRASE for gpg_sign and reads signatures-sha256 (the set of
+zelium-signatures-<arch>: <tarball>.asc) next to packages-sha256; Windows' gets packages-sha256
+of sign-installers for a signed release (the workflow output names the last job that set it).
+The environments cache-write (the cache's jobs), release (the signing jobs) and, for
+notify-builds.yml of zelium, watcher hold the secrets of those jobs, and allow main only.
 
 And the zelium_ci commands that the jobs which run no build code run (tests/test_chain.py
 parses every one of them with the commands' own parsers):
@@ -74,9 +129,12 @@ parses every one of them with the commands' own parsers):
     artifact verify, thinlto check the archive is the one the build job reported, whole, in the
                                    format and of the slot that `thinlto pack` writes
     cache publish-file --base B    pushes it only while the slot holds the archive of SHA-256 B
-                                   (anything at all for B cold)
-    cache reset-file               puts the reset marker in the slot: builds link cold
+                                   (for B cold: nothing, a reset marker or a revoked file)
+    thinlto reset-marker           the slot's reset marker, which the job attests before
+    cache reset-file               puts it in the slot: builds link cold
     thinlto gate                   whether a release may ship the link
+    artifact verify-set, hash      the files a signing job signs, against the digest of the job
+                                   before; the digest of what it signed, for the job after
     artifact delete NAME...        deletes this run's artifacts of those names
 """
 
@@ -183,8 +241,15 @@ CACHE_INPUTS = ('cache-endpoint', 'cache-ca-cert', 'cache-client-cert', 'cache-c
 
 def cache_inputs(condition):
     """The build actions' cache credentials (10 spaces in), empty unless condition"""
-    return ''.join(f"          {name}: ${{{{ {condition} && secrets.{secret} || '' }}}}\n"
-                   for name, secret in zip(CACHE_INPUTS, CACHE_SECRETS))
+    lines = []
+    for name, secret in zip(CACHE_INPUTS, CACHE_SECRETS):
+        line = f"          {name}: ${{{{ {condition} && secrets.{secret} || '' }}}}\n"
+        if len(line) > WIDTH + 1:
+            terms = condition.split(' && ')
+            terms = ['${{ ' + terms[0], *terms[1:], f"secrets.{secret} || '' }}}}"]
+            line = f'          {name}: >-\n            {folded(terms, "&&", 12)}\n'
+        lines.append(line)
+    return ''.join(lines)
 
 
 def cache_env():
@@ -195,12 +260,70 @@ def secret_declarations(names):
     return ''.join(f'      {name}:\n        required: false\n' for name in names)
 
 
-TRUSTED = '''\
+TRUSTED_CHECKOUT = '''\
       - uses: actions/checkout@PIN
         with:
           persist-credentials: false
+'''
+LOAD_CI = '''\
       - uses: ./.github/actions/zelium-ci
 '''
+TRUSTED = TRUSTED_CHECKOUT + LOAD_CI
+
+# Linux's setup job, before anything loads the CI package of the zelium commit the repository
+# pins: GitHub serves a fork's commits from zelium's own URL, so the commit must not vouch for
+# itself. Its output trusted-zelium gates every job that writes the cache or signs.
+TRUST_CHECK = '''\
+      # Before any of its code runs: the zelium commit this repository pins, whose CI package the
+      # jobs that write the cache or sign load, is on zelium's main (identical to it or behind
+      # it). Otherwise the build neither writes nor reads the cache and signs nothing, and a
+      # release stops here.
+      - name: Check that the pinned zelium is on zelium's main
+        id: zelium
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha="$(git rev-parse --verify --quiet HEAD:zelium || true)"
+          if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::HEAD's tree pins no zelium commit"
+            exit 1
+          fi
+          status=''
+          for attempt in 1 2 3 4; do
+            if status="$(gh api "repos/zeliumhq/zelium/compare/main...${sha}?per_page=1" \\
+                --jq .status 2> "$RUNNER_TEMP/zelium-compare.err")"; then
+              break
+            fi
+            status=''
+            cat "$RUNNER_TEMP/zelium-compare.err" >&2
+            if grep -qE 'HTTP (404|422)' "$RUNNER_TEMP/zelium-compare.err"; then
+              status='unknown'
+              break
+            fi
+            if [ "$attempt" -lt 4 ]; then
+              echo "::warning::GitHub did not compare zelium ${sha} with main" \\
+                "(attempt ${attempt} of 4); trying again in $((attempt * 15)) s"
+              sleep $((attempt * 15))
+            fi
+          done
+          case "$status" in
+            identical|behind)
+              trusted=true
+              echo "zelium ${sha} is on zelium's main (${status})" ;;
+            *)
+              trusted=false
+              echo "::warning::zelium ${sha} is not on zelium's main (${status:-no answer}):" \\
+                "this build neither uses the cache nor signs" ;;
+          esac
+          echo "trusted=${trusted}" >> "$GITHUB_OUTPUT"
+          if [ "$RELEASE_BUILD" = true ] && [ "$trusted" != true ]; then
+            echo "::error::a release needs a zelium on zelium's main: its CI package checks" \\
+              "and signs what the release ships"
+            exit 1
+          fi
+'''
+TRUST_OUTPUT = '      trusted-zelium: ${{ steps.zelium.outputs.trusted }}\n'
 
 SETUP = '''\
   # No build code: whether the build compares its link with one without the ThinLTO cache
@@ -215,9 +338,9 @@ SETUP = '''\
       actions: read
     outputs:
       check: ${{ steps.plan.outputs.check }}
-    steps:
+%TRUST_OUTPUT%    steps:
       # The CI package that every job which runs no build code uses.
-%TRUSTED%      - id: plan
+%CHECKOUT%%TRUST_CHECK%%LOAD%      - id: plan
         env:
           GH_TOKEN: ${{ github.token }}
           MODE: ${{ inputs.thinlto-check }}
@@ -233,11 +356,12 @@ SETUP = '''\
 SIGN_FIRST = '''\
 %WHO%  %ID%:
     name: %NAME%
-    needs: %BUILD%
+    needs: %NEEDS%
     if: >-
       %WHEN%
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    environment: cache-write
 %ON_ERROR%    permissions: &sign
       contents: read
       id-token: write
@@ -286,11 +410,12 @@ SIGN_FIRST = '''\
 SIGN_NEXT = '''\
   %ID%:
     name: %NAME%
-    needs: %BUILD%
+    needs: %NEEDS%
     if: >-
       %WHEN%
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    environment: cache-write
 %ON_ERROR%    permissions: *sign
     env:
       %NUMBER%: "%N%"
@@ -299,9 +424,9 @@ SIGN_NEXT = '''\
 
 THINLTO = '''\
   # Runs no build code, and signs as this workflow on main, which a later build verifies before it
-  # unpacks the archive. Resets the slot when a check found differences; publishes the archive of
-  # a link without a restored cache, or of one with a restored cache this run checked. `thinlto
-  # plan` counts the two verdict steps in earlier runs.
+  # unpacks the archive or links cold for a reset marker. Resets the slot when a check found
+  # differences; publishes the archive of a link without a restored cache, or of one with a
+  # restored cache this run checked. `thinlto plan` counts the two verdict steps in earlier runs.
   thinlto:
     name: Publish the ThinLTO cache
     needs: %NEEDS%
@@ -311,6 +436,7 @@ THINLTO = '''\
       %ARCHIVE% != '' && !contains(needs.*.result, 'failure'))
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    environment: cache-write
 %ON_ERROR%    permissions: *sign
     env:
       ARCHIVE_SHA256: ${{ %ARCHIVE% }}
@@ -329,7 +455,9 @@ THINLTO = '''\
         if: env.VERDICT == 'differ'
         run: >-
           echo "::warning title=ThinLTO cache::The link with the restored cache gave other
-          bytes than one without it; resetting $ZELIUM_CACHE_SLOT.thinlto"
+          bytes than one without it; resetting $ZELIUM_CACHE_SLOT.thinlto. To turn down the
+          archive $BASE everywhere, list it in ci/revoked.txt of zelium or raise
+          ZELIUM_CACHE_MIN_EPOCH (README.md, Revoking cache files)"
       - uses: actions/setup-go@PIN
         if: steps.decide.outputs.action != 'none'
         with:
@@ -361,15 +489,30 @@ THINLTO = '''\
         if: steps.decide.outputs.action == 'publish'
         with:
           subject-path: thinlto.tar.zst
+      # A build that finds the marker in the slot links cold only when it verifies the marker as
+      # this workflow's, of that slot: anyone else's file there is no reset.
+      - name: Write the reset marker
+        id: marker
+        if: steps.decide.outputs.action == 'reset'
+        run: >-
+          %CI% thinlto reset-marker --slot "$ZELIUM_CACHE_SLOT.thinlto"
+          --out "$RUNNER_TEMP/zelium-thinlto-reset/reset"
+      - uses: actions/attest-build-provenance@PIN
+        if: steps.decide.outputs.action == 'reset'
+        with:
+          subject-path: ${{ steps.marker.outputs.path }}
       - name: Reset the ThinLTO cache
         if: steps.decide.outputs.action == 'reset'
         env:
           MODE: %MODE%
+          MARKER_SHA256: ${{ steps.marker.outputs.sha256 }}
 %PROXY_ENV%%SECRETS%        run: >-
           %CI% cache reset-file --slot "$ZELIUM_CACHE_SLOT.thinlto"
-          --mode "$MODE" %PROXY_ARGS%
+          --expected-sha256 "$MARKER_SHA256" --mode "$MODE"
+          %PROXY_ARGS%
       # The archive replaces the slot's only while the slot holds the one this build restored
-      # (anything after a cold link): a build never puts back what a check reset.
+      # (after a cold link: nothing, a reset marker or a revoked file): a build never puts back
+      # what a check reset.
       - name: Publish the ThinLTO cache
         if: steps.decide.outputs.action == 'publish'
         env:
@@ -377,7 +520,8 @@ THINLTO = '''\
 %PROXY_ENV%%SECRETS%        run: >-
           %CI% cache publish-file --file thinlto.tar.zst
           --expected-sha256 "$ARCHIVE_SHA256" --slot "$ZELIUM_CACHE_SLOT.thinlto"
-          --base "$BASE" --mode "$MODE" %PROXY_ARGS%
+          --base "$BASE" --revoked-file "$ZELIUM_CI/revoked.txt" --mode "$MODE"
+          %PROXY_ARGS%
 '''
 
 GATE = '''\
@@ -424,6 +568,22 @@ DELETE_TREE = '''\
         run: %CI% artifact delete %ARTIFACTS%
 '''
 
+SMOKE = '''\
+  # The smoke test of the packages (smoke.yml, which runs the build's code), as soon as they are
+  # there: it does not wait for the ThinLTO cache's publishing.
+  smoke:
+    name: Smoke test
+    needs: %NEEDS%
+    if: >-
+      %WHEN%
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/smoke.yml
+    with:
+      arch: ${{ inputs.arch }}
+'''
+
 
 def comment(text):
     """text as a comment of a job, in lines of at most WIDTH"""
@@ -434,10 +594,13 @@ def on_error(continue_on_error):
     return '    continue-on-error: true\n' if continue_on_error else ''
 
 
-def setup(release, eligible, why, legacy_job=None):
+def setup(release, eligible, why, legacy_job=None, trust=False):
+    """The setup job; trust: check the pinned zelium first (output trusted-zelium)"""
     legacy = f"\n          --legacy-job '{legacy_job}'" if legacy_job else ''
-    return fill(SETUP, trusted=TRUSTED, release=release, eligible=eligible, why=why,
-                legacy=legacy, ci=CI)
+    return fill(SETUP, checkout=TRUSTED_CHECKOUT, load=LOAD_CI,
+                trust_check=TRUST_CHECK if trust else '',
+                trust_output=TRUST_OUTPUT if trust else '', release=release, eligible=eligible,
+                why=why, legacy=legacy, ci=CI)
 
 
 def publishing(template, mode, continue_on_error, **values):
@@ -447,14 +610,18 @@ def publishing(template, mode, continue_on_error, **values):
                 on_error=on_error(continue_on_error), **values)
 
 
-def sign_jobs(prefix, number, builds, name, when, who, mode, continue_on_error):
+def sign_jobs(prefix, number, builds, name, when, who, mode, continue_on_error,
+              needs=lambda build: [build]):
     """The jobs that sign the manifests of builds, one each: prefix + N"""
     text = []
     for n, build in enumerate(builds, 1):
+        job_needs = needs(build)
         text.append('\n' + publishing(SIGN_FIRST if n == 1 else SIGN_NEXT, mode,
                                       continue_on_error, id=f'{prefix}{n}', n=n,
-                                      name=name.format(n=n), build=build, when=when(n, build),
-                                      number=number, who=comment(who)))
+                                      name=name.format(n=n),
+                                      needs=job_needs[0] if len(job_needs) == 1
+                                      else flow(job_needs),
+                                      when=when(n, build), number=number, who=comment(who)))
     return text
 
 
@@ -474,6 +641,17 @@ def delete_tree(job_id, needs, when, artifacts):
                 artifacts=artifacts)
 
 
+def smoke(needs, when):
+    return fill(SMOKE, needs=needs[0] if len(needs) == 1 else flow(needs), when=when)
+
+
+# The cache's epoch (ZELIUM_CACHE_MIN_EPOCH: empty or 0 for none), and the suffix it gives every
+# slot's name, in the workflow's env; slots.py reads the suffix back.
+MIN_EPOCH = "${{ vars.ZELIUM_CACHE_MIN_EPOCH || '0' }}"
+EPOCH_SUFFIX = ("(vars.ZELIUM_CACHE_MIN_EPOCH != '' && vars.ZELIUM_CACHE_MIN_EPOCH != '0') &&\n"
+                "    format('_e{0}', vars.ZELIUM_CACHE_MIN_EPOCH) || ''")
+
+
 # --- Linux: build-parts.yml. ---
 
 LINUX_HEADER = '''\
@@ -482,10 +660,10 @@ LINUX_HEADER = '''\
 name: Build (chained jobs)
 
 # The build in %JOBS% parts of up to 6 hours that hand the tree on as an artifact; chain.py says
-# who may do what. prep, build_part_N, thinlto_check and package run the build's code; setup,
-# cache_part_N, thinlto, gate and attest run zelium's CI package, of the pinned submodule.
-# Every job runs on a GitHub-hosted runner: runs-on is one of GitHub's standard labels, which
-# prep checks before anything is built.
+# who may do what. prep, build_part_N, thinlto_check, package and smoke run the build's code;
+# setup, cache_part_N, thinlto, gate, gpg_sign and attest run zelium's CI package, of the pinned
+# submodule, which setup checks is on zelium's main. Every job runs on a GitHub-hosted runner:
+# runs-on is one of GitHub's standard labels, which prep checks before anything is built.
 
 defaults:
   run:
@@ -537,11 +715,22 @@ on:
         description: Skip restoring ThinLTO objects, even when the compile cache is enabled
         required: true
         type: boolean
+      smoke:
+        description: >-
+          Run smoke.yml on the packages as soon as they are there; its failure fails the build
+        required: false
+        type: boolean
+        default: false
     secrets:
 %SECRETS%    outputs:
       packages-sha256:
         description: The package job's sha256sum lines of the packages
         value: ${{ jobs.package.outputs.packages-sha256 }}
+      signatures-sha256:
+        description: >-
+          The digest of the set of the artifact zelium-signatures-<arch> (the tarball's .asc),
+          for a signed release
+        value: ${{ jobs.gpg_sign.outputs.signatures-sha256 }}
 
 # The build jobs'; the jobs that need more ask for it.
 permissions:
@@ -553,14 +742,16 @@ env:
   THINLTO_CHECK: ${{ inputs.thinlto-check }}
   RELEASE_BUILD: ${{ (inputs.release-build || inputs.release-check) && !inputs.repro && inputs.zelium-ref == '' && 'true' || 'false' }}
   COLD_LINK: ${{ (inputs.cold-link || inputs.repro) && 'true' || 'false' }}
-  # Only a build of main and of the pinned zelium writes the cache; one of a zelium-ref (anyone's
-  # code) or without use-cache gets none of its credentials.
+  # Only a build of main and of the pinned zelium, on zelium's main, writes the cache; one of a
+  # zelium-ref (anyone's code) or without use-cache gets none of its credentials.
   ZELIUM_CACHE: >-
     ${{ (!inputs.use-cache || inputs.zelium-ref != '') && 'off'
     || (github.ref == 'refs/heads/main' && !inputs.repro) && 'write' || 'read' }}
+  ZELIUM_CACHE_MIN_EPOCH: %MIN_EPOCH%
   ZELIUM_CACHE_SLOT: >-
-    ${{ format('linux-{0}-official{1}{2}', inputs.arch, !inputs.pgo && '-nopgo' || '',
-    inputs.repro && '-repro' || '') }}
+    ${{ format('linux-{0}-official{1}{2}{3}', inputs.arch, !inputs.pgo && '-nopgo' || '',
+    inputs.repro && '-repro' || '',
+    %EPOCH_SUFFIX%) }}
 
 jobs:
 '''
@@ -571,8 +762,10 @@ LINUX_CHECKOUT = '''\
           persist-credentials: false
 '''
 
+# What setup found of the pinned zelium.
+LINUX_TRUSTED = "needs.setup.outputs.trusted-zelium == 'true'"
 LINUX_WRITE = ("inputs.use-cache && inputs.zelium-ref == '' && !inputs.repro &&\n"
-               "      github.ref == 'refs/heads/main'")
+               f"      github.ref == 'refs/heads/main' && {LINUX_TRUSTED}")
 # The cache's mode, which the publish commands require to be write.
 LINUX_MODE = '${{ env.ZELIUM_CACHE }}'
 
@@ -582,6 +775,8 @@ LINUX_PREP = '''\
     if: contains(fromJSON('["ubuntu-latest","ubuntu-24.04","ubuntu-22.04"]'), inputs.runs-on)
     runs-on: ${{ inputs.runs-on }}
     timeout-minutes: 360
+    outputs:
+      tree-sha256: ${{ steps.build.outputs.tree-sha256 }}
     steps:
 %CHECKOUT%      - uses: ./.github/actions/sources
         with:
@@ -597,6 +792,7 @@ LINUX_PREP = '''\
           path: /tmp/zelium-builder.tar
           retention-days: 3
       - uses: ./.github/actions/build
+        id: build
         with:
           step: prepare
           pgo: ${{ inputs.pgo }}
@@ -607,7 +803,7 @@ LINUX_FIRST_PART = '''\
   build_part_1:
     name: Build, part 1
     needs: [setup, prep]
-    if: "!cancelled() && needs.prep.result == 'success'"
+    if: "!cancelled() && needs.setup.result == 'success' && needs.prep.result == 'success'"
     runs-on: ${{ inputs.runs-on }}
     timeout-minutes: 360
     env:
@@ -618,8 +814,11 @@ LINUX_FIRST_PART = '''\
       manifest-sha256: ${{ steps.build.outputs.manifest-sha256 }}
       thinlto-sha256: ${{ steps.build.outputs.thinlto-sha256 }}
       thinlto-base: ${{ steps.build.outputs.thinlto-base }}
+      thinlto-base-out: ${{ steps.build.outputs.thinlto-base-out }}
       thinlto-verdict: ${{ steps.build.outputs.thinlto-verdict }}
-    # The tree of the part before: the only job of needs with that output.
+    # The tree (and what the link starts from) of the job before: the only job of needs with
+    # that output. The part that completes the build compares its link itself when it has the
+    # time (in-part-check); thinlto_check does it otherwise.
     steps: &part-steps
 %CHECKOUT%      - uses: ./.github/actions/build
         id: build
@@ -628,9 +827,13 @@ LINUX_FIRST_PART = '''\
           final: ${{ env.ZELIUM_PART == '%LAST%' }}
           tree-sha256: ${{ join(needs.*.outputs.tree-sha256, '') }}
           thinlto-check: ${{ needs.setup.outputs.check }}
+          in-part-check: true
           manifest-artifact: zelium-cache-manifest-${{ inputs.arch }}-${{ env.ZELIUM_PART }}
-          cache: ${{ env.ZELIUM_CACHE }}
+          cache: ${{ %TRUSTED_ZELIUM% && env.ZELIUM_CACHE || 'off' }}
           cache-slot: ${{ env.ZELIUM_CACHE_SLOT }}
+          cache-min-epoch: ${{ env.ZELIUM_CACHE_MIN_EPOCH }}
+          cache-warm-key: ${{ env.RELEASE_BUILD != 'true' && 'auto' || '' }}
+          thinlto-base-in: ${{ join(needs.*.outputs.thinlto-base-out, '') }}
 %CACHE%'''
 
 LINUX_NEXT_PART = '''\
@@ -649,8 +852,9 @@ LINUX_NEXT_PART = '''\
 '''
 
 LINUX_TAIL = '''\
-  # A fresh runner links the browser again without the ThinLTO cache, when the build linked with
-  # a restored one, the plan wants it checked and the part that linked had no time to compare.
+  # Only when the part that linked had no time to compare: a fresh runner links the browser again
+  # without the ThinLTO cache, when the build linked with a restored one and the plan wants it
+  # checked.
   thinlto_check:
     name: Link without the ThinLTO cache
     needs: %SETUP_PARTS%
@@ -669,8 +873,8 @@ LINUX_TAIL = '''\
           tree-sha256: >-
             ${{ %TREE% }}
 
-  # The part that completed the build succeeded, and none failed. The GPG key only reaches a
-  # release of main and of the pinned zelium.
+  # The part that completed the build succeeded, and none failed. It signs nothing: gpg_sign
+  # signs the tarball, from the artifact this uploads.
   package:
     name: Package
     needs: %PARTS%
@@ -688,21 +892,82 @@ LINUX_TAIL = '''\
         with:
           tree-sha256: >-
             ${{ %TREE% }}
-          gpg-private-key: >-
-            ${{ %SIGN% && secrets.GPG_PRIVATE_KEY || '' }}
-          gpg-passphrase: >-
-            ${{ %SIGN% && secrets.GPG_PASSPHRASE || '' }}
 
+%SMOKE%
 %GATE%
+  # The tarball's detached signature, in the environment release (which holds the GPG key):
+  # no build code, and only the tarball, checked against its line of the package job's
+  # checksums. Only for a release of main, of a zelium on zelium's main, whose link passed the
+  # gate.
+  gpg_sign:
+    name: Sign the tarball
+    needs: [setup, package, gate]
+    if: >-
+      !cancelled() && needs.package.result == 'success' && needs.gate.outputs.ok == 'true' &&
+      %TRUSTED_ZELIUM% &&
+      %SIGN%
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: read
+    outputs:
+      signatures-sha256: ${{ steps.hash.outputs.signatures-sha256 }}
+    steps:
+%TRUSTED%      - uses: actions/download-artifact@PIN
+        with:
+          name: zelium-${{ needs.package.outputs.version }}-${{ inputs.arch }}-linux
+          path: tarball
+      - name: Check the tarball
+        env:
+          CHECKSUMS: ${{ needs.package.outputs.packages-sha256 }}
+        run: |
+          printf '%s\\n' "$CHECKSUMS" \\
+            | grep -E '^[0-9a-f]{64}  zelium-[A-Za-z0-9._+-]+_linux\\.tar\\.xz$' \\
+            > "$RUNNER_TEMP/tarball.sha256" || true
+          if [ "$(wc -l < "$RUNNER_TEMP/tarball.sha256")" -ne 1 ]; then
+            echo "::error::the package job's checksums name no single tarball"
+            exit 1
+          fi
+          %CI% artifact verify-set --dir tarball \\
+            --manifest "$RUNNER_TEMP/tarball.sha256"
+      - name: Sign the tarball
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          tarball="$(cut -d ' ' -f 3- "$RUNNER_TEMP/tarball.sha256")"
+          export GNUPGHOME="$RUNNER_TEMP/zelium-gnupg"
+          rm -rf "$GNUPGHOME"
+          install -d -m 700 "$GNUPGHOME"
+          trap 'rm -rf "$GNUPGHOME"' EXIT
+          printf '%s\\n' "$GPG_PRIVATE_KEY" | gpg --batch --quiet --import
+          mkdir -p signatures
+          printf '%s' "$GPG_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback \\
+            --passphrase-fd 0 --armor --detach-sign \\
+            --output "signatures/${tarball}.asc" "tarball/${tarball}"
+          gpg --batch --verify "signatures/${tarball}.asc" "tarball/${tarball}"
+      - name: Hash the signatures
+        id: hash
+        run: %CI% artifact hash signatures --output signatures-sha256
+      - uses: actions/upload-artifact@PIN
+        with:
+          name: zelium-signatures-${{ inputs.arch }}
+          path: signatures/
+          if-no-files-found: error
+          overwrite: true
+
   # SLSA build provenance of the packages, signed with this job's identity (build-parts.yml on
   # its ref, GitHub-hosted), of the digests the package job reported: it never sees the tree or
-  # the packages. Only for a build of the pinned zelium whose link passed the gate.
+  # the packages. Only for a build of the pinned zelium, on zelium's main, whose link passed the
+  # gate.
   attest:
     name: Attest the packages
-    needs: [package, gate]
+    needs: [setup, package, gate]
     if: >-
       !cancelled() && needs.package.result == 'success' && inputs.zelium-ref == '' &&
-      needs.gate.outputs.ok == 'true'
+      needs.gate.outputs.ok == 'true' && %TRUSTED_ZELIUM%
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -728,22 +993,25 @@ LINUX_TAIL = '''\
 %DELETE%'''
 
 LINUX_SIGN = ("(inputs.release-build && !inputs.release-check && !inputs.repro &&\n"
-              "            github.ref == 'refs/heads/main' && inputs.zelium-ref == '')")
+              "      github.ref == 'refs/heads/main' && inputs.zelium-ref == '')")
 
 
 def linux(parts):
     ids = [f'build_part_{n}' for n in range(1, parts + 1)]
-    text = [fill(LINUX_HEADER, jobs=parts, secrets=secret_declarations(
-        ('GPG_PRIVATE_KEY', 'GPG_PASSPHRASE', *CACHE_SECRETS)))]
+    text = [fill(LINUX_HEADER, jobs=parts, min_epoch=MIN_EPOCH, epoch_suffix=EPOCH_SUFFIX,
+                 secrets=secret_declarations(('GPG_PRIVATE_KEY', 'GPG_PASSPHRASE',
+                                              *CACHE_SECRETS)))]
     text.append(setup(
         '${{ env.RELEASE_BUILD }}',
         "inputs.use-cache && inputs.zelium-ref == '' && inputs.arch == 'x86_64' &&\n"
-        "            !inputs.repro && !inputs.cold-link && github.ref == 'refs/heads/main'",
+        "            !inputs.repro && !inputs.cold-link && github.ref == 'refs/heads/main' &&\n"
+        "            steps.zelium.outputs.trusted == 'true'",
         'only x86_64 builds of main that write the cache publish a ThinLTO cache',
-        legacy_job='Check the ThinLTO cache'))
+        legacy_job='Check the ThinLTO cache', trust=True))
     text.append('\n' + fill(LINUX_PREP, checkout=LINUX_CHECKOUT))
     parts_text = [fill(LINUX_FIRST_PART, checkout=LINUX_CHECKOUT, last=parts,
-                       cache=cache_inputs("env.ZELIUM_CACHE != 'off'"))]
+                       trusted_zelium=LINUX_TRUSTED,
+                       cache=cache_inputs(f"{LINUX_TRUSTED} && env.ZELIUM_CACHE != 'off'"))]
     for n in range(2, parts + 1):
         comment = ('  # After the part before and its cache job, so that this part starts from '
                    'the manifest\n  # it published; that job failing (or skipped) does not stop '
@@ -753,8 +1021,8 @@ def linux(parts):
                       lambda n, build: f"!cancelled() && needs.{build}.outputs.manifest-sha256 "
                                        f"!= '' &&\n      {LINUX_WRITE}",
                       "The only jobs that sign the cache's manifests, of a write build (main and "
-                      'the pinned zelium). The build goes on when one fails.',
-                      LINUX_MODE, continue_on_error=True)
+                      "the pinned zelium, on zelium's main). The build goes on when one fails.",
+                      LINUX_MODE, continue_on_error=True, needs=lambda build: ['setup', build])
     for part, sign in zip(parts_text, signs):
         text += ['\n' + part, sign]
     after = [*ids, 'thinlto_check', 'package']
@@ -762,9 +1030,14 @@ def linux(parts):
         LINUX_TAIL, setup_parts=flow(['setup', *ids]), parts=flow(ids), checkout=LINUX_CHECKOUT,
         verdict=joined('thinlto-verdict'), base=joined('thinlto-base'),
         tree=folded(last_set(ids, 'tree-sha256'), '||', 12), sign=LINUX_SIGN,
+        trusted=TRUSTED, trusted_zelium=LINUX_TRUSTED, ci=CI,
+        smoke=smoke(['package'], "!cancelled() && inputs.smoke && needs.package.result == "
+                                 "'success'"),
         gate=gate(after, "!cancelled() && needs.package.result == 'success'",
                   '${{ env.RELEASE_BUILD }}'),
-        thinlto=thinlto(after, LINUX_WRITE, 'linux', LINUX_MODE, continue_on_error=True),
+        # Not after the package job: the archive is published while the packages are made.
+        thinlto=thinlto(['setup', *ids, 'thinlto_check'], LINUX_WRITE, 'linux', LINUX_MODE,
+                        continue_on_error=True),
         delete=delete_tree('cleanup', ['package', 'thinlto_check'],
                            "!cancelled() && needs.package.result == 'success' &&\n"
                            "      needs.thinlto_check.result != 'failure'",
@@ -780,8 +1053,9 @@ WINDOWS_HEADER = '''\
 name: Build Windows stages
 
 # The build in up to %JOBS% stages of up to 6 hours that hand the tree on as an artifact;
-# chain.py says who may do what. stage-N and package run the build's code; setup, cache-N,
-# thinlto, gate and delete-tree run zelium's CI package, of the zelium commit.
+# chain.py says who may do what. stage-N, package, repack and smoke run the build's code; setup,
+# cache-N, thinlto, gate, sign, sign-installers and delete-tree run zelium's CI package, of the
+# commit the repository's submodule pins.
 
 on:
   workflow_call:
@@ -812,7 +1086,7 @@ on:
       warm-key:
         description: >-
           <Helium version>-<12 hex digits of its helium-chromium commit>, for the manifests of a
-          cache warm-up of this Helium (warm-helium-cache.yml)
+          cache warm-up of this Helium (warm-helium-cache.yml); a release uses none
         required: false
         default: ''
         type: string
@@ -840,12 +1114,20 @@ on:
         required: false
         default: ''
         type: string
+      smoke:
+        description: >-
+          Run smoke.yml on the packages as soon as they are there; its failure fails the build
+        required: false
+        type: boolean
+        default: false
     # main.yml passes the cache's only to a build that uses it, and the signing ones only to a
     # release from main.
     secrets:
 %SECRETS%    outputs:
       packages-sha256:
-        description: The sha256sum lines of the packages, from the job that made them
+        description: >-
+          The sha256sum lines of the packages, from the job that made them (sign-installers for
+          a signed release)
         value: >-
           ${{ %PACKAGES% }}
       thinlto-ok:
@@ -860,10 +1142,14 @@ permissions:
 env:
   COLD_LINK: ${{ inputs.cold-link && 'true' || 'false' }}
   HELIUM_KEY: ${{ inputs.warm-key }}
-  ZELIUM_CACHE_SLOT: win-${{ inputs.arch }}-${{ inputs.profile }}
-  # The signing credentials go only to a release of main, and only to the package job: a stage
-  # that finishes the build of a release leaves the packaging to a fresh runner.
-  SIGNING: ${{ inputs.release-build && !inputs.release-check && inputs.repro-slot == '' && github.ref == 'refs/heads/main' }}
+  ZELIUM_CACHE_MIN_EPOCH: %MIN_EPOCH%
+  ZELIUM_CACHE_SLOT: >-
+    ${{ format('win-{0}-{1}{2}', inputs.arch, inputs.profile,
+    %EPOCH_SUFFIX%) }}
+  # A release of main is signed: the package job sets the binaries aside for sign, repack makes
+  # the packages of the signed ones, and sign-installers signs those. No stage packages it, and
+  # no job that runs the build's code gets a signing credential.
+  SIGNING: ${{ %SIGNING% }}
 
 jobs:
 '''
@@ -880,9 +1166,21 @@ WINDOWS_CHECKOUT = '''\
           zelium-sha: ${{ inputs.zelium-sha }}
 '''
 
+# The jobs on Windows that run no build code: the repository at the workflow's commit, and zelium's
+# CI package of the commit its submodule pins.
+WINDOWS_TRUSTED = '''\
+      - name: Keep line endings
+        run: git config --global core.autocrlf false
+''' + TRUSTED
+
 WINDOWS_WRITE = "inputs.cache == 'write' && github.ref == 'refs/heads/main'"
 # The cache's mode, which the publish commands require to be write.
 WINDOWS_MODE = '${{ inputs.cache }}'
+# Whether a build is signed: SIGNING in the workflow's env, and in full where env is not there.
+WINDOWS_SIGN = ("inputs.release-build && !inputs.release-check && inputs.repro-slot == '' && "
+                "github.ref == 'refs/heads/main'")
+# The CI package in a bash step on Windows.
+CI_WINDOWS = 'python "$ZELIUM_CI/zelium_ci"'
 
 SIGNING_INPUTS = (('azure-tenant-id', 'secrets.AZURE_TENANT_ID'),
                   ('azure-client-id', 'secrets.AZURE_CLIENT_ID'),
@@ -911,9 +1209,11 @@ WINDOWS_FIRST_STAGE = '''\
       manifest-sha256: ${{ steps.stage.outputs.manifest-sha256 }}
       thinlto-sha256: ${{ steps.stage.outputs.thinlto-sha256 }}
       thinlto-base: ${{ steps.stage.outputs.thinlto-base }}
+      thinlto-base-out: ${{ steps.stage.outputs.thinlto-base-out }}
       thinlto-verdict: ${{ steps.stage.outputs.thinlto-verdict }}
       packages-sha256: ${{ steps.package.outputs.packages-sha256 }}
-    # The tree of the stage before: the only job of needs with that output.
+    # The tree (and what the link starts from) of the stage before: the only job of needs with
+    # that output.
     steps: &stage-steps
 %CHECKOUT%      - uses: ./.github/actions/stage
         id: stage
@@ -924,8 +1224,11 @@ WINDOWS_FIRST_STAGE = '''\
           job-minutes: 360
           manifest-artifact: zelium-cache-manifest-${{ inputs.arch }}-${{ env.ZELIUM_STAGE }}
           cache: ${{ inputs.cache }}
-%CACHE%          cache-warm-key: ${{ inputs.warm-key }}
+          cache-slot: ${{ env.ZELIUM_CACHE_SLOT }}
+          cache-min-epoch: ${{ env.ZELIUM_CACHE_MIN_EPOCH }}
+%CACHE%          cache-warm-key: %WARM_KEY%
           thinlto-check: ${{ needs.setup.outputs.check }}
+          thinlto-base-in: ${{ join(needs.*.outputs.thinlto-base-out, '') }}
           repro-slot: ${{ inputs.repro-slot }}
           package-allowed: ${{ env.SIGNING != 'true' }}
       - uses: ./.github/actions/package
@@ -953,8 +1256,9 @@ WINDOWS_NEXT_STAGE = '''\
 
 WINDOWS_TAIL = '''\
   # The build finished in a stage without the time to compare (when planned) and package there,
-  # or it is a release, whose signing credentials no stage gets: a fresh runner does both from
-  # the tree that stage handed on.
+  # or it is a release, which no stage packages: a fresh runner does both from the tree that
+  # stage handed on. For a signed release it packages nothing yet: it sets the binaries to sign
+  # aside (unsigned-pe-sha256).
   package:
     name: Package
     needs: %SETUP_STAGES%
@@ -966,6 +1270,7 @@ WINDOWS_TAIL = '''\
     outputs:
       thinlto-verdict: ${{ steps.stage.outputs.thinlto-verdict }}
       packages-sha256: ${{ steps.package.outputs.packages-sha256 }}
+      unsigned-pe-sha256: ${{ steps.package.outputs.unsigned-pe-sha256 }}
     steps:
 %CHECKOUT%      - uses: ./.github/actions/stage
         id: stage
@@ -977,8 +1282,12 @@ WINDOWS_TAIL = '''\
           save-tree: false
           job-minutes: 360
           cache: ${{ inputs.cache == 'off' && 'off' || 'read' }}
-%CACHE%          cache-warm-key: ${{ inputs.warm-key }}
+          cache-slot: ${{ env.ZELIUM_CACHE_SLOT }}
+          cache-min-epoch: ${{ env.ZELIUM_CACHE_MIN_EPOCH }}
+%CACHE%          cache-warm-key: %WARM_KEY%
           thinlto-check: ${{ needs.setup.outputs.check }}
+          thinlto-base-in: >-
+            ${{ %BASE_IN% }}
           repro-slot: ${{ inputs.repro-slot }}
       - name: Check that the build is complete
         if: steps.stage.outputs.finished != 'true'
@@ -993,7 +1302,8 @@ WINDOWS_TAIL = '''\
         id: package
         with:
           arch: ${{ inputs.arch }}
-%SIGNING%
+          prepare-signing: ${{ env.SIGNING }}
+
   incomplete:
     name: Check the build finished
     needs: stage-%LAST%
@@ -1010,15 +1320,146 @@ WINDOWS_TAIL = '''\
           exit 1
 
 %GATE%
+  # The binaries' signatures, in the environment release (which holds the signing credentials):
+  # no build code and no tree, only the binaries the package job set aside, checked against the
+  # digest it reported. Only for a release of main whose link passed the gate.
+  sign:
+    name: Sign the binaries
+    needs: [package, gate]
+    if: >-
+      !cancelled() && needs.package.result == 'success' && needs.gate.outputs.ok == 'true' &&
+      needs.package.outputs.unsigned-pe-sha256 != '' &&
+      %SIGN%
+    runs-on: windows-2025
+    timeout-minutes: 60
+    environment: release
+    permissions:
+      contents: read
+    outputs:
+      signed-pe-sha256: ${{ steps.hash.outputs.signed-pe-sha256 }}
+    steps:
+%WINDOWS_TRUSTED%      - uses: actions/download-artifact@PIN
+        with:
+          name: zelium-unsigned-pe-${{ inputs.arch }}
+          path: unsigned
+      - name: Check the binaries
+        shell: bash
+        env:
+          SHA256: ${{ needs.package.outputs.unsigned-pe-sha256 }}
+        run: >-
+          %CI_WINDOWS% artifact verify-set --dir unsigned
+          --expected-sha256 "$SHA256"
+      - uses: ./.github/actions/sign
+        with:
+          what: binaries
+          input: unsigned
+          output: signed
+%SIGNING_BINARIES%      - name: Hash the signed binaries
+        id: hash
+        shell: bash
+        run: %CI_WINDOWS% artifact hash signed --output signed-pe-sha256
+      - uses: actions/upload-artifact@PIN
+        with:
+          name: zelium-signed-pe-${{ inputs.arch }}
+          path: signed/
+          if-no-files-found: error
+          overwrite: true
+
+  # The packages of the signed binaries and the tree, on a build runner: it runs the build's code
+  # and gets no signing credential. sign-installers signs the installers it assembled.
+  repack:
+    name: Package the signed binaries
+    needs: %STAGES_SIGN%
+    if: >-
+      !cancelled() && needs.sign.result == 'success' &&
+      needs.sign.outputs.signed-pe-sha256 != ''
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 120
+    outputs:
+      repacked-sha256: ${{ steps.repack.outputs.repacked-sha256 }}
+    steps:
+%CHECKOUT%      - uses: actions/download-artifact@PIN
+        with:
+          name: zelium-signed-pe-${{ inputs.arch }}
+          path: signed-pe
+      - name: Check the signed binaries
+        shell: bash
+        env:
+          SHA256: ${{ needs.sign.outputs.signed-pe-sha256 }}
+        run: >-
+          %CI_WINDOWS% artifact verify-set --dir signed-pe
+          --expected-sha256 "$SHA256"
+      - uses: ./.github/actions/repack
+        id: repack
+        with:
+          arch: ${{ inputs.arch }}
+          signed-pe: signed-pe
+          tree-sha256: >-
+            ${{ %TREE% }}
+
+  # The installers' signatures, in the environment release, of the packages repack reported;
+  # their sha256sum lines are the build's packages-sha256.
+  sign-installers:
+    name: Sign the installers
+    needs: [repack, gate]
+    if: >-
+      !cancelled() && needs.repack.result == 'success' &&
+      needs.repack.outputs.repacked-sha256 != '' && needs.gate.outputs.ok == 'true' &&
+      %SIGN%
+    runs-on: windows-2025
+    timeout-minutes: 60
+    environment: release
+    permissions:
+      contents: read
+    outputs:
+      packages-sha256: ${{ steps.packages.outputs.packages-sha256 }}
+    steps:
+%WINDOWS_TRUSTED%      - uses: actions/download-artifact@PIN
+        with:
+          name: zelium-repacked-${{ inputs.arch }}
+          path: repacked
+      - name: Check the packages
+        shell: bash
+        env:
+          SHA256: ${{ needs.repack.outputs.repacked-sha256 }}
+        run: >-
+          %CI_WINDOWS% artifact verify-set --dir repacked
+          --expected-sha256 "$SHA256"
+      - uses: ./.github/actions/sign
+        with:
+          what: installers
+          input: repacked
+          output: signed
+%SIGNING_INSTALLERS%      - name: Hash the packages
+        shell: bash
+        run: %CI_WINDOWS% artifact hash signed --manifest-file packages.sha256
+      - name: Report the packages
+        id: packages
+        shell: bash
+        run: |
+          {
+            echo 'packages-sha256<<ZELIUM_PACKAGES_EOF'
+            cat packages.sha256
+            echo 'ZELIUM_PACKAGES_EOF'
+          } >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@PIN
+        with:
+          name: zelium-windows-${{ inputs.arch }}
+          path: signed/
+          if-no-files-found: error
+          overwrite: true
+
+%SMOKE%
 %THINLTO%
 %DELETE%'''
 
 
 def windows(stages):
     ids = [f'stage-{n}' for n in range(1, stages + 1)]
-    text = [fill(WINDOWS_HEADER, jobs=stages,
-                 packages=folded(last_set([*ids, 'package'], 'packages-sha256', 'jobs'), '||',
-                                 10),
+    packagers = [*ids, 'package', 'sign-installers']
+    text = [fill(WINDOWS_HEADER, jobs=stages, min_epoch=MIN_EPOCH,
+                 epoch_suffix=EPOCH_SUFFIX, signing=WINDOWS_SIGN,
+                 packages=folded(last_set(packagers, 'packages-sha256', 'jobs'), '||', 10),
                  secrets=secret_declarations((*CACHE_SECRETS, *SIGNING_SECRETS)))]
     text.append(setup(
         '${{ inputs.release-build }}',
@@ -1026,7 +1467,10 @@ def windows(stages):
         "            inputs.repro-slot == '' && !inputs.cold-link",
         'only official x64 builds that write the cache publish a ThinLTO cache'))
     cache = cache_inputs("inputs.cache != 'off'")
-    stage_text = [fill(WINDOWS_FIRST_STAGE, checkout=WINDOWS_CHECKOUT, cache=cache)]
+    # A release takes no warm-up's manifests: only what main's builds published.
+    warm_key = "${{ !inputs.release-build && inputs.warm-key || '' }}"
+    stage_text = [fill(WINDOWS_FIRST_STAGE, checkout=WINDOWS_CHECKOUT, cache=cache,
+                       warm_key=warm_key)]
     for n in range(2, stages + 1):
         comment = ('  # After the stage before and its cache job, whose manifest this stage '
                    'loads and extends.\n  # A failed cache job loses that stage\'s results to '
@@ -1041,18 +1485,32 @@ def windows(stages):
                       'commit on main.', WINDOWS_MODE, continue_on_error=False)
     for stage, sign in zip(stage_text, signs):
         text += ['\n' + stage, sign]
-    signing = ''.join(f"          {name}: ${{{{ env.SIGNING == 'true' && {value} || '' }}}}\n"
-                      for name, value in SIGNING_INPUTS)
+
+    def signing(names):
+        return ''.join(f'          {name}: ${{{{ {value} }}}}\n' for name, value in SIGNING_INPUTS
+                       if name in names)
+
+    every = {name for name, _ in SIGNING_INPUTS}
     after = [*ids, 'package']
     packaged = f"{joined('packages-sha256')} != ''"
     text.append('\n' + fill(
         WINDOWS_TAIL, setup_stages=flow(['setup', *ids]), packages=joined('packages-sha256'),
-        checkout=WINDOWS_CHECKOUT, cache=cache, signing=signing, last=stages,
+        checkout=WINDOWS_CHECKOUT, cache=cache, warm_key=warm_key, last=stages,
         tree=folded(last_set(ids, 'tree-sha256'), '||', 12),
-        gate=gate(after, f'!cancelled() && {packaged}', '${{ inputs.release-build }}'),
+        base_in=folded(last_set(ids, 'thinlto-base-out'), '||', 12),
+        stages_sign=flow([*ids, 'sign']), ci_windows=CI_WINDOWS,
+        sign=WINDOWS_SIGN.replace(' && github.ref', ' &&\n      github.ref'),
+        windows_trusted=WINDOWS_TRUSTED,
+        signing_binaries=signing(every),
+        signing_installers=signing(every - {'evs-account-name', 'evs-passwd'}),
+        gate=gate(after, f"!cancelled() && ({packaged} ||\n"
+                         "      needs.package.outputs.unsigned-pe-sha256 != '')",
+                  '${{ inputs.release-build }}'),
+        smoke=smoke(packagers, f'!cancelled() && inputs.smoke && {packaged}'),
         thinlto=thinlto(after, WINDOWS_WRITE, 'windows', WINDOWS_MODE,
                         continue_on_error=False),
-        delete=delete_tree('delete-tree', after, f'!cancelled() && !failure() && {packaged}',
+        delete=delete_tree('delete-tree', [*ids, 'package', 'repack', 'sign-installers'],
+                           f'!cancelled() && !failure() && {packaged}',
                            '"zelium-tree-$ARCH"')))
     return ''.join(text)
 

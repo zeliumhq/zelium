@@ -298,6 +298,15 @@ class VerifyTest(unittest.TestCase):
         result = self.verify(support.FakeRunner(ok()), Policy(REPO, cert_identity=IDENTITY))
         self.assertIs(result.verdict, Verdict.VERIFIED)
 
+    def test_min_epoch_zero_turns_nothing_down(self):
+        # A slot without an epoch counts as epoch 0: min_epoch 0 is the same as none.
+        policy = Policy(REPO, cert_identity=IDENTITY, min_epoch=0)
+        for epoch in (None, 0, 1):
+            result = self.verify(support.FakeRunner(ok()), policy, epoch=epoch)
+            self.assertIs(result.verdict, Verdict.VERIFIED, epoch)
+        with self.assertRaises(ValueError):
+            Policy(REPO, cert_identity=IDENTITY, min_epoch=-1)
+
     def test_extra_checks(self):
         def hosted_only(results):
             envs = {c.get('runnerEnvironment') for c in attest.certificates(results)}
@@ -391,6 +400,75 @@ class MainTest(unittest.TestCase):
         status, _, _ = self.main(['verify', self.file, '--repo', REPO, '--workflow', 'w.yml',
                                   '--epoch', '1', '--min-epoch', '2'], runner)
         self.assertEqual(status, 1)
+
+    def test_revoked_file_option(self):
+        def status_of(*extra, runner=None):
+            try:
+                status, _, _ = self.main(['verify', self.file, '--repo', REPO, '--workflow',
+                                          'w.yml', *extra], runner or support.FakeRunner(ok()))
+            except SystemExit as exit_:
+                status = exit_.code
+            return status
+
+        digest = hashlib.sha256(b'x').hexdigest()
+        listed = self.path / 'revoked.txt'
+        listed.write_text(f'# revoked\n\n{digest.upper()}  # the file\n')
+        runner = support.FakeRunner(ok())
+        self.assertEqual((status_of('--revoked-file', listed, runner=runner), runner.calls),
+                         (1, []))
+        # Missing: an error, unless optional, when it lists nothing.
+        missing = self.path / 'none.txt'
+        self.assertEqual(status_of('--revoked-file', missing), attest.USAGE_ERROR)
+        self.assertEqual(status_of('--revoked-file', missing, '--revoked-file-optional'), 0)
+        # Malformed: fails closed, optional or not.
+        listed.write_text(f'{digest}\nnot-a-digest\n')
+        for extra in ([], ['--revoked-file-optional']):
+            self.assertEqual(status_of('--revoked-file', listed, *extra), attest.USAGE_ERROR,
+                             extra)
+
+
+class RevokedFileTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = support.temporary_dir()
+        self.path = self.dir.__enter__()
+        self.addCleanup(self.dir.__exit__, None, None, None)
+
+    def write(self, text, name='revoked.txt'):
+        path = self.path / name
+        path.write_bytes(text.encode('utf-8') if isinstance(text, str) else text)
+        return path
+
+    def test_reads_digests_comments_and_blank_lines(self):
+        a, b = 'a' * 64, 'B' * 64
+        path = self.write(f'# header\n\n  {a}\n{b} # trailing comment\r\n   \n# {"c" * 64}\n')
+        self.assertEqual(attest.read_revoked(path), frozenset({a, b.lower()}))
+        self.assertEqual(attest.read_revoked(self.write('')), frozenset())
+
+    def test_malformed_lines_fail(self):
+        for text in ('a' * 63, 'a' * 65, 'g' * 64, f'{"a" * 64} {"b" * 64}', 'sha256:' + 'a' * 64):
+            with self.assertRaisesRegex(ValueError, r'revoked\.txt:2: '):
+                attest.read_revoked(self.write(f'{"0" * 64}\n{text}\n'))
+        with self.assertRaises(ValueError):
+            attest.read_revoked(self.write(b'\xff\xfe'))
+
+    def test_missing_file(self):
+        missing = self.path / 'missing.txt'
+        with self.assertRaisesRegex(ValueError, 'no revocation file'):
+            attest.read_revoked(missing)
+        self.assertEqual(attest.read_revoked(missing, optional=True), frozenset())
+        with self.assertRaises(ValueError):  # a directory is never a missing file
+            attest.read_revoked(self.path, optional=True)
+
+    def test_the_repository_list_reads(self):
+        # ci/revoked.txt, which the chains pass: a line that is not a digest fails every job
+        # that reads it, so it fails here first.
+        path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                            'revoked.txt')
+        attest.read_revoked(path)
+
+    def test_revoked_combines(self):
+        path = self.write('a' * 64)
+        self.assertEqual(attest.revoked(['B' * 64], [path]), frozenset({'a' * 64, 'b' * 64}))
 
 
 if __name__ == '__main__':

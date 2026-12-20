@@ -92,6 +92,9 @@ FAKE_PROXY = textwrap.dedent(r'''
 
     if command == 'stat-file':
         values = flags(args)
+        if config.get('stat_fail'):
+            log('stat-file: connection refused')
+            sys.exit(1)
         digest = config.get('stat', {}).get(one(values, 'slot'))
         print(f'present slot=x size=1 sha256={digest}' if digest else 'missing slot=x')
         sys.exit(0)

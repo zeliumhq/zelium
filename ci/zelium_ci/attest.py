@@ -15,17 +15,25 @@ The signer is checked with --cert-identity, which compares the certificate's wor
 ref exactly, or with --signer-workflow, a pattern. With a run (run_invocation_uri), only an
 attestation made in that workflow run counts, so that a job takes a file from the run it belongs
 to and from no other run of the same workflow. revoked_digests and min_epoch (with the file's
-epoch) turn files down that an attestation still vouches for.
+epoch) turn files down that an attestation still vouches for. A file without an epoch counts as
+epoch 0, so that min_epoch 0 turns nothing down.
+
+A revocation file (--revoked-file, read_revoked()) lists revoked digests, one SHA-256 in hex per
+line; '#' starts a comment and blank lines are skipped. Any other line fails the whole file, and
+so the check: a typo must not quietly let a revoked file back in. A missing file is an error too,
+unless the caller says it is optional (--revoked-file-optional).
 
     python3 ci/zelium_ci attest verify FILE --repo OWNER/REPO
         (--workflow FILE.yml | --cert-identity URI | --signer-workflow PATTERN)
         [--source-ref REF | --any-source-ref] [--allow-self-hosted-runners]
         [--run-id ID [--run-attempt N] | --run-invocation-uri URI]
-        [--epoch N --min-epoch N] [--revoked-digest SHA256]... [--output NAME]
+        [--epoch N --min-epoch N] [--revoked-digest SHA256]...
+        [--revoked-file PATH]... [--revoked-file-optional] [--output NAME]
         [--attempts N] [--delay S] [--timeout S] [--gh PROGRAM]
 
 prints the verdict on its last line, writes it to the step output NAME, and exits 0 (verified),
-1 (rejected) or 2 (unchecked); 3 when it is called wrong, or the file is not there.
+1 (rejected) or 2 (unchecked); 3 when it is called wrong, the file is not there, or a revocation
+file is missing or malformed.
 """
 
 from __future__ import annotations
@@ -106,6 +114,9 @@ class Policy:
             raise ValueError(f'repo must be OWNER/REPO, not {self.repo!r}')
         if bool(self.cert_identity) == bool(self.signer_workflow):
             raise ValueError('give exactly one of cert_identity and signer_workflow')
+        if self.min_epoch is not None and (not isinstance(self.min_epoch, int)
+                                           or self.min_epoch < 0):
+            raise ValueError(f'min_epoch must be a number from 0, not {self.min_epoch!r}')
         revoked = frozenset(digest.lower() for digest in self.revoked_digests)
         if any(not re.fullmatch(r'[0-9a-f]{64}', digest) for digest in revoked):
             raise ValueError('revoked digests are SHA-256 digests in hex')
@@ -197,8 +208,46 @@ def file_digest(path):
     return digest.hexdigest()
 
 
+SHA256_HEX = re.compile(r'[0-9a-fA-F]{64}')
+
+
+def read_revoked(path, *, optional=False):
+    """The SHA-256 digests (lower-case hex) a revocation file lists, as a frozenset
+
+    One digest per line; '#' starts a comment, blank lines are skipped. A line that is anything
+    else raises ValueError, naming it, and so does a file that is not there, unless optional.
+    """
+    try:
+        with open(path, 'rb') as file:
+            text = file.read().decode('utf-8')
+    except FileNotFoundError:
+        if optional:
+            return frozenset()
+        raise ValueError(f'no revocation file at {path}') from None
+    except (OSError, UnicodeDecodeError) as error:
+        raise ValueError(f'cannot read the revocation file {path}: {error}') from None
+    digests = set()
+    for number, line in enumerate(text.splitlines(), 1):
+        line = line.split('#', 1)[0].strip()
+        if not line:
+            continue
+        if not SHA256_HEX.fullmatch(line):
+            raise ValueError(f'{path}:{number}: not a SHA-256 digest in hex: {line[:80]!r}')
+        digests.add(line.lower())
+    return frozenset(digests)
+
+
+def revoked(digests=(), files=(), *, optional=False):
+    """digests and those of every revocation file in files, as one frozenset (see read_revoked)"""
+    found = {str(digest).lower() for digest in digests}
+    for path in files:
+        found |= read_revoked(path, optional=optional)
+    return frozenset(found)
+
+
 def _local_rejection(path, policy, epoch):
-    if policy.min_epoch is not None and (epoch is None or epoch < policy.min_epoch):
+    epoch = 0 if epoch is None else epoch
+    if policy.min_epoch is not None and epoch < policy.min_epoch:
         return f'epoch {epoch} is older than the oldest one accepted, {policy.min_epoch}'
     if policy.revoked_digests and file_digest(path) in policy.revoked_digests:
         return 'its SHA-256 digest is revoked'
@@ -317,6 +366,10 @@ def _parser():
     p.add_argument('--min-epoch', type=int, help='reject files of an older epoch')
     p.add_argument('--revoked-digest', action='append', default=[],
                    help='reject a file with this SHA-256 (repeatable)')
+    p.add_argument('--revoked-file', action='append', default=[],
+                   help='reject a file whose SHA-256 this file lists (repeatable)')
+    p.add_argument('--revoked-file-optional', action='store_true',
+                   help='a --revoked-file that is not there lists nothing')
     p.add_argument('--output', help='the step output to write the verdict to')
     p.add_argument('--attempts', type=int, default=BACKOFF.attempts)
     p.add_argument('--delay', type=float, default=BACKOFF.delay)
@@ -343,12 +396,14 @@ def main(argv=None, *, runner=subprocess.run, sleep=time.sleep):
     elif args.run_attempt is not None:
         parser.error('--run-attempt goes with --run-id')
     try:
+        revoked_digests = revoked(args.revoked_digest, args.revoked_file,
+                                  optional=args.revoked_file_optional)
         policy = Policy(args.repo, cert_identity=cert_identity,
                         signer_workflow=args.signer_workflow, source_ref=source_ref,
                         source_digest=args.source_digest,
                         deny_self_hosted_runners=not args.allow_self_hosted_runners,
                         predicate_type=args.predicate_type, run_invocation_uri=run_uri,
-                        min_epoch=args.min_epoch, revoked_digests=frozenset(args.revoked_digest))
+                        min_epoch=args.min_epoch, revoked_digests=revoked_digests)
         backoff = Backoff(attempts=args.attempts, delay=args.delay)
     except ValueError as error:
         parser.error(str(error))
