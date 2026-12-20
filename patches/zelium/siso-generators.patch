@@ -1,0 +1,34 @@
+--- a/build/config/siso/config.star
++++ b/build/config/siso/config.star
+@@ -12,2 +12,4 @@
+     "remote-generators",
++    # Use generator cache keys without selecting cross-compilation wrappers.
++    "zelium-generators",
+     # Indicates that it is for Google Chromium/Chrome build using Google RBE
+--- a/build/config/siso/mojo.star
++++ b/build/config/siso/mojo.star
+@@ -13,2 +13,3 @@
+     remote_run = config.get(ctx, "googlechrome") or config.get(ctx, "remote-generators")
++    remote_run = remote_run or config.get(ctx, "zelium-generators")
+
+--- a/build/config/siso/typescript_all.star
++++ b/build/config/siso/typescript_all.star
+@@ -24,2 +24,3 @@
+     remote_run = config.get(ctx, "googlechrome") or config.get(ctx, "remote-generators")
++    remote_run = remote_run or config.get(ctx, "zelium-generators")
+     step_config["input_deps"].update(typescript_all.input_deps)
+--- a/build/config/siso/blink_all.star
++++ b/build/config/siso/blink_all.star
+@@ -20,2 +20,3 @@
+     remote_run = config.get(ctx, "googlechrome") or config.get(ctx, "remote-generators")
++    remote_run = remote_run or config.get(ctx, "zelium-generators")
+
+--- a/build/config/siso/main.star
++++ b/build/config/siso/main.star
+@@ -30,2 +30,6 @@
+             remote_python = getattr(backend, "remote_python_bin", None)
++            if config.get(ctx, "zelium-generators") and rule.get("remote"):
++                # As in the Helium backend, key the Python command without
++                # staging a second interpreter. Cache misses execute locally.
++                remote_python = "/usr/bin/python3"
+             if remote_python:

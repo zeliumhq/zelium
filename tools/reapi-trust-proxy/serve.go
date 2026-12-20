@@ -145,6 +145,7 @@ func runServe(ctx context.Context, cfg serveConfig) error {
 	}
 	defer up.close()
 	blobs := newBlobStore(up, st, cfg.memMiB<<20, cfg.spoolDir)
+	ac.rememberOutputs = blobs.rememberOutputs
 	if cfg.verifyCASOnHit {
 		ac.presentUpstream = func(ctx context.Context, instance string, ds []*rpb.Digest) bool {
 			missing, err := blobs.findMissing(ctx, instance, ds)

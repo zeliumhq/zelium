@@ -261,7 +261,7 @@ func (s *byteStreamService) Read(req *bpb.ReadRequest, stream bpb.ByteStream_Rea
 		return status.Errorf(codes.OutOfRange, "read_offset %d beyond blob size %d", off, d.SizeBytes)
 	}
 	s.blobs.stats.streamReads.Add(1)
-	sp, err := s.blobs.fetch(stream.Context(), instance, d)
+	sp, err := s.blobs.streamBlob(stream.Context(), instance, d)
 	if err != nil {
 		return err
 	}

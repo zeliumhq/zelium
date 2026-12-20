@@ -16,34 +16,38 @@ type stats struct {
 	acWrites   atomic.Int64
 	acRejected atomic.Int64
 
-	casMismatch    atomic.Int64 // upstream sent bytes that did not match the digest
-	batchReads     atomic.Int64
-	streamReads    atomic.Int64
-	verifiedBlobs  atomic.Int64
-	verifiedBytes  atomic.Int64
-	uploadedBlobs  atomic.Int64
-	uploadedBytes  atomic.Int64
-	upstreamErrors atomic.Int64
+	casMismatch     atomic.Int64 // upstream sent bytes that did not match the digest
+	prefetchBatches atomic.Int64
+	prefetchHits    atomic.Int64
+	batchReads      atomic.Int64
+	streamReads     atomic.Int64
+	verifiedBlobs   atomic.Int64
+	verifiedBytes   atomic.Int64
+	uploadedBlobs   atomic.Int64
+	uploadedBytes   atomic.Int64
+	upstreamErrors  atomic.Int64
 	// CAS uploads refused because serve runs without -allow-write.
 	casWritesRejected atomic.Int64
 }
 
 func (s *stats) values() map[string]int64 {
 	return map[string]int64{
-		"ac_hits":             s.acHits.Load(),
-		"ac_misses":           s.acMisses.Load(),
-		"ac_hits_evicted":     s.acEvicted.Load(),
-		"ac_writes":           s.acWrites.Load(),
-		"ac_writes_rejected":  s.acRejected.Load(),
-		"cas_mismatch_count":  s.casMismatch.Load(),
-		"cas_batch_reads":     s.batchReads.Load(),
-		"cas_stream_reads":    s.streamReads.Load(),
-		"cas_verified_blobs":  s.verifiedBlobs.Load(),
-		"cas_verified_bytes":  s.verifiedBytes.Load(),
-		"cas_uploaded_blobs":  s.uploadedBlobs.Load(),
-		"cas_uploaded_bytes":  s.uploadedBytes.Load(),
-		"cas_writes_rejected": s.casWritesRejected.Load(),
-		"upstream_errors":     s.upstreamErrors.Load(),
+		"ac_hits":              s.acHits.Load(),
+		"ac_misses":            s.acMisses.Load(),
+		"ac_hits_evicted":      s.acEvicted.Load(),
+		"ac_writes":            s.acWrites.Load(),
+		"ac_writes_rejected":   s.acRejected.Load(),
+		"cas_mismatch_count":   s.casMismatch.Load(),
+		"cas_prefetch_batches": s.prefetchBatches.Load(),
+		"cas_prefetch_hits":    s.prefetchHits.Load(),
+		"cas_batch_reads":      s.batchReads.Load(),
+		"cas_stream_reads":     s.streamReads.Load(),
+		"cas_verified_blobs":   s.verifiedBlobs.Load(),
+		"cas_verified_bytes":   s.verifiedBytes.Load(),
+		"cas_uploaded_blobs":   s.uploadedBlobs.Load(),
+		"cas_uploaded_bytes":   s.uploadedBytes.Load(),
+		"cas_writes_rejected":  s.casWritesRejected.Load(),
+		"upstream_errors":      s.upstreamErrors.Load(),
 	}
 }
 

@@ -118,6 +118,7 @@ func (s *spool) Close() {
 // blobStore is the proxy's view of the upstream CAS: reads verified, writes
 // compressed when upstream supports it.
 type blobStore struct {
+	hints    outputHints
 	up       *upstream
 	stats    *stats
 	budget   *memBudget

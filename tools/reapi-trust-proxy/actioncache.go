@@ -50,6 +50,7 @@ type actionCache struct {
 	allowWrite bool
 	// presentUpstream, if set (-verify-cas-on-hit), turns hits whose outputs
 	// upstream no longer has into misses.
+	rememberOutputs func(string, []*rpb.Digest)
 	presentUpstream func(ctx context.Context, instance string, digests []*rpb.Digest) bool
 	stats           *stats
 }
@@ -124,6 +125,9 @@ func (c *actionCache) GetActionResult(ctx context.Context, req *rpb.GetActionRes
 		c.stats.acMisses.Add(1)
 		c.stats.acEvicted.Add(1)
 		return nil, status.Error(codes.NotFound, "outputs no longer in the remote CAS")
+	}
+	if c.rememberOutputs != nil {
+		c.rememberOutputs(req.InstanceName, outputDigests(ar))
 	}
 	e.lastGen.Store(c.gen)
 	c.stats.acHits.Add(1)
