@@ -1,0 +1,73 @@
+diff --git a/content/browser/web_contents/aura/gesture_nav_simple.cc b/content/browser/web_contents/aura/gesture_nav_simple.cc
+index c8aaf84..cf2cc3d 100644
+--- a/content/browser/web_contents/aura/gesture_nav_simple.cc
++++ b/content/browser/web_contents/aura/gesture_nav_simple.cc
+@@ -528,8 +528,15 @@ void GestureNavSimple::OnOverscrollModeChange(OverscrollMode old_mode,
+   CHECK_LE(0, max_delta_, base::NotFatalUntil::M158);
+ 
+   aura::Window* window = web_contents_->GetNativeView();
+-  affordance_ = std::make_unique<Affordance>(
+-      this, mode_, window->bounds(), max_delta_ / completion_threshold_);
++  // zelium: the affordance goes into the parent of the window's layer below,
++  // so it takes the layer's bounds. When the layer is not managed by the parent
++  // window, as under views::NativeViewHostAura on Linux and Windows, it sits at
++  // the origin of the host view's layer while bounds() stays relative to the
++  // widget, and the page's offset in the window was applied twice
++  // (docs/gesture-nav.md).
++  affordance_ =
++      std::make_unique<Affordance>(this, mode_, window->layer()->bounds(),
++                                   max_delta_ / completion_threshold_);
+ 
+   // Adding the affordance as a child of the content window is not sufficient,
+   // because it is possible for a new layer to be parented on top of the
+diff --git a/content/browser/web_contents/aura/gesture_nav_simple_unittest.cc b/content/browser/web_contents/aura/gesture_nav_simple_unittest.cc
+index 1a05690..f617c6e 100644
+--- a/content/browser/web_contents/aura/gesture_nav_simple_unittest.cc
++++ b/content/browser/web_contents/aura/gesture_nav_simple_unittest.cc
+@@ -11,6 +11,8 @@
+ #include "content/test/test_render_view_host.h"
+ #include "content/test/test_web_contents.h"
+ #include "ui/aura/window.h"
++#include "ui/compositor/layer_not_drawn.h"
++#include "ui/gfx/geometry/rect.h"
+ 
+ namespace content {
+ 
+@@ -240,4 +242,37 @@ TEST_F(GestureNavSimpleTest, CompletePreventedGestureNav) {
+   EXPECT_EQ(second(), contents()->GetLastCommittedURL());
+ }
+ 
++// zelium: tests that the affordance covers the web contents when the native
++// view's layer is not managed by its parent window. views::NativeViewHostAura
++// sets it up this way: the layer goes under the host view's layer, which sits
++// at the native view's origin, so the layer's own origin is (0, 0) while the
++// window's bounds stay relative to the widget.
++TEST_F(GestureNavSimpleTest, AffordanceBoundsWithLayerNotManagedByParent) {
++  aura::Window* native_view = contents()->GetNativeView();
++  const gfx::Rect bounds(284, 40, 400, 300);
++
++  ui::LayerNotDrawn host_layer;
++  host_layer.SetBounds(bounds);
++  root_window()->layer()->Add(&host_layer);
++  native_view->SetLayerManagedByParent(false);
++  host_layer.Add(native_view->layer());
++  native_view->SetBounds(bounds);
++  ASSERT_EQ(bounds, native_view->bounds());
++  ASSERT_EQ(gfx::Rect(bounds.size()), native_view->layer()->bounds());
++
++  cc::OverscrollBehavior behavior_x_auto;
++  behavior_x_auto.x = cc::OverscrollBehavior::Type::kAuto;
++
++  OnOverscrollModeChange(OverscrollMode::OVERSCROLL_NONE,
++                         OverscrollMode::OVERSCROLL_EAST,
++                         OverscrollSource::TOUCHSCREEN, behavior_x_auto);
++
++  ASSERT_EQ(OverscrollMode::OVERSCROLL_EAST, mode());
++  // The affordance is the native view layer's sibling, stacked above it.
++  ASSERT_EQ(2u, host_layer.children().size());
++  EXPECT_EQ(native_view->layer(), host_layer.children().front().get());
++  EXPECT_EQ(native_view->layer()->bounds(),
++            host_layer.children().back()->bounds());
++}
++
+ }  // namespace content
