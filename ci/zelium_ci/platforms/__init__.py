@@ -52,8 +52,12 @@ register(WINDOWS)
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
+    usage = f'usage: platform NAME  ({", ".join(names())})'
+    if argv in (['-h'], ['--help']):
+        print(f'{usage}\n\nThe adapter of a platform (or an alias of one), as JSON.')
+        return 0
     if len(argv) != 1 or argv[0].startswith('-'):
-        print(f'usage: platform NAME  ({", ".join(names())})', file=sys.stderr)
+        print(usage, file=sys.stderr)
         return 2
     try:
         adapter = get(argv[0])

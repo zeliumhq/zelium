@@ -1,8 +1,10 @@
+import importlib
 import subprocess
 import sys
 import unittest
 
 import support
+import zelium_ci
 from zelium_ci import cli
 
 
@@ -19,9 +21,28 @@ class DispatchTest(unittest.TestCase):
         self.assertIn("unknown command 'frobnicate'", err.getvalue())
 
     def test_every_command_has_a_main(self):
-        import importlib
         for command, (module, _) in cli.COMMANDS.items():
             self.assertTrue(callable(importlib.import_module(f'zelium_ci.{module}').main), command)
+
+    def test_every_command_describes_itself(self):
+        for command in cli.COMMANDS:
+            with self.subTest(command=command), support.captured() as (out, _):
+                try:
+                    status = cli.main([command, '--help'])
+                except SystemExit as done:  # argparse's --help
+                    status = done.code
+                self.assertEqual(status, 0)
+                self.assertIn('usage:', out.getvalue())
+
+    def test_package_names_every_module(self):
+        modules = {module for module, _ in cli.COMMANDS.values()} | {'gha'}
+        self.assertEqual(set(zelium_ci.__all__), modules)
+        for module in zelium_ci.__all__:
+            importlib.import_module(f'zelium_ci.{module}')
+            self.assertRegex(zelium_ci.__doc__, rf'\n    {module} ')
+
+    def test_usage_lines_fit(self):
+        self.assertTrue(all(len(line) <= 100 for line in cli.usage().splitlines()))
 
     def test_dispatch(self):
         with support.captured() as (out, _):

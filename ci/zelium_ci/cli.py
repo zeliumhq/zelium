@@ -7,18 +7,20 @@ import sys
 COMMANDS = {
     'retry': ('retry', 'run a command until it succeeds, with backoff'),
     'attest': ('attest', 'gh attestation verify: verified, rejected or unchecked'),
+    'artifact': ('artifact', "SHA-256 digests that bind artifacts from job to job; delete a "
+                             "run's artifacts"),
     'slot': ('slots', "build, take apart and check the remote cache's slot names"),
     'siso-flags': ('siso', "siso's flags for the remote cache"),
     'proxy': ('proxy', 'build reapi-trust-proxy in the job; scan its logs for SECURITY: lines'),
     'cache': ('cache', 'the remote cache around a build, and its publish jobs'),
-    'artifact': ('artifact', 'SHA-256 digests that bind artifacts from one job to the next'),
+    'thinlto': ('thinlto', "the linker's ThinLTO cache: pack, check, restore, compare, plan, "
+                           'gate'),
+    'warm': ('warm', "the remote cache's warm-up: apply zelium file by file, pick a shard"),
     'gn-args': ('gn_args', 'merge GN args files into one args.gn'),
     'smoke': ('smoke', 'the smoke test of a packaged browser'),
-    'platform': ('platforms', "a platform adapter's data, as JSON"),
-    'thinlto': ('thinlto', "the linker's ThinLTO cache: pack, restore, check, plan, gate"),
-    'warm': ('warm', "the remote cache's warm-up: apply zelium file by file, pick a shard"),
-    'release': ('release', 'release anchor and tag, package verification, publishing, notes'),
+    'release': ('release', 'release tag and anchor, package verification, publishing, notes'),
     'chain': ('chain', 'write the build-chain workflow of a platform, or check it'),
+    'platform': ('platforms', "a platform adapter's data, as JSON"),
 }
 
 

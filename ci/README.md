@@ -9,6 +9,7 @@ outside Python's standard library, and it behaves the same on Linux and Windows.
 ```sh
 python3 ci/zelium_ci COMMAND ...       # from a checkout of zelium
 python3 -m zelium_ci COMMAND ...       # with ci/ on PYTHONPATH
+python3 ci/zelium_ci COMMAND --help    # one command's subcommands and flags
 python3 ci/smoke.py ...                # the smoke test, with the flags it always had
 ```
 
@@ -16,17 +17,40 @@ python3 ci/smoke.py ...                # the smoke test, with the flags it alway
 |---|---|---|
 | `retry` | `retry.py` | Runs a command until it succeeds, with exponential (or linear) backoff. `call()` does the same for a Python function. |
 | `attest verify` | `attest.py` | `gh attestation verify` with a verdict: `verified`, `rejected` or `unchecked` (exit 0, 1, 2). |
+| `artifact` | `artifact.py` | SHA-256 digests of a file or a set of files (`hash`), and their checks (`verify`, `verify-set`). `delete` deletes a run's artifacts by name once nothing needs them; it warns, and never fails a job, when GitHub refuses. |
 | `slot` | `slots.py` | Builds, takes apart and checks the remote cache's slot names. |
 | `siso-flags` | `siso.py` | siso's flags for the remote cache: look up, never execute remotely. |
 | `proxy` | `proxy.py` | Builds reapi-trust-proxy from this checkout (`proxy build`), and finds `SECURITY:` lines in its logs (`proxy scan`). `ProxySession` runs it around a build. |
-| `cache` | `cache.py` | The remote cache around a build (`cache run -- COMMAND`): fetches, verifies and loads the manifests, runs the build against the proxy, and decides what may be published. `publish-manifest`, `publish-file` and `reset-file` are the publish jobs' side. |
-| `artifact` | `artifact.py` | SHA-256 digests of a file or a set of files (`hash`), and their checks (`verify`, `verify-set`). |
+| `cache` | `cache.py` | The remote cache around a build (`cache run -- COMMAND`): fetches, verifies and loads the manifests, runs the build against the proxy, and decides what may be published. `inspect-manifest`, `publish-manifest`, `publish-file` and `reset-file` are the publishing jobs' side; each requires `--mode write`. |
+| `thinlto` | `thinlto/` | The linker's ThinLTO cache from one build to the next: `salt`, `mark`, `note`, `pack` and `restore` in the build; `check` (format, slot, and that the archive is whole) and `verify` (its attestation); `aside`, `targets`, `put-back` and `verdict` to compare a link with one without the cache; `plan`, `stage-plan`, `publish-action` and `gate` decide when to check, what to publish and whether a release may ship the link. |
+| `warm` | `warm/` | The remote cache's warm-up for a new Helium: `apply` and `revert` zelium's patches file by file, `pick` one shard's share of the compiles, `shard` an output's shard. |
 | `gn-args` | `gn_args.py` | Merges GN args files; a later file's value wins. |
 | `smoke` | `smoke.py` | Starts a packaged browser headless and checks that it works. |
+| `release` | `release.py` | A release's `tag` and its `anchor` ref, `verify-packages` (the exact file set, signatures, checksums bound to the producing job, provenance attestations by the exact signer), `publish` with tag reuse and prefix-scoped pruning, `dev-assets` and `notes`. |
+| `chain` | `chain.py` | Writes the build-chain workflow of a platform (`--platform linux`: zelium-linux's `build-parts.yml`, `windows`: zelium-windows' `build-steps.yml`), with the action pins taken from the caller's own workflows (`--pins`); `--check` exits 1 with a diff when the file is not what it writes. |
 | `platform` | `platforms/` | A platform's data (slot prefix, siso instance, release targets) as JSON. |
 
 `gha.py` has no command: it writes step outputs, the step summary and masks for the others, and
 builds the environment of untrusted code.
+
+## The build chain
+
+A GitHub-hosted job ends after 6 hours, so each platform builds in a chain of jobs that hand the
+tree on; GitHub Actions has no loops, so `chain` writes that chain out. A platform repository
+keeps the generated file and checks it in CI:
+
+```sh
+python3 zelium/ci/zelium_ci chain --platform linux --output .github/workflows/build-parts.yml \
+    --pins '.github/workflows/*.yml' --pins '.github/actions/*/action.yml' --check
+```
+
+The jobs of the chain that run no build code call `thinlto plan`, `proxy build`, `cache
+inspect-manifest`, `cache publish-manifest`, `thinlto publish-action`, `artifact verify`, `thinlto
+check`, `cache publish-file`, `cache reset-file`, `thinlto gate` and `artifact delete`.
+`tests/test_chain.py` takes every one of these lines from both generated workflows, puts realistic
+values in place of the expressions and shell variables, and parses each with the command's own
+parser, so a renamed command or flag fails the tests, not a build. The steps' outputs that later
+steps read are checked against what the commands write, and actionlint checks both workflows.
 
 ## Rules the modules keep
 
@@ -48,6 +72,10 @@ builds the environment of untrusted code.
 - **An artifact is checked before it is used.** The job that makes a file reports its SHA-256 as
   a job output; the job that downloads it runs `artifact verify` (or `verify-set`, which also
   refuses missing and extra files, links and paths outside the directory) first.
+- **A ThinLTO archive is attested only when it is whole.** `thinlto check` reads all of it: the
+  metadata of the platform's format and the slot, only lld's cache entries, as many and as big
+  as the metadata says, tar's end with nothing but padding after it, and a zstd stream that
+  decompresses to its end with its checksums. A cut or extended archive is refused.
 - **Same bytes as before.** `gn-args --platform linux` and `--platform windows` write args.gn
   exactly as the platforms' own mergers did, so an unchanged build does not run `gn gen` again.
 
