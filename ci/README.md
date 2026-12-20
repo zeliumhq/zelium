@@ -18,6 +18,7 @@ python3 ci/smoke.py ...                # the smoke test, with the flags it alway
 | `attest verify` | `attest.py` | `gh attestation verify` with a verdict: `verified`, `rejected` or `unchecked` (exit 0, 1, 2). |
 | `slot` | `slots.py` | Builds, takes apart and checks the remote cache's slot names. |
 | `siso-flags` | `siso.py` | siso's flags for the remote cache: look up, never execute remotely. |
+| `artifact` | `artifact.py` | SHA-256 digests of a file or a set of files (`hash`), and their checks (`verify`, `verify-set`). |
 | `gn-args` | `gn_args.py` | Merges GN args files; a later file's value wins. |
 | `smoke` | `smoke.py` | Starts a packaged browser headless and checks that it works. |
 | `platform` | `platforms/` | A platform's data (slot prefix, siso instance, release targets) as JSON. |
@@ -38,6 +39,9 @@ builds the environment of untrusted code.
   `gha.stop_commands()` makes the runner ignore workflow commands that such a process prints.
 - **A value cannot forge an output.** `gha.set_output()` and `gha.set_env()` write a multi-line
   value between random delimiters, and refuse names that are not plain.
+- **An artifact is checked before it is used.** The job that makes a file reports its SHA-256 as
+  a job output; the job that downloads it runs `artifact verify` (or `verify-set`, which also
+  refuses missing and extra files, links and paths outside the directory) first.
 - **Same bytes as before.** `gn-args --platform linux` and `--platform windows` write args.gn
   exactly as the platforms' own mergers did, so an unchanged build does not run `gn gen` again.
 

@@ -9,6 +9,7 @@ COMMANDS = {
     'attest': ('attest', 'gh attestation verify: verified, rejected or unchecked'),
     'slot': ('slots', "build, take apart and check the remote cache's slot names"),
     'siso-flags': ('siso', "siso's flags for the remote cache"),
+    'artifact': ('artifact', 'SHA-256 digests that bind artifacts from one job to the next'),
     'gn-args': ('gn_args', 'merge GN args files into one args.gn'),
     'smoke': ('smoke', 'the smoke test of a packaged browser'),
     'platform': ('platforms', "a platform adapter's data, as JSON"),
