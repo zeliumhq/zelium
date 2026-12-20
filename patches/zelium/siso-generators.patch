@@ -10,6 +10,7 @@
 @@ -13,2 +13,3 @@
      remote_run = config.get(ctx, "googlechrome") or config.get(ctx, "remote-generators")
 +    remote_run = remote_run or config.get(ctx, "zelium-generators")
+ 
 @@ -33,7 +34,9 @@ def __step_config(ctx, step_config):
          {
              "name": "mojo/mojom_parser",
@@ -55,7 +56,6 @@
      if "args.gn" in ctx.metadata:
          gn_args = gn.args(ctx)
          if gn_args.get("target_cpu", "").strip('"') == "x86":
-
 --- a/build/config/siso/typescript_all.star
 +++ b/build/config/siso/typescript_all.star
 @@ -24,2 +24,3 @@
