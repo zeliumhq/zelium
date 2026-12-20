@@ -10,6 +10,51 @@
 @@ -13,2 +13,3 @@
      remote_run = config.get(ctx, "googlechrome") or config.get(ctx, "remote-generators")
 +    remote_run = remote_run or config.get(ctx, "zelium-generators")
+@@ -33,7 +34,9 @@ def __step_config(ctx, step_config):
+         {
+             "name": "mojo/mojom_parser",
+             "command_prefix": platform.python_bin + " ../../mojo/public/tools/mojom/mojom_parser.py",
+-            "remote": remote_run and runtime.os != "windows",
++            # Upstream keeps Windows parses off Linux workers; zelium-generators runs them
++            # locally and only caches the result, keyed on the same inputs.
++            "remote": remote_run and (runtime.os != "windows" or config.get(ctx, "zelium-generators")),
+             "timeout": "2m",
+             "output_local": True,
+             "platform_ref": platform_ref,
+--- a/build/config/siso/proto_linux.star
++++ b/build/config/siso/proto_linux.star
+@@ -13,6 +13,7 @@ def __filegroups(ctx):
+ 
+ def __step_config(ctx, step_config):
+     remote_run = config.get(ctx, "googlechrome")  # Turn this to False when you do file access trace.
++    remote_run = remote_run or config.get(ctx, "zelium-generators")
+     step_config["rules"].extend([
+         {
+             "name": "proto/protoc_wrapper",
+--- a/build/config/siso/rust.star
++++ b/build/config/siso/rust.star
+@@ -161,6 +161,10 @@ def __step_config(ctx, step_config):
+     remote = config.get(ctx, "googlechrome")
+ 
+     remote_link = remote
++
++    # zelium-generators caches Rust compiles (rlib, staticlib and their helper steps), never
++    # links: the link rules add sysroot and LLVM inputs that a zelium tree need not have.
++    remote = remote or config.get(ctx, "zelium-generators")
+     clang_inputs = [
+         "third_party/llvm-build/Release+Asserts:rustlink",
+     ]
+--- a/build/config/siso/v8.star
++++ b/build/config/siso/v8.star
+@@ -11,7 +11,7 @@ load("./config.star", "config")
+ 
+ def __step_config(ctx, step_config):
+     # Turn this to False when you do file access trace.
+-    remote_run = config.get(ctx, "googlechrome")
++    remote_run = config.get(ctx, "googlechrome") or config.get(ctx, "zelium-generators")
+     if "args.gn" in ctx.metadata:
+         gn_args = gn.args(ctx)
+         if gn_args.get("target_cpu", "").strip('"') == "x86":
 
 --- a/build/config/siso/typescript_all.star
 +++ b/build/config/siso/typescript_all.star

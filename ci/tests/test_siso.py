@@ -14,11 +14,13 @@ LOOPBACK = '127.0.0.1:9092'
 # What zelium-linux's scripts/shared.sh siso_cache_flags gave, in write mode.
 LINUX_WRITE = ['-project=', f'-reapi_address={BRIDGE}', '-reapi_instance=default_instance',
                '-reapi_insecure', '-re_exec_enable=false', '-output_local_strategy=full',
-               '-config=zelium-generators', '-re_cache_enable_write']
+               '-reapi_byte_stream_read_threshold=1', '-config=zelium-generators',
+               '-re_cache_enable_write']
 # What zelium-windows' remote_cache.siso_flags('read', jobs=8) gave.
 WINDOWS_READ = ['-project=', f'-reapi_address={LOOPBACK}', '-reapi_instance=main',
-                '-reapi_insecure', '-re_exec_enable=false', '-config=zelium-generators',
-                '-output_local_strategy=full', '-local_jobs=8']
+                '-reapi_insecure', '-re_exec_enable=false', '-output_local_strategy=full',
+                '-reapi_byte_stream_read_threshold=1', '-config=zelium-generators',
+                '-local_jobs=8']
 
 
 class FlagsTest(unittest.TestCase):

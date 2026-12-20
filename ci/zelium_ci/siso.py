@@ -98,6 +98,9 @@ def flags(mode, address=None, instance=None, *, address_kind='loopback', jobs=No
             '-reapi_insecure',
             '-re_exec_enable=false',
             '-output_local_strategy=full',
+            # Route every CAS read (including /showIncludes stdout on Windows) over ByteStream's
+            # separate connection pool so BatchReadBlobs never starves GetActionResult lookups.
+            '-reapi_byte_stream_read_threshold=1',
             f'-config={CONFIG}',
         ]
         if mode == 'write':
