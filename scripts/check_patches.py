@@ -10,6 +10,10 @@ listed in patches/helium-removals, line for line, so a new one, or one that is g
     check_patches.py           compare the series with the list, exit 1 on any difference
     check_patches.py --write   rewrite the list from the current series
 
+    --helium PATH              Helium's helium-chromium checkout (default:
+                               helium-linux/helium-chromium), e.g. helium-windows' copy of the
+                               same commit
+
 Lines without a letter or digit (braces, blank lines) are not compared. After --write, read the
 list's diff: every line it adds is a Helium line that a patch now removes.
 """
@@ -79,7 +83,7 @@ def normalize(text):
     return text if WORD.search(text) else None
 
 
-def helium_lines():
+def helium_lines(helium=HELIUM):
     """Returns {file: set of normalized lines} that Helium adds or brings
 
     Helium's series is read in order. A line that one of its patches shows as context or removes
@@ -89,8 +93,8 @@ def helium_lines():
     """
     lines = {}
     chromium = {}
-    for name in read_series(HELIUM / 'patches' / 'series'):
-        for path, body in hunks(HELIUM / 'patches' / name):
+    for name in read_series(helium / 'patches' / 'series'):
+        for path, body in hunks(helium / 'patches' / name):
             ours = lines.setdefault(path, set())
             theirs = chromium.setdefault(path, set())
             added = set()
@@ -106,7 +110,7 @@ def helium_lines():
             ours |= added
     for path, theirs in chromium.items():
         lines[path] -= theirs
-    own = HELIUM / 'chromium'
+    own = helium / 'chromium'
     for file in own.rglob('*'):
         if not file.is_file():
             continue
@@ -121,9 +125,9 @@ def helium_lines():
     return lines
 
 
-def removals():
+def removals(helium=HELIUM):
     """Returns a Counter of (patch, file, line) for each Helium line zelium's series removes"""
-    helium = helium_lines()
+    helium = helium_lines(helium)
     found = Counter()
     for name in read_series(PATCHES / 'series'):
         for path, body in hunks(PATCHES / name):
@@ -167,11 +171,28 @@ def format_list(entries):
     return out
 
 
-def main():
-    write = sys.argv[1:] == ['--write']
-    if sys.argv[1:] and not write:
-        sys.exit(__doc__)
-    found = removals()
+def parse_args(argv):
+    """(write, helium) from the command line; exits with the usage on anything else"""
+    write, helium = False, HELIUM
+    args = list(argv)
+    while args:
+        arg = args.pop(0)
+        if arg == '--write' and not write:
+            write = True
+        elif arg == '--helium' and args:
+            helium = Path(args.pop(0))
+        elif arg.startswith('--helium=') and len(arg) > len('--helium='):
+            helium = Path(arg[len('--helium='):])
+        else:
+            sys.exit(__doc__)
+    if not (helium / 'patches' / 'series').is_file():
+        sys.exit(f'{helium}: no Helium checkout (patches/series is missing)')
+    return write, helium
+
+
+def main(argv=None):
+    write, helium = parse_args(sys.argv[1:] if argv is None else argv)
+    found = removals(helium)
     if write:
         header = ['# Lines of Helium that zelium\'s patches remove, written by scripts/check_patches.py.',
                   '# A rebase that changes this list changes what zelium takes out of Helium.']
