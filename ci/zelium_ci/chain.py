@@ -877,13 +877,8 @@ jobs:
 WINDOWS_TRUSTED = '''\
       - uses: actions/checkout@PIN
         with:
-          repository: zeliumhq/zelium
-          ref: ${{ inputs.zelium-sha }}
-          path: zelium
           persist-credentials: false
-          sparse-checkout: |
-            ci
-            tools/reapi-trust-proxy
+          submodules: true
 '''
 
 WINDOWS_CHECKOUT = '''\

@@ -113,11 +113,11 @@ class LinuxApplyTest(unittest.TestCase):
     def test_all_or_nothing_per_file_and_revert_restores_helium(self):
         report = self.apply()
         tree = self.snapshot()
-        self.assertEqual(tree['a.cc'], b'a1\nA2\n')
+        self.assertEqual((self.tree / 'a.cc').read_text(), 'a1\nA2\n')
         self.assertEqual(tree['b.cc'], self.pristine['b.cc'])  # one of its sections failed
-        self.assertEqual(tree['c.cc'], b'C1\n')
-        self.assertEqual(tree['x/BUILD.gn'], b'G1\n')
-        self.assertEqual(tree['new/n.cc'], b'new\n')
+        self.assertEqual((self.tree / 'c.cc').read_text(), 'C1\n')
+        self.assertEqual((self.tree / 'x/BUILD.gn').read_text(), 'G1\n')
+        self.assertEqual((self.tree / 'new/n.cc').read_text(), 'new\n')
         self.assertEqual(report['files_applied'], 3)
         self.assertEqual(report['new_files'], 1)
         self.assertEqual(report['new_files_clashing'], ['c.cc'])
@@ -132,7 +132,7 @@ class LinuxApplyTest(unittest.TestCase):
         report = self.apply('--no-build-files')
         tree = self.snapshot()
         self.assertEqual(tree['x/BUILD.gn'], self.pristine['x/BUILD.gn'])
-        self.assertEqual(tree['a.cc'], b'a1\nA2\n')
+        self.assertEqual((self.tree / 'a.cc').read_text(), 'a1\nA2\n')
         self.assertIn({'series': 'zelium', 'file': 'x/BUILD.gn', 'patches': ['z/one.patch'],
                        'why': 'build file'}, report['skipped'])
         self.cli('revert', self.tree, self.state)

@@ -327,8 +327,7 @@ class ChainTest(unittest.TestCase):
                           stages, signs + ['thinlto'], 'ZELIUM_STAGE')
         jobs = workflow['jobs']
         trusted = jobs['setup']['steps'][0]
-        self.assertEqual(trusted['with']['repository'], 'zeliumhq/zelium')
-        self.assertEqual(trusted['with']['ref'], '${{ inputs.zelium-sha }}')
+        self.assertEqual(trusted['with'], {'persist-credentials': 'false', 'submodules': 'true'})
         self.assertIs(jobs['cache-7']['steps'], jobs['cache-1']['steps'])  # an alias
         self.assertEqual(jobs['incomplete']['needs'], 'stage-12')
         # Signing credentials only in the package job, and only for a release of main.
