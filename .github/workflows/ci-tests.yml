@@ -1,0 +1,106 @@
+name: CI tests
+
+# Tests of the code that zelium's builds run: the shared CI package in ci/ on Linux and Windows,
+# at the oldest Python it supports and the newest; reapi-trust-proxy with the race detector; and
+# every workflow here with actionlint. Every action is pinned to a commit (Dependabot moves the
+# pins, see .github/dependabot.yml).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ci/**
+      - scripts/check_patches.py
+      - flags.dev.gn
+      - tools/reapi-trust-proxy/**
+      - .github/**
+  pull_request:
+    paths:
+      - ci/**
+      - scripts/check_patches.py
+      - flags.dev.gn
+      - tools/reapi-trust-proxy/**
+      - .github/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  python:
+    name: Python ${{ matrix.python }}, ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ['3.10', '3.x']
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+
+      # `python`, not `python3`: setup-python's interpreter has only that name on Windows.
+      - name: Unit tests
+        run: python -m unittest discover -s ci/tests -v
+
+  go:
+    name: reapi-trust-proxy
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: tools/reapi-trust-proxy
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: tools/reapi-trust-proxy/go.mod
+          cache-dependency-path: tools/reapi-trust-proxy/go.sum
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: go test -race
+        run: go test -race ./...
+
+  actionlint:
+    name: actionlint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: tools/reapi-trust-proxy/go.mod
+          cache: false
+
+      # A release by its tag, which Go's checksum database fixes to one content. The runner
+      # image's shellcheck checks the run: scripts as well.
+      - name: actionlint
+        env:
+          ACTIONLINT_VERSION: v1.7.12
+        run: |
+          go install "github.com/rhysd/actionlint/cmd/actionlint@${ACTIONLINT_VERSION}"
+          "$(go env GOPATH)/bin/actionlint" -color

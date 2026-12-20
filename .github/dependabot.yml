@@ -1,0 +1,13 @@
+# The workflows pin every action to a commit; Dependabot proposes the new commit, with its
+# version in the comment, when an action has a new release.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
+    commit-message:
+      prefix: ci
