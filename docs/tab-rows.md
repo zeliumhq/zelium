@@ -56,6 +56,7 @@ Sizes in DIP. A screenshot pixel at a display scale of 1.25 is 0.8 DIP.
 | Favicon to title | 10 | 7 |
 | Title font | the system's family at 13 | Chromium's label font, 15 on the test screen |
 | Close button | under the pointer or the focus only | also on the active row |
+| Close button highlight | 26 × 26 | 20 × 20 |
 | "New Tab" row | the title's font, 8 from icon to text | Chromium's button font, 7 from icon to text |
 | Essentials tile | 46 tall, the sidebar's radius (11 without the sidebar surface) | 44 tall, the sidebar's radius (12 without it) |
 
@@ -273,12 +274,12 @@ Helium's default keeps the 200 it wrote.
   gap, font and colour, when it is made and when the style changes. Comfortable fades its text and
   icon layers to 60%.
 - The close button and a pinned tab's "−" share one plate under the pointer
-  (`zelium::PaintTabRowButtonPlate()` in `tabs/zelium/tab_row_buttons.cc`): the whole 26 DIP
-  button in the glyph's colour at 10%, 20% while pressed, with corners concentric with the row's
-  (`GetConcentricRadius()` for the button's distance from the fill's edges, 6.7 DIP in
-  Comfortable, 5 in Compact with Squircle). `zelium::StyleTabRowCloseButton()` turns off Chromium's ink drop,
-  a smaller round rect with 4 DIP corners, and drops the button's padding so all of the plate is
-  its target, as the "−"'s is. This is since 2026-12-19.
+  (`zelium::PaintTabRowButtonPlate()` in `tabs/zelium/tab_row_buttons.cc`). It uses the glyph's
+  colour at 10% on hover and 20% while pressed. The plate stays centred on the glyph and leaves
+  at least 5 DIP above and below it in the row view. In Compact this leaves 4 DIP to the bottom
+  of the fill, which ends a line early. `GetConcentricRadius()` uses the distance from the
+  plate to the fill's edges. `zelium::StyleTabRowCloseButton()` turns off Chromium's ink drop
+  and removes the padding so the full 26 DIP button stays clickable in both styles.
 
 ## Verified
 

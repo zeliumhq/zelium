@@ -15,8 +15,9 @@
 #include "chrome/browser/ui/views/frame/zelium/tab_rows.h"
 #include "chrome/browser/ui/views/tabs/tab/tab_close_button.h"
 #include "ui/gfx/canvas.h"
-#include "ui/gfx/text_constants.h"
 #include "ui/gfx/geometry/rect_f.h"
+#include "ui/gfx/geometry/size_f.h"
+#include "ui/gfx/text_constants.h"
 #include "ui/views/animation/ink_drop.h"
 #include "ui/views/animation/ink_drop_host.h"
 #include "ui/views/background.h"
@@ -33,10 +34,12 @@ namespace {
 constexpr float kHoverAlpha = 0.1f;
 constexpr float kPressedAlpha = 0.2f;
 
+// Keep the plate clear of the row's edges without shrinking the hit target.
+constexpr int kMinPlateMargin = 5;
+
 // The radius of the plate of `button`, concentric with the corner of its
 // row's fill it is nearest to.
-float GetPlateRadius(const views::Button& button) {
-  const gfx::RectF plate(button.GetLocalBounds());
+float GetPlateRadius(const views::Button& button, gfx::RectF plate) {
   const float largest = std::min(plate.width(), plate.height()) / 2;
   const views::View* const row = button.parent();
   if (!row) {
@@ -44,11 +47,11 @@ float GetPlateRadius(const views::Button& button) {
   }
   const gfx::RectF fill =
       GetTabRowFillBounds(gfx::RectF(row->GetLocalBounds()));
-  const gfx::RectF bounds(button.bounds());
+  plate.Offset(button.x(), button.y());
   const float dx =
-      std::min(bounds.x() - fill.x(), fill.right() - bounds.right());
+      std::min(plate.x() - fill.x(), fill.right() - plate.right());
   const float dy =
-      std::min(bounds.y() - fill.y(), fill.bottom() - bounds.bottom());
+      std::min(plate.y() - fill.y(), fill.bottom() - plate.bottom());
   const float gap = std::max({dx, dy, 0.0f});
   return std::min(GetConcentricRadius(GetVerticalTabRowCornerRadius(), gap),
                   largest);
@@ -98,8 +101,10 @@ void PaintTabRowButtonPlate(gfx::Canvas& canvas,
   flags.setColor(SkColorSetA(
       glyph_color, static_cast<U8CPU>(
                        std::lround(SkColorGetA(glyph_color) * alpha))));
-  views::DrawSquircleRect(canvas, gfx::RectF(button.GetLocalBounds()),
-                          GetPlateRadius(button), flags);
+  gfx::RectF plate(button.GetLocalBounds());
+  const int limit = GetTabRowViewHeight() - 2 * kMinPlateMargin;
+  plate.ClampToCenteredSize(gfx::SizeF(limit, limit));
+  views::DrawSquircleRect(canvas, plate, GetPlateRadius(button, plate), flags);
 }
 
 void StyleTabRowCloseButton(TabCloseButton& button) {
