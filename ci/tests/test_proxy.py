@@ -133,16 +133,18 @@ FAKE_PROXY = textwrap.dedent(r'''
         def finish(*_):
             save = one(values, 'save-ac')
             if save and not settings.get('no_save'):
-                open(save, 'wb').write(settings.get('manifest', 'saved manifest').encode())
+                with open(save, 'wb') as f:
+                    f.write(settings.get('manifest', 'saved manifest').encode())
             if one(values, 'summary-out'):
-                open(one(values, 'summary-out'), 'a').write(f'proxy summary of attempt {attempt}\n')
+                with open(one(values, 'summary-out'), 'a') as f:
+                    f.write(f'proxy summary of attempt {attempt}\n')
             if not settings.get('no_final_stats'):
                 log('final stats: ' + json.dumps(stats))
-            if settings.get('stop_no_reply'):
-                open(control + '.reply', 'w').write(json.dumps({'no_reply': True}))
-            else:
-                reply = {'ok': not settings.get('save_failed'), 'stats': stats}
-                open(control + '.reply', 'w').write(json.dumps(reply))
+            reply = ({'no_reply': True} if settings.get('stop_no_reply')
+                     else {'ok': not settings.get('save_failed'), 'stats': stats})
+            with open(control + '.reply.tmp', 'w') as f:
+                f.write(json.dumps(reply))
+            os.replace(control + '.reply.tmp', control + '.reply')
             os._exit(0)
 
         signal.signal(signal.SIGTERM, finish)

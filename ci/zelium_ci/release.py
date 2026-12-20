@@ -612,7 +612,7 @@ def main(argv=None, *, gh=None, verify=attest.verify):
             else:
                 sys.stdout.write(text)
     except (ReleaseError, OSError, ValueError, KeyError) as error:
-        gha.error(str(error), title='Release')
+        gha.error(str(error), title='Release', out=sys.stderr)
         return 1
     return 0
 
