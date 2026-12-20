@@ -10,6 +10,7 @@ COMMANDS = {
     'slot': ('slots', "build, take apart and check the remote cache's slot names"),
     'siso-flags': ('siso', "siso's flags for the remote cache"),
     'proxy': ('proxy', 'build reapi-trust-proxy in the job; scan its logs for SECURITY: lines'),
+    'cache': ('cache', 'the remote cache around a build, and its publish jobs'),
     'artifact': ('artifact', 'SHA-256 digests that bind artifacts from one job to the next'),
     'gn-args': ('gn_args', 'merge GN args files into one args.gn'),
     'smoke': ('smoke', 'the smoke test of a packaged browser'),

@@ -10,6 +10,7 @@ Windows alike (Python 3.10 or newer, no other packages):
     slots      the names of the remote cache's slots
     siso       siso's flags for the remote cache
     proxy      building and running reapi-trust-proxy, the remote cache's local proxy
+    cache      the remote cache around a build: what it loads, and what it may publish
     artifact   SHA-256 digests of files and sets of files that jobs hand each other
     gn_args    merging GN args files
     smoke      the smoke test of a packaged browser

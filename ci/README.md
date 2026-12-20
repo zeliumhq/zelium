@@ -19,6 +19,7 @@ python3 ci/smoke.py ...                # the smoke test, with the flags it alway
 | `slot` | `slots.py` | Builds, takes apart and checks the remote cache's slot names. |
 | `siso-flags` | `siso.py` | siso's flags for the remote cache: look up, never execute remotely. |
 | `proxy` | `proxy.py` | Builds reapi-trust-proxy from this checkout (`proxy build`), and finds `SECURITY:` lines in its logs (`proxy scan`). `ProxySession` runs it around a build. |
+| `cache` | `cache.py` | The remote cache around a build (`cache run -- COMMAND`): fetches, verifies and loads the manifests, runs the build against the proxy, and decides what may be published. `publish-manifest`, `publish-file` and `reset-file` are the publish jobs' side. |
 | `artifact` | `artifact.py` | SHA-256 digests of a file or a set of files (`hash`), and their checks (`verify`, `verify-set`). |
 | `gn-args` | `gn_args.py` | Merges GN args files; a later file's value wins. |
 | `smoke` | `smoke.py` | Starts a packaged browser headless and checks that it works. |
@@ -40,6 +41,10 @@ builds the environment of untrusted code.
   `gha.stop_commands()` makes the runner ignore workflow commands that such a process prints.
 - **A value cannot forge an output.** `gha.set_output()` and `gha.set_env()` write a multi-line
   value between random delimiters, and refuse names that are not plain.
+- **The cache publishes only what a clean build wrote.** `cache run` decides after the build
+  has exited, in the trusted parent: a `SECURITY:` line in any proxy or pull log, a CAS mismatch,
+  or a count it cannot read fails the job and publishes nothing. The truth table of
+  `cache.decide_publish()` is tested in full.
 - **An artifact is checked before it is used.** The job that makes a file reports its SHA-256 as
   a job output; the job that downloads it runs `artifact verify` (or `verify-set`, which also
   refuses missing and extra files, links and paths outside the directory) first.
