@@ -140,11 +140,16 @@ def _append(var, text, environ):
     return True
 
 
-def set_output(name, value, environ=None):
-    """Sets a step output; False when there is no GITHUB_OUTPUT (outside GitHub Actions)"""
+def output_name(name):
+    """name, when a step output may have it; ValueError otherwise (an argparse type)"""
     if not _OUTPUT_NAME.fullmatch(name):
         raise ValueError(f'invalid output name {name!r}')
-    return _append('GITHUB_OUTPUT', _assignment(name, value), environ)
+    return name
+
+
+def set_output(name, value, environ=None):
+    """Sets a step output; False when there is no GITHUB_OUTPUT (outside GitHub Actions)"""
+    return _append('GITHUB_OUTPUT', _assignment(output_name(name), value), environ)
 
 
 def set_env(name, value, environ=None):

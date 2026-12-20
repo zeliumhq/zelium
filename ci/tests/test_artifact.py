@@ -445,5 +445,94 @@ class CommandTest(Case):
         self.assertIn('artifact', cli.COMMANDS)
 
 
+class GhApi:
+    """gh api as a dict of the run's artifacts {id: name}; fail: how many calls fail first"""
+
+    def __init__(self, artifacts, fail=0, missing=()):
+        self.artifacts, self.fail, self.missing, self.calls = dict(artifacts), fail, missing, []
+
+    def __call__(self, command, **kwargs):
+        self.calls.append(command)
+        if self.fail:
+            self.fail -= 1
+            return support.Completed(1, '', 'HTTP 502: Bad Gateway')
+        if '-X' in command:
+            artifact_id = int(command[-1].rsplit('/', 1)[1])
+            if artifact_id in self.missing or artifact_id not in self.artifacts:
+                return support.Completed(1, '', 'gh: Not Found (HTTP 404)')
+            del self.artifacts[artifact_id]
+            return support.Completed(0)
+        # The API's name filter matches exactly; the list also has an odd line to skip.
+        return support.Completed(0, ''.join(f'{i} {n}\n' for i, n in self.artifacts.items())
+                                 + 'not-an-id x\n')
+
+
+class DeleteTest(unittest.TestCase):
+    REPO, RUN = 'zeliumhq/zelium-windows', 42
+
+    def delete(self, api, names, attempts=4):
+        warnings, sleeps, echoed = [], support.Sleeps(), []
+        backoff = artifact.retry.Backoff(attempts=attempts, delay=1)
+        failed = artifact.delete_artifacts(
+            self.REPO, self.RUN, names, runner=api, backoff=backoff, sleep=sleeps,
+            warn=lambda message, **kwargs: warnings.append(message), echo=echoed.append)
+        return failed, warnings, sleeps, echoed
+
+    def test_deletes_only_the_run_artifacts_of_those_names(self):
+        api = GhApi({1: 'zelium-tree-x64', 2: 'zelium-tree-x64', 3: 'zelium-tree-x64-old',
+                     4: 'docker-image-x64'})
+        failed, warnings, sleeps, echoed = self.delete(api, ['zelium-tree-x64'])
+        self.assertEqual((failed, warnings, sleeps), ([], [], []))
+        self.assertEqual(api.artifacts, {3: 'zelium-tree-x64-old', 4: 'docker-image-x64'})
+        self.assertIn('Deleted the artifact zelium-tree-x64 (2)', echoed)
+        listing = api.calls[0]
+        self.assertEqual(listing[:3], ['gh', 'api', '--paginate'])
+        self.assertEqual(listing[3], f'repos/{self.REPO}/actions/runs/{self.RUN}/artifacts'
+                                     '?name=zelium-tree-x64&per_page=100')
+        self.assertEqual(api.calls[1], ['gh', 'api', '-X', 'DELETE', '--silent',
+                                        f'repos/{self.REPO}/actions/artifacts/1'])
+
+    def test_none_of_that_name_and_one_gone_already(self):
+        api = GhApi({5: 'build-cache-arm64'}, missing=(5,))
+        failed, warnings, _, echoed = self.delete(api, ['build-cache-arm64', 'docker-image-x'])
+        self.assertEqual((failed, warnings), ([], []))
+        self.assertIn('No artifact docker-image-x in run 42', echoed)
+
+    def test_tries_again_and_never_fails_the_job(self):
+        api = GhApi({1: 'a'}, fail=2)
+        failed, warnings, sleeps, _ = self.delete(api, ['a'])
+        self.assertEqual((failed, api.artifacts, sleeps), ([], {}, [1, 2]))
+        self.assertEqual(len(warnings), 2)
+        api = GhApi({1: 'a', 2: 'b'}, fail=3)
+        failed, warnings, _, _ = self.delete(api, ['a', 'b'], attempts=3)
+        self.assertEqual((failed, api.artifacts), (['a'], {1: 'a'}))
+        self.assertIn('could not delete the artifact a', warnings[-1])
+
+    def test_command(self):
+        api = GhApi({7: 'zelium-tree-x64'})
+        with support.environment(GITHUB_REPOSITORY=self.REPO, GITHUB_RUN_ID=str(self.RUN)), \
+                support.captured() as (out, _):
+            self.assertEqual(artifact.main(['delete', 'zelium-tree-x64'], runner=api), 0)
+        self.assertEqual(api.artifacts, {})
+        self.assertIn('Deleted the artifact zelium-tree-x64 (7)', out.getvalue())
+        api = GhApi({1: 'a'}, fail=10)
+        with support.environment(GITHUB_ACTIONS='true'), support.captured() as (out, _):
+            self.assertEqual(artifact.main(['delete', 'a', '--repo', self.REPO, '--run-id', '1',
+                                            '--attempts', '2'], runner=api, sleep=lambda _: 0),
+                             0)
+        self.assertIn('::warning title=Artifacts::could not delete the artifact a', out.getvalue())
+        self.assertEqual(len(api.calls), 2)
+        for argv in (['delete'], ['delete', 'a/b'], ['delete', 'a', '--repo', 'nope'],
+                     ['delete', 'a', '--repo', self.REPO, '--run-id', 'x'],
+                     ['delete', 'a', '--repo', self.REPO, '--run-id', '1', '--attempts', '0']):
+            with self.subTest(argv=argv), support.captured(), \
+                    self.assertRaises(SystemExit) as raised:
+                artifact.main(argv, runner=api)
+            self.assertEqual(raised.exception.code, 2)
+        with support.environment(GITHUB_REPOSITORY=None, GITHUB_RUN_ID=None), \
+                support.captured(), self.assertRaises(SystemExit):
+            artifact.main(['delete', 'a'], runner=api)
+
+
 if __name__ == '__main__':
     unittest.main()

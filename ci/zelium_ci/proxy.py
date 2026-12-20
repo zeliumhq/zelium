@@ -681,8 +681,10 @@ def _parser():
     p.add_argument('--goarch')
     p.add_argument('--go', default='go', help='the go program')
     p.add_argument('--go-cache', help='a Go cache to use and keep (default: a fresh one)')
-    p.add_argument('--output', help="the step output to write the binary's SHA-256 to")
-    p.add_argument('--path-output', help="the step output to write the binary's path to")
+    p.add_argument('--output', type=gha.output_name,
+                   help="the step output to write the binary's SHA-256 to")
+    p.add_argument('--path-output', type=gha.output_name,
+                   help="the step output to write the binary's path to")
     p = commands.add_parser('scan', help="the SECURITY: lines of a state directory's logs")
     p.add_argument('dir')
     return parser

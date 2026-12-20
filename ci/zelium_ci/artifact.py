@@ -1,5 +1,5 @@
 """SHA-256 digests that bind a file, or a set of files, from the job that made it to the job that
-uses it.
+uses it; and deleting a run's artifacts once nothing needs them.
 
 Jobs hand files to each other as artifacts, and any job of the run can upload an artifact of the
 same name. A job output cannot be changed by another job, so the job that makes a file reports its
@@ -20,11 +20,18 @@ a special file or a path that climbs out of the directory fails it as surely as 
     python3 ci/zelium_ci artifact verify --expected-sha256 HEX FILE
     python3 ci/zelium_ci artifact verify-set --dir DIR
         (--expected-sha256 HEX [--manifest FILE] | --manifest FILE)
+    python3 ci/zelium_ci artifact delete NAME... [--repo OWNER/REPO] [--run-id ID] [--attempts N]
 
 `hash` of one regular file prints that file's digest; of a directory or of several paths, the
 set's (with --manifest-file, the manifest as well: JSON when its name ends in .json, else
 sha256sum's format). The digest is the last line on stdout, and --output writes it to that step
 output. `verify` and `verify-set` exit 0 when everything matches and 1 when anything does not.
+
+`delete` deletes the artifacts of those names that one workflow run uploaded (this run's:
+GITHUB_REPOSITORY and GITHUB_RUN_ID), through gh with GH_TOKEN, which needs actions: write. A
+build tree is tens of GB, and artifact storage is billed by the hour. Each name is listed and
+deleted again after a failure, --attempts times; what still fails is a warning and exit status 0:
+the artifacts expire by themselves, and a build that succeeded does not fail for its clean-up.
 """
 
 from __future__ import annotations
@@ -36,9 +43,12 @@ import json
 import os
 import re
 import stat
+import subprocess
 import sys
+import time
+import urllib.parse
 
-from . import gha
+from . import gha, retry
 
 DIGEST = re.compile(r'[0-9a-f]{64}')
 FORMAT = 'zelium-sha256-set-1'
@@ -50,6 +60,10 @@ _REPARSE_POINT = getattr(stat, 'FILE_ATTRIBUTE_REPARSE_POINT', 0x400)
 # Characters no path of a set may hold: control characters, and those Windows refuses or reads as
 # a drive or a stream (:) or a separator (\).
 _BAD_CHARS = re.compile(r'[\x00-\x1f\x7f\\:*?"<>|]')
+# An artifact's name, as upload-artifact accepts it: none of "<>|*?:\/ or a control character.
+ARTIFACT_NAME = re.compile(r'[^\x00-\x1f\x7f"<>|*?:\\/]{1,256}')
+REPO = re.compile(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+')
+DELETE_BACKOFF = retry.Backoff(attempts=4, delay=15, linear=True)
 
 
 class ArtifactError(Exception):
@@ -303,13 +317,91 @@ def verify_set(directory, expected=None, manifest=None):
     return actual
 
 
+# --- Deleting a run's artifacts. ---
+
+class GitHubError(ArtifactError):
+    """gh could not list or delete an artifact"""
+
+
+def _gh_api(gh, args, runner):
+    try:
+        done = runner([*gh, 'api', *args], capture_output=True, text=True, check=False,
+                      timeout=120)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise GitHubError(f'gh api {args[-1]}: {error}') from error
+    return done
+
+
+def run_artifacts(repo, run_id, name, *, gh=('gh',), runner=subprocess.run):
+    """The ids of the artifacts named name that the workflow run uploaded"""
+    path = (f'repos/{repo}/actions/runs/{run_id}/artifacts'
+            f'?name={urllib.parse.quote(name, safe="")}&per_page=100')
+    done = _gh_api(gh, ['--paginate', path, '--jq', r'.artifacts[] | "\(.id) \(.name)"'],
+                   runner)
+    if done.returncode != 0:
+        raise GitHubError(f'gh api {path}: {(done.stderr or "").strip()[-300:]}')
+    ids = []
+    for line in (done.stdout or '').splitlines():
+        artifact_id, _, found = line.strip().partition(' ')
+        # The API matches the name; only the exact one is deleted all the same.
+        if found == name and artifact_id.isdigit():
+            ids.append(int(artifact_id))
+    return ids
+
+
+def delete_artifact(repo, artifact_id, *, gh=('gh',), runner=subprocess.run):
+    """Deletes one artifact; one that is gone already counts as deleted"""
+    path = f'repos/{repo}/actions/artifacts/{artifact_id}'
+    done = _gh_api(gh, ['-X', 'DELETE', '--silent', path], runner)
+    if done.returncode != 0 and 'HTTP 404' not in (done.stderr or ''):
+        raise GitHubError(f'gh api -X DELETE {path}: {(done.stderr or "").strip()[-300:]}')
+
+
+def delete_artifacts(repo, run_id, names, *, gh=('gh',), runner=subprocess.run,
+                     backoff=DELETE_BACKOFF, sleep=time.sleep, warn=gha.warning, echo=print):
+    """Deletes the run's artifacts of each name; returns the names it could not delete"""
+    failed = []
+    for name in names:
+        def attempt(name=name):
+            ids = run_artifacts(repo, run_id, name, gh=gh, runner=runner)
+            for artifact_id in ids:
+                delete_artifact(repo, artifact_id, gh=gh, runner=runner)
+                echo(f'Deleted the artifact {name} ({artifact_id})')
+            return ids
+
+        try:
+            ids = retry.call(attempt, f'deleting the artifact {name}', backoff=backoff,
+                             errors=(GitHubError,), transient=None, sleep=sleep, warn=warn)
+        except GitHubError as error:
+            warn(f'could not delete the artifact {name}: {error}; it expires by itself',
+                 title='Artifacts')
+            failed.append(name)
+            continue
+        if not ids:
+            echo(f'No artifact {name} in run {run_id}')
+    return failed
+
+
+def _artifact_name(text):
+    if not ARTIFACT_NAME.fullmatch(text) or text != text.strip():
+        raise ValueError(text)
+    return text
+
+
+def _repo(text):
+    if not REPO.fullmatch(text or ''):
+        raise ValueError(text)
+    return text
+
+
 def _parser():
     parser = argparse.ArgumentParser(prog='artifact', description=__doc__.split('\n\n', 1)[0])
     commands = parser.add_subparsers(dest='command', required=True)
     p = commands.add_parser('hash', help="a file's digest, or a set's")
     p.add_argument('paths', nargs='+', metavar='PATH')
     p.add_argument('--base', help="name a set's files by their paths under this directory")
-    p.add_argument('--output', help='the step output to write the digest to')
+    p.add_argument('--output', type=gha.output_name,
+                   help='the step output to write the digest to')
     p.add_argument('--manifest-file', help="write the set's manifest here (.json: as JSON)")
     p.add_argument('--set', action='store_true', help='a set even of one file')
     p = commands.add_parser('verify', help='check a file against its digest')
@@ -319,14 +411,30 @@ def _parser():
     p.add_argument('--dir', required=True)
     p.add_argument('--expected-sha256', help="the set's digest")
     p.add_argument('--manifest', help="the set's manifest")
+    p = commands.add_parser('delete', help="delete a workflow run's artifacts of these names")
+    p.add_argument('names', nargs='+', metavar='NAME', type=_artifact_name)
+    p.add_argument('--repo', type=_repo, default=os.environ.get('GITHUB_REPOSITORY'),
+                   help='OWNER/REPO (default: GITHUB_REPOSITORY)')
+    p.add_argument('--run-id', type=int, default=os.environ.get('GITHUB_RUN_ID'),
+                   help='the workflow run (default: GITHUB_RUN_ID)')
+    p.add_argument('--attempts', type=int, default=DELETE_BACKOFF.attempts,
+                   help=f'tries per name (default: {DELETE_BACKOFF.attempts})')
+    p.add_argument('--gh', default='gh', help='the gh program')
     return parser
 
 
-def main(argv=None):
+def main(argv=None, *, runner=subprocess.run, sleep=time.sleep):
     parser = _parser()
     args = parser.parse_args(argv)
-    if getattr(args, 'output', None) and not gha._OUTPUT_NAME.fullmatch(args.output):
-        parser.error(f'not a step output name: {args.output!r}')
+    if args.command == 'delete':
+        if not args.repo or not args.run_id:
+            parser.error('delete: no --repo or --run-id (GITHUB_REPOSITORY, GITHUB_RUN_ID)')
+        if args.attempts < 1:
+            parser.error('delete: --attempts must be at least 1')
+        backoff = dataclasses.replace(DELETE_BACKOFF, attempts=args.attempts)
+        delete_artifacts(args.repo, args.run_id, args.names, gh=(args.gh,), runner=runner,
+                         backoff=backoff, sleep=sleep)
+        return 0
     try:
         if args.command == 'hash':
             single = (len(args.paths) == 1 and not args.set and not args.base
