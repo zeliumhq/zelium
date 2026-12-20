@@ -14,6 +14,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -145,7 +146,12 @@ func runServe(ctx context.Context, cfg serveConfig) error {
 	}
 	defer up.close()
 	blobs := newBlobStore(up, st, cfg.memMiB<<20, cfg.spoolDir)
-	ac.rememberOutputs = blobs.rememberOutputs
+	// Windows Siso mixes BatchReadBlobs and ByteStream for related outputs.
+	// Prefetching the whole group on a stream can download an object again
+	// even when the client has already requested it in a batch.
+	if !strings.HasPrefix(cfg.expectedSlot, "win-") {
+		ac.rememberOutputs = blobs.rememberOutputs
+	}
 	if cfg.verifyCASOnHit {
 		ac.presentUpstream = func(ctx context.Context, instance string, ds []*rpb.Digest) bool {
 			missing, err := blobs.findMissing(ctx, instance, ds)

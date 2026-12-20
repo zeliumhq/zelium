@@ -93,6 +93,9 @@ siso ninja -C out/Default -project= \
   missing fails a later step instead.
 - `serve -verify-cas-on-hit` adds one `FindMissingBlobs` per hit and turns hits
   with evicted outputs into misses up front.
+- Windows slots (`win-*`) fetch only the requested outputs. Windows siso
+  uses both batch reads and streams, so prefetching related outputs on a
+  stream can fetch a blob that the client already read in a batch.
 - Only steps that siso's config marks `remote` consult the cache, so Chromium
   needs its remote-exec siso config enabled.
 

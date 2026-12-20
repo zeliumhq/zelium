@@ -71,3 +71,36 @@ func TestPrefetchLimits(t *testing.T) {
 		t.Fatal("memory budget exceeded")
 	}
 }
+
+func TestWindowsMixedReads(t *testing.T) {
+	forEachUpstream(t, func(t *testing.T, f *fakeUpstream, p *testPKI) {
+		r := startProxy(t, serveConfig{upstream: upstreamFor(f, p), expectedSlot: "win-x64-official", allowWrite: true})
+		ctx := context.Background()
+		object, deps := f.put([]byte("object")), f.put([]byte("deps"))
+		action := digestOf([]byte("compile"))
+		ar := okResult(object)
+		ar.OutputFiles = append(ar.OutputFiles, &rpb.OutputFile{Path: "obj/a.d", Digest: deps})
+		if _, err := r.ac().UpdateActionResult(ctx, &rpb.UpdateActionResultRequest{ActionDigest: action, ActionResult: ar}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.ac().GetActionResult(ctx, &rpb.GetActionResultRequest{ActionDigest: action}); err != nil {
+			t.Fatal(err)
+		}
+		// A batch and a stream for the two outputs must not transfer the object twice.
+		got, err := r.cas().BatchReadBlobs(ctx, &rpb.BatchReadBlobsRequest{Digests: []*rpb.Digest{object}})
+		if err != nil || len(got.Responses) != 1 || string(got.Responses[0].Data) != "object" {
+			t.Fatalf("batch: %v, %v", got, err)
+		}
+		req := &bpb.ReadRequest{ResourceName: readResource("", deps, rpb.Compressor_IDENTITY)}
+		if data, err := readAll(ctx, r.bs(), req); err != nil || string(data) != "deps" {
+			t.Fatalf("stream: %q, %v", data, err)
+		}
+		if n := r.stats(t)["cas_verified_bytes"]; n != object.SizeBytes+deps.SizeBytes {
+			t.Fatalf("verified %d bytes for %d requested", n, object.SizeBytes+deps.SizeBytes)
+		}
+		f.setTamper(flipFirstByte)
+		if data, err := readAll(ctx, r.bs(), req); len(data) != 0 || status.Code(err) != codes.DataLoss {
+			t.Fatalf("corrupt read: %q, %v", data, err)
+		}
+	})
+}
