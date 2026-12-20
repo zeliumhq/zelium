@@ -24,15 +24,15 @@ namespace zelium {
 // under the pointer, as Zen's do. See docs/tab-rows.md.
 
 // Paints the plate of `button`, a child of a row, while the pointer is on it
-// or presses it: all of the button in `glyph_color` at 10%, or 20% pressed,
-// its corners concentric with the row's. Paints nothing in other states.
+// or presses it. The plate is centred on the glyph, with corners concentric
+// with the row's, in `glyph_color` at 10% on hover and 20% while pressed.
 void PaintTabRowButtonPlate(gfx::Canvas& canvas,
                             const views::Button& button,
                             SkColor glyph_color);
 
 // Gives `button`, the close button of a row of the vertical strip, that plate
-// in place of Chromium's ink drop, and makes all of it the target the plate
-// shows. Called from TabView's constructor.
+// in place of Chromium's ink drop and keeps the entire button clickable.
+// Called from TabView's constructor.
 void StyleTabRowCloseButton(TabCloseButton& button);
 
 }  // namespace zelium
