@@ -18,6 +18,7 @@ python3 ci/smoke.py ...                # the smoke test, with the flags it alway
 | `attest verify` | `attest.py` | `gh attestation verify` with a verdict: `verified`, `rejected` or `unchecked` (exit 0, 1, 2). |
 | `slot` | `slots.py` | Builds, takes apart and checks the remote cache's slot names. |
 | `siso-flags` | `siso.py` | siso's flags for the remote cache: look up, never execute remotely. |
+| `proxy` | `proxy.py` | Builds reapi-trust-proxy from this checkout (`proxy build`), and finds `SECURITY:` lines in its logs (`proxy scan`). `ProxySession` runs it around a build. |
 | `artifact` | `artifact.py` | SHA-256 digests of a file or a set of files (`hash`), and their checks (`verify`, `verify-set`). |
 | `gn-args` | `gn_args.py` | Merges GN args files; a later file's value wins. |
 | `smoke` | `smoke.py` | Starts a packaged browser headless and checks that it works. |
