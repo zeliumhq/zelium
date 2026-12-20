@@ -3,11 +3,15 @@
     zelium-thinlto.json   {"format", "slot", "salt", "entries", "bytes"}, sorted keys
     llvmcache-<KEY>       one regular file per entry, mode 0644, owner 0, time 0
 
-read() streams an archive and checks it on the way: the metadata first, of the expected format
-and slot; then only regular files named as lld names its entries (no directory, link, device or
-path: the name pattern has no separator), each once, as many and as big as the metadata says. An
-entry is handed on as a stream; extract() writes each to a new file (O_EXCL, O_NOFOLLOW) in a
-fresh directory, so nothing in an archive can write outside it or over anything.
+read() streams an archive and checks it on the way: a regular file of at most MAX_ARCHIVE bytes;
+the metadata first, of the expected format and slot; then only regular files named as lld names
+its entries (no directory, link, device or path: the name pattern has no separator), each once, as
+many and as big as the metadata says; then tar's end-of-archive blocks and nothing after them but
+NUL padding; and zstd must decompress the whole file without an error, its checksums included. So
+an archive that was cut short, has bytes appended or holds a second frame is refused, not taken
+for the part of it that reads well. An entry is handed on as a stream; extract() writes each to a
+new file (O_EXCL, O_NOFOLLOW) in a fresh directory, so nothing in an archive can write outside it
+or over anything.
 
 Both platforms write this layout; only the format name differs (zelium-thinlto-1 on Linux,
 zelium-thinlto-win-1 on Windows), and each reads its own.
@@ -19,6 +23,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import tarfile
 from pathlib import Path
@@ -34,6 +39,10 @@ MAX_ARCHIVE = 8 << 30
 MAX_ENTRY = 4 << 30
 MAX_TOTAL = 64 << 30
 MAX_ENTRIES = 400000
+# What may follow the last entry: tar's two end-of-archive blocks and the padding of its last
+# record (tarfile.RECORDSIZE), all NUL.
+END_BLOCKS = 2 * tarfile.BLOCKSIZE
+MAX_TAIL = 1 << 20
 # What a slot holds after a check found that its cache changed a build's output: builds take it
 # for "no cache".
 RESET_MARKER = b'zelium-thinlto-reset-1'
@@ -47,6 +56,29 @@ def tarinfo(name, size):
     info.uid = info.gid = 0
     info.uname = info.gname = ''
     return info
+
+
+class _Tracked:
+    """A stream that counts what was read from it, and where its last byte other than NUL was"""
+
+    def __init__(self, stream):
+        self.stream, self.size, self.data_end = stream, 0, 0
+
+    def read(self, size=-1):
+        chunk = self.stream.read(size)
+        if chunk:
+            data = len(chunk.rstrip(b'\0'))
+            if data:
+                self.data_end = self.size + data
+            self.size += len(chunk)
+        return chunk
+
+    def drain(self, limit):
+        """Reads to the end; False when there is more than limit bytes in all"""
+        while self.read(1 << 16):
+            if self.size > limit:
+                return False
+        return True
 
 
 class _Bytes:
@@ -114,16 +146,30 @@ def _check_meta(meta, format_name, slot):
         raise Refused('the archive is too big')
 
 
+def _check_file(archive):
+    try:
+        info = os.lstat(archive)
+    except OSError as error:
+        raise Refused(f'{archive}: {error.strerror or error}') from error
+    if not stat.S_ISREG(info.st_mode):
+        raise Refused(f'{archive} is not a regular file')
+    if info.st_size > MAX_ARCHIVE:
+        raise Refused(f'{archive} is {info.st_size} bytes, over {MAX_ARCHIVE}')
+
+
 def read(archive, format_name, slot, on_meta=None, on_entry=None, zstd=('zstd',)):
     """Streams an archive and checks it on the way; returns its metadata
 
     on_meta(meta) may return False to stop after the metadata; on_entry(name, stream, size) gets
-    each entry.
+    each entry. Read to the end, the archive must end as tar does, with nothing but NUL padding
+    after it, and zstd must have decompressed all of it without an error.
     """
+    _check_file(archive)
     reader = subprocess.Popen([*zstd, '-q', '-d', '-c', '--', str(archive)],
-                              stdout=subprocess.PIPE)
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    stream = _Tracked(reader.stdout)
     try:
-        with tarfile.open(fileobj=reader.stdout, mode='r|') as tar:
+        with tarfile.open(fileobj=stream, mode='r|') as tar:
             meta = None
             seen = set()
             total = 0
@@ -153,13 +199,39 @@ def read(archive, format_name, slot, on_meta=None, on_entry=None, zstd=('zstd',)
                 raise Refused('the archive is empty')
             if len(seen) != meta['entries'] or total != meta['bytes']:
                 raise Refused('the archive holds less than its metadata says')
-            return meta
-    except (tarfile.TarError, ValueError, UnicodeDecodeError) as error:
-        raise Refused(f'not a readable archive: {error}') from error
-    finally:
-        reader.stdout.close()
-        reader.kill()
+            # Where the block that ended the members starts: tarfile stops at an invalid header
+            # or at the end of the data as well as at an end-of-archive block.
+            end = tar.offset
+        if not stream.drain(end + MAX_TAIL):
+            raise Refused('the archive goes on after its end')
         reader.wait()
+        failed = _zstd_failed(reader)
+        if failed:
+            raise Refused(f'zstd could not decompress all of the archive: {failed}')
+        if stream.size < end + END_BLOCKS:
+            raise Refused('the archive is cut short: it does not end as tar does')
+        if stream.data_end > end:
+            raise Refused('the archive holds data after its end')
+        return meta
+    except (tarfile.TarError, ValueError, UnicodeDecodeError) as error:
+        # zstd's own message says more when it stopped first: a bad checksum, a cut frame.
+        raise Refused(f'not a readable archive: {_zstd_failed(reader) or error}') from error
+    finally:
+        if reader.poll() is None:
+            reader.kill()
+        reader.wait()
+        reader.stdout.close()
+        reader.stderr.close()
+
+
+def _zstd_failed(reader):
+    """zstd's error when it exited by itself with one (before this process stopped reading),
+    else ''"""
+    status = reader.poll()
+    if not status:
+        return ''
+    message = reader.stderr.read(4096).decode('utf-8', 'replace').strip().splitlines()
+    return f'{message[-1] if message else "no message"} (exit {status})'
 
 
 def extract(archive, format_name, slot, directory, accept_meta=None, zstd=('zstd',)):

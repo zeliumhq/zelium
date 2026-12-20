@@ -12,7 +12,9 @@ unpacked into a fresh directory with O_EXCL and O_NOFOLLOW (archive.py).
     mark OUT_DIR                     before a job builds: sets the entries' times back
     note OUT_DIR                     after a job that did not finish: records what it used
     pack OUT_DIR ARCHIVE SLOT        after the job that finished: archives what the build used
-    check ARCHIVE SLOT               checks an archive's format and slot (the publishing job)
+    check ARCHIVE SLOT               checks an archive's format and slot, and that it is whole:
+                                     zstd's checksums, tar's end, nothing after it (the
+                                     publishing job, before it attests the archive)
     verify ARCHIVE SLOT              gh attestation verify of a fetched archive, with the slot's
                                      epoch, --min-epoch and --revoked-digest (attest.Policy)
     restore ARCHIVE SLOT OUT_DIR     unpacks a verified archive whose salt is the tree's

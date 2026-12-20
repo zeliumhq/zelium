@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import tarfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 import support
@@ -306,6 +307,58 @@ class ArchiveTest(unittest.TestCase):
         path.write_bytes(b'not zstd')
         with self.assertRaises(Refused):
             archive.read(path, LINUX, SLOT)
+
+    def test_refuses_archives_cut_short_or_with_more_after_them(self):
+        """What reads well up to the last entry is not enough: the whole file must be one
+        archive, as zstd and tar end it"""
+        path = self.dir / 'a.tar.zst'
+        archive.write(path, LINUX, SLOT, 'b' * 64, self.cache, self.names)
+        packed = path.read_bytes()
+        plain = subprocess.run(['zstd', '-q', '-d', '-c', str(path)], capture_output=True,
+                               check=True).stdout
+        members = -(-len(plain.rstrip(b'\0')) // 512) * 512  # up to the end-of-archive blocks
+
+        def compressed(data):
+            return subprocess.run(['zstd', '-q', '-c'], input=data, capture_output=True,
+                                  check=True).stdout
+
+        cases = {
+            'bytes appended': packed + b'more',
+            'a frame appended': packed + compressed(b'x' * 4096),
+            'cut short': packed[:-4],
+            'no end-of-archive blocks': compressed(plain[:members]),
+            'a block after the members': compressed(plain[:members] + b'x' * 512 + b'\0' * 1024),
+            'too much padding': compressed(plain + b'\0' * (archive.MAX_TAIL + 1)),
+        }
+        for case, data in cases.items():
+            with self.subTest(case):
+                bad = self.dir / 'bad.tar.zst'
+                bad.write_bytes(data)
+                with support.captured(), self.assertRaises(Refused):
+                    archive.read(bad, LINUX, SLOT)
+        # NUL padding after the end, as tar writers pad records, is still the same archive.
+        path.write_bytes(compressed(plain + b'\0' * 4096))
+        self.assertEqual(archive.read(path, LINUX, SLOT)['entries'], 3)
+
+    def test_refuses_what_is_not_a_regular_file_of_its_size(self):
+        path = self.dir / 'a.tar.zst'
+        archive.write(path, LINUX, SLOT, 'b' * 64, self.cache, self.names)
+        with self.assertRaisesRegex(Refused, 'not a regular file'):
+            archive.read(self.dir, LINUX, SLOT)
+        with self.assertRaises(Refused):
+            archive.read(self.dir / 'missing.tar.zst', LINUX, SLOT)
+        if hasattr(os, 'symlink'):
+            link = self.dir / 'link.tar.zst'
+            try:
+                os.symlink(path, link)
+            except OSError:  # Windows without the privilege
+                pass
+            else:
+                with self.assertRaisesRegex(Refused, 'not a regular file'):
+                    archive.read(link, LINUX, SLOT)
+        with unittest.mock.patch.object(archive, 'MAX_ARCHIVE', 10):
+            with self.assertRaisesRegex(Refused, 'over 10'):
+                archive.read(path, LINUX, SLOT)
 
     def test_reset_marker(self):
         path = self.dir / 'reset'
@@ -691,6 +744,28 @@ class CliTest(unittest.TestCase):
         with support.temporary_dir() as d:
             code, _, _ = self.run_cli('reset-marker', Path(d) / 'm')
             self.assertTrue(archive.is_reset_marker(Path(d) / 'm'))
+
+    @unittest.skipUnless(HAS_ZSTD, 'no zstd')
+    def test_check(self):
+        with support.temporary_dir() as d:
+            cache_dir = d / 'cache'
+            cache_dir.mkdir()
+            (cache_dir / entry(0)).write_bytes(b'object')
+            path = d / 'a.tar.zst'
+            archive.write(path, LINUX, SLOT, 'b' * 64, cache_dir, [entry(0)])
+            code, found, _ = self.run_cli('check', '--platform', 'linux', path, SLOT)
+            self.assertEqual((code, found['entries'], found['bytes']), (0, '1', '6'))
+            code, _, text = self.run_cli('check', '--platform', 'windows', path,
+                                         'win-x64-official.thinlto')
+            self.assertEqual(code, 1)
+            self.assertIn('not zelium-thinlto-win-1', text)
+            path.write_bytes(path.read_bytes() + b'more')
+            code, _, text = self.run_cli('check', '--platform', 'linux', path, SLOT)
+            self.assertEqual(code, 1)
+            self.assertIn('zstd could not decompress all of the archive', text)
+            # The reset marker is no archive.
+            path.write_bytes(archive.RESET_MARKER)
+            self.assertEqual(self.run_cli('check', '--platform', 'linux', path, SLOT)[0], 1)
 
     def test_usage_errors(self):
         with support.captured(), self.assertRaises(SystemExit):
