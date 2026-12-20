@@ -46,8 +46,14 @@ Where to look in the code:
 ```sh
 # 1. Fetch the slot's manifest from the cache server (untrusted transport).
 reapi-trust-proxy pull-manifest -slot win-x64-official -out ac.zst -allow-missing $UPSTREAM
-# 2. Verify origin. Skip -load-ac if the file is missing or this fails.
-gh attestation verify ac.zst --repo zeliumhq/zelium --signer-workflow <workflow>
+# 2. Verify origin: signed by the CI repository's workflow on main (zelium-windows'
+#    build-steps.yml for this slot; zelium-linux's build-parts.yml for linux-* slots).
+#    Skip -load-ac if the file is missing or this fails. zelium's
+#    `python3 ci/zelium_ci attest verify ac.zst --repo zeliumhq/zelium-windows --workflow build-steps.yml`
+#    runs the same check with retries and prints verified, rejected or unchecked.
+gh attestation verify ac.zst --repo zeliumhq/zelium-windows \
+  --cert-identity https://github.com/zeliumhq/zelium-windows/.github/workflows/build-steps.yml@refs/heads/main \
+  --source-ref refs/heads/main --deny-self-hosted-runners
 # 3. Serve. The control file means it is ready.
 reapi-trust-proxy serve -expected-slot win-x64-official -load-ac ac.zst \
   -allow-write -save-ac ac.new.zst -summary-out "$GITHUB_STEP_SUMMARY" \
