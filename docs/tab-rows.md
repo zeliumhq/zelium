@@ -277,8 +277,9 @@ Helium's default keeps the 200 it wrote.
   (`zelium::PaintTabRowButtonPlate()` in `tabs/zelium/tab_row_buttons.cc`). It uses the glyph's
   colour at 10% on hover and 20% while pressed. The plate stays centred on the glyph and leaves
   at least 5 DIP above and below it in the row view. In Compact this leaves 4 DIP to the bottom
-  of the fill, which ends a line early. `GetConcentricRadius()` uses the distance from the
-  plate to the fill's edges. `zelium::StyleTabRowCloseButton()` turns off Chromium's ink drop
+  of the fill, which ends a line early. The corners follow the row's curvature down to a
+  minimum radius of 5 DIP so the Compact plate keeps rounded corners.
+  `zelium::StyleTabRowCloseButton()` turns off Chromium's ink drop
   and removes the padding so the full 26 DIP button stays clickable in both styles.
 
 ## Verified
