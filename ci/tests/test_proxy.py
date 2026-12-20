@@ -484,7 +484,9 @@ class RunUntrustedTest(unittest.TestCase):
     def test_environment_and_workflow_commands(self):
         script = ('import os, sys; print(sorted(k for k in os.environ if k.startswith(("GITHUB_",'
                   ' "GH_", "ZELIUM_", "ACTIONS_")))); sys.exit(3)')
-        environ = {**os.environ, 'GITHUB_OUTPUT': '/o', 'GITHUB_ENV': '/e', 'GH_TOKEN': 't',
+        base_env = {k: v for k, v in os.environ.items()
+                    if not k.startswith(('GITHUB_', 'GH_', 'ZELIUM_', 'ACTIONS_'))}
+        environ = {**base_env, 'GITHUB_OUTPUT': '/o', 'GITHUB_ENV': '/e', 'GH_TOKEN': 't',
                    'ACTIONS_RUNTIME_TOKEN': 'r', 'ZELIUM_CACHE_ENDPOINT': 'grpcs://h:1',
                    'GITHUB_SHA': 'abc'}
         done = subprocess.run(

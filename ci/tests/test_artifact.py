@@ -349,6 +349,7 @@ class CommandTest(Case):
     def run_main(self, *argv, **environ):
         output = self.dir / 'output'
         environ.setdefault('GITHUB_OUTPUT', str(output))
+        environ.setdefault('GITHUB_ACTIONS', None)
         with support.environment(**environ), support.captured() as (out, err):
             status = artifact.main([str(arg) for arg in argv])
         outputs = parse_file_command(output.read_text()) if output.exists() else {}
