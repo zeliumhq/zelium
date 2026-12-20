@@ -7,7 +7,7 @@ development build is something else, see [development.md](../development.md).
 
 | Repository | What it holds |
 |---|---|
-| [zelium](https://github.com/zeliumhq/zelium) (this one) | the browser: patches on top of Helium, new source files, docs; the cache proxy (`tools/reapi-trust-proxy`) |
+| [zelium](https://github.com/zeliumhq/zelium) (this one) | the browser: patches on top of Helium, new source files, docs; the cache proxy (`tools/reapi-trust-proxy`) and the CI code both builds share ([`ci/`](../../ci/README.md)) |
 | [zelium-linux](https://github.com/zeliumhq/zelium-linux) | the Linux build on GitHub Actions: AppImage, `.deb`, tarball |
 | [zelium-windows](https://github.com/zeliumhq/zelium-windows) | the Windows build on GitHub Actions: installer and portable zip |
 

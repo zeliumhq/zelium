@@ -1,0 +1,37 @@
+"""The commands of `python3 -m zelium_ci` (or `python3 ci/zelium_ci`), one per module."""
+
+import importlib
+import sys
+
+# command: (module, summary). Each module's main(argv) parses its own arguments.
+COMMANDS = {
+    'retry': ('retry', 'run a command until it succeeds, with backoff'),
+    'attest': ('attest', 'gh attestation verify: verified, rejected or unchecked'),
+    'slot': ('slots', "build, take apart and check the remote cache's slot names"),
+    'siso-flags': ('siso', "siso's flags for the remote cache"),
+    'gn-args': ('gn_args', 'merge GN args files into one args.gn'),
+    'smoke': ('smoke', 'the smoke test of a packaged browser'),
+    'platform': ('platforms', "a platform adapter's data, as JSON"),
+}
+
+
+def usage():
+    width = max(len(name) for name in COMMANDS)
+    lines = ['usage: python3 -m zelium_ci COMMAND [ARGS...]', '', 'commands:']
+    lines += [f'  {name:<{width}}  {summary}' for name, (_, summary) in COMMANDS.items()]
+    lines += ['', 'COMMAND --help describes one.']
+    return '\n'.join(lines)
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if not argv or argv[0] in ('-h', '--help', 'help'):
+        print(usage())
+        return 0 if argv else 2
+    command, rest = argv[0], argv[1:]
+    if command not in COMMANDS:
+        print(f'zelium_ci: unknown command {command!r}\n\n{usage()}', file=sys.stderr)
+        return 2
+    module = importlib.import_module(f'{__package__}.{COMMANDS[command][0]}')
+    status = module.main(rest)
+    return 0 if status is None else status
