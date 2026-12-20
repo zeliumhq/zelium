@@ -1,0 +1,703 @@
+import datetime
+import hashlib
+import io
+import json
+import os
+import shutil
+import subprocess
+import tarfile
+import unittest
+from pathlib import Path
+
+import support
+from zelium_ci import platforms, thinlto
+from zelium_ci.thinlto import archive, cache, check, policy, salt
+from zelium_ci.thinlto.files import Refused
+
+KEY = '0.23.0.1-0123456789ab'
+LINUX = 'zelium-thinlto-1'
+WINDOWS = 'zelium-thinlto-win-1'
+SLOT = 'linux-x86_64-official.thinlto'
+HAS_ZSTD = shutil.which('zstd') is not None
+
+# The salts the platforms' own scripts computed for these trees: a cache packed before the move to
+# the shared package must still restore after it.
+GOLDEN = {
+    ('linux', 0): '0a08505df9c985cce1971a82776886445b2152444d1442cee94423c884182652',
+    ('linux', 1): 'a2c26e1fdb43c154f0102989bea6748465442533f50ca836e838f941b3b2443c',
+    ('linux', 2): 'a0e9ed8da3fb9ab9acd1bf9a0b2539c88cc9426d02bf06444d119744fda05383',
+    ('linux', 3): '2d870d8f6c4c21e08f093ba61ef77a0ad8851543e48ce6f329682c8be72b2721',
+    ('windows', 0): 'f764ed9c0d8ab981a2beb6a94ccef263e347eff5c8b3ae07f09e892bc734095c',
+    ('windows', 1): 'cb7eaed9f67951446be8b6cced868e2820c778ad4ba727e3826109df50b49a36',
+    ('windows', 2): '1d129dc7d287816db0a5e63d687db2cacba168c8fcbc31b14386d1f26f9ecdf2',
+    ('windows', 3): 'f764ed9c0d8ab981a2beb6a94ccef263e347eff5c8b3ae07f09e892bc734095c',
+}
+
+
+def enter(test, context):
+    """test.enterContext() of Python 3.11, for 3.10"""
+    value = context.__enter__()
+    test.addCleanup(context.__exit__, None, None, None)
+    return value
+
+
+def write(path, data):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+
+
+def linux_tree(root, variant=0):
+    """src/out/Default of a Linux build, as GN writes it"""
+    src = Path(root) / 'src'
+    out = src / 'out' / 'Default'
+    write(src / 'third_party/llvm-build/Release+Asserts/cr_build_revision',
+          b'llvmorg-21-init-1234-gabcdef-1\n')
+    write(out / 'toolchain.ninja',
+          b'rule cxx\n  command = clang++ -c $in\n  description = CXX $out\n'
+          b'rule link\n  command = "python3" "../../build/toolchain/gcc_link_wrapper.py" '
+          b'--output=$output -- ../../third_party/llvm-build/Release+Asserts/bin/clang++ '
+          b'$ldflags -o $output @$rspfile $solibs $libs\n  description = LINK $output\n'
+          b'  rspfile = $output.rsp\n  pool = link_pool\n'
+          b'rule solink\n  command = solink $in\n\n')
+    browser = b'zelium' if variant != 1 else b'helium'
+    write(out / 'obj/chrome' / (browser.decode() + '.ninja'),
+          b'defines = -DNDEBUG\n'
+          b'build ./' + browser + b': link obj/chrome/main.o obj/chrome/lib.a | ../../tools/x\n'
+          b'  ldflags = -Wl,--thinlto-cache-dir=thinlto-cache -flto=thin -Wl,-O2\n'
+          b'  libs = -ldl -lpthread -lrt\n'
+          b'  frameworks =\n'
+          b'  output_extension =\n'
+          b'\nbuild obj/chrome/x.o: cxx ../../chrome/x.cc\n')
+    write(out / 'obj/chrome/test/chromedriver.ninja',
+          b'build ./chromedriver.unstripped: link obj/chrome/test/driver.o\n'
+          b'  ldflags = -Wl,--icf=all -flto=thin\n'
+          b'  libs = -lm\n')
+    # Not a link edge of a linked binary: not in the salt.
+    write(out / 'obj/content/shell.ninja',
+          b'build ./content_shell: link obj/content/shell.o\n  ldflags = -Wl,-z,now\n  libs =\n')
+    write(out / 'obj/README', b'not ninja\n')
+    if variant == 2:
+        write(out / 'obj/chrome/test/chromedriver.ninja',
+              b'build ./chromedriver.unstripped: link obj/chrome/test/driver.o\n'
+              b'  ldflags = -Wl,--icf=none -flto=thin\n'
+              b'  libs = -lm\n')
+    if variant == 3:
+        # No libs line, a CR in ldflags, and an edge as the file's last line without a line end.
+        write(out / 'obj/chrome/test/chromedriver.ninja',
+              b'build ./chromedriver: link obj/chrome/test/driver.o\n'
+              b'  ldflags = -flto=thin\r\n'
+              b'  pool = link_pool\n'
+              b'build ./chromedriver.unstripped: link y')
+    return out
+
+
+def windows_tree(root, variant=0):
+    """src/out/Default of a Windows build"""
+    src = Path(root) / 'src'
+    out = src / 'out' / 'Default'
+    llvm = src / 'third_party/llvm-build/Release+Asserts'
+    if variant == 2:
+        write(llvm / 'bin/lld-link.exe', b'MZ\x90\x00 not really lld-link\n')
+    else:
+        write(llvm / 'cr_build_revision', b'llvmorg-21-init-5678-g123456-1\n')
+    python = (b'C:\\hostedtoolcache\\windows\\Python\\3.12.10\\x64\\python.exe'
+              if variant != 1 else b'"C:\\Python313\\python3.13.exe"')
+    write(out / 'toolchain.ninja',
+          b'rule cxx\n  command = clang-cl /c $in\n'
+          b'rule link\n  command = ' + python + b' ../../build/toolchain/win/tool_wrapper.py '
+          b'link-wrapper environment.x64 False ../../third_party/llvm-build/Release+Asserts/bin/'
+          b'lld-link.exe /nologo /OUT:$output /PDB:$pdbname @$rspfile\r\n'
+          b'  description = LINK $output\n  rspfile = $output.rsp\n  pool = link_pool\n'
+          b'rule solink\n  command = ' + python + b' ../../build/toolchain/win/tool_wrapper.py '
+          b'link-wrapper environment.x64 False lld-link.exe /nologo /IMPLIB:$output.lib /DLL '
+          b'/OUT:$output @$rspfile\n  description = LINK(DLL) $output\n  restat = 1\n')
+    stamp = b'1766000000' if variant != 3 else b'1766999999'
+    write(out / 'obj/chrome/chrome_dll.ninja',
+          b'build ./chrome.dll chrome.dll.lib chrome.dll.pdb: solink obj/chrome/a.obj | x\r\n'
+          b'  ldflags = /lldltocache:thinlto-cache /OPT:REF /TIMESTAMP:' + stamp
+          + b' /DYNAMICBASE\r\n'
+          b'  libs = advapi32.lib user32.lib\r\n'
+          b'  output_extension = .dll\r\n')
+    write(out / 'obj/chrome/chrome_exe.ninja',
+          b'build chrome.exe chrome.exe.pdb: link obj/chrome/main.obj chrome.dll.lib\n'
+          b'  ldflags = /lldltocache:thinlto-cache /TIMESTAMP:' + stamp + b'\n'
+          b'  libs = kernel32.lib\n')
+    write(out / 'obj/chrome/installer/setup/setup.ninja',
+          b'build ./setup.exe: link obj/s/setup.obj\n  ldflags = /SUBSYSTEM:WINDOWS\n')
+    write(out / 'obj/chrome/installer/mini_installer/mini_installer.ninja',
+          b'build mini_installer.exe | mini_installer.exe.pdb: link obj/m/mini.obj\n'
+          b'  libs = setupapi.lib\n  ldflags = /FIXED:NO\n')
+    write(out / 'obj/content/shell.ninja',
+          b'build ./content_shell.exe: link obj/shell.obj\n  ldflags = /X\n')
+    return out
+
+
+TREES = {'linux': (linux_tree, LINUX), 'windows': (windows_tree, WINDOWS)}
+
+
+def entry(n):
+    return 'llvmcache-' + hashlib.sha1(str(n).encode()).hexdigest().upper()
+
+
+def quiet(function, *args, **kwargs):
+    with support.captured():
+        return function(*args, **kwargs)
+
+
+def outputs(text):
+    return dict(line.split('=', 1) for line in text.splitlines() if '=' in line)
+
+
+class SaltTest(unittest.TestCase):
+
+    def test_golden_salts_of_both_platforms(self):
+        for (platform, variant), digest in GOLDEN.items():
+            make, fmt = TREES[platform]
+            with self.subTest(platform=platform, variant=variant), support.temporary_dir() as d:
+                out = make(d, variant)
+                self.assertEqual(quiet(salt.salt, out, fmt, KEY), digest)
+
+    def test_formats_are_the_adapters(self):
+        for name in ('linux', 'windows'):
+            adapter = platforms.get(name)
+            scheme = salt.scheme_of(adapter.thinlto_format)
+            self.assertEqual(scheme.link_edge.pattern, adapter.link_edge.pattern)
+            self.assertEqual(thinlto.format_of(name), adapter.thinlto_format)
+        with self.assertRaises(Refused):
+            salt.scheme_of('zelium-thinlto-0')
+
+    def test_key_from_the_environment_and_refused_when_bad(self):
+        with support.temporary_dir() as d:
+            out = linux_tree(d)
+            want = GOLDEN[('linux', 0)]
+            self.assertEqual(quiet(salt.salt, out, LINUX, environ={'HELIUM_KEY': KEY}), want)
+            self.assertNotEqual(quiet(salt.salt, out, LINUX, '0.23.0.2-0123456789ab'), want)
+            for bad in ('', '0.23.0.1', '0.23.0.1-0123456789AB', '0.23.0.1-0123456789ab\n'):
+                with self.assertRaises(Refused):
+                    salt.salt(out, LINUX, environ={'HELIUM_KEY': bad})
+
+    def test_refuses_trees_it_cannot_trust(self):
+        with support.temporary_dir() as d:
+            out = linux_tree(d)
+            # Two edges for one binary.
+            write(out / 'obj/chrome/again.ninja', b'build ./zelium: link obj/x.o\n')
+            with self.assertRaises(Refused):
+                quiet(salt.salt, out, LINUX, KEY)
+        with support.temporary_dir() as d:
+            out = linux_tree(d)
+            # A .ninja file that is a link: the build could point it anywhere.
+            os.symlink(out / 'toolchain.ninja', out / 'obj/link.ninja')
+            with self.assertRaises(Refused):
+                quiet(salt.salt, out, LINUX, KEY)
+        with support.temporary_dir() as d:
+            out = linux_tree(d)
+            (out / 'obj/chrome/zelium.ninja').unlink()
+            with self.assertRaises(Refused):  # no browser edge
+                quiet(salt.salt, out, LINUX, KEY)
+        with support.temporary_dir() as d:
+            out = windows_tree(d)
+            write(out / 'toolchain.ninja', b'rule link\n  command = x\n')
+            with self.assertRaises(Refused):  # no solink rule
+                quiet(salt.salt, out, WINDOWS, KEY)
+
+
+def tar_bytes(members):
+    """A tar of (name, data or a TarInfo-tweaking callable) members"""
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode='w', format=tarfile.PAX_FORMAT) as tar:
+        for name, data, kind in members:
+            info = tarfile.TarInfo(name)
+            if kind == 'file':
+                info.size = len(data)
+                tar.addfile(info, io.BytesIO(data))
+            else:
+                info.type = {'symlink': tarfile.SYMTYPE, 'dir': tarfile.DIRTYPE,
+                             'hardlink': tarfile.LNKTYPE}[kind]
+                info.linkname = data.decode() if data else ''
+                tar.addfile(info)
+    return buffer.getvalue()
+
+
+def zstd_file(path, data):
+    with open(path, 'wb') as out:
+        subprocess.run(['zstd', '-q', '-c'], input=data, stdout=out, check=True)
+
+
+def meta(entries, total, fmt=LINUX, slot=SLOT, salt_digest='a' * 64):
+    return archive.metadata(fmt, slot, salt_digest, entries, total)
+
+
+@unittest.skipUnless(HAS_ZSTD, 'no zstd')
+class ArchiveTest(unittest.TestCase):
+
+    def setUp(self):
+        self.dir = Path(enter(self, support.temporary_dir()))
+        self.cache = self.dir / 'cache'
+        self.cache.mkdir()
+        self.names = [entry(n) for n in range(3)]
+        for n, name in enumerate(self.names):
+            (self.cache / name).write_bytes(b'object %d\n' % n * (n + 1))
+
+    def test_round_trip(self):
+        path = self.dir / 'a.tar.zst'
+        total = archive.write(path, LINUX, SLOT, 'b' * 64, self.cache, self.names)
+        found = archive.extract(path, LINUX, SLOT, self.dir / 'out')
+        self.assertEqual(found['entries'], 3)
+        self.assertEqual(found['bytes'], total)
+        self.assertEqual(found['salt'], 'b' * 64)
+        for name in self.names:
+            self.assertEqual((self.dir / 'out' / name).read_bytes(),
+                             (self.cache / name).read_bytes())
+        # The metadata alone, without unpacking.
+        self.assertEqual(archive.read(path, LINUX, SLOT, on_meta=lambda meta: False)['entries'], 3)
+        with self.assertRaises(FileExistsError):  # never into a directory that exists
+            archive.extract(path, LINUX, SLOT, self.dir / 'out')
+
+    def test_refuses_other_formats_slots_and_names(self):
+        path = self.dir / 'a.tar.zst'
+        archive.write(path, LINUX, SLOT, 'b' * 64, self.cache, self.names)
+        for fmt, slot in ((WINDOWS, SLOT), (LINUX, 'linux-arm64-official.thinlto')):
+            with self.assertRaises(Refused):
+                archive.read(path, fmt, slot)
+        with self.assertRaises(Refused):
+            archive.write(path, LINUX, SLOT, 'b' * 64, self.cache, ['../x'])
+
+    def test_refuses_hostile_archives_and_leaves_nothing(self):
+        good = self.names[0]
+        cases = {
+            'traversal': [('../evil', b'x', 'file')],
+            'absolute': [('/tmp/evil', b'x', 'file')],
+            'symlink': [(good, b'/etc/passwd', 'symlink')],
+            'hardlink': [(good, b'zelium-thinlto.json', 'hardlink')],
+            'directory': [(good, b'', 'dir')],
+            'odd name': [('llvmcache-xyz', b'x', 'file')],
+            'twice': [(good, b'x', 'file'), (good, b'x', 'file')],
+        }
+        for case, members in cases.items():
+            with self.subTest(case):
+                path = self.dir / f'{case}.tar.zst'
+                count = len(members)
+                zstd_file(path, tar_bytes([(archive.META, meta(count, count), 'file'),
+                                           *members]))
+                target = self.dir / f'out-{case}'
+                with self.assertRaises(Refused):
+                    archive.extract(path, LINUX, SLOT, target)
+                self.assertFalse(target.exists())
+                self.assertFalse((self.dir / 'evil').exists())
+
+    def test_refuses_archives_that_disagree_with_their_metadata(self):
+        one = [(self.names[0], b'x', 'file')]
+        cases = {
+            'no metadata first': [*one, (archive.META, meta(1, 1), 'file')],
+            'more entries': [(archive.META, meta(0, 0), 'file'), *one],
+            'fewer entries': [(archive.META, meta(2, 2), 'file'), *one],
+            'more bytes': [(archive.META, meta(1, 0), 'file'), *one],
+            'bad salt': [(archive.META, meta(1, 1, salt_digest='nope'), 'file'), *one],
+            'empty': [],
+        }
+        for case, members in cases.items():
+            with self.subTest(case):
+                path = self.dir / 'x.tar.zst'
+                zstd_file(path, tar_bytes(members))
+                with self.assertRaises(Refused):
+                    archive.read(path, LINUX, SLOT)
+        path = self.dir / 'garbage.tar.zst'
+        path.write_bytes(b'not zstd')
+        with self.assertRaises(Refused):
+            archive.read(path, LINUX, SLOT)
+
+    def test_reset_marker(self):
+        path = self.dir / 'reset'
+        path.write_bytes(archive.RESET_MARKER)
+        self.assertTrue(archive.is_reset_marker(path))
+        path.write_bytes(archive.RESET_MARKER + b'\n')
+        self.assertFalse(archive.is_reset_marker(path))
+        self.assertFalse(archive.is_reset_marker(self.dir / 'missing'))
+
+
+class StateTest(unittest.TestCase):
+
+    def tree(self, d, count=4):
+        out = linux_tree(d)
+        cache_dir = out / cache.CACHE_DIR
+        cache_dir.mkdir()
+        for n in range(count):
+            (cache_dir / entry(n)).write_bytes(b'%d' % n)
+        (cache_dir / 'not-an-entry').write_bytes(b'x')
+        return out
+
+    def test_mark_and_note_record_what_the_build_used(self):
+        with support.temporary_dir() as d:
+            out = self.tree(d)
+            now = 1_800_000_000
+            mode, count = cache.mark(out, now=now, sets_access_times=True)
+            self.assertEqual((mode, count), ('atime', 4))
+            info = os.stat(out / cache.CACHE_DIR / entry(0))
+            self.assertEqual(int(info.st_mtime), now - cache.MARK_BACK)
+            # The link read entry 1 and wrote entry 2 and a new one.
+            os.utime(out / cache.CACHE_DIR / entry(1), (now + 5, now - cache.MARK_BACK))
+            os.utime(out / cache.CACHE_DIR / entry(2), (now + 5, now + 5))
+            (out / cache.CACHE_DIR / entry(9)).write_bytes(b'new')
+            os.utime(out / cache.CACHE_DIR / entry(9), (now + 5, now + 5))
+            state, entries, used = cache.note(out)
+            self.assertEqual(used, {entry(1), entry(2), entry(9)})
+            self.assertEqual(state['written'], {entry(2), entry(9)})
+            self.assertEqual(len(entries), 5)
+            # A later job adds to what the earlier ones recorded.
+            cache.mark(out, now=now + 100, sets_access_times=True)
+            os.utime(out / cache.CACHE_DIR / entry(3), (now + 200, now - cache.MARK_BACK))
+            state, _, used = cache.note(out)
+            self.assertEqual(used, {entry(3)})
+            self.assertEqual(state['used'], {entry(1), entry(2), entry(3), entry(9)})
+
+    def test_mark_probes_access_times_where_lld_does_not_set_them(self):
+        with support.temporary_dir() as d:
+            out = self.tree(d)
+            mode, _ = cache.mark(out, sets_access_times=False)
+            self.assertIn(mode, ('atime', 'all'))
+            if mode == 'all':
+                _, _, used = cache.note(out)
+                self.assertEqual(len(used), 4)
+
+    def test_note_needs_a_mark_and_ignores_a_tampered_state(self):
+        with support.temporary_dir() as d:
+            out = self.tree(d)
+            with self.assertRaises(Refused):
+                cache.note(out)
+            (out / cache.STATE_FILE).write_text(json.dumps({
+                'mode': 'atime', 'touched_after': 0, 'used': ['../x'], 'written': []}))
+            self.assertIsNone(cache.load_state(out))
+
+    def test_base(self):
+        with support.temporary_dir() as d:
+            out = Path(d)
+            self.assertEqual(cache.read_base(out), 'cold')
+            cache.write_base(out, 'restored ' + 'c' * 64)
+            self.assertEqual(cache.base_digest(cache.read_base(out)), 'c' * 64)
+            (out / cache.BASE_FILE).write_text('restored ../../x\n')
+            self.assertEqual(cache.read_base(out), 'cold')
+
+
+@unittest.skipUnless(HAS_ZSTD, 'no zstd')
+class PackRestoreTest(unittest.TestCase):
+
+    def packed(self, d, used=(1, 2)):
+        out = StateTest.tree(None, Path(d) / 'one')
+        now = 1_800_000_000
+        cache.mark(out, now=now, sets_access_times=True)
+        for n in used:
+            os.utime(out / cache.CACHE_DIR / entry(n), (now + 5, now - cache.MARK_BACK))
+        path = Path(d) / 'thinlto.tar.zst'
+        return quiet(cache.pack, out, path, SLOT, LINUX, KEY), path
+
+    def test_pack_and_restore(self):
+        with support.temporary_dir() as d:
+            done, path = self.packed(d)
+            self.assertEqual((done['entries'], done['hits'], done['base']), (2, 2, 'cold'))
+            self.assertEqual(done['sha256'], hashlib.sha256(path.read_bytes()).hexdigest())
+            out = linux_tree(Path(d) / 'two')
+            got = quiet(cache.restore, path, SLOT, out, LINUX, done['sha256'], KEY)
+            self.assertEqual(got['status'], 'restored')
+            self.assertEqual(sorted(os.listdir(out / cache.CACHE_DIR)), [entry(1), entry(2)])
+            self.assertEqual(cache.read_base(out), f'restored {done["sha256"]}')
+            self.assertFalse((out / (cache.CACHE_DIR + '.restore')).exists())
+
+    def test_pack_of_nothing(self):
+        with support.temporary_dir() as d:
+            done, path = self.packed(d, used=())
+            self.assertEqual((done['entries'], done['sha256']), (0, ''))
+            self.assertFalse(path.exists())
+
+    def test_restore_takes_nothing_it_should_not(self):
+        with support.temporary_dir() as d:
+            done, path = self.packed(d)
+            # Another link configuration: stale, the build links cold.
+            out = linux_tree(Path(d) / 'stale', variant=2)
+            self.assertEqual(quiet(cache.restore, path, SLOT, out, LINUX, None, KEY)['status'],
+                             'stale')
+            self.assertFalse((out / cache.CACHE_DIR).exists())
+            self.assertEqual(cache.read_base(out), 'cold')
+            # Not the archive that was verified.
+            out = linux_tree(Path(d) / 'swapped')
+            with self.assertRaises(Refused):
+                quiet(cache.restore, path, SLOT, out, LINUX, 'f' * 64, KEY)
+            self.assertEqual(cache.read_base(out), 'cold')
+            # A cache the tree has already stays: restore never mixes two.
+            out = linux_tree(Path(d) / 'full')
+            write(out / cache.CACHE_DIR / entry(7), b'x')
+            with self.assertRaises(OSError):
+                quiet(cache.restore, path, SLOT, out, LINUX, None, KEY)
+            self.assertEqual(cache.read_base(out), 'cold')
+            # The reset marker.
+            marker = Path(d) / 'reset'
+            marker.write_bytes(archive.RESET_MARKER)
+            out = linux_tree(Path(d) / 'reset-tree')
+            self.assertEqual(quiet(cache.restore, marker, SLOT, out, LINUX, None, KEY)['status'],
+                             'reset')
+
+    def test_before_build(self):
+        with support.temporary_dir() as d:
+            done, path = self.packed(d)
+            out = linux_tree(Path(d) / 'two')
+            self.assertIsNone(thinlto.before_build(out, 'linux', {}))
+            environ = {'ZELIUM_THINLTO_SLOT': SLOT, 'ZELIUM_THINLTO_ARCHIVE': str(path),
+                       'ZELIUM_THINLTO_SHA256': done['sha256'], 'ZELIUM_THINLTO_MARK': 'true',
+                       'HELIUM_KEY': KEY}
+            self.assertEqual(quiet(thinlto.before_build, out, 'linux', environ), 'restored')
+            self.assertFalse(path.exists())  # the archive is not left in the tree's way
+            self.assertIsNotNone(cache.load_state(out))
+            # Later jobs only mark.
+            self.assertIsNone(quiet(thinlto.before_build, out, 'linux', environ))
+            cold = linux_tree(Path(d) / 'cold')
+            self.assertEqual(quiet(thinlto.before_build, cold, 'linux', environ), 'cold')
+
+
+class CheckTest(unittest.TestCase):
+
+    def setUp(self):
+        self.dir = Path(enter(self, support.temporary_dir()))
+        self.out = self.dir / 'out'
+        (self.out / cache.CACHE_DIR).mkdir(parents=True)
+        for n in range(3):
+            (self.out / cache.CACHE_DIR / entry(n)).write_bytes(b'%d' % n)
+        for name in ('chrome.dll', 'chrome.exe', 'setup.exe', 'mini_installer.exe'):
+            (self.out / name).write_bytes(name.encode())
+        self.check = self.dir / 'check'
+        quiet(check.aside, self.out, self.check, check.default_binaries(platforms.get('windows')),
+              check.ADVISORY['windows'])
+
+    def relink(self, entries=(0, 1, 2), changed=(), skip=()):
+        (self.out / cache.CACHE_DIR).mkdir()
+        for n in entries:
+            (self.out / cache.CACHE_DIR / entry(n)).write_bytes(b'%d' % n)
+        for name in ('chrome.dll', 'chrome.exe', 'setup.exe', 'mini_installer.exe'):
+            if os.path.lexists(self.out / name):
+                os.remove(self.out / name)
+            if name not in skip:
+                (self.out / name).write_bytes(name.encode() + (b'!' if name in changed else b''))
+
+    def test_aside_takes_the_cache_and_the_binaries_that_are_there(self):
+        self.assertFalse((self.out / cache.CACHE_DIR).exists())
+        self.assertFalse((self.out / 'chrome.dll').exists())
+        binaries, advisory = check.read_aside(self.check)
+        self.assertEqual(binaries, ['chrome.dll', 'chrome.exe', 'setup.exe', 'mini_installer.exe'])
+        self.assertEqual(advisory, {'mini_installer.exe'})
+        self.assertEqual(check.default_binaries(platforms.get('linux'))[:3],
+                         ('zelium', 'helium', 'chromedriver'))
+
+    def test_verdicts(self):
+        cases = [
+            ({}, 'identical', 'identical'),
+            ({'changed': ('chrome.exe',)}, 'differ', 'identical'),
+            ({'changed': ('mini_installer.exe',)}, 'identical', 'identical'),
+            ({'entries': (0, 1, 2, 5)}, 'differ', 'identical'),
+            ({'entries': ()}, 'incomplete', 'identical'),
+            ({'skip': ('setup.exe',)}, 'incomplete', 'identical'),
+            ({'skip': ('chrome.dll',)}, 'incomplete', 'differ'),
+        ]
+        for kwargs, result, first in cases:
+            with self.subTest(**kwargs):
+                shutil.rmtree(self.out / cache.CACHE_DIR, ignore_errors=True)
+                self.relink(**kwargs)
+                found = quiet(check.verdict, self.check, self.out)
+                self.assertEqual(found['result'], result)
+                self.assertEqual(found['binary'], first)
+                self.assertEqual(found['advisory-differ'],
+                                 1 if 'mini_installer.exe' in kwargs.get('changed', ()) else 0)
+        (self.out / cache.CACHE_DIR / entry(0)).write_bytes(b'other')
+        self.assertEqual(quiet(check.verdict, self.check, self.out)['differ'], 1)
+
+    def test_put_back(self):
+        self.relink(entries=(0,), skip=('chrome.dll',))
+        quiet(check.put_back, self.check, self.out)
+        self.assertEqual(len(os.listdir(self.out / cache.CACHE_DIR)), 3)
+        self.assertEqual((self.out / 'chrome.dll').read_bytes(), b'chrome.dll')
+
+    def test_refuses_odd_names(self):
+        for name in ('../x', 'a/b', 'C:x', '.'):
+            with self.assertRaises(Refused):
+                check.aside(self.out, self.dir / 'again', [name])
+        (self.check / check.ASIDE).write_text('{"binaries": ["../evil"]}')
+        with self.assertRaises(Refused):
+            check.read_aside(self.check)
+
+
+def job(name, steps=(), conclusion='success', completed='2026-12-18T10:00:00Z'):
+    return {'name': name, 'conclusion': conclusion, 'completed_at': completed,
+            'steps': [{'name': step, 'conclusion': 'success', 'completed_at': completed}
+                      for step in steps]}
+
+
+PASSED = job('build (x64) / Publish the ThinLTO cache', [policy.VERDICT_PASSED])
+DIFFERED = job('build (x64) / Publish the ThinLTO cache', [policy.VERDICT_DIFFER])
+NO_VERDICT = job('build (x64) / Publish the ThinLTO cache', ['Decide what to publish'])
+NOW = datetime.datetime(2026, 12, 20, tzinfo=datetime.timezone.utc)
+
+
+class PolicyTest(unittest.TestCase):
+
+    def test_streak_counts_verdict_steps(self):
+        runs = [(9, [PASSED]), (8, [NO_VERDICT]), (7, [PASSED]), (6, [DIFFERED]), (5, [PASSED])]
+        self.assertEqual(policy.streak(runs), (2, '2026-12-18T10:00:00Z'))
+        self.assertEqual(policy.streak(runs, current_run=9)[0], 1)
+        self.assertEqual(policy.streak([(1, [PASSED])] * 5)[0], policy.WANT)
+        legacy = [(4, [job('x / Check the ThinLTO cache')]),
+                  (3, [job('x / Check the ThinLTO cache', conclusion='failure')])]
+        self.assertEqual(policy.streak(legacy)[0], 0)
+        self.assertEqual(policy.streak(legacy, legacy_job='Check the ThinLTO cache')[0], 1)
+
+    def test_decide(self):
+        def decide(mode='auto', count=3, newest='2026-12-18T10:00:00Z', **kwargs):
+            return policy.decide(mode, count, newest, NOW, **kwargs).value
+
+        self.assertFalse(decide())
+        self.assertTrue(decide(count=2))
+        self.assertTrue(decide(newest='2026-12-01T10:00:00Z'))
+        self.assertTrue(decide(newest='garbage'))
+        self.assertTrue(decide(release=True))
+        self.assertTrue(decide('never', release=True))
+        self.assertFalse(decide('never'))
+        self.assertTrue(decide('always'))
+        self.assertTrue(decide('true'))
+        self.assertFalse(decide('false'))
+        self.assertFalse(decide('always', eligible=False))
+        self.assertFalse(decide('always', base='cold'))
+        self.assertTrue(decide('always', base='d' * 64))
+        with self.assertRaises(ValueError):
+            decide('sometimes')
+
+    def test_plan(self):
+        runs = [(9, [PASSED])] * 3
+        self.assertFalse(policy.plan(runs=runs, run_id=10, now=NOW).value)
+        self.assertTrue(policy.plan(runs=runs[:2], run_id=10, now=NOW).value)
+        self.assertTrue(policy.plan(release=True).value)
+        unreadable = policy.plan(repo=None, run_id=None)
+        self.assertTrue(unreadable.value)
+        self.assertIn('could not be read', unreadable.reason)
+
+    def test_earlier_runs_reads_lazily_and_skips_the_current_run(self):
+        listing = {'workflow_runs': [{'id': 10}, {'id': 9}, {'id': 8}, {'id': 7}]}
+        page = json.dumps({'jobs': [PASSED]})
+        runner = support.FakeRunner(
+            support.Completed(0, json.dumps({'workflow_id': 42})),
+            support.Completed(0, json.dumps(listing)),
+            # gh --paginate prints one document a page, back to back.
+            support.Completed(0, page + '\n' + json.dumps({'jobs': []})),
+            support.Completed(0, page), support.Completed(0, page))
+        decision = policy.plan(repo='o/r', run_id=10, now=NOW, runner=runner)
+        self.assertFalse(decision.value)
+        paths = [call[0][-1] for call in runner.calls]
+        self.assertEqual(paths[:2], ['repos/o/r/actions/runs/10',
+                                     'repos/o/r/actions/workflows/42/runs?branch=main&'
+                                     'status=completed&per_page=40'])
+        self.assertNotIn('repos/o/r/actions/runs/10/jobs?filter=latest&per_page=100', paths)
+        self.assertEqual(len(paths), 5)
+
+    def test_gh_json(self):
+        runner = support.FakeRunner(support.Completed(1, '', 'HTTP 502'))
+        with self.assertRaises(policy.GitHubError):
+            policy.gh_json('x', runner=runner)
+        runner = support.FakeRunner(support.Completed(0, '{"a": 1}{"a": 2}\n'))
+        self.assertEqual(policy.gh_json('x', paginate=True, runner=runner), [{'a': 1}, {'a': 2}])
+
+    def test_stage_plan(self):
+        def plan(**kwargs):
+            args = {'finished': True, 'restored': True, 'check': True, 'elapsed_seconds': 0,
+                    'job_seconds': 360 * 60}
+            args.update(kwargs)
+            found = policy.stage_plan(**args)
+            return found.check_required, found.check_here, found.package_here
+
+        self.assertEqual(plan(), (True, True, True))
+        self.assertEqual(plan(elapsed_seconds=200 * 60), (True, False, False))
+        self.assertEqual(plan(check=False, elapsed_seconds=200 * 60), (False, False, True))
+        self.assertEqual(plan(check=False, elapsed_seconds=290 * 60), (False, False, False))
+        self.assertEqual(plan(finished=False), (False, False, False))
+        self.assertEqual(plan(package_allowed=False), (True, False, False))
+        self.assertEqual(plan(mark=False), (False, False, True))
+        self.assertTrue(policy.should_check_in_stage(policy.CHECK_RESERVE + 1))
+        self.assertFalse(policy.should_check_in_stage(policy.CHECK_RESERVE))
+        self.assertFalse(policy.should_check_in_stage(None))
+
+    def test_publish_action(self):
+        sha, base = 'a' * 64, 'b' * 64
+        self.assertEqual(policy.publish_action('differ')[0], 'reset')
+        self.assertEqual(policy.publish_action('differ', sha, base, True)[0], 'reset')
+        self.assertEqual(policy.publish_action('', '', 'cold')[0], 'none')
+        self.assertEqual(policy.publish_action('', sha, 'cold')[0], 'publish')
+        self.assertEqual(policy.publish_action('identical', sha, base, True)[0], 'publish')
+        self.assertEqual(policy.publish_action('identical', sha, base, False)[0], 'none')
+        self.assertEqual(policy.publish_action('incomplete', sha, base, True)[0], 'none')
+        self.assertEqual(policy.publish_action('', sha, base)[0], 'none')
+        for bad in ((sha + sha, 'cold'), (sha, 'warm'), (sha, '')):
+            with self.assertRaises(ValueError):
+                policy.publish_action('', *bad)
+
+    def test_gate(self):
+        base = 'b' * 64
+        self.assertTrue(policy.gate(release=False, base=base).value)
+        self.assertTrue(policy.gate(release=True, base='cold').value)
+        self.assertTrue(policy.gate(release=True, base='').value)
+        self.assertTrue(policy.gate(release=True, base=base, verdict='identical').value)
+        self.assertFalse(policy.gate(release=True, base=base).value)
+        self.assertFalse(policy.gate(release=True, base=base, verdict='incomplete').value)
+        self.assertFalse(policy.gate(release=True, base='restored').value)
+        self.assertTrue(policy.gate(release=True, base=base,
+                                    require_same_run_check=False).value)
+
+
+class CliTest(unittest.TestCase):
+
+    def run_cli(self, *argv):
+        with support.captured() as (out, err), support.environment(
+                GITHUB_OUTPUT=None, GITHUB_STEP_SUMMARY=None, GITHUB_ACTIONS=None):
+            code = thinlto.main([*map(str, argv)])
+        return code, outputs(out.getvalue()), out.getvalue() + err.getvalue()
+
+    def test_salt(self):
+        with support.temporary_dir() as d:
+            out = windows_tree(d)
+            code, _, text = self.run_cli('salt', '--platform', 'win', out, '--helium-key', KEY)
+            self.assertEqual(code, 0)
+            self.assertIn(GOLDEN[('windows', 0)], text)
+            code, _, text = self.run_cli('salt', '--platform', 'windows', out,
+                                         '--helium-key', 'bad')
+            self.assertEqual(code, 1)
+
+    def test_plan_gate_and_publish_action(self):
+        code, found, _ = self.run_cli('plan', '--eligible', 'false', '--mode', 'always')
+        self.assertEqual((code, found['check']), (0, 'false'))
+        code, found, _ = self.run_cli('plan', '--release', 'true', '--schedule')
+        self.assertEqual(found['check'], 'true')
+        base = 'b' * 64
+        code, found, _ = self.run_cli('gate', '--release', 'false', '--base', base)
+        self.assertEqual((code, found['ok']), (0, 'false'))
+        code, found, _ = self.run_cli('gate', '--release', 'true', '--base', base)
+        self.assertEqual((code, found['ok']), (1, 'false'))
+        code, found, _ = self.run_cli('gate', '--release', 'true', '--base', base,
+                                      '--verdict', 'identical')
+        self.assertEqual((code, found['ok']), (0, 'true'))
+        code, found, _ = self.run_cli('publish-action', '--verdict', 'differ')
+        self.assertEqual((code, found['action']), (0, 'reset'))
+        code, _, _ = self.run_cli('publish-action', '--archive-sha256', 'x', '--base', 'cold')
+        self.assertEqual(code, 1)
+
+    def test_stage_plan_and_reset_marker(self):
+        code, found, _ = self.run_cli('stage-plan', '--finished', 'true', '--restored', 'true',
+                                      '--check', 'true', '--elapsed', '600', '--job-minutes',
+                                      '360')
+        self.assertEqual((code, found['check-here'], found['package-here']), (0, 'true', 'true'))
+        with support.temporary_dir() as d:
+            code, _, _ = self.run_cli('reset-marker', Path(d) / 'm')
+            self.assertTrue(archive.is_reset_marker(Path(d) / 'm'))
+
+    def test_usage_errors(self):
+        with support.captured(), self.assertRaises(SystemExit):
+            thinlto.main(['check', '--platform', 'solaris', 'a', SLOT])
+        with support.captured(), self.assertRaises(SystemExit):
+            thinlto.main(['check', '--platform', 'linux', 'a', 'not a slot'])
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -15,6 +15,10 @@ COMMANDS = {
     'gn-args': ('gn_args', 'merge GN args files into one args.gn'),
     'smoke': ('smoke', 'the smoke test of a packaged browser'),
     'platform': ('platforms', "a platform adapter's data, as JSON"),
+    'thinlto': ('thinlto', "the linker's ThinLTO cache: pack, restore, check, plan, gate"),
+    'warm': ('warm', "the remote cache's warm-up: apply zelium file by file, pick a shard"),
+    'release': ('release', 'release anchor and tag, package verification, publishing, notes'),
+    'chain': ('chain', 'write the build-chain workflow of a platform, or check it'),
 }
 
 
