@@ -37,8 +37,10 @@ constexpr float kPressedAlpha = 0.2f;
 // Keep the plate clear of the row's edges without shrinking the hit target.
 constexpr int kMinPlateMargin = 5;
 
-// The radius of the plate of `button`, concentric with the corner of its
-// row's fill it is nearest to.
+// In Compact the concentric radius is only 3 DIP on a 20 DIP plate.
+constexpr float kMinPlateRadius = 5.0f;
+
+// Follow the nearest corner of the row's fill down to kMinPlateRadius.
 float GetPlateRadius(const views::Button& button, gfx::RectF plate) {
   const float largest = std::min(plate.width(), plate.height()) / 2;
   const views::View* const row = button.parent();
@@ -53,8 +55,9 @@ float GetPlateRadius(const views::Button& button, gfx::RectF plate) {
   const float dy =
       std::min(plate.y() - fill.y(), fill.bottom() - plate.bottom());
   const float gap = std::max({dx, dy, 0.0f});
-  return std::min(GetConcentricRadius(GetVerticalTabRowCornerRadius(), gap),
-                  largest);
+  const float radius =
+      GetConcentricRadius(GetVerticalTabRowCornerRadius(), gap);
+  return std::min(largest, std::max(kMinPlateRadius, radius));
 }
 
 // The close button's background: the plate under its glyph. It repaints the

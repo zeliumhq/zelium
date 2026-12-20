@@ -25,7 +25,8 @@ namespace zelium {
 
 // Paints the plate of `button`, a child of a row, while the pointer is on it
 // or presses it. The plate is centred on the glyph, with corners concentric
-// with the row's, in `glyph_color` at 10% on hover and 20% while pressed.
+// with the row's down to a radius of 5 DIP. It uses `glyph_color` at 10% on
+// hover and 20% while pressed.
 void PaintTabRowButtonPlate(gfx::Canvas& canvas,
                             const views::Button& button,
                             SkColor glyph_color);
