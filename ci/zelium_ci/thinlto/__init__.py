@@ -18,7 +18,6 @@ unpacked into a fresh directory with O_EXCL and O_NOFOLLOW (archive.py).
     verify ARCHIVE SLOT              gh attestation verify of a fetched archive, with the slot's
                                      epoch, --min-epoch and --revoked-digest (attest.Policy)
     restore ARCHIVE SLOT OUT_DIR     unpacks a verified archive whose salt is the tree's
-    reset-marker FILE                writes what a reset slot holds
     aside OUT_DIR CHECK_DIR          sets the cache and the linked binaries aside (check.py)
     targets CHECK_DIR                the binaries set aside, which the link without cache builds
     put-back CHECK_DIR OUT_DIR       puts them back after a link that did not finish
@@ -190,8 +189,6 @@ def _parser():
         p.add_argument('--revoked-digest', action='append', default=[])
         p.add_argument('--attempts', type=int, default=attest.BACKOFF.attempts)
         p.add_argument('--gh', default='gh')
-    p = command('reset-marker', 'write what a reset slot holds')
-    p.add_argument('file')
     p = command('aside', 'set the cache and the linked binaries aside', platform=True)
     p.add_argument('out_dir')
     p.add_argument('check_dir')
@@ -287,8 +284,6 @@ def _run(args):  # pylint: disable=too-many-branches,too-many-return-statements
         done = cache.restore(args.archive, args.slot, args.out_dir, format_of(args.platform),
                              expected, args.helium_key)
         output(status=done['status'], restored=done['restored'])
-    elif args.command == 'reset-marker':
-        Path(args.file).write_bytes(RESET_MARKER)
     elif args.command == 'aside':
         binaries = args.binary or check.default_binaries(args.platform)
         present = check.aside(args.out_dir, args.check_dir, binaries,

@@ -104,3 +104,11 @@ jobs:
         run: |
           go install "github.com/rhysd/actionlint/cmd/actionlint@${ACTIONLINT_VERSION}"
           "$(go env GOPATH)/bin/actionlint" -color
+
+      # The build chains that ci/zelium_ci/chain.py writes for the platform repositories, which
+      # the unit tests above lint only where actionlint is installed.
+      - name: actionlint of the generated build chains
+        run: |
+          ACTIONLINT="$(go env GOPATH)/bin/actionlint"
+          export ACTIONLINT
+          python3 -m unittest discover -s ci/tests -p test_chain.py -v

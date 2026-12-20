@@ -52,17 +52,25 @@ The other subcommands:
     cache decide [--mode M --base B --build-ok ...] [--thinlto-base B --thinlto-check C ...]
                                               decide_publish on the given state: should-publish,
                                               thinlto-publish, thinlto-reset
-    cache inspect-manifest --manifest PATH --expected-sha256 HEX --slot SLOT --mode write
-    cache publish-manifest --manifest PATH --expected-sha256 HEX --slot SLOT --mode write
-                                              in a publish job: check the manifest a build job
-                                              saved against the digest it reported and with the
-                                              proxy's inspect; publish-manifest then pushes it
-    cache publish-file --file PATH --expected-sha256 HEX --slot SLOT --base cold|SHA256
-                                              pushes a file (a ThinLTO cache archive) if the slot
-                                              still holds what the build started from
-    cache reset-file --slot SLOT [--marker TEXT]
-                                              replaces a slot's file with the reset marker
     cache cleanup [--state-dir DIR]           deletes the state directory and the client key
+
+and those of the jobs that publish, which run no build code. Each needs --mode write, takes the
+proxy as `run` does (--proxy PATH --proxy-sha256 HEX, which `proxy build` reports, or built from
+--zelium-root) and the cache's secrets to push:
+
+    cache inspect-manifest --manifest PATH --expected-sha256 HEX --slot SLOT --mode write
+        [--output NAME]                       checks the manifest a build job saved against the
+                                              digest it reported and with the proxy's inspect,
+                                              and copies it where the attestation step signs it:
+                                              the copy's path, as the step output NAME (manifest)
+    cache publish-manifest --manifest PATH --expected-sha256 HEX --slot SLOT --mode write
+                                              checks it the same way, then pushes it
+    cache publish-file --file PATH --expected-sha256 HEX --slot SLOT --base cold|SHA256
+        --mode write                          pushes a file (a ThinLTO cache archive, which
+                                              `thinlto check` checked) if the slot still holds
+                                              what the build started from
+    cache reset-file --slot SLOT --mode write replaces a slot's file with the reset marker, which
+                                              builds take for none: they link cold
 """
 
 from __future__ import annotations
@@ -81,6 +89,11 @@ import time
 
 from . import artifact, attest, gha, platforms, proxy, siso, slots
 from .retry import Backoff
+# What a ThinLTO cache check that found differences puts in the slot, which no one signs: builds
+# then link cold. And the biggest archive a build fetches, the biggest that `thinlto pack` writes:
+# the server must not fill the runner's disk.
+from .thinlto.archive import MAX_ARCHIVE as THINLTO_MAX_SIZE
+from .thinlto.archive import RESET_MARKER as THINLTO_RESET_MARKER
 
 MODES = siso.MODES
 SECRETS = ('ZELIUM_CACHE_ENDPOINT', 'ZELIUM_CACHE_CA_CERT', 'ZELIUM_CACHE_CLIENT_CERT',
@@ -90,11 +103,6 @@ PKI_FILES = (('ca.crt', 'ZELIUM_CACHE_CA_CERT'), ('client.crt', 'ZELIUM_CACHE_CL
 ENDPOINT = re.compile(r'grpcs://(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9._-]+):[0-9]{1,5}')
 # <Helium version>-<first 12 hex digits of its commit> (slots.warm_key).
 WARM_KEY = re.compile(r'[0-9]{1,4}(\.[0-9]{1,4}){3}-[0-9a-f]{12}')
-# What a ThinLTO cache check that found differences puts in the slot, which no one signs: builds
-# then link cold. No archive a build fetches may be bigger than THINLTO_MAX_SIZE: the server must
-# not fill the runner's disk.
-THINLTO_RESET_MARKER = b'zelium-thinlto-reset-1'
-THINLTO_MAX_SIZE = 8 << 30
 # The proxy's memory for blobs in flight, where a platform needs less than its default: the Linux
 # build's container wants the runner's memory.
 MEM_BUDGET_MIB = {'linux': 512}
@@ -1342,14 +1350,16 @@ def _parser():
     p.add_argument('--thinlto-check', choices=(*THINLTO_CHECKS, 'identical'))
     p.add_argument('--thinlto-archive', type=_bool)
 
-    for name in ('inspect-manifest', 'publish-manifest'):
-        p = commands.add_parser(name, help='check (and push) a manifest a build job saved')
+    for name, help_ in (('inspect-manifest', 'check a manifest a build job saved, to attest'),
+                        ('publish-manifest', 'check a manifest a build job saved, and push it')):
+        p = commands.add_parser(name, help=help_)
         p.add_argument('--manifest', required=True)
         p.add_argument('--expected-sha256', required=True)
         p.add_argument('--slot', required=True)
-        p.add_argument('--mode', required=True)
-        p.add_argument('--output', default='manifest', help="the step output for the checked "
-                       "copy's path")
+        p.add_argument('--mode', required=True, choices=MODES)
+        if name == 'inspect-manifest':
+            p.add_argument('--output', default='manifest', type=gha.output_name,
+                           help="the step output for the checked copy's path")
         _proxy_args(p)
 
     p = commands.add_parser('publish-file', help="push a file if the slot holds the build's base")
@@ -1357,12 +1367,12 @@ def _parser():
     p.add_argument('--expected-sha256', required=True)
     p.add_argument('--slot', required=True)
     p.add_argument('--base', required=True, help='cold, or the SHA-256 the slot must still hold')
-    p.add_argument('--mode', required=True)
+    p.add_argument('--mode', required=True, choices=MODES)
     _proxy_args(p)
 
     p = commands.add_parser('reset-file', help="replace a slot's file with the reset marker")
     p.add_argument('--slot', required=True)
-    p.add_argument('--marker', default=THINLTO_RESET_MARKER.decode())
+    p.add_argument('--mode', required=True, choices=MODES)
     _proxy_args(p)
 
     p = commands.add_parser('cleanup', help='delete the state directory and the client key')
@@ -1509,8 +1519,7 @@ def _pull_manifests(args, state_dir, runner, sleep):
 
 
 def _publish(args, state_dir, environ, runner, sleep):
-    if args.command in ('inspect-manifest', 'publish-manifest', 'publish-file'):
-        _check_write(args.mode)
+    _check_write(args.mode)
     slots.validate(args.slot)
     command = _proxy_for(args, state_dir, environ, runner)
     if args.command in ('inspect-manifest', 'publish-manifest'):
@@ -1541,8 +1550,8 @@ def _publish(args, state_dir, environ, runner, sleep):
     upstream = write_pki(os.path.join(state_dir, 'pki'), environ)
     if args.command == 'reset-file':
         marker = os.path.join(state_dir, 'reset')
-        with open(marker, 'w', encoding='utf-8', newline='') as file:
-            file.write(args.marker)
+        with open(marker, 'wb') as file:
+            file.write(THINLTO_RESET_MARKER)
         if not _push(command, 'file', args.slot, marker, '5m', upstream, environ, sleep=sleep,
                      runner=runner):
             raise CacheError(f'could not reset {args.slot}: the next builds may use what it held')

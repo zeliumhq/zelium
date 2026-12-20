@@ -792,14 +792,41 @@ class CommandTest(unittest.TestCase):
         self.assertEqual(self.fake.calls('stat-file'), [])
 
     def test_reset_file(self):
-        status, _, err = self.main('reset-file', '--slot', 's.thinlto', *self.proxy_args())
+        status, _, err = self.main('reset-file', '--slot', 's.thinlto', '--mode', 'write',
+                                   *self.proxy_args())
         self.assertEqual(status, 0, err)
         push = self.fake.calls('push-file')[0]['args']
         self.assertEqual(push[push.index('-slot') + 1], 's.thinlto')
+        status, _, err = self.main('reset-file', '--slot', 's.thinlto', '--mode', 'read',
+                                   *self.proxy_args())
+        self.assertEqual(status, 1)
+        self.assertIn('not write', err)
         self.fake.configure({'push_fail': True})
-        status, _, err = self.main('reset-file', '--slot', 's.thinlto', *self.proxy_args())
+        status, _, err = self.main('reset-file', '--slot', 's.thinlto', '--mode', 'write',
+                                   *self.proxy_args())
         self.assertEqual(status, 1)
         self.assertIn('could not reset', err)
+
+    def test_one_reset_marker(self):
+        """What reset-file writes is what builds take for a reset slot"""
+        from zelium_ci.thinlto import archive
+        self.assertIs(cache.THINLTO_RESET_MARKER, archive.RESET_MARKER)
+        self.assertEqual(cache.THINLTO_MAX_SIZE, archive.MAX_ARCHIVE)
+
+    def test_publish_options_are_the_commands_own(self):
+        manifest = self.path / 'ac.new.zst'
+        manifest.write_bytes(b'manifest')
+        digest = hashlib.sha256(b'manifest').hexdigest()
+        common = ['--manifest', str(manifest), '--expected-sha256', digest, '--slot', SLOT]
+        for argv in (['publish-manifest', *common, '--mode', 'write', '--output', 'x'],
+                     ['inspect-manifest', *common, '--mode', 'write', '--output', 'bad name'],
+                     ['inspect-manifest', *common, '--mode', 'rw'],
+                     ['reset-file', '--slot', SLOT],
+                     ['reset-file', '--slot', SLOT, '--mode', 'write', '--marker', 'x']):
+            with self.subTest(argv=argv), support.captured(), \
+                    self.assertRaises(SystemExit) as raised:
+                cache.main(argv)
+            self.assertEqual(raised.exception.code, 2)
 
     def test_pull_manifests(self):
         self.fake.configure({'pulls': {SLOT: {'result': 'pulled', 'content': 'base'}}})

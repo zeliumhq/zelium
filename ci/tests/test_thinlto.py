@@ -736,14 +736,11 @@ class CliTest(unittest.TestCase):
         code, _, _ = self.run_cli('publish-action', '--archive-sha256', 'x', '--base', 'cold')
         self.assertEqual(code, 1)
 
-    def test_stage_plan_and_reset_marker(self):
+    def test_stage_plan(self):
         code, found, _ = self.run_cli('stage-plan', '--finished', 'true', '--restored', 'true',
                                       '--check', 'true', '--elapsed', '600', '--job-minutes',
                                       '360')
         self.assertEqual((code, found['check-here'], found['package-here']), (0, 'true', 'true'))
-        with support.temporary_dir() as d:
-            code, _, _ = self.run_cli('reset-marker', Path(d) / 'm')
-            self.assertTrue(archive.is_reset_marker(Path(d) / 'm'))
 
     @unittest.skipUnless(HAS_ZSTD, 'no zstd')
     def test_check(self):
@@ -763,9 +760,13 @@ class CliTest(unittest.TestCase):
             code, _, text = self.run_cli('check', '--platform', 'linux', path, SLOT)
             self.assertEqual(code, 1)
             self.assertIn('zstd could not decompress all of the archive', text)
-            # The reset marker is no archive.
+            # The reset marker is no archive: the publishing job writes it with cache reset-file.
             path.write_bytes(archive.RESET_MARKER)
             self.assertEqual(self.run_cli('check', '--platform', 'linux', path, SLOT)[0], 1)
+
+    def test_no_second_way_to_reset(self):
+        with support.captured(), self.assertRaises(SystemExit):
+            thinlto.main(['reset-marker', 'm'])
 
     def test_usage_errors(self):
         with support.captured(), self.assertRaises(SystemExit):

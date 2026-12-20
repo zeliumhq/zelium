@@ -60,16 +60,24 @@ the link with one without the cache reports thinlto-verdict (identical, differ o
 The finishing job decides with `thinlto stage-plan` whether it compares and packages itself; the
 package job of Windows compares when the stage did not.
 
-And the zelium_ci commands that the jobs which sign run:
+And the zelium_ci commands that the jobs which run no build code run (tests/test_chain.py
+parses every one of them with the commands' own parsers):
 
-    proxy build                    builds reapi-trust-proxy; ZELIUM_PROXY for the later steps
-    cache inspect --slot S --sha256 D FILE    FILE is D and a manifest the proxy accepts for S
-    cache push-manifest --slot S FILE
-    cache push-file --slot S [--if-holds BASE] [--timeout T] FILE
-                                   with --if-holds, only while S holds the archive of SHA-256
-                                   BASE (anything at all for BASE cold)
+    thinlto plan                   setup: whether the build compares its ThinLTO link
+    proxy build --out PATH --output sha256 --path-output path
+                                   builds reapi-trust-proxy once per job; the cache commands
+                                   after it take --proxy and --proxy-sha256 from those outputs
+    cache inspect-manifest         the manifest is the one the build job reported, and one the
+                                   proxy accepts for the slot: the copy that is attested
+    cache publish-manifest         checks that copy again, and pushes it
+    thinlto publish-action         reset, publish or none
+    artifact verify, thinlto check the archive is the one the build job reported, whole, in the
+                                   format and of the slot that `thinlto pack` writes
+    cache publish-file --base B    pushes it only while the slot holds the archive of SHA-256 B
+                                   (anything at all for B cold)
+    cache reset-file               puts the reset marker in the slot: builds link cold
+    thinlto gate                   whether a release may ship the link
     artifact delete NAME...        deletes this run's artifacts of those names
-    thinlto plan, publish-action, check, reset-marker, gate (thinlto/)
 """
 
 from __future__ import annotations
@@ -83,6 +91,13 @@ import textwrap
 from pathlib import Path
 
 CI = 'python3 zelium/ci/zelium_ci'
+# The jobs that publish build reapi-trust-proxy once, and give it to each cache command.
+PROXY_BUILD = (f'{CI} proxy build\n'
+               '          --out "$RUNNER_TEMP/zelium-proxy/reapi-trust-proxy" --output sha256 '
+               '--path-output path')
+PROXY_ENV = ('          PROXY: ${{ steps.proxy.outputs.path }}\n'
+             '          PROXY_SHA256: ${{ steps.proxy.outputs.sha256 }}\n')
+PROXY_ARGS = '--proxy "$PROXY" --proxy-sha256 "$PROXY_SHA256"'
 DEFAULT_JOBS = {'linux': 4, 'windows': 12}
 MAX_JOBS = 40
 FILES = {'linux': 'build-parts.yml', 'windows': 'build-steps.yml'}
@@ -233,20 +248,34 @@ SIGN_FIRST = '''\
         with:
           name: zelium-cache-manifest-${{ inputs.arch }}-${{ env.%NUMBER% }}
           path: manifest
-      # Before the attestation: the manifest the build job reported, and one for the slot.
+      - name: Build reapi-trust-proxy
+        id: proxy
+        run: >-
+          %PROXY_BUILD%
+      # Before the attestation: the manifest the build job reported, and one the proxy accepts
+      # for the slot. The attestation signs the copy that was checked.
       - name: Check the manifest
+        id: check
         env:
+          MODE: %MODE%
           SHA256: ${{ join(needs.*.outputs.manifest-sha256, '') }}
-        run: |
-          %CI% proxy build
-          %CI% cache inspect --slot "$ZELIUM_CACHE_SLOT" --sha256 "$SHA256" manifest/ac.new.zst
+%PROXY_ENV%        run: >-
+          %CI% cache inspect-manifest --manifest manifest/ac.new.zst
+          --expected-sha256 "$SHA256" --slot "$ZELIUM_CACHE_SLOT" --mode "$MODE"
+          %PROXY_ARGS%
       - uses: actions/attest-build-provenance@PIN
         with:
-          subject-path: manifest/ac.new.zst
+          subject-path: ${{ steps.check.outputs.manifest }}
       # After it, so that a job that finds the new manifest can verify it.
       - name: Publish the manifest
         env:
-%SECRETS%        run: %CI% cache push-manifest --slot "$ZELIUM_CACHE_SLOT" manifest/ac.new.zst
+          MODE: %MODE%
+          SHA256: ${{ join(needs.*.outputs.manifest-sha256, '') }}
+          MANIFEST: ${{ steps.check.outputs.manifest }}
+%PROXY_ENV%%SECRETS%        run: >-
+          %CI% cache publish-manifest --manifest "$MANIFEST"
+          --expected-sha256 "$SHA256" --slot "$ZELIUM_CACHE_SLOT" --mode "$MODE"
+          %PROXY_ARGS%
 '''
 
 SIGN_NEXT = '''\
@@ -287,8 +316,8 @@ THINLTO = '''\
       - name: Decide what to publish
         id: decide
         run: >-
-          %CI% thinlto publish-action --verdict "$VERDICT" --archive-sha256 "$ARCHIVE_SHA256"
-          --base "$BASE" --checked "${VERDICT:+true}"
+          %CI% thinlto publish-action --verdict "$VERDICT"
+          --archive-sha256 "$ARCHIVE_SHA256" --base "$BASE" --checked "${VERDICT:+true}"
       - name: ThinLTO cache check passed
         if: env.VERDICT == 'identical'
         run: echo "The link with the restored cache gave the same bytes as one without it"
@@ -302,40 +331,49 @@ THINLTO = '''\
         with:
           go-version-file: zelium/tools/reapi-trust-proxy/go.mod
           cache: false
+      - name: Build reapi-trust-proxy
+        id: proxy
+        if: steps.decide.outputs.action != 'none'
+        run: >-
+          %PROXY_BUILD%
       - uses: actions/download-artifact@PIN
         if: steps.decide.outputs.action == 'publish'
         with:
           name: zelium-thinlto-${{ inputs.arch }}
           path: archive
-      # Before the attestation: the archive the build job reported, in the format and of the
-      # slot that `thinlto pack` writes.
+      # Before the attestation: the archive the build job reported, whole (zstd's checksums,
+      # tar's end and nothing after it), in the format and of the slot that `thinlto pack` writes.
       - name: Check the archive
         if: steps.decide.outputs.action == 'publish'
         env:
           ARCH: ${{ inputs.arch }}
         run: |
           mv "archive/thinlto-$ARCH.tar.zst" thinlto.tar.zst
-          printf '%s  %s\\n' "$ARCHIVE_SHA256" thinlto.tar.zst | sha256sum -c -
-          %CI% thinlto check --platform %PLATFORM% thinlto.tar.zst "$ZELIUM_CACHE_SLOT.thinlto"
+          %CI% artifact verify thinlto.tar.zst \\
+            --expected-sha256 "$ARCHIVE_SHA256"
+          %CI% thinlto check --platform %PLATFORM% \\
+            thinlto.tar.zst "$ZELIUM_CACHE_SLOT.thinlto"
       - uses: actions/attest-build-provenance@PIN
         if: steps.decide.outputs.action == 'publish'
         with:
           subject-path: thinlto.tar.zst
+      - name: Reset the ThinLTO cache
+        if: steps.decide.outputs.action == 'reset'
+        env:
+          MODE: %MODE%
+%PROXY_ENV%%SECRETS%        run: >-
+          %CI% cache reset-file --slot "$ZELIUM_CACHE_SLOT.thinlto"
+          --mode "$MODE" %PROXY_ARGS%
       # The archive replaces the slot's only while the slot holds the one this build restored
       # (anything after a cold link): a build never puts back what a check reset.
       - name: Publish the ThinLTO cache
-        if: steps.decide.outputs.action != 'none'
+        if: steps.decide.outputs.action == 'publish'
         env:
-          ACTION: ${{ steps.decide.outputs.action }}
-%SECRETS%        run: |
-          slot="$ZELIUM_CACHE_SLOT.thinlto"
-          %CI% proxy build
-          if [ "$ACTION" = reset ]; then
-            %CI% thinlto reset-marker thinlto.reset
-            %CI% cache push-file --slot "$slot" --timeout 5m thinlto.reset
-          else
-            %CI% cache push-file --slot "$slot" --if-holds "$BASE" --timeout 30m thinlto.tar.zst
-          fi
+          MODE: %MODE%
+%PROXY_ENV%%SECRETS%        run: >-
+          %CI% cache publish-file --file thinlto.tar.zst
+          --expected-sha256 "$ARCHIVE_SHA256" --slot "$ZELIUM_CACHE_SLOT.thinlto"
+          --base "$BASE" --mode "$MODE" %PROXY_ARGS%
 '''
 
 GATE = '''\
@@ -358,7 +396,9 @@ GATE = '''\
           RELEASE: %RELEASE%
           BASE: ${{ %BASE% }}
           VERDICT: ${{ %VERDICT% }}
-        run: %CI% thinlto gate --release "$RELEASE" --base "$BASE" --verdict "$VERDICT"
+        run: >-
+          %CI% thinlto gate --release "$RELEASE"
+          --base "$BASE" --verdict "$VERDICT"
 '''
 
 DELETE_TREE = '''\
@@ -400,22 +440,28 @@ def setup(trusted, release, eligible, why, legacy_job=None):
                 legacy=legacy, ci=CI)
 
 
-def sign_jobs(prefix, number, builds, name, when, who, continue_on_error):
+def publishing(template, mode, continue_on_error, **values):
+    """The template of a job that publishes to the cache, filled; mode: the cache's mode"""
+    return fill(template, mode=mode, proxy_build=PROXY_BUILD, proxy_env=PROXY_ENV,
+                proxy_args=PROXY_ARGS, ci=CI, secrets=cache_env(),
+                on_error=on_error(continue_on_error), **values)
+
+
+def sign_jobs(prefix, number, builds, name, when, who, mode, continue_on_error):
     """The jobs that sign the manifests of builds, one each: prefix + N"""
     text = []
     for n, build in enumerate(builds, 1):
-        text.append('\n' + fill(SIGN_FIRST if n == 1 else SIGN_NEXT, id=f'{prefix}{n}', n=n,
-                                name=name.format(n=n), build=build, when=when(n, build),
-                                number=number, who=comment(who), ci=CI, secrets=cache_env(),
-                                on_error=on_error(continue_on_error)))
+        text.append('\n' + publishing(SIGN_FIRST if n == 1 else SIGN_NEXT, mode,
+                                      continue_on_error, id=f'{prefix}{n}', n=n,
+                                      name=name.format(n=n), build=build, when=when(n, build),
+                                      number=number, who=comment(who)))
     return text
 
 
-def thinlto(needs, write, platform, continue_on_error):
-    return fill(THINLTO, needs=flow(needs), write=write, platform=platform,
-                verdict=joined('thinlto-verdict'), archive=joined('thinlto-sha256'),
-                base=joined('thinlto-base'), ci=CI, secrets=cache_env(),
-                on_error=on_error(continue_on_error))
+def thinlto(needs, write, platform, mode, continue_on_error):
+    return publishing(THINLTO, mode, continue_on_error, needs=flow(needs), write=write,
+                      platform=platform, verdict=joined('thinlto-verdict'),
+                      archive=joined('thinlto-sha256'), base=joined('thinlto-base'))
 
 
 def gate(needs, when, release):
@@ -533,6 +579,8 @@ LINUX_CHECKOUT = '''\
 
 LINUX_WRITE = ("inputs.use-cache && inputs.zelium-ref == '' && !inputs.repro &&\n"
                "      github.ref == 'refs/heads/main'")
+# The cache's mode, which the publish commands require to be write.
+LINUX_MODE = '${{ env.ZELIUM_CACHE }}'
 
 LINUX_PREP = '''\
   prep:
@@ -712,7 +760,7 @@ def linux(parts):
                                        f"!= '' &&\n      {LINUX_WRITE}",
                       "The only jobs that sign the cache's manifests, of a write build (main and "
                       'the pinned zelium). The build goes on when one fails.',
-                      continue_on_error=True)
+                      LINUX_MODE, continue_on_error=True)
     for part, sign in zip(parts_text, signs):
         text += ['\n' + part, sign]
     after = [*ids, 'thinlto_check', 'package']
@@ -722,7 +770,7 @@ def linux(parts):
         tree=folded(last_set(ids, 'tree-sha256'), '||', 12), sign=LINUX_SIGN,
         gate=gate(after, "!cancelled() && needs.package.result == 'success'",
                   '${{ env.RELEASE_BUILD }}'),
-        thinlto=thinlto(after, LINUX_WRITE, 'linux', continue_on_error=True),
+        thinlto=thinlto(after, LINUX_WRITE, 'linux', LINUX_MODE, continue_on_error=True),
         delete=delete_tree('cleanup', ['package', 'thinlto_check'],
                            "!cancelled() && needs.package.result == 'success' &&\n"
                            "      needs.thinlto_check.result != 'failure'",
@@ -851,6 +899,8 @@ WINDOWS_CHECKOUT = '''\
 '''
 
 WINDOWS_WRITE = "inputs.cache == 'write' && github.ref == 'refs/heads/main'"
+# The cache's mode, which the publish commands require to be write.
+WINDOWS_MODE = '${{ inputs.cache }}'
 
 SIGNING_INPUTS = (('azure-tenant-id', 'secrets.AZURE_TENANT_ID'),
                   ('azure-client-id', 'secrets.AZURE_CLIENT_ID'),
@@ -1006,7 +1056,7 @@ def windows(stages):
                                        "manifest-sha256 != ''",
                       "The only jobs that sign the cache's manifests, in write mode: main.yml's, "
                       "for a stage on one of GitHub's standard Windows images, of a zelium "
-                      'commit on main.', continue_on_error=False)
+                      'commit on main.', WINDOWS_MODE, continue_on_error=False)
     for stage, sign in zip(stage_text, signs):
         text += ['\n' + stage, sign]
     signing = ''.join(f"          {name}: ${{{{ env.SIGNING == 'true' && {value} || '' }}}}\n"
@@ -1018,7 +1068,8 @@ def windows(stages):
         checkout=WINDOWS_CHECKOUT, cache=cache, signing=signing, last=stages,
         tree=folded(last_set(ids, 'tree-sha256'), '||', 12),
         gate=gate(after, f'!cancelled() && {packaged}', '${{ inputs.release-build }}'),
-        thinlto=thinlto(after, WINDOWS_WRITE, 'windows', continue_on_error=False),
+        thinlto=thinlto(after, WINDOWS_WRITE, 'windows', WINDOWS_MODE,
+                        continue_on_error=False),
         delete=delete_tree('delete-tree', after, f'!cancelled() && !failure() && {packaged}',
                            '"zelium-tree-$ARCH"')))
     return ''.join(text)
