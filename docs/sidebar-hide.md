@@ -160,28 +160,44 @@ and durations.
 - The browser's layout tells `zelium::UpdatePageSlide()` what slides: the width the page leaves
   the docked sidebar as `GetSidebarDockMotion()` moves it, and the side panel's room with the
   padding around it and whether the panel is closing.
-- While everything that slides leaves and the page widens, the page is laid out once, in the
-  first frame, at the width it ends with, and not again. That width is its room, the room of what
-  leaves, and what the page card's insets gain once nothing is attached on that side
-  (`zelium::GetPageWidthGainedWithout()`, from what `UpdatePageInsetsBesideStrip()` was given).
-  The chrome then slides off beside a page that already has its end width. Panes of a split share
-  the gain as they share the width, which can be a pixel off: such a pane is laid out once more at
-  the end.
-- While something comes and the page narrows, it gets its room's width only once its renderer has
-  answered the width before: `content::RenderWidgetHostObserver::
-  RenderWidgetHostDidUpdateVisualProperties()`, which comes after the renderer has laid the page
-  out at that width and committed it. So a new width never goes out while one is on its way, and a
-  fast renderer follows the room every frame or two. One that takes longer than
-  `GetResizeBudget()` (two and a half frames of the display, and no less than 25 ms) keeps the
-  page at its width for the rest of the slide, cut as the room narrows, and the page is laid out
-  once more as the slide ends. A tab switched to mid-slide starts over with its own renderer.
+- Narrowing or widening, the page gets a new width only once its renderer has answered the one
+  before:
+  `content::RenderWidgetHostObserver::RenderWidgetHostDidUpdateVisualProperties()`, which comes
+  after the renderer has laid the page out at that width and committed it. So a new width never
+  goes out while one is on its way, and a fast renderer follows the room every frame or two. One
+  that takes longer than `GetResizeBudget()` (two and a half frames of the display, and no less
+  than 25 ms) for a width is held for the rest of the slide. A tab switched to mid-slide starts
+  over with its own renderer.
+- While something comes and the page narrows, each new width is its room's. Held, the page keeps
+  its width, cut as the room narrows, and is laid out once more as the slide ends.
+- While everything that slides leaves and the page widens, each new width is the one the room
+  will have while the renderer's frame for it is on screen: the room's speed, and how that speed
+  changes, over the time the renderer took to answer the last width (a frame before its first
+  answer) and two frames more. So the page covers its room until the next width comes, and its
+  left edge stays at the room's: a page centred in its room glides with the chrome, slightly
+  ahead of it while the room grows fastest. The widths go no further than the one the page ends
+  with: its room, the room of what leaves, and what the page card's insets gain once nothing is
+  attached on that side (`zelium::GetPageWidthGainedWithout()`, from what
+  `UpdatePageInsetsBesideStrip()` was given). Panes of a split share the gain as they share the
+  width, which can be a pixel off: such a pane is laid out once more at the end. Held, the page
+  gets that end width at once and no other. It can't keep its width as it can while narrowing:
+  the room outgrows it within a frame or two, and a page never narrower than its room would then
+  get each of the room's widths.
+- As pacing first came in (2026-12-21), a widening page was laid out at its end width in the
+  first frame, wider than its room by all the room the chrome was about to leave. A fast renderer
+  drew that width a frame or two later, and a page centred in its room, as `example.com` or
+  GitHub, jumped away from the chrome by half the chrome's width before the chrome had moved,
+  then slid back with it.
 - What the page has beyond its room is on its right in the window, in a right-to-left language
   too: the frames its renderer drew for an earlier width start at the page's left edge, which
   stays at the room's. A panel or sidebar coming from the left pushes the page; one from the right
-  covers it. A slow page that widens can show its background at its right edge until its one new
-  frame arrives.
-- Turned round mid-slide (`Transition::kStartAtOldValue`), the page goes on from the width it has:
-  to its end width at once when it now widens, in steps from there when it now narrows.
+  covers it. Where the room grows faster than the renderer's frames come, the page shows its own
+  background at its right edge (the gutter Chromium draws past a frame drawn for a narrower page)
+  until the next frame arrives, and a held page that widens shows it until its one frame at the
+  end width arrives.
+- Turned round mid-slide (`Transition::kStartAtOldValue`), the page goes on from the width it has
+  and from rest: the speed the room shrank at doesn't count towards how fast it grows. A held page
+  stays held.
 - The page card's corners follow the cut. cc puts circular corners on a layer's clip rect, and the
   squircle mask draws its shape there too (`views::SquircleMask`, [`squircles.md`](squircles.md)),
   repainted as `ContentsContainerView::UpdateContentsClip()` changes the clip.
@@ -189,8 +205,8 @@ and durations.
   animation, the layout reports nothing sliding and the page is laid out in its room as before.
 
 Not seen run: either slide over a heavy page or with power saving, a split, a side panel on the
-left, the sidebar on the right, RTL. These were read in the code only. The changed sources passed
-a syntax-only compile and every patch applied without fuzz.
+left, the sidebar on the right, RTL, and the paced widening. These were read in the code only.
+The changed sources passed a syntax-only compile and every patch applied without fuzz.
 
 ## The strip never collapses
 

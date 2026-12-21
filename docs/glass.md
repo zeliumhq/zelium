@@ -309,8 +309,12 @@ opaque. When typing brought up rich autocompletion's grey URL after the text, th
 the browser (2026-12-18). glass.patch changes `Label::PaintText()` to make the same walk before
 it draws and to turn subpixel rendering off for that paint wherever the walk ends on a layer that
 is not opaque. That covers every label on glass or on any other translucent layer, the address
-field's chips as they fade included. cc would have drawn that text greyscale anyway, since it
-turns LCD text off in a layer that is not opaque.
+field's chips as they fade included. cc doesn't do it for them: the browser's compositor allows
+LCD text in every layer, opaque or not (`layers_always_allowed_lcd_text` in
+`ui/compositor/compositor.cc`), so text that isn't a label and isn't told otherwise, as the
+powerbar's suggestions (`OmniboxTextView`), is drawn subpixel antialiased in any layer. It stays
+right only where it is drawn over the opaque or nearly opaque pixels of its own surface in the
+same layer ([powerbar.md](powerbar.md)).
 
 Known limits: a row dragged over another shows it through, and the small plate under a tree
 tab's chevron (tab_tree_views.cc) stays opaque.
