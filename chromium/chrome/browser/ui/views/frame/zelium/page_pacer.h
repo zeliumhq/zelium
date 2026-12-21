@@ -37,21 +37,27 @@ struct ProposedLayout;
 // its left edge, where its frames start, follows the room's as the room's
 // does, and no frame of the page shows anywhere but where it was drawn for.
 //
-// - As side chrome leaves and the room widens, the page is laid out at once,
-//   in the first frame of the slide, at the width it ends with, and not again.
-// - As side chrome comes and the room narrows, the page gets the width of its
-//   room in a frame only when its renderer has laid it out at the width
-//   before (content::RenderWidgetHostObserver::
-//   RenderWidgetHostDidUpdateVisualProperties(), which comes once it has
-//   committed that width), so a fast renderer follows the room frame by
-//   frame and a slower one in steps. A renderer that takes longer than
-//   GetResizeBudget() for one width keeps the page at it for the rest of the
-//   slide, cut as the room narrows, and the page is laid out once more as the
-//   slide ends.
+// The page gets a new width in a frame only when its renderer has laid it
+// out at the width before (content::RenderWidgetHostObserver::
+// RenderWidgetHostDidUpdateVisualProperties(), which comes once it has
+// committed that width), so a fast renderer follows the room frame by frame
+// or every other one, and a slower one in steps. A renderer that takes
+// longer than GetResizeBudget() for one width can't follow the room:
+//
+// - As side chrome comes and the room narrows, the page gets the width of
+//   its room each time. Held, it keeps its width for the rest of the slide,
+//   cut as the room narrows, and is laid out once more as the slide ends.
+// - As side chrome leaves and the room widens, the page gets the width the
+//   room will have while the frame for it is on screen: from the speed the
+//   room grows at, as that changes, and the time the renderer took to answer
+//   the last width, so it covers its room until the next one comes and a
+//   page centred in it moves with the room. Held, it gets the width it ends
+//   with at once, and not another: kept at its width, it would soon be
+//   narrower than its room.
 //
 // A slide turned round goes on from the width the page has: one that leaves
-// widens it to its end at once, one that comes narrows it in steps from
-// there, held at once if its renderer already took too long.
+// widens it from there, one that comes narrows it in steps, and a page
+// already held stays held.
 namespace zelium {
 
 // The longest a page's renderer may take to lay the page out at a new width,
