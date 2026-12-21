@@ -15,8 +15,9 @@ does that work before zelium moves, in parallel.
 3. **zelium moves to the new Helium.** Its patches are brought up to date and the pinned Helium is
    moved.
 4. **The release build** of the new Helium loads the warm-up's lists next to its own and takes
-   nearly every compile from the cache. Its packages are smoke-tested and published as
-   pre-releases.
+   nearly every compile from the cache. It loads only lists that GitHub signed for
+   `warm-helium-shard.yml` on `main`, made for exactly this Helium version and commit. Its
+   packages are smoke-tested and published as pre-releases.
 
 ## How long
 

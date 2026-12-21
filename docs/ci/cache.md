@@ -36,9 +36,10 @@ missing entry fails the comparison, even if the browser binaries match.
 
 ## Reproducibility checks
 
-Compare the same commits on separate runners. Use `repro: true` for the reference run. Compare
-the unsigned packages and their extracted files independently. A passing smoke test says
-nothing about byte equality.
+Compare the same commits on separate runners. Use `repro: true` for the reference run: it builds
+in a slot of its own, without a warm-up's lists or a previous link cache. Compare the unsigned
+packages and their extracted files independently. A passing smoke test says nothing about byte
+equality.
 
 - On Linux, [repacking the same tree twice](https://github.com/zeliumhq/zelium-linux/actions/runs/50286748418/job/155106492654)
   produced identical tar, deb, AppImage, zsync and symbol archives. A separate

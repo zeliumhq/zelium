@@ -45,6 +45,11 @@ Who may do what, in both chains:
   repacked-sha256, signatures-sha256: digests of `artifact hash` sets).
 - What the link started from (thinlto-base) is `cache run`'s own finding, handed from job to job
   (thinlto-base-out, thinlto-base-in), never the build's word.
+- Every build but a reproducibility one, a release included, loads a cache warm-up's manifests
+  (cache-warm-key), and `cache run` loads only those it verified: signed by
+  warm-helium-shard.yml on main (refs/heads/main), on a GitHub-hosted runner, in the slots of
+  the exact Helium version and commit (<Helium version>-<12 hex digits>), of the current epoch
+  and not revoked. A reproducibility build loads none.
 - The jobs that need reapi-trust-proxy build it from their own checkout of zelium.
 
 The cache's epoch: the repository variable ZELIUM_CACHE_MIN_EPOCH (empty or 0: none) appends
@@ -60,11 +65,11 @@ name in brackets is new in this version of the chains:
                no-cache; in build_part_1 only
              ./.github/actions/build: part, final, [pgo], tree-sha256 ('' for part 1),
                thinlto-check, [in-part-check], manifest-artifact, cache, cache-slot,
-               [cache-min-epoch], [cache-warm-key] ('' for a release: no warm-up manifests;
-               auto: the tree's Helium), [thinlto-base-in], cache-endpoint, cache-ca-cert,
-               cache-client-cert, cache-client-key -> status (running or completed),
-               tree-sha256, manifest-sha256, thinlto-sha256, thinlto-base, [thinlto-base-out],
-               thinlto-verdict
+               [cache-min-epoch], [cache-warm-key] (auto: the tree's Helium; '' for a
+               repro build: no warm-up manifests), [thinlto-base-in], cache-endpoint,
+               cache-ca-cert, cache-client-cert, cache-client-key -> status (running or
+               completed), tree-sha256, manifest-sha256, thinlto-sha256, thinlto-base,
+               [thinlto-base-out], thinlto-verdict
                It takes no step input. Part 1 prepares the tree in place (pgo: with a PGO
                profile), in the image that builder-image loaded and in the build's container, as
                untrusted code like the compile, then builds on; it uploads that image as
@@ -87,7 +92,7 @@ name in brackets is new in this version of the chains:
              ./.github/actions/stage: arch, profile, tree-sha256, save-tree, job-minutes,
                manifest-artifact, cache, [cache-slot], [cache-min-epoch], cache-endpoint,
                cache-ca-cert, cache-client-cert, cache-client-key, cache-warm-key ('' for a
-               release), thinlto-check, [thinlto-base-in], repro-slot, package-allowed ->
+               repro build), thinlto-check, [thinlto-base-in], repro-slot, package-allowed ->
                finished, package-here, tree-sha256, manifest-sha256, thinlto-check,
                thinlto-sha256, thinlto-base, [thinlto-base-out], thinlto-verdict
                `cache run` as on Linux; the build forwards no thinlto-link-base (cache run
@@ -830,7 +835,7 @@ LINUX_FIRST_PART = '''\
           cache: ${{ %TRUSTED_ZELIUM% && env.ZELIUM_CACHE || 'off' }}
           cache-slot: ${{ env.ZELIUM_CACHE_SLOT }}
           cache-min-epoch: ${{ env.ZELIUM_CACHE_MIN_EPOCH }}
-          cache-warm-key: ${{ env.RELEASE_BUILD != 'true' && 'auto' || '' }}
+          cache-warm-key: ${{ !inputs.repro && 'auto' || '' }}
           thinlto-base-in: ${{ join(needs.*.outputs.thinlto-base-out, '') }}
 %CACHE%'''
 
@@ -1085,7 +1090,8 @@ on:
       warm-key:
         description: >-
           <Helium version>-<12 hex digits of its helium-chromium commit>, for the manifests of a
-          cache warm-up of this Helium (warm-helium-cache.yml); a release uses none
+          cache warm-up of this Helium (warm-helium-cache.yml), verified as signed by
+          warm-helium-shard.yml on main; a release uses them too, a repro-slot build none
         required: false
         default: ''
         type: string
@@ -1466,8 +1472,9 @@ def windows(stages):
         "            inputs.repro-slot == '' && !inputs.cold-link",
         'only official x64 builds that write the cache publish a ThinLTO cache'))
     cache = cache_inputs("inputs.cache != 'off'")
-    # A release takes no warm-up's manifests: only what main's builds published.
-    warm_key = "${{ !inputs.release-build && inputs.warm-key || '' }}"
+    # Every build but a reproducibility one, a release included, loads the warm-up's manifests
+    # that `cache run` verified as warm-helium-shard.yml's on main, of this exact Helium.
+    warm_key = "${{ inputs.repro-slot == '' && inputs.warm-key || '' }}"
     stage_text = [fill(WINDOWS_FIRST_STAGE, checkout=WINDOWS_CHECKOUT, cache=cache,
                        warm_key=warm_key)]
     for n in range(2, stages + 1):

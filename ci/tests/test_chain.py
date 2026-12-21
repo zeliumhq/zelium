@@ -203,6 +203,36 @@ def needs_of(job):
     return [needs] if isinstance(needs, str) else needs
 
 
+EXPRESSION_TOKEN = re.compile(r"\s*(?:(?P<string>'(?:[^']|'')*')|(?P<op>&&|\|\||==|!=|!|\(|\))"
+                              r"|(?P<name>[A-Za-z_][A-Za-z0-9_.-]*))")
+
+
+def evaluate(expression, context):
+    """The value of a ${{ }} expression of string literals, true, false, context's names, !, ==,
+    !=, && and || with GitHub's semantics (&& and || give an operand; '' and false are falsy)"""
+    text = expression.strip()
+    if text.startswith('${{') and text.endswith('}}'):
+        text = text[3:-2]
+    text, python, values, pos = text.strip(), [], {}, 0
+    while pos < len(text):
+        match = EXPRESSION_TOKEN.match(text, pos)
+        if not match:
+            raise AssertionError(f'cannot evaluate {expression!r} from {text[pos:]!r}')
+        pos = match.end()
+        if match['string'] is not None:
+            python.append(repr(match['string'][1:-1].replace("''", "'")))
+        elif match['op']:
+            python.append({'&&': ' and ', '||': ' or ', '!': ' not '}.get(match['op'],
+                                                                          match['op']))
+        elif match['name'] in ('true', 'false'):
+            python.append(str(match['name'] == 'true'))
+        else:
+            name = f'v{len(values)}'
+            values[name] = context[match['name']]
+            python.append(name)
+    return eval(''.join(python), {'__builtins__': {}}, values)  # pylint: disable=eval-used
+
+
 class ReaderTest(unittest.TestCase):
 
     def test_reads_what_the_chains_use(self):
@@ -362,7 +392,18 @@ class ChainTest(unittest.TestCase):
         self.assertEqual(build['pgo'], '${{ inputs.pgo }}')
         self.assertEqual(build['final'], "${{ env.ZELIUM_PART == '4' }}")
         self.assertEqual(build['in-part-check'], 'true')
-        self.assertEqual(build['cache-warm-key'], "${{ env.RELEASE_BUILD != 'true' && 'auto' || '' }}")
+        # Every build but a repro one, a release included, loads the warm-up's manifests of the
+        # tree's Helium (auto), which `cache run` verifies; a repro build loads none.
+        self.assertEqual(build['cache-warm-key'], "${{ !inputs.repro && 'auto' || '' }}")
+        for repro, release, check in itertools.product((False, True), repeat=3):
+            context = {'inputs.repro': repro, 'inputs.release-build': release,
+                       'inputs.release-check': check, 'inputs.zelium-ref': ''}
+            context['env.RELEASE_BUILD'] = evaluate(workflow['env']['RELEASE_BUILD'], context)
+            with self.subTest(repro=repro, release=release, check=check):
+                self.assertEqual(context['env.RELEASE_BUILD'],
+                                 'true' if (release or check) and not repro else 'false')
+                self.assertEqual(evaluate(build['cache-warm-key'], context),
+                                 '' if repro else 'auto')
         # The later parts alias those steps, and skip what only part 1 does. No job hands on a
         # tree or builder image that a build action did not report.
         for part in parts[1:]:
@@ -468,8 +509,21 @@ class ChainTest(unittest.TestCase):
         self.assertIn("!inputs.release-check", workflow['env']['SIGNING'])
         stage = jobs['stage-1']['steps'][3]['with']
         self.assertEqual(stage['package-allowed'], "${{ env.SIGNING != 'true' }}")
+        # Every build but a repro one, a release included, loads the warm-up's manifests of
+        # warm-key, which `cache run` verifies; a build in a repro slot loads none.
         self.assertEqual(stage['cache-warm-key'],
-                         "${{ !inputs.release-build && inputs.warm-key || '' }}")
+                         "${{ inputs.repro-slot == '' && inputs.warm-key || '' }}")
+        self.assertEqual(jobs['package']['steps'][3]['with']['cache-warm-key'],
+                         stage['cache-warm-key'])
+        key = '0.23.3.1-83f1451d2e01'
+        for repro_slot, release, check, warm_key in itertools.product(
+                ('', 'win-x64-repro-2ceb87c33'), (False, True), (False, True), ('', key)):
+            context = {'inputs.repro-slot': repro_slot, 'inputs.release-build': release,
+                       'inputs.release-check': check, 'inputs.warm-key': warm_key}
+            with self.subTest(repro_slot=repro_slot, release=release, check=check,
+                              warm_key=warm_key):
+                self.assertEqual(evaluate(stage['cache-warm-key'], context),
+                                 warm_key if repro_slot == '' else '')
         self.assertEqual(stage['cache-slot'], '${{ env.ZELIUM_CACHE_SLOT }}')
         self.assertIn('jobs.sign-installers.outputs.packages-sha256',
                       workflow['on']['workflow_call']['outputs']['packages-sha256']['value'])
