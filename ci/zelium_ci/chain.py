@@ -37,12 +37,12 @@ Who may do what, in both chains:
   Linux gpg_sign (the tarball's detached signature), on Windows sign (the binaries) and
   sign-installers (the installers repack assembled from them).
 - Every hand-over is bound to a SHA-256 that the producing job reported as a job output, which
-  no other job can set: the tree (tree-sha256, from the prep job on), each cache manifest
-  (manifest-sha256, in an artifact of its own per job, zelium-cache-manifest-<arch>-<N>), the
-  ThinLTO archive (thinlto-sha256), the packages (packages-sha256: sha256sum lines), and on the
-  way to a signed release the unsigned and signed binaries, the repacked packages and the
-  signatures (unsigned-pe-sha256, signed-pe-sha256, repacked-sha256, signatures-sha256: digests
-  of `artifact hash` sets).
+  no other job can set: the tree (tree-sha256, from the first part or stage on, which prepares
+  it), each cache manifest (manifest-sha256, in an artifact of its own per job,
+  zelium-cache-manifest-<arch>-<N>), the ThinLTO archive (thinlto-sha256), the packages
+  (packages-sha256: sha256sum lines), and on the way to a signed release the unsigned and signed
+  binaries, the repacked packages and the signatures (unsigned-pe-sha256, signed-pe-sha256,
+  repacked-sha256, signatures-sha256: digests of `artifact hash` sets).
 - What the link started from (thinlto-base) is `cache run`'s own finding, handed from job to job
   (thinlto-base-out, thinlto-base-in), never the build's word.
 - The jobs that need reapi-trust-proxy build it from their own checkout of zelium.
@@ -55,14 +55,23 @@ Raising it starts every slot over; ci/revoked.txt turns down single files for go
 What the chains expect of the platform repositories' composite actions (inputs -> outputs). A
 name in brackets is new in this version of the chains:
 
-    linux    ./.github/actions/sources, builder-image, upload-artifact: as in the prep job
-             ./.github/actions/build: step | part, final, tree-sha256 (part 1: the prep job's),
+    linux    ./.github/actions/sources: zelium-ref; in build_part_1 only
+             ./.github/actions/builder-image: outputs (type=docker: into Docker, no file),
+               no-cache; in build_part_1 only
+             ./.github/actions/build: part, final, [pgo], tree-sha256 ('' for part 1),
                thinlto-check, [in-part-check], manifest-artifact, cache, cache-slot,
                [cache-min-epoch], [cache-warm-key] ('' for a release: no warm-up manifests;
                auto: the tree's Helium), [thinlto-base-in], cache-endpoint, cache-ca-cert,
                cache-client-cert, cache-client-key -> status (running or completed),
-               tree-sha256 (prepare too), manifest-sha256, thinlto-sha256, thinlto-base,
-               [thinlto-base-out], thinlto-verdict
+               tree-sha256, manifest-sha256, thinlto-sha256, thinlto-base, [thinlto-base-out],
+               thinlto-verdict
+               It takes no step input. Part 1 prepares the tree in place (pgo: with a PGO
+               profile), in the image that builder-image loaded and in the build's container, as
+               untrusted code like the compile, then builds on; it uploads that image as
+               docker-image-<arch> (zelium-builder.tar, bound to the tree by its SHA-256 in the
+               tree's docker-image.sha256) only when a later job loads it: a later part, or
+               thinlto_check after a completing part that did not compare its link. A part after
+               the first fails without a tree-sha256, and loads the image the tree names.
                `cache run` gets --min-epoch, --revoked-file "$ZELIUM_CI/revoked.txt" and
                --thinlto-base-in; thinlto-base and thinlto-base-out are its thinlto-base output
                (thinlto-base of the completing part only), never what the build reports. With
@@ -660,10 +669,10 @@ LINUX_HEADER = '''\
 name: Build (chained jobs)
 
 # The build in %JOBS% parts of up to 6 hours that hand the tree on as an artifact; chain.py says
-# who may do what. prep, build_part_N, thinlto_check, package and smoke run the build's code;
-# setup, cache_part_N, thinlto, gate, gpg_sign and attest run zelium's CI package, of the pinned
+# who may do what. build_part_N, thinlto_check, package and smoke run the build's code; setup,
+# cache_part_N, thinlto, gate, gpg_sign and attest run zelium's CI package, of the pinned
 # submodule, which setup checks is on zelium's main. Every job runs on a GitHub-hosted runner:
-# runs-on is one of GitHub's standard labels, which prep checks before anything is built.
+# runs-on is one of GitHub's standard labels, which build_part_1 checks before anything is built.
 
 defaults:
   run:
@@ -769,41 +778,16 @@ LINUX_WRITE = ("inputs.use-cache && inputs.zelium-ref == '' && !inputs.repro &&\
 # The cache's mode, which the publish commands require to be write.
 LINUX_MODE = '${{ env.ZELIUM_CACHE }}'
 
-LINUX_PREP = '''\
-  prep:
-    name: Prepare the tree
-    if: contains(fromJSON('["ubuntu-latest","ubuntu-24.04","ubuntu-22.04"]'), inputs.runs-on)
-    runs-on: ${{ inputs.runs-on }}
-    timeout-minutes: 360
-    outputs:
-      tree-sha256: ${{ steps.build.outputs.tree-sha256 }}
-    steps:
-%CHECKOUT%      - uses: ./.github/actions/sources
-        with:
-          zelium-ref: ${{ inputs.zelium-ref }}
-      # A release builds its image from scratch and leaves the Actions cache alone.
-      - uses: ./.github/actions/builder-image
-        with:
-          outputs: type=docker,dest=/tmp/zelium-builder.tar
-          no-cache: ${{ env.RELEASE_BUILD == 'true' }}
-      - uses: ./.github/actions/upload-artifact
-        with:
-          name: docker-image-${{ inputs.arch }}
-          path: /tmp/zelium-builder.tar
-          retention-days: 3
-      - uses: ./.github/actions/build
-        id: build
-        with:
-          step: prepare
-          pgo: ${{ inputs.pgo }}
-          cache: ${{ env.ZELIUM_CACHE }}
-'''
-
+# Part 1 prepares the tree where it builds, as Windows' first stage does: no tree or builder image
+# goes through an artifact before the compile starts. It runs only on one of GitHub's standard
+# labels, which it checks before anything is built.
 LINUX_FIRST_PART = '''\
   build_part_1:
     name: Build, part 1
-    needs: [setup, prep]
-    if: "!cancelled() && needs.setup.result == 'success' && needs.prep.result == 'success'"
+    needs: [setup]
+    if: >-
+      !cancelled() && needs.setup.result == 'success' &&
+      contains(fromJSON('["ubuntu-latest","ubuntu-24.04","ubuntu-22.04"]'), inputs.runs-on)
     runs-on: ${{ inputs.runs-on }}
     timeout-minutes: 360
     env:
@@ -816,15 +800,29 @@ LINUX_FIRST_PART = '''\
       thinlto-base: ${{ steps.build.outputs.thinlto-base }}
       thinlto-base-out: ${{ steps.build.outputs.thinlto-base-out }}
       thinlto-verdict: ${{ steps.build.outputs.thinlto-verdict }}
-    # The tree (and what the link starts from) of the job before: the only job of needs with
-    # that output. The part that completes the build compares its link itself when it has the
-    # time (in-part-check); thinlto_check does it otherwise.
+    # The tree (and what the link starts from) of the part before: the only job of needs with
+    # that output, so '' for part 1, which prepares the tree. The part that completes the build
+    # compares its link itself when it has the time (in-part-check); thinlto_check does it
+    # otherwise.
     steps: &part-steps
-%CHECKOUT%      - uses: ./.github/actions/build
+%CHECKOUT%      # Part 1 only: the sources, and the builder image loaded into Docker, which
+      # the build action prepares the tree in. A release builds its image from scratch and
+      # leaves the Actions cache alone.
+      - uses: ./.github/actions/sources
+        if: env.ZELIUM_PART == '1'
+        with:
+          zelium-ref: ${{ inputs.zelium-ref }}
+      - uses: ./.github/actions/builder-image
+        if: env.ZELIUM_PART == '1'
+        with:
+          outputs: type=docker
+          no-cache: ${{ env.RELEASE_BUILD == 'true' }}
+      - uses: ./.github/actions/build
         id: build
         with:
           part: ${{ env.ZELIUM_PART }}
           final: ${{ env.ZELIUM_PART == '%LAST%' }}
+          pgo: ${{ inputs.pgo }}
           tree-sha256: ${{ join(needs.*.outputs.tree-sha256, '') }}
           thinlto-check: ${{ needs.setup.outputs.check }}
           in-part-check: true
@@ -1008,7 +1006,6 @@ def linux(parts):
         "            steps.zelium.outputs.trusted == 'true'",
         'only x86_64 builds of main that write the cache publish a ThinLTO cache',
         legacy_job='Check the ThinLTO cache', trust=True))
-    text.append('\n' + fill(LINUX_PREP, checkout=LINUX_CHECKOUT))
     parts_text = [fill(LINUX_FIRST_PART, checkout=LINUX_CHECKOUT, last=parts,
                        trusted_zelium=LINUX_TRUSTED,
                        cache=cache_inputs(f"{LINUX_TRUSTED} && env.ZELIUM_CACHE != 'off'"))]
@@ -1038,6 +1035,8 @@ def linux(parts):
         # Not after the package job: the archive is published while the packages are made.
         thinlto=thinlto(['setup', *ids, 'thinlto_check'], LINUX_WRITE, 'linux', LINUX_MODE,
                         continue_on_error=True),
+        # docker-image-<arch> is there only when part 1 handed the image on; `artifact delete`
+        # passes over a name the run has no artifact of.
         delete=delete_tree('cleanup', ['package', 'thinlto_check'],
                            "!cancelled() && needs.package.result == 'success' &&\n"
                            "      needs.thinlto_check.result != 'failure'",

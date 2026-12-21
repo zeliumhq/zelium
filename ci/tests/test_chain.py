@@ -332,21 +332,55 @@ class ChainTest(unittest.TestCase):
         workflow = load(generated('linux'))
         parts = [f'build_part_{n}' for n in range(1, 5)]
         signs = [f'cache_part_{n}' for n in range(1, 5)]
-        self.check_common('linux', workflow, ['setup', 'prep', *parts, *signs, 'thinlto_check',
+        self.check_common('linux', workflow, ['setup', *parts, *signs, 'thinlto_check',
                                               'package', 'smoke', 'gate', 'gpg_sign', 'attest',
                                               'thinlto', 'cleanup'],
                           parts, signs + ['thinlto', 'attest'], 'ZELIUM_PART',
                           sign_needs=lambda build: ['setup', build])
+        text = generated('linux')
         jobs = workflow['jobs']
-        build = jobs['build_part_1']['steps'][1]['with']
+        # Part 1 prepares the tree where it builds it, after setup and only on one of GitHub's
+        # standard labels: the sources and the builder image (into Docker: no file to hand on)
+        # in that job, then the build action, which takes no step.
+        first = jobs['build_part_1']
+        self.assertEqual(needs_of(first), ['setup'])
+        self.assertEqual(' '.join(first['if'].split()),
+                         "!cancelled() && needs.setup.result == 'success' && contains(fromJSON("
+                         "'[\"ubuntu-latest\",\"ubuntu-24.04\",\"ubuntu-22.04\"]'), "
+                         "inputs.runs-on)")
+        steps = first['steps']
+        self.assertEqual([step['uses'].split('@')[0] for step in steps],
+                         ['actions/checkout', './.github/actions/sources',
+                          './.github/actions/builder-image', './.github/actions/build'])
+        self.assertEqual([step.get('if') for step in steps],
+                         [None, "env.ZELIUM_PART == '1'", "env.ZELIUM_PART == '1'", None])
+        self.assertEqual(steps[1]['with'], {'zelium-ref': '${{ inputs.zelium-ref }}'})
+        self.assertEqual(steps[2]['with'], {'outputs': 'type=docker',
+                                            'no-cache': "${{ env.RELEASE_BUILD == 'true' }}"})
+        build = steps[3]['with']
+        self.assertNotIn('step', build)
+        self.assertEqual(build['pgo'], '${{ inputs.pgo }}')
         self.assertEqual(build['final'], "${{ env.ZELIUM_PART == '4' }}")
         self.assertEqual(build['in-part-check'], 'true')
         self.assertEqual(build['cache-warm-key'], "${{ env.RELEASE_BUILD != 'true' && 'auto' || '' }}")
-        self.assertIn("'ubuntu-latest'", jobs['prep']['if'].replace('"', "'"))
-        # The prep job's tree is bound like every other.
-        self.assertEqual(jobs['prep']['outputs']['tree-sha256'],
-                         '${{ steps.build.outputs.tree-sha256 }}')
-        self.assertEqual([step.get('id') for step in jobs['prep']['steps']][-1], 'build')
+        # The later parts alias those steps, and skip what only part 1 does. No job hands on a
+        # tree or builder image that a build action did not report.
+        for part in parts[1:]:
+            self.assertIs(jobs[part]['steps'], steps)
+        for action in ('sources', 'builder-image'):
+            self.assertEqual(text.count(f'./.github/actions/{action}\n'), 1, action)
+        self.assertNotIn('./.github/actions/upload-artifact', text)
+        self.assertNotIn('prepare', ' '.join(expressions(jobs)))
+        # The tree and what the link starts from come from the only job of needs with those
+        # outputs: none for part 1 ('' in the joins), the part before for every other.
+        self.assertEqual(build['tree-sha256'], "${{ join(needs.*.outputs.tree-sha256, '') }}")
+        for n, part in enumerate(parts, 1):
+            for output in ('tree-sha256', 'thinlto-base-out'):
+                with self.subTest(part=part, output=output):
+                    self.assertEqual([job for job in needs_of(jobs[part])
+                                      if output in (jobs[job].get('outputs') or {})],
+                                     [f'build_part_{n - 1}'] if n > 1 else [])
+        self.assertIn('"docker-image-$ARCH"', jobs['cleanup']['steps'][-1]['run'])
         self.assertEqual(needs_of(jobs['attest']), ['setup', 'package', 'gate'])
         self.assertIn("needs.gate.outputs.ok == 'true'", jobs['attest']['if'])
         self.assertTrue(jobs['cache_part_1']['continue-on-error'])
