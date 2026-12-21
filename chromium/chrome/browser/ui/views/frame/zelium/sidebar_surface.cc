@@ -41,6 +41,7 @@
 #include "ui/gfx/shadow_value.h"
 #include "ui/gfx/skia_paint_util.h"
 #include "ui/views/cascading_property.h"
+#include "ui/views/controls/separator.h"
 #include "ui/views/layout/proposed_layout.h"
 #include "ui/views/view.h"
 #include "ui/views/view_utils.h"
@@ -284,25 +285,29 @@ gfx::Insets GetStripRooms(const MultiContentsView& contents,
 
 // The width MultiContentsView takes from a single page, or from the panes of
 // a split together, beside `chrome`: the room from the strip, and the page
-// card's distance from where no side chrome is attached. Not the room a
-// split keeps around its panes, which the browser's layout gives it
+// card's distance from where no side chrome is attached, or for a page
+// without a card the separators beside it. Not the room a split keeps around
+// its panes, which the browser's layout gives it
 // (MultiContentsView::SetSplitViewInsets()).
 int GetPageSideInsets(const MultiContentsView& contents,
                       const SideChromeBesidePage& chrome) {
   const bool split = contents.IsInSplitView();
   const bool rounded = contents.ShouldUseRoundedFrame();
+  // As MultiContentsView::CalculateProposedLayout() has it: the browser's
+  // layout attaches what takes room on a side.
+  const bool panel = chrome.side_panel_reveal > 0.0;
+  const bool leading =
+      chrome.strip_leading > 0.0 || (panel && chrome.side_panel_leading);
+  const bool trailing =
+      chrome.strip_trailing > 0.0 || (panel && !chrome.side_panel_leading);
   if (!split && !rounded) {
-    return 0;
+    // A page without a card has Chromium's separator on each side with
+    // chrome attached (MultiContentsView::CalculateSeparatorLayouts()).
+    constexpr int kSeparator = views::Separator::kThickness;
+    return (leading ? kSeparator : 0) + (trailing ? kSeparator : 0);
   }
   int width = GetStripRooms(contents, chrome).width();
   if (!split) {
-    // As MultiContentsView::CalculateProposedLayout() has it: the browser's
-    // layout attaches what takes room on a side.
-    const bool panel = chrome.side_panel_reveal > 0.0;
-    const bool leading =
-        chrome.strip_leading > 0.0 || (panel && chrome.side_panel_leading);
-    const bool trailing =
-        chrome.strip_trailing > 0.0 || (panel && !chrome.side_panel_leading);
     constexpr int kInset = MultiContentsView::kSplitViewContentInset;
     width += GetPageCardInsets(GetBrowserViewOf(contents),
                                gfx::Insets::TLBR(0, leading ? 0 : kInset, 0,
