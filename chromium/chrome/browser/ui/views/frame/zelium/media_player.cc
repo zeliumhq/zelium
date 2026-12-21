@@ -489,8 +489,12 @@ class MediaPlayerHost {
   // The glass under the cards while they lie over the tabs; none on a solid
   // surface.
   virtual const std::optional<GlassLook>& glass_look() const = 0;
-  // Where the front card starts along y in the player.
-  virtual int GetFrontTop() const = 0;
+  // Clips out every card in front of `back` (at 1-based `depth`) using its
+  // squircle shape so peeking cards tuck behind the rounded corners in front
+  // of them without a flat horizontal cut or glass bleed.
+  virtual void ClipCardsInFront(const views::View& back,
+                                size_t depth,
+                                gfx::Canvas& canvas) const = 0;
   // A control of the player took or lost the keyboard focus.
   virtual void OnControlFocusChanged() = 0;
   // The pointer came onto `view`, a card or a control of the player, or
@@ -1536,9 +1540,7 @@ class BackCard : public views::Button {
   void PaintButtonContents(gfx::Canvas* canvas) override {
     const double expand = host_->GetExpandValue();
     gfx::ScopedCanvas scoped(canvas);
-    // Not under the front card, which is translucent over glass.
-    canvas->ClipRect(
-        gfx::Rect(0, 0, width(), std::max(0, host_->GetFrontTop() - y())));
+    host_->ClipCardsInFront(*this, depth_, *canvas);
     canvas->SaveLayerAlpha(base::ClampRound<uint8_t>(
         gfx::Tween::DoubleValueBetween(expand, kPeekOpacities.at(depth_ - 1),
                                        1.0) *
@@ -1669,7 +1671,29 @@ class SidebarMediaPlayer : public views::View,
   const std::optional<GlassLook>& glass_look() const override {
     return glass_look_;
   }
-  int GetFrontTop() const override { return front_->y(); }
+  void ClipCardsInFront(const views::View& back,
+                        size_t depth,
+                        gfx::Canvas& canvas) const override {
+    const double expand = GetExpandValue();
+    const gfx::Vector2d offset = -back.origin().OffsetFromOrigin();
+    const auto clip_out = [&](const gfx::Rect& card, float radius) {
+      gfx::RectF local(card);
+      local.Offset(offset);
+      canvas.ClipPath(views::SquircleRect(local, radius).GetPath(),
+                      /*do_anti_alias=*/true, SkClipOp::kDifference);
+    };
+    if (front_->GetVisible()) {
+      clip_out(front_->bounds(), GetCardRadius());
+    }
+    for (size_t i = 0; i + 1 < depth && i < kMaxBack; ++i) {
+      if (back_.at(i)->GetVisible()) {
+        const float radius = gfx::Tween::FloatValueBetween(
+            expand, GetCardRadius() * kPeekScales.at(i),
+            GetVerticalTabRowCornerRadius());
+        clip_out(back_.at(i)->bounds(), radius);
+      }
+    }
+  }
   void OnControlFocusChanged() override {
     // Once the focus has moved.
     base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
