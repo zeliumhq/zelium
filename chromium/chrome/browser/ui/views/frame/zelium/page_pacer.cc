@@ -5,12 +5,16 @@
 #include "chrome/browser/ui/views/frame/zelium/page_pacer.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdlib>
 #include <memory>
 
+#include "base/feature_list.h"
 #include "base/i18n/rtl.h"
+#include "base/memory/weak_ptr.h"
 #include "base/numerics/safe_conversions.h"
 #include "base/scoped_observation.h"
+#include "base/supports_user_data.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/frame/contents_container_view.h"
 #include "chrome/browser/ui/views/frame/contents_web_view.h"
@@ -45,9 +49,50 @@ namespace {
 constexpr base::TimeDelta kMinResizeBudget = base::Milliseconds(25);
 constexpr double kResizeBudgetFrames = 2.5;
 
+// Whether a page starts a slide with what its renderer showed in the last
+// one (RendererPace). Off, every slide measures the renderer afresh.
+BASE_FEATURE(kZeliumRememberRendererPace, base::FEATURE_ENABLED_BY_DEFAULT);
+
 // The display's refresh rate, or 60 Hz where it isn't known.
 float GetRefreshRate(float refresh_rate) {
   return refresh_rate > 0.0f ? refresh_rate : 60.0f;
+}
+
+// How long a page's renderer took to answer a width in its last slide, kept
+// on its WebContents from one slide to the next. A renderer too slow to follow
+// one slide is held from the first frame of the next, so it spends no layout
+// on a width the slide leaves behind at once.
+struct RendererPace : public base::SupportsUserData::Data {
+  // The renderer it was measured on, for identity only and never followed: a
+  // navigation that brings another renderer starts over.
+  uintptr_t widget = 0;
+  base::TimeDelta latency;
+};
+
+const char kRendererPaceKey[] = "zelium-renderer-pace";
+
+// What the renderer `widget` of `contents` showed in its last slide.
+std::optional<base::TimeDelta> RecallRendererPace(
+    content::WebContents& contents,
+    const content::RenderWidgetHost& widget) {
+  if (!base::FeatureList::IsEnabled(kZeliumRememberRendererPace)) {
+    return std::nullopt;
+  }
+  const auto* const pace =
+      static_cast<RendererPace*>(contents.GetUserData(kRendererPaceKey));
+  if (!pace || pace->widget != reinterpret_cast<uintptr_t>(&widget)) {
+    return std::nullopt;
+  }
+  return pace->latency;
+}
+
+void RememberRendererPace(content::WebContents& contents,
+                          const content::RenderWidgetHost& widget,
+                          base::TimeDelta latency) {
+  auto pace = std::make_unique<RendererPace>();
+  pace->widget = reinterpret_cast<uintptr_t>(&widget);
+  pace->latency = latency;
+  contents.SetUserData(kRendererPaceKey, std::move(pace));
 }
 
 }  // namespace
@@ -78,19 +123,20 @@ class PagePacer : public content::RenderWidgetHostObserver {
   int Pace(ContentsContainerView& container,
            int room,
            std::optional<int> widening) {
-    Watch(container);
     const views::Widget* const widget = container.GetWidget();
     const ui::Compositor* const compositor =
         widget ? widget->GetCompositor() : nullptr;
     const float refresh_rate = compositor ? compositor->refresh_rate() : 0.0f;
     budget_ = GetResizeBudget(refresh_rate);
+    Watch(container);
     const base::TimeDelta frame =
         base::Seconds(1.0 / GetRefreshRate(refresh_rate));
     const base::TimeTicks now = base::TimeTicks::Now();
     MeasureRoom(room, now, frame);
     // Still not laid out at the last width: the renderer can't keep up.
-    if (!given_.is_null() && now - given_ > budget_) {
+    if (!given_.is_null() && now - given_ > budget_ && !held_) {
       held_ = true;
+      Remember(now - given_);
     }
     if (widening) {
       // A pixel of rounding on the way is no reason to lay it out again.
@@ -126,11 +172,14 @@ class PagePacer : public content::RenderWidgetHostObserver {
   }
 
  private:
-  // Watches the renderer of the page that is in `container` now.
+  // Watches the renderer of the page that is in `container` now, starting
+  // from what it showed in the page's last slide.
   void Watch(ContentsContainerView& container) {
+    content::WebContents* contents = nullptr;
     content::RenderWidgetHost* widget = nullptr;
     if (ContentsWebView* const view = container.contents_view()) {
-      if (content::WebContents* const contents = view->web_contents()) {
+      contents = view->web_contents();
+      if (contents) {
         if (content::RenderWidgetHostView* const host_view =
                 contents->GetRenderWidgetHostView()) {
           widget = host_view->GetRenderWidgetHost();
@@ -142,13 +191,25 @@ class PagePacer : public content::RenderWidgetHostObserver {
     if (widget == watched) {
       return;
     }
-    // Another page, as the tab changed: nothing known of its renderer yet.
+    // Another page, as the tab changed: only what its last slide showed.
     widget_.Reset();
+    contents_.reset();
     given_ = base::TimeTicks();
     latency_.reset();
     held_ = false;
-    if (widget) {
-      widget_.Observe(widget);
+    if (!widget) {
+      return;
+    }
+    widget_.Observe(widget);
+    contents_ = contents->GetWeakPtr();
+    latency_ = RecallRendererPace(*contents, *widget);
+    held_ = latency_ && *latency_ > budget_;
+  }
+
+  // Keeps `latency` on the page for its next slide.
+  void Remember(base::TimeDelta latency) {
+    if (contents_ && widget_.IsObserving()) {
+      RememberRendererPace(*contents_, *widget_.GetSource(), latency);
     }
   }
 
@@ -213,13 +274,17 @@ class PagePacer : public content::RenderWidgetHostObserver {
       held_ = true;
     }
     given_ = base::TimeTicks();
+    Remember(*latency_);
   }
   void RenderWidgetHostDestroyed(
       content::RenderWidgetHost* widget_host) override {
     widget_.Reset();
+    contents_.reset();
     given_ = base::TimeTicks();
   }
 
+  // The page whose renderer is watched, to remember its pace on.
+  base::WeakPtr<content::WebContents> contents_;
   // The width the page was given last.
   int width_;
   // When, while its renderer hasn't laid it out at that width, or at one

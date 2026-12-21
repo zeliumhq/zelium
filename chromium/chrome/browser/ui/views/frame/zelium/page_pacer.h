@@ -58,6 +58,12 @@ struct ProposedLayout;
 // A slide turned round goes on from the width the page has: one that leaves
 // widens it from there, one that comes narrows it in steps, and a page
 // already held stays held.
+//
+// What the renderer showed carries over to the page's next slide, on its
+// WebContents for as long as the same renderer draws it. A page held in one
+// slide is held from the first frame of the next, so a heavy page is laid out
+// once per slide and never mid-slide for a width the room leaves at once. A
+// fast one starts with the time it took to answer, for its first lead.
 namespace zelium {
 
 // The longest a page's renderer may take to lay the page out at a new width,

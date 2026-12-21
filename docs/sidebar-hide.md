@@ -168,6 +168,16 @@ and durations.
   that takes longer than `GetResizeBudget()` (two and a half frames of the display, and no less
   than 25 ms) for a width is held for the rest of the slide. A tab switched to mid-slide starts
   over with its own renderer.
+- The page keeps what its renderer showed for the next slide: the time it took to answer its last
+  width, on its `WebContents` with the renderer it was measured on (`RendererPace`), so a
+  navigation that brings another renderer starts over. A page held in one slide is held from the
+  first frame of the next one. Before, a heavy page got a width a few pixels off its own in the
+  first frames of every slide in which the sidebar came back, laid itself out at that width for
+  as long as the whole slide takes, while the slide ran, and then again at the end. Now it is
+  laid out once, as the slide ends. A slide that leaves gives it the width it ends with at once
+  and measures it again, so a page that got light, as one that finished loading, is followed
+  again from its next slide. A fast page starts with the time its renderer took, for the lead of
+  its first width. `--disable-features=ZeliumRememberRendererPace` measures every slide afresh.
 - While something comes and the page narrows, each new width is its room's. Held, the page keeps
   its width, cut as the room narrows, and is laid out once more as the slide ends.
 - While everything that slides leaves and the page widens, each new width is the one the room
@@ -178,7 +188,10 @@ and durations.
   ahead of it while the room grows fastest. The widths go no further than the one the page ends
   with: its room, the room of what leaves, and what the page card's insets gain once nothing is
   attached on that side (`zelium::GetPageWidthGainedWithout()`, from what
-  `UpdatePageInsetsBesideStrip()` was given). Panes of a split share the gain as they share the
+  `UpdatePageInsetsBesideStrip()` was given). A page without a card (`helium.browser.rounded_frame`
+  off) gains Chromium's 1 DIP separator on that side instead. Until 2026-12-21 that DIP was left
+  out, so the page got a width one DIP short of its end and was laid out once more as the slide
+  ended. Panes of a split share the gain as they share the
   width, which can be a pixel off: such a pane is laid out once more at the end. Held, the page
   gets that end width at once and no other. It can't keep its width as it can while narrowing:
   the room outgrows it within a frame or two, and a page never narrower than its room would then
@@ -204,9 +217,23 @@ and durations.
 - Where the sidebar does not slide (above), and where a side panel opens or closes without its
   animation, the layout reports nothing sliding and the page is laid out in its room as before.
 
-Not seen run: either slide over a heavy page or with power saving, a split, a side panel on the
-left, the sidebar on the right, RTL, and the paced widening. These were read in the code only.
-The changed sources passed a syntax-only compile and every patch applied without fuzz.
+Run under sway at 1440x900, scale 1.25, 60 Hz, on 2026-12-21, with a page of 1500 justified
+cards and a table that takes 80 to 140 ms to lay out, the sidebar hidden and put back three
+times with Ctrl+S, with and without the page card:
+
+- Put back, with `ZeliumRememberRendererPace` off: two layouts per slide, one for a width 3 px
+  off the page's own in the slide's first frames and one as it ends, and frames of the browser
+  28 to 31 ms apart while the first ran. On: one layout as the slide ends, from the first time
+  the sidebar comes back, and no frame further apart than 17 ms.
+- Hidden: two layouts per slide with it off. On, two in the first slide, which measures the
+  renderer, and one from the second, at the width the page ends with. Without the card that
+  width was one DIP short before the separator was counted, and the page was laid out a third
+  time as the slide ended.
+- Frames of the browser stay 16 ms apart through every slide but for one 21 to 29 ms gap at a
+  resize. The headless output leaves gaps that long without any resize too.
+
+Not seen run: either slide with power saving, a split, a side panel on the left, the sidebar on
+the right, RTL. These were read in the code only.
 
 ## The strip never collapses
 
