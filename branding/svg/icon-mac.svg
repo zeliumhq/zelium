@@ -1,0 +1,22 @@
+<svg width="256" height="256" viewBox="0 0 256 256" fill="none" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<clipPath id="tile"><path d="M 76 0 L 180 0 C 232 0 256 24 256 76 L 256 180 C 256 232 232 256 180 256 L 76 256 C 24 256 0 232 0 180 L 0 76 C 0 24 24 0 76 0 Z"/></clipPath>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="256" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#202020"/><stop offset="0.5" stop-color="#161616"/><stop offset="1" stop-color="#0C0C0C"/></linearGradient>
+<linearGradient id="edge" x1="0" y1="0" x2="0" y2="256" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.22"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0.1"/></linearGradient>
+<linearGradient id="mark" x1="0" y1="38" x2="0" y2="218" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FAFAFA"/><stop offset="1" stop-color="#E0E0E0"/></linearGradient>
+<clipPath id="open"><path clip-rule="evenodd" d="M 0 0 H 256 V 256 H 0 Z M 141.86 104 L 155.71 128 L 141.86 152 L 114.14 152 L 100.29 128 L 114.14 104 Z"/></clipPath>
+<linearGradient id="shade" x1="0" y1="38" x2="0" y2="218" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#E4E4E4"/><stop offset="1" stop-color="#CACACA"/></linearGradient>
+<filter id="shadow"><feGaussianBlur stdDeviation="2.5"/></filter>
+</defs>
+<g filter="url(#shadow)"><path d="M 76 0 L 180 0 C 232 0 256 24 256 76 L 256 180 C 256 232 232 256 180 256 L 76 256 C 24 256 0 232 0 180 L 0 76 C 0 24 24 0 76 0 Z" fill="#000000" fill-opacity="0.3" transform="translate(25 27.5) scale(0.8)"/></g>
+<g transform="translate(25 25) scale(0.8)">
+<g clip-path="url(#tile)">
+<rect width="256" height="256" fill="url(#bg)"/>
+<path d="M 128 38.57 A 48 48 0 0 1 205.45 83.28 A 48 48 0 0 1 205.45 172.72 A 48 48 0 0 1 128 217.43 A 48 48 0 0 1 50.55 172.72 A 48 48 0 0 1 50.55 83.28 A 48 48 0 0 1 128 38.57 Z M 141.86 104 L 155.71 128 L 141.86 152 L 114.14 152 L 100.29 128 L 114.14 104 Z" fill="#FFFFFF" fill-opacity="0.14" fill-rule="evenodd"/>
+<g clip-path="url(#open)" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="1.25"><circle cx="158" cy="76.04" r="48"/><circle cx="188" cy="128" r="48"/><circle cx="158" cy="179.96" r="48"/><circle cx="98" cy="179.96" r="48"/><circle cx="68" cy="128" r="48"/><circle cx="98" cy="76.04" r="48"/></g>
+<path d="M 137.01 104 A 48 48 0 0 0 128 38.57 A 48 48 0 0 0 118.99 104 Z M 153.29 123.81 A 48 48 0 0 0 205.45 83.28 A 48 48 0 0 0 144.28 108.19 Z M 144.28 147.81 A 48 48 0 0 0 205.45 172.72 A 48 48 0 0 0 153.29 132.19 Z M 118.99 152 A 48 48 0 0 0 128 217.43 A 48 48 0 0 0 137.01 152 Z M 102.71 132.19 A 48 48 0 0 0 50.55 172.72 A 48 48 0 0 0 111.72 147.81 Z M 111.72 108.19 A 48 48 0 0 0 50.55 83.28 A 48 48 0 0 0 102.71 123.81 Z" fill="url(#mark)"/>
+<path d="M 128 104 L 137.01 104 A 48 48 0 0 0 128 38.57 Z M 148.78 116 L 153.29 123.81 A 48 48 0 0 0 205.45 83.28 Z M 148.78 140 L 144.28 147.81 A 48 48 0 0 0 205.45 172.72 Z M 128 152 L 128 217.43 A 48 48 0 0 0 137.01 152 Z M 107.22 140 L 50.55 172.72 A 48 48 0 0 0 111.72 147.81 Z M 107.22 116 L 50.55 83.28 A 48 48 0 0 0 102.71 123.81 Z" fill="url(#shade)"/>
+<path d="M 76 0 L 180 0 C 232 0 256 24 256 76 L 256 180 C 256 232 232 256 180 256 L 76 256 C 24 256 0 232 0 180 L 0 76 C 0 24 24 0 76 0 Z" stroke="url(#edge)" stroke-width="4"/>
+</g>
+</g>
+</svg>

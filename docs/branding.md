@@ -3,8 +3,9 @@
 zelium's logo is a six-petal lotus. It replaces Helium's asterisk everywhere Helium puts its own:
 the app icon, the tray icon, the new tab page's favicon, the vector icons of the omnibox and
 notifications, the WebUI glyph and the wordmark of chrome://version; on Windows also the icon of
-the exe and of the files it opens. It also replaces Chromium's logo where Helium leaves it: the
-Windows Start menu tiles, chrome://version's favicon and the payment request dialog's header.
+the exe and of the files it opens, on macOS the app bundle's icon file. It also replaces
+Chromium's logo where Helium leaves it: the Windows Start menu tiles, chrome://version's favicon
+and the payment request dialog's header.
 The lotus was picked on 2026-12-16 and went into the development build the same day.
 A first build carried a second tier of translucent petals; on a 22 px panel it blurred into a
 grey haze around the flower, so the drawing below (with its shaded petals) replaced it the same
@@ -66,11 +67,32 @@ zelium-windows runs `scripts/apply_branding.py` after helium-windows' resources,
 does after Helium's; the installer's panels go beside the exe's icon in the tree, where its
 packaging finds them.
 
+## macOS
+
+macOS takes the app icon from `branding/mac/app.icns`, the bundle's `CFBundleIconFile`. It is the
+tile on Apple's icon grid, as every Mac app's icon has been since Big Sur: 824 of a 1024 canvas
+wide, in the middle, over a soft shadow (black at 30%, 10 of 1024 below the tile and blurred as
+much), so it stands as large in the Dock and Finder as the apps beside it; full bleed it would be
+a fifth larger. The tile's edges fall on whole pixels: it is 14 px wide in the 16 px picture and
+104 in the 128 px one. A tile of up to 40 px (the 16 and 32 px pictures, 16 pt on a Retina
+screen among them) is the small drawing. Every picture is a PNG, and `gen.py` writes the file
+itself: icp4, icp5, icp6 and ic07 to ic10 hold the 16 to 1024 px pictures, ic11 to ic14 the same
+pictures again as the @2x of 16 to 256 pt.
+
+Since macOS 11 the system takes an app's icon from its asset catalog, `Assets.car`
+(`CFBundleIconName`), before the `.icns`, and macOS 26 takes its Liquid Glass icon from the
+`AppIcon.icon` package compiled into that catalog. Xcode's `actool` compiles it, through
+Chromium's `tools/mac/icons/compile_car.py`, from `AppIcon.icon` and the fallback pictures in
+`Assets.xcassets` beside it, so it is not drawn here. Helium's catalog holds Helium's icon: a
+macOS build must not ship it, but compile one of zelium's with Xcode 26 or more, or leave the
+catalog's icon out so that the `.icns` is the icon everywhere.
+
 ## Files
 
 - `branding/gen.py` draws everything from the numbers above: the SVGs in `branding/svg/`,
-  Chromium's vector icons in `branding/icon/` and, with `--png`, the PNGs in `branding/png/` and
-  Windows' files in `branding/win/` (resvg; the wordmark needs Inter):
+  Chromium's vector icons in `branding/icon/` and, with `--png`, the PNGs in `branding/png/`,
+  Windows' files in `branding/win/` and macOS' `branding/mac/app.icns` (resvg; the wordmark needs
+  Inter):
 
   ```
   nix shell nixpkgs#resvg -c python3 branding/gen.py --png \
@@ -100,6 +122,7 @@ down, full drawing and all.
 - Chromium's own logo animation (`product_logo_animation.svg`) on first-run pages Helium leaves
   in, and the first-run intro's illustration (`refresh_showcase_illustration_chromium.png`).
   Helium does not replace them either.
-- The macOS icons (`chrome/app/theme/chromium/mac/`): zelium has no macOS build yet.
+- macOS' asset catalog, `chrome/app/theme/chromium/mac/Assets.car`, and what it is compiled from
+  (`AppIcon.icon`, `Assets.xcassets`): Xcode compiles it, see macOS above.
 - The favicons of chrome:// pages other than the new tab page: they are Helium's page icons, not
   its logo.

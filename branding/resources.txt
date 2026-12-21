@@ -1,8 +1,9 @@
 # zelium's logo over Helium's: `file target`, the file in branding/ and the target in the Chromium
 # tree. scripts/apply_branding.py writes them after Helium's resources
-# (helium-linux/helium-chromium/resources/helium_resources.txt, and helium-windows'
-# resources/platform_resources.txt on Windows), on every platform; most targets are theirs, the rest
-# are Chromium's logo where Helium leaves it. branding/gen.py draws the files; docs/branding.md.
+# (helium-linux/helium-chromium/resources/helium_resources.txt, and helium-windows' or
+# helium-macos' resources/platform_resources.txt on Windows and macOS), on every platform; most
+# targets are theirs, the rest are Chromium's logo where Helium leaves it. branding/gen.py draws
+# the files; docs/branding.md.
 
 # The app icon. 16, 24 and 32 px are the small drawing (no hairlines, no shading). The 16 and 32 px
 # ones are also chrome://version's favicon.
@@ -46,6 +47,10 @@ win/installer/wizard_200.bmp chrome/app/theme/chromium/win/zelium_wizard_200.bmp
 win/installer/wizard_225.bmp chrome/app/theme/chromium/win/zelium_wizard_225.bmp
 win/installer/wizard_250.bmp chrome/app/theme/chromium/win/zelium_wizard_250.bmp
 win/installer/wizard_300.bmp chrome/app/theme/chromium/win/zelium_wizard_300.bmp
+
+# macOS: the app bundle's icon file (CFBundleIconFile). The asset catalog beside it, Assets.car, is
+# compiled by Xcode and not drawn here (docs/branding.md).
+mac/app.icns chrome/app/theme/chromium/mac/app.icns
 
 # The flat mark: the tray icon, the new tab page's favicon and the vector icons.
 png/product_logo_22_mono.png chrome/app/theme/chromium/product_logo_22_mono.png

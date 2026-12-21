@@ -8,7 +8,7 @@ the six circles, drawn as hairlines; the half of each petal turned from the ligh
 Small sizes (up to 40 px) drop the hairlines and the shading and draw the flower larger, on a darker
 tile with a fainter rim, so the tile's edge holds on a panel, light or dark. Windows also gets the
 icon as an .ico, a document icon for the files it opens, its Start menu tiles and the side panel of
-its installer's welcome and finish pages.
+its installer's welcome and finish pages; macOS gets it as an .icns, the tile on Apple's icon grid.
 
     gen.py              writes svg/ and icon/ (no dependencies)
     gen.py --png        also renders png/ with resvg (`nix shell nixpkgs#resvg`); the wordmark
@@ -419,6 +419,41 @@ def ico(images):
     return b''.join(out + [png for _, png in images])
 
 
+# macOS' app icon: the tile on Apple's grid (its icon template since Big Sur), 824 of a 1024 canvas
+# wide in the middle, over a soft shadow, so that it is as large in the Dock and Finder as other
+# apps' icons. Full bleed, it would stand a fifth larger than its neighbours.
+MAC_TILE = 824 / 1024
+MAC_SHADOW = (0.3, 10 / 1024, 10 / 1024)  # opacity, blur (standard deviation), drop; of the canvas
+# app.icns: every image type and its size in pixels, all of them PNG. A @2x type has the picture of
+# the 1x type twice its size.
+ICNS_TYPES = (('icp4', 16), ('icp5', 32), ('icp6', 64), ('ic07', 128), ('ic08', 256),
+              ('ic09', 512), ('ic10', 1024), ('ic11', 32), ('ic12', 64), ('ic13', 256),
+              ('ic14', 512))
+
+
+def mac_icon(size=256):
+    """The macOS app icon drawn for size px: the small drawing while the tile is up to SMALL_MAX.
+    The tile's edges fall on whole pixels: it is the next whole number of pixels wide whose parity
+    is size's, 14 px at 16 and 104 at 128, and as Apple's grid has it from 256 up."""
+    pixels = math.ceil(size * MAC_TILE)
+    pixels += (size - pixels) % 2
+    tile = 256 * pixels / size
+    offset = (256 - tile) / 2
+    opacity, blur, drop = MAC_SHADOW
+    defs, body = placed_icon(offset, offset, tile, pixels <= SMALL_MAX)
+    defs += f'\n<filter id="shadow"><feGaussianBlur stdDeviation="{f(blur * 256)}"/></filter>'
+    shadow = (f'<g filter="url(#shadow)"><path d="{TILE}" fill="#000000" '
+              f'fill-opacity="{opacity}" transform="translate({f(offset)} '
+              f'{f(offset + drop * 256)}) scale({f(tile / 256)})"/></g>')
+    return svg(defs, f'{shadow}\n{body}')
+
+
+def icns(images):
+    """An .icns of (type, PNG) pairs: a header and the images, each with its type and length."""
+    chunks = [struct.pack('>4sI', kind.encode('ascii'), 8 + len(png)) + png for kind, png in images]
+    return struct.pack('>4sI', b'icns', 8 + sum(map(len, chunks))) + b''.join(chunks)
+
+
 def write_sources():
     (HERE / 'svg').mkdir(exist_ok=True)
     (HERE / 'icon').mkdir(exist_ok=True)
@@ -437,6 +472,7 @@ def write_sources():
         'icon/product_logo.icon': mono_icon(),
         'icon/product_logo_color.icon': color_icon(),
         'svg/wizard.svg': wizard(),
+        'svg/icon-mac.svg': mac_icon(),
     }
     for name, canvas, size, small in TILES:
         files[f'svg/tile-{Path(name).stem}.svg'] = tile_logo(canvas, size, small)
@@ -464,6 +500,19 @@ def write_ico(out, drawing):
     (HERE / out).write_bytes(ico(images))
 
 
+def write_icns(out):
+    """macOS' .icns of ICNS_TYPES, each size rendered once from mac_icon(size)."""
+    (HERE / out).parent.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        pngs = {}
+        for size in sorted({size for _, size in ICNS_TYPES}):
+            source, png = Path(tmp) / f'{size}.svg', Path(tmp) / f'{size}.png'
+            source.write_text(mac_icon(size), encoding='utf-8')
+            render(source, png, size)
+            pngs[size] = png.read_bytes()
+    (HERE / out).write_bytes(icns([(kind, pngs[size]) for kind, size in ICNS_TYPES]))
+
+
 def write_wizard():
     (HERE / 'win/installer').mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
@@ -489,6 +538,7 @@ def write_pngs(fonts):
         render(icon_drawing(size), f'png/product_logo_{size}.png', size)
     write_ico('win/app.ico', lambda size: icon(small=size <= SMALL_MAX))
     write_ico('win/document.ico', document)
+    write_icns('mac/app.icns')
     for name, canvas, _, _ in TILES:
         render(f'svg/tile-{Path(name).stem}.svg', name, canvas)
     write_wizard()
