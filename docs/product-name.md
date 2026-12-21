@@ -45,7 +45,8 @@ desktop shortcut was called Chromium:
 
 - `chrome/app/theme/chromium/BRANDING` says Zelium and The Zelium Authors: the version resources
   of the Windows binaries (the name Task Manager shows), the installer's, and the first line of
-  `zelium --version`. Its Mac lines name no Apple team: zelium has no macOS build.
+  `zelium --version`. Its Mac lines make the bundle `org.zelium.zelium`, Zelium.app with its
+  Zelium Helper and Zelium Framework, and name no Apple team.
 - The Linux binary is `zelium`, its crash handler `zelium_crashpad_handler` (Helium's
   `rename-chrome-binary.patch` made them `helium` and `helium_crashpad_handler`).
 - The profile is `~/.config/zelium` (`zelium.dev` in a build that isn't official), where Helium
@@ -53,6 +54,13 @@ desktop shortcut was called Chromium:
   `$CHROME_CONFIG_HOME` does in Chromium; Helium's is `$HELIUM_CONFIG_HOME`. An empty one counts
   as unset, where Helium's made a profile in the current directory. zelium-launch finds
   the profile the same way (`docs/startup-boost.md`).
+- On macOS the profile is `~/Library/Application Support/Zelium` and its caches are in
+  `~/Library/Caches/Zelium`, where Helium keeps `net.imput.helium`, unless the bundle's
+  Info.plist names another directory (`CrProductDirName`, as Chromium's channels do). The key
+  that encrypts the profile's passwords and cookies is the Keychain item "Zelium Storage Key"
+  (account "Zelium"), where Helium's is "Helium Storage Key": with Helium's, macOS would ask to
+  let Zelium read the key of an installed Helium, and the two would share it. Patch
+  `mac-branding`.
 - The desktop entry the browser takes its app id from is `zelium.desktop`, and
   `$ZELIUM_DESKTOP` names another (`docs/dev-build.md`). Until then the packages' wrappers set
   Helium's two variables to keep zelium apart from an installed Helium.

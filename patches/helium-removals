@@ -200,6 +200,11 @@ zelium/frame.patch chrome/browser/ui/views/toolbar/toolbar_view.cc
     controller->RequestCollapse(!controller->IsCollapsed());
 zelium/import-lock-dialog.patch chrome/browser/ui/views/importer/import_lock_dialog_view.cc
     parent, parent_view)
+zelium/mac-branding.patch chrome/common/chrome_paths_mac.mm
+    product_dir_name = "net.imput.helium";
+zelium/mac-branding.patch components/os_crypt/common/keychain_password_mac.mm
+    const char kDefaultAccountName[] = "Helium";
+    const char kDefaultServiceName[] = "Helium Storage Key";
 zelium/powerbar.patch chrome/browser/ui/views/helium/zen_mode_controller.cc
     if (omnibox_focused) {
 zelium/powerbar.patch chrome/browser/ui/views/omnibox/omnibox_match_cell_view.cc

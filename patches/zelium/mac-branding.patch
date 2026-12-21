@@ -1,0 +1,32 @@
+diff --git a/chrome/common/chrome_paths_mac.mm b/chrome/common/chrome_paths_mac.mm
+index 04b5e17..b669800 100644
+--- a/chrome/common/chrome_paths_mac.mm
++++ b/chrome/common/chrome_paths_mac.mm
+@@ -32,7 +32,9 @@ char* ProductDirNameForBundle(NSBundle* chrome_bundle) {
+     product_dir_name = [product_dir_name_ns fileSystemRepresentation];
+ 
+     if (!product_dir_name) {
+-      product_dir_name = "net.imput.helium";
++      // zelium: ~/Library/Application Support/Zelium, apart from Helium's
++      // profile (docs/product-name.md).
++      product_dir_name = "Zelium";
+     }
+ 
+     // Leaked, but the only caller initializes a static with this result, so it
+diff --git a/components/os_crypt/common/keychain_password_mac.mm b/components/os_crypt/common/keychain_password_mac.mm
+index c69c82b..c18d68d 100644
+--- a/components/os_crypt/common/keychain_password_mac.mm
++++ b/components/os_crypt/common/keychain_password_mac.mm
+@@ -31,8 +31,10 @@ namespace {
+ // These two strings ARE indeed user facing.  But they are used to access
+ // the encryption keyword.  So as to not lose encrypted data when system
+ // locale changes we DO NOT LOCALIZE.
+-const char kDefaultServiceName[] = "Helium Storage Key";
+-const char kDefaultAccountName[] = "Helium";
++// zelium: a Keychain item of its own, so that it neither reads nor
++// replaces the key of an installed Helium.
++const char kDefaultServiceName[] = "Zelium Storage Key";
++const char kDefaultAccountName[] = "Zelium";
+ 
+ // These values are persisted to logs. Entries should not be renumbered and
+ // numeric values should never be reused.
