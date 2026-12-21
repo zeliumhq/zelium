@@ -46,6 +46,8 @@
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMPACT": "Thu gọn",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_ESSENTIALS": "Làm mờ thẻ Yêu thích chưa tải",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_ESSENTIALS_DESCRIPTION": "Hiển thị biểu tượng của thẻ Yêu thích chưa tải ở dạng mờ và xám.",
+  "IDS_SETTINGS_ZELIUM_MEDIA_PLAYER": "Trình phát đa phương tiện",
+  "IDS_SETTINGS_ZELIUM_MEDIA_PLAYER_DESCRIPTION": "Hiển thị nội dung đang phát trong các thẻ khác ở cuối thanh bên, kèm các nút điều khiển phát.",
   "IDS_SETTINGS_ZELIUM_LAYOUT_ONLY_SIDEBAR": "Chỉ thanh bên",
   "IDS_SETTINGS_ZELIUM_LAYOUT_ONLY_SIDEBAR_DESCRIPTION": "Đặt các nút điều hướng, trường địa chỉ và các nút cửa sổ trong thanh bên, để trang dùng toàn bộ chiều cao của cửa sổ.",
   "IDS_SETTINGS_ZELIUM_COMPACT_MODE_DESCRIPTION": "Ẩn các thanh được đặt để ẩn ở chế độ thu gọn cho đến khi bạn đưa con trỏ tới cạnh cửa sổ",

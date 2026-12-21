@@ -46,6 +46,8 @@
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMPACT": "コンパクト",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_ESSENTIALS": "未読み込みのお気に入りを薄く表示",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_ESSENTIALS_DESCRIPTION": "読み込まれていないお気に入りのアイコンを薄いグレーで表示します。",
+  "IDS_SETTINGS_ZELIUM_MEDIA_PLAYER": "メディアプレーヤー",
+  "IDS_SETTINGS_ZELIUM_MEDIA_PLAYER_DESCRIPTION": "他のタブで再生中のメディアを、再生コントロール付きでサイドバーの下部に表示します。",
   "IDS_SETTINGS_ZELIUM_LAYOUT_ONLY_SIDEBAR": "サイドバーのみ",
   "IDS_SETTINGS_ZELIUM_LAYOUT_ONLY_SIDEBAR_DESCRIPTION": "ナビゲーション、アドレス欄、ウィンドウ ボタンをサイドバーに置き、ページにウィンドウの高さ全体を使います。",
   "IDS_SETTINGS_ZELIUM_COMPACT_MODE_DESCRIPTION": "コンパクト モードで隠すように設定したパネルを、ポインタをウィンドウの端に移動するまで隠します",

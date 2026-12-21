@@ -46,6 +46,8 @@
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMPACT": "Компактно",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_ESSENTIALS": "Приглушать незагруженное избранное",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_ESSENTIALS_DESCRIPTION": "Показывать значок незагруженного сайта из избранного бледным и серым.",
+  "IDS_SETTINGS_ZELIUM_MEDIA_PLAYER": "Медиаплеер",
+  "IDS_SETTINGS_ZELIUM_MEDIA_PLAYER_DESCRIPTION": "Показывать внизу боковой панели то, что играет в других вкладках, с кнопками управления воспроизведением.",
   "IDS_SETTINGS_ZELIUM_LAYOUT_ONLY_SIDEBAR": "Только боковая панель",
   "IDS_SETTINGS_ZELIUM_LAYOUT_ONLY_SIDEBAR_DESCRIPTION": "Навигация, адресная строка и кнопки окна находятся в боковой панели, а страница занимает окно по всей высоте.",
   "IDS_SETTINGS_ZELIUM_COMPACT_MODE_DESCRIPTION": "Скрывать панели, настроенные на скрытие в компактном режиме, пока не подведёте указатель к краю окна",

@@ -78,6 +78,11 @@ export function getHtml(this: ZeliumLayoutPageElement) {
       label="$i18n{zeliumDimUnloadedEssentials}"
       sub-label="$i18n{zeliumDimUnloadedEssentialsDescription}">
   </settings-toggle-button>
+  <settings-toggle-button class="hr" id="mediaPlayer"
+      pref-key="zelium.media_player"
+      label="$i18n{zeliumMediaPlayer}"
+      sub-label="$i18n{zeliumMediaPlayerDescription}">
+  </settings-toggle-button>
 </settings-section>
 
 <settings-section page-title="$i18n{zeliumGroupTabs}">

@@ -46,6 +46,8 @@
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMPACT": "촘촘하게",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_ESSENTIALS": "로드되지 않은 즐겨찾기 흐리게 표시",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_ESSENTIALS_DESCRIPTION": "로드되지 않은 즐겨찾기의 아이콘을 흐린 회색으로 표시합니다.",
+  "IDS_SETTINGS_ZELIUM_MEDIA_PLAYER": "미디어 플레이어",
+  "IDS_SETTINGS_ZELIUM_MEDIA_PLAYER_DESCRIPTION": "다른 탭에서 재생 중인 미디어를 재생 컨트롤과 함께 사이드바 하단에 표시합니다.",
   "IDS_SETTINGS_ZELIUM_LAYOUT_ONLY_SIDEBAR": "사이드바만",
   "IDS_SETTINGS_ZELIUM_LAYOUT_ONLY_SIDEBAR_DESCRIPTION": "탐색, 주소 입력란, 창 버튼을 사이드바에 두고 페이지가 창의 전체 높이를 쓰게 합니다.",
   "IDS_SETTINGS_ZELIUM_COMPACT_MODE_DESCRIPTION": "컴팩트 모드에서 숨기도록 설정한 패널을 포인터가 창 가장자리에 닿을 때까지 숨깁니다",

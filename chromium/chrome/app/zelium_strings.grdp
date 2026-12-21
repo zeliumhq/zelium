@@ -151,6 +151,12 @@
   <message name="IDS_SETTINGS_ZELIUM_DIM_UNLOADED_ESSENTIALS_DESCRIPTION" desc="Description for the toggle that makes the icons of Essentials that are not loaded look faded and grey.">
     Show the icon of an Essential that isn't loaded faded and grey.
   </message>
+  <message name="IDS_SETTINGS_ZELIUM_MEDIA_PLAYER" desc="Label of the toggle in the Sidebar group of the Appearance settings that shows a small media player at the bottom of the sidebar (the vertical tab strip) for audio or video playing in the window's other tabs.">
+    Media player
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_MEDIA_PLAYER_DESCRIPTION" desc="Description for the toggle that shows a media player at the bottom of the sidebar. The player shows what plays in other tabs and has buttons to play, pause and go to the previous or next track.">
+    Show what plays in other tabs at the bottom of the sidebar, with controls to play, pause and skip.
+  </message>
 
   <!-- Settings: the Appearance page -->
   <message name="IDS_SETTINGS_ZELIUM_LAYOUT_ONLY_SIDEBAR" desc="Name of one of the two browser layouts in the layout picker of the Appearance settings: the toolbar, the address field and the window buttons are inside the sidebar that holds the tabs, and nothing runs across the top of the window.">
