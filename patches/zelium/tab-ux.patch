@@ -1432,6 +1432,73 @@ index 3e1f255..b1915d4 100644
    }
    ~ReadLaterItemContextMenu() override = default;
  
+diff --git a/pdf/pdfium/pdfium_engine.cc b/pdf/pdfium/pdfium_engine.cc
+--- a/pdf/pdfium/pdfium_engine.cc
++++ b/pdf/pdfium/pdfium_engine.cc
+@@ -70,6 +70,7 @@
+ #include "pdf/region_data.h"
+ #include "printing/mojom/print.mojom-shared.h"
+ #include "printing/units.h"
++#include "third_party/blink/public/common/features.h"
+ #include "third_party/blink/public/common/input/web_input_event.h"
+ #include "third_party/blink/public/common/input/web_keyboard_event.h"
+ #include "third_party/blink/public/common/input/web_mouse_event.h"
+@@ -441,12 +442,16 @@
+ }
+ #endif  // BUILDFLAG(ENABLE_PDF_INK2)
+ 
+-// Windows has native panning capabilities. No need to use our own.
++// Whether a middle button drag pans the document. Windows pans natively, and
++// middle-click autoscroll already scrolls the viewer from the same press.
++bool ViewerImplementsPanning() {
+ #if BUILDFLAG(IS_WIN)
+-constexpr bool kViewerImplementedPanning = false;
++  return false;
+ #else
+-constexpr bool kViewerImplementedPanning = true;
++  return !base::FeatureList::IsEnabled(
++      blink::features::kHeliumMiddleClickAutoscroll);
+ #endif
++}
+ 
+ constexpr int32_t kLoadingTextVerticalOffset = 50;
+ 
+@@ -2184,7 +2189,7 @@
+     return true;
+   }
+ 
+-  if (kViewerImplementedPanning) {
++  if (ViewerImplementsPanning()) {
+     // Switch to hand cursor when panning.
+     client_->UpdateCursor(ui::mojom::CursorType::kHand);
+   }
+@@ -2323,7 +2328,7 @@
+   }
+ 
+   if (event.button == blink::WebPointerProperties::Button::kMiddle) {
+-    if (kViewerImplementedPanning) {
++    if (ViewerImplementsPanning()) {
+       // Update the cursor when panning stops.
+       client_->UpdateCursor(
+           DetermineCursorType(point_data.area, point_data.form_type));
+@@ -2376,7 +2381,7 @@
+       SetFormSelectedText(form(), pages_[last_focused_page_]->GetPage());
+     }
+ 
+-    if (kViewerImplementedPanning &&
++    if (ViewerImplementsPanning() &&
+         mouse_middle_button_last_position_.has_value()) {
+       // Subtract (origin - destination) so delta is already the delta for
+       // moving the page, rather than the delta the mouse moved.
+@@ -2413,7 +2418,7 @@
+ 
+ ui::mojom::CursorType PDFiumEngine::DetermineCursorType(PDFiumPage::Area area,
+                                                         int form_type) const {
+-  if (kViewerImplementedPanning &&
++  if (ViewerImplementsPanning() &&
+       mouse_middle_button_last_position_.has_value()) {
+     return ui::mojom::CursorType::kHand;
+   }
 diff --git a/third_party/blink/renderer/core/dom/node.cc b/third_party/blink/renderer/core/dom/node.cc
 index 8290949..fc31821 100644
 --- a/third_party/blink/renderer/core/dom/node.cc

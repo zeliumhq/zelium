@@ -29,6 +29,10 @@ How it is done (`chromium/third_party/blink/renderer/core/page/zelium_autoscroll
   page scrolls under it.
 - Keys other than Escape are swallowed while it runs, as Firefox does. Chromium stopped on any
   key.
+- The PDF viewer drags the document along with a held middle button on Linux
+  (`PDFiumEngine::OnMouseMove`), which fought the autoscroll started by the same press. While
+  the flag is on it leaves the middle button to the autoscroll (`ViewerImplementsPanning()` in
+  `pdf/pdfium/pdfium_engine.cc`), as it already did on Windows.
 
 What differs from Firefox: a wheel turn does not end it (Chromium only ignores the wheel for
 scrolling while autoscroll runs), and the marker is clipped by the page's edge instead of floating
