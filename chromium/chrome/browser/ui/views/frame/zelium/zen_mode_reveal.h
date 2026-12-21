@@ -11,13 +11,13 @@ class BrowserView;
 
 // What the chrome that comes and goes is told from outside BrowserView: the
 // chrome zen mode hides, and outside zen mode a hidden sidebar
-// (sidebar_hide.h), which BrowserView shows and hides the same way. Defined
-// in browser_view_parts.cc.
+// (sidebar_hide.h), which ZenModeController shows and hides the same way.
+// Defined in browser_view_parts.cc.
 namespace zelium {
 
 // Shows the strip that zen mode hides or the user hid, at once and laid out,
 // when the toolbar is in it: what
-// BrowserView::RevealZenModeTopChromeImmediately() is to a toolbar on top.
+// ZenModeController::RevealTopChromeImmediately() is to a toolbar on top.
 // For something about to be shown at the toolbar, which a strip out of sight
 // can't anchor. See docs/frameless.md.
 void RevealZenModeSideChromeImmediately(BrowserView& browser_view);

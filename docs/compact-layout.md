@@ -457,7 +457,7 @@ they are in the docked strip. [`sidebar-hide.md`](sidebar-hide.md) has the rest.
 
 `LayoutSidebarToolbar()` has one arrangement left. The rail's column, its two-row foot and
 `IsRail()` are gone, and so is `IsAddressFocusedInStrip()`: the focus in the address field keeps a
-hidden sidebar out through `BrowserView::UpdateZenModeReveal()`, as it does in compact mode.
+hidden sidebar out through `ZenModeController::UpdateReveal()`, as it does in compact mode.
 
 ## The address field is the address alone
 

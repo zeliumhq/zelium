@@ -89,7 +89,7 @@ diff --git a/chrome/browser/ui/views/frame/BUILD.gn b/chrome/browser/ui/views/fr
 index 006ddb4..f353409 100644
 --- a/chrome/browser/ui/views/frame/BUILD.gn
 +++ b/chrome/browser/ui/views/frame/BUILD.gn
-@@ -706,12 +706,14 @@ source_set("windows_icon_painter") {
+@@ -706,6 +706,8 @@ source_set("windows_icon_painter") {
    ]
  }
  
@@ -98,19 +98,21 @@ index 006ddb4..f353409 100644
  # browser_view.h is the concrete views implementation of BrowserWindow. It is
  # split out from //chrome/browser/ui:ui so that the many features which reach
  # into the browser view can depend on it without depending on :ui, which would
- # be circular for the many targets that :ui itself depends on.
- source_set("browser_view_header") {
--  public = [ "browser_view.h" ]
-+  public = [ "browser_view.h" ] + zelium_frame_headers
+@@ -714,7 +716,7 @@ source_set("browser_view_header") {
+   public = [
+     "../helium/zen_mode_controller.h",
+     "browser_view.h",
+-  ]
++  ] + zelium_frame_headers
    public_deps = [
      ":app_menu_button_observer",
      ":browser_view_layout_params",
-@@ -756,7 +758,7 @@ source_set("browser_view_header") {
- }
- 
- source_set("browser_view") {
--  sources = [ "browser_view.cc" ]
-+  sources = [ "browser_view.cc" ] + zelium_frame_sources
+@@ -762,7 +764,7 @@ source_set("browser_view") {
+   sources = [
+     "../helium/zen_mode_controller.cc",
+     "browser_view.cc",
+-  ]
++  ] + zelium_frame_sources
    public_deps = [ ":browser_view_header" ]
    deps = [
      ":app_menu_button",
@@ -149,25 +151,13 @@ index 6731b9e..90f6fe2 100644
  #include "chrome/browser/ui/views/frame/web_contents_close_handler.h"
  #include "chrome/browser/ui/views/fullscreen_control/fullscreen_control_host.h"
  #include "chrome/browser/ui/views/glic/glic_button_interface.h"
-@@ -453,8 +454,9 @@ constexpr int kZenModeRevealTriggerThickness = 6;
- constexpr int kZenModeChromeHoverLeeway = 8;
- constexpr base::TimeDelta kZenModeRevealAnimationDuration =
-     base::Milliseconds(200);
-+// zelium: 1000 as in Zen, Helium has 3000.
- constexpr base::TimeDelta kZenModeCursorExitGracePeriod =
--    base::Milliseconds(3000);
-+    base::Milliseconds(1000);
- constexpr base::TimeDelta kZenModeHoverExitGracePeriod =
-     base::Milliseconds(150);
- 
-@@ -1032,7 +1034,9 @@ BrowserView::BrowserView(BrowserWindowInterface* browser)
+@@ -1017,7 +1018,8 @@ BrowserView::BrowserView(BrowserWindowInterface* browser)
+     : views::ClientView(nullptr, nullptr),
+       exclusive_access_context_(
            std::make_unique<ExclusiveAccessContextImpl>(*this)),
-       browser_(browser),
-       zen_top_chrome_animation_(this),
--      zen_side_chrome_animation_(this) {
-+      zen_side_chrome_animation_(this),
-+      zelium_(std::make_unique<zelium::BrowserViewParts>(
-+          *this, kZenModeHoverExitGracePeriod)) {
+-      browser_(browser) {
++      browser_(browser),
++      zelium_(std::make_unique<zelium::BrowserViewParts>(*this)) {
    if (auto* manager = InitialWebUIWindowMetricsManager::From(browser_.get())) {
      manager->OnBrowserWindowCreated();
    }
@@ -180,10 +170,10 @@ index 6731b9e..90f6fe2 100644
  
    // Tabstrip comes basically last because it should be before toolbar in the
    // focus order but also needs to paint on top of everything.
-@@ -1291,6 +1297,15 @@ BrowserView::~BrowserView() {
+@@ -1254,6 +1258,15 @@ BrowserView::~BrowserView() {
    // message loop, which may run by Browser destructor.
    loading_animation_timer_.Stop();
-   zen_mode_event_monitor_.reset();
+   zen_mode_.RemovedFromWidget();
 +  // zelium: nor may the monitor of the window buttons.
 +  zelium::UpdateWindowControls(*this, false);
 +  // Nor the slide of the sidebar, whose end asks the browser for its
@@ -193,9 +183,9 @@ index 6731b9e..90f6fe2 100644
 +  // whole: the zones' destructors could not lay anything out. See
 +  // sidebar_toolbar.h.
 +  zelium::TearDownSidebarToolbar(*this);
-   app_menu_control_observation_.Reset();
  
    // Reset autofill bubble handler to make sure it does not out-live toolbar,
+   // since it is responsible for showing autofill related bubbles from toolbar's
 @@ -1419,7 +1434,8 @@ ClientFrameElementInfo BrowserView::GetFrameElementInfo() const {
                  ->GetPreferredSize()
                  .height()
@@ -206,18 +196,18 @@ index 6731b9e..90f6fe2 100644
      info.toolbar_minimum_height = toolbar_->GetMinimumSize().height();
    } else if (web_app_frame_toolbar_ && ShouldDrawWebAppFrameToolbar()) {
      info.toolbar_minimum_height =
-@@ -1859,6 +1875,7 @@ void BrowserView::OnVerticalTabStripModeChanged(
+@@ -1771,6 +1785,7 @@ void BrowserView::OnVerticalTabStripModeChanged(
    if (vertical_initialized == should_be_vertical) {
      // Mode is unchanged; just re-layout so alignment-dependent views update.
-     UpdateZenCollapseButtonVisibility();
+     zen_mode_.UpdateCollapseButtonVisibility();
 +    zelium::UpdateSidebarToolbar(*this, vertical_tab_strip_region_view_);
      vertical_tab_strip_region_view_->InvalidateLayout();
      InvalidateLayout();
      return;
-@@ -1872,6 +1889,7 @@ void BrowserView::OnVerticalTabStripModeChanged(
+@@ -1784,6 +1799,7 @@ void BrowserView::OnVerticalTabStripModeChanged(
      horizontal_tab_strip_region_view_->InitializeTabStrip();
    }
-   UpdateZenModeTabStripCollapse();
+   zen_mode_.UpdateTabStripCollapse();
 +  zelium::UpdateSidebarToolbar(*this, vertical_tab_strip_region_view_);
  
    GetFrameView()->OnTabStripStateChanged();
@@ -232,138 +222,19 @@ index 6731b9e..90f6fe2 100644
    if (controller && controller->IsCompactLayout() && GetIsNormalType()) {
      toolbar_->AttachTabStripRegionView(horizontal_tab_strip_region_view_);
    } else if (horizontal_tab_strip_region_view_->parent() != this) {
-@@ -1912,6 +1933,7 @@ void BrowserView::OnZenModeSideChromePinnedPrefChanged() {
-   }
- 
-   UpdateZenModeTabStripCollapse();
-+  zelium::UpdateSidebarToolbar(*this, vertical_tab_strip_region_view_);
-   if (IsZenModeSideChromePinned()) {
-     zen_side_chrome_animation_.Reset(1);
-   } else {
-@@ -1941,6 +1963,9 @@ void BrowserView::OnZenModeTopChromePinnedPrefChanged() {
-     return;
-   }
- 
-+  // zelium: the bar with the window buttons stays open with the top chrome.
-+  zelium::UpdateSidebarToolbar(*this, vertical_tab_strip_region_view_);
-+
-   const bool top_chrome_pinned = IsZenModeTopChromePinned();
-   if (top_chrome_pinned) {
-     RevealZenModeTopChromeImmediately();
-@@ -1999,6 +2024,8 @@ void BrowserView::UpdateZenModeState() {
-   UpdateZenModeEventMonitor();
- 
-   if (zen_mode_enabled_ == zen_mode_enabled) {
-+    // zelium: this also runs on layout changes and once the window is built.
-+    zelium::UpdateSidebarToolbar(*this, vertical_tab_strip_region_view_);
-     if (zen_mode_enabled_) {
-       UpdateZenModeRevealFromCursor();
-     }
-@@ -2010,6 +2037,10 @@ void BrowserView::UpdateZenModeState() {
-   chrome::BrowserCommandController::From(browser_)->UpdateCommandEnabled(
-       IDC_TOGGLE_ZEN_MODE_TOP_CHROME_PIN, zen_mode_enabled);
- 
-+  // zelium: first, as what is revealed depends on where the toolbar is.
-+  UpdateZenModeTabStripCollapse();
-+  zelium::UpdateSidebarToolbar(*this, vertical_tab_strip_region_view_);
-+
-   if (zen_mode_enabled_) {
-     // When entering zen mode with pinned chrome, snap that chrome fully shown.
-     // Unpinned chrome should slide out from its current position.
-@@ -2024,7 +2055,6 @@ void BrowserView::UpdateZenModeState() {
-     UpdateZenModeReveal(/*reveal_top=*/false, /*reveal_side=*/false);
-   }
- 
--  UpdateZenModeTabStripCollapse();
-   UpdateZenCollapseButtonVisibility();
- 
-   if (!zen_mode_enabled_) {
-@@ -2151,11 +2181,16 @@ void BrowserView::UpdateZenModeReveal(bool reveal_top, bool reveal_side) {
-     reveal_top = true;
-   }
- 
-+  // zelium: what keeps the toolbar in sight keeps the strip when the toolbar
-+  // is in it, see docs/frameless.md.
-+  const bool toolbar_in_strip = zelium_->AdjustReveal(reveal_top, reveal_side);
-+  bool& reveal_toolbar = toolbar_in_strip ? reveal_side : reveal_top;
-+
-   // Keep the top chrome visible while the omnibox is focused.
-   const bool omnibox_focused = toolbar_ && toolbar_->location_bar_view() &&
-                                toolbar_->location_bar_view()->HasFocus();
-   if (omnibox_focused) {
--    reveal_top = true;
-+    reveal_toolbar = true;
-   }
- 
-   // Keep the top chrome visible while a bubble/popup anchored inside the top
-@@ -2166,13 +2201,13 @@ void BrowserView::UpdateZenModeReveal(bool reveal_top, bool reveal_side) {
- 
-   // Menus are not BubbleDialogDelegate widgets, so handle the app menu
-   // explicitly.
--  if (!reveal_top) {
-+  if (!reveal_toolbar) {
-     auto* toolbar_button_provider = ToolbarButtonProvider::From(browser_);
-     const AppMenuControl* app_menu_control =
-         toolbar_button_provider ? toolbar_button_provider->GetAppMenuControl()
-                                 : nullptr;
-     if (app_menu_control && app_menu_control->IsMenuShowing()) {
--      reveal_top = true;
-+      reveal_toolbar = true;
-     }
-   }
- 
-@@ -2190,6 +2225,10 @@ void BrowserView::UpdateZenModeReveal(bool reveal_top, bool reveal_side) {
-   if (reveal_side) {
-     if (!zen_side_chrome_animation_.IsShowing()) {
-       zen_side_chrome_animation_.Show();
-+      // zelium: as above, for the toolbar that comes with the strip.
-+      if (toolbar_in_strip && toolbar_) {
-+        toolbar_->AbortToolbarContainerAnimationsForZenReveal();
-+      }
-     }
-   } else if (zen_side_chrome_animation_.IsShowing()) {
-     zen_side_chrome_animation_.Hide();
-@@ -2293,7 +2332,8 @@ bool IsSidePanelOpen(const SidePanel* side_panel) {
- }  // namespace
- 
- bool BrowserView::HasOpenBubbleFromTopContainer() const {
--  if (IsSidePanelOpen(side_panel_)) {
-+  if (IsSidePanelOpen(side_panel_) &&
-+      !zelium::IsToolbarInSidebar(toolbar_.get())) {
-     return true;
-   }
-   if (!top_container_ || !GetWidget()) {
-@@ -2310,7 +2350,8 @@ bool BrowserView::HasOpenBubbleFromTopContainer() const {
- 
- void BrowserView::AppMenuShown() {
-   if (zen_mode_enabled_) {
--    UpdateZenModeReveal(/*reveal_top=*/true, /*reveal_side=*/false);
-+    const bool in_strip = zelium::IsToolbarInSidebar(toolbar_.get());
-+    UpdateZenModeReveal(/*reveal_top=*/!in_strip, /*reveal_side=*/in_strip);
-   }
- }
- 
-@@ -2351,7 +2392,8 @@ bool BrowserView::IsPointInZenSideChromeBounds(const gfx::Point& point) const {
- 
- bool BrowserView::GetCursorLocationInBrowserView(
-     gfx::Point* cursor_location) const {
--  if (!zen_mode_event_monitor_) {
-+  // zelium: a pointer that left the window is nowhere in it.
-+  if (!zen_mode_event_monitor_ || zelium_->HasPointerLeftWindow()) {
-     return false;
-   }
-   *cursor_location = zen_mode_event_monitor_->GetLastMouseLocation();
-@@ -3171,7 +3213,9 @@ void BrowserView::SetFocusToLocationBar(bool is_user_initiated) {
+@@ -2631,7 +2650,11 @@ void BrowserView::SetFocusToLocationBar(bool is_user_initiated) {
    // In zen mode, snap the toolbar to fully shown so the omnibox is visible
    // and can receive focus.  A synchronous layout is required so the toolbar
    // has non-zero height before FocusLocation runs.
--  if (zen_mode_enabled_) {
+-  zen_mode_.RevealTopChromeImmediately();
 +  // zelium: or the strip, when the omnibox is in it.
 +  zelium_->RevealZenModeSideChromeImmediately();
-+  if (zen_mode_enabled_ && !zelium::IsToolbarInSidebar(toolbar_.get())) {
-     RevealZenModeTopChromeImmediately();
-   }
++  if (!zelium::IsToolbarInSidebar(toolbar_.get())) {
++    zen_mode_.RevealTopChromeImmediately();
++  }
  
+   LocationBar* location_bar = GetLocationBar();
+   location_bar->FocusLocation(is_user_initiated,
 @@ -4025,6 +4069,9 @@ void BrowserView::ShowAppMenu() {
        ImmersiveModeController::From(browser())->GetRevealedLock(
            ImmersiveModeController::ANIMATE_REVEAL_NO);
@@ -374,14 +245,14 @@ index 6731b9e..90f6fe2 100644
    control->ShowMenu();
  }
  
-@@ -5025,7 +5072,8 @@ void BrowserView::OnWidgetActivationChanged(views::Widget* widget,
+@@ -4491,7 +4517,8 @@ void BrowserView::OnWidgetActivationChanged(views::Widget* widget,
+     }
    }
  
-   // Collapse zen mode chrome when the window is deactivated.
--  if (!active && zen_mode_enabled_) {
+-  if (!active) {
 +  // zelium: later, and a hidden sidebar that is out too.
-+  if (!zelium_->OnActivationChanged() && !active && zen_mode_enabled_) {
-     UpdateZenModeReveal(/*reveal_top=*/false, /*reveal_side=*/false);
++  if (!zelium_->OnActivationChanged() && !active) {
+     zen_mode_.OnWindowDeactivated();
    }
  
 @@ -5553,7 +5601,8 @@ int BrowserView::NonClientHitTest(const gfx::Point& point) {
@@ -433,15 +304,15 @@ index 6731b9e..90f6fe2 100644
    // If the point's y coordinate is below the top of the topmost view and
    // otherwise within the bounds of this view, the point is considered to be
    // within the client area.
-@@ -6109,6 +6174,8 @@ void BrowserView::AddedToWidget() {
+@@ -5573,6 +5617,8 @@ void BrowserView::AddedToWidget() {
  
  void BrowserView::RemovedFromWidget() {
-   zen_mode_event_monitor_.reset();
+   zen_mode_.RemovedFromWidget();
 +  // zelium: nor may the monitor of the window buttons.
 +  zelium::UpdateWindowControls(*this, false);
-   app_menu_control_observation_.Reset();
    CHECK(GetFocusManager());
  #if BUILDFLAG(IS_WIN)
+   pip_exclusion_observer_.reset();
 @@ -6433,7 +6500,7 @@ void BrowserView::UpdateFastResizeForContentViews(bool fast_resize) {
  }
  
@@ -460,17 +331,6 @@ index 6731b9e..90f6fe2 100644
      avatar_button->ButtonPressed(is_source_accelerator);
      return;
    }
-@@ -7078,6 +7147,10 @@ void BrowserView::OnDidChangeFocus(View* focused_before, View* focused_now) {
- }
- 
- void BrowserView::OnEvent(const ui::Event& event) {
-+  // zelium: for a hidden sidebar too, and a pointer that left the window.
-+  if (zelium_->OnEvent(event)) {
-+    return;
-+  }
-   if (!zen_mode_enabled_ || !event.IsMouseEvent()) {
-     return;
-   }
 diff --git a/chrome/browser/ui/views/frame/browser_view.h b/chrome/browser/ui/views/frame/browser_view.h
 index 83b0217..f9affe4 100644
 --- a/chrome/browser/ui/views/frame/browser_view.h
@@ -486,23 +346,23 @@ index 83b0217..f9affe4 100644
  ///////////////////////////////////////////////////////////////////////////////
  // BrowserView
  //
-@@ -904,6 +908,8 @@ class BrowserView : public BrowserWindow,
-   friend class BrowserViewLayoutDelegateImplBrowsertest;
+@@ -874,6 +878,8 @@ class BrowserView : public BrowserWindow,
    friend class TabCyclingEventHandler;
+   friend class ZenModeController;
    friend class TopControlsSlideControllerTest;
 +  // zelium: all that zelium adds, see zelium/browser_view_parts.h.
 +  friend class zelium::BrowserViewParts;
    FRIEND_TEST_ALL_PREFIXES(BrowserViewTest, BrowserView);
    FRIEND_TEST_ALL_PREFIXES(BrowserViewTest, AccessibleWindowTitle);
    FRIEND_TEST_ALL_PREFIXES(BrowserViewTest, FullscreenControlHostLeakOnMac);
-@@ -1516,6 +1522,7 @@ class BrowserView : public BrowserWindow,
-   gfx::SlideAnimation zen_side_chrome_animation_;
-   base::OneShotTimer zen_cursor_exit_timer_;
-   std::optional<gfx::Point> zen_last_cursor_;
+@@ -1455,6 +1461,7 @@ class BrowserView : public BrowserWindow,
+   std::unique_ptr<TabCyclingEventHandler> tab_cycling_event_handler_;
+ 
+   ZenModeController zen_mode_{*this};
 +  std::unique_ptr<zelium::BrowserViewParts> zelium_;
-   bool zen_mode_enabled_ = false;
-   // Ignore hover changes during native macOS fullscreen transitions.
-   bool zen_reveal_paused_ = false;
+ 
+   mutable base::WeakPtrFactory<BrowserView> weak_ptr_factory_{this};
+ };
 diff --git a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
 index d226b78..5475631 100644
 --- a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
@@ -722,6 +582,186 @@ index 258d6c2..6e828a8 100644
 +  }
    return tab_strip_draggable_bounds;
  }
+ 
+diff --git a/chrome/browser/ui/views/helium/zen_mode_controller.cc b/chrome/browser/ui/views/helium/zen_mode_controller.cc
+index f799e82..73b9163 100644
+--- a/chrome/browser/ui/views/helium/zen_mode_controller.cc
++++ b/chrome/browser/ui/views/helium/zen_mode_controller.cc
+@@ -18,6 +18,7 @@
+ #include "chrome/browser/ui/views/frame/multi_contents_view.h"
+ #include "chrome/browser/ui/views/frame/top_container_view.h"
+ #include "chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h"
++#include "chrome/browser/ui/views/frame/zelium/hooks/browser_view_hooks.h"
+ #include "chrome/browser/ui/views/location_bar/location_bar_view.h"
+ #include "chrome/browser/ui/views/side_panel/side_panel.h"
+ #include "chrome/browser/ui/views/toolbar/app_menu_control.h"
+@@ -40,7 +41,8 @@ constexpr int kRevealTriggerThickness = 6;
+ constexpr int kDragRevealTriggerThickness = 16;
+ constexpr int kChromeHoverLeeway = 8;
+ constexpr base::TimeDelta kRevealAnimationDuration = base::Milliseconds(200);
+-constexpr base::TimeDelta kCursorExitGracePeriod = base::Milliseconds(3000);
++// zelium: 1000 as in Zen, Helium has 3000.
++constexpr base::TimeDelta kCursorExitGracePeriod = base::Milliseconds(1000);
+ constexpr base::TimeDelta kHoverExitGracePeriod = base::Milliseconds(150);
+ 
+ }  // namespace
+@@ -176,6 +178,7 @@ void ZenModeController::OnSideChromePinnedPrefChanged() {
+   }
+ 
+   UpdateTabStripCollapse();
++  zelium::UpdateSidebarToolbar(*view_, view_->vertical_tab_strip_region_view_);
+   if (IsSideChromePinned()) {
+     side_chrome_animation_.Reset(1);
+   } else {
+@@ -198,6 +201,9 @@ void ZenModeController::OnTopChromePinnedPrefChanged() {
+     return;
+   }
+ 
++  // zelium: the bar with the window buttons stays open with the top chrome.
++  zelium::UpdateSidebarToolbar(*view_, view_->vertical_tab_strip_region_view_);
++
+   if (IsTopChromePinned()) {
+     RevealTopChromeImmediately();
+   } else {
+@@ -262,6 +268,9 @@ void ZenModeController::UpdateState() {
+   UpdateEventMonitor(mode_enabled);
+ 
+   if (enabled_ == mode_enabled) {
++    // zelium: this also runs on layout changes and once the window is built.
++    zelium::UpdateSidebarToolbar(*view_,
++                                 view_->vertical_tab_strip_region_view_);
+     if (enabled_) {
+       UpdateRevealFromCursor();
+     }
+@@ -274,6 +283,10 @@ void ZenModeController::UpdateState() {
+   chrome::BrowserCommandController::From(view_->browser())
+       ->UpdateCommandEnabled(IDC_TOGGLE_ZEN_MODE_TOP_CHROME_PIN, mode_enabled);
+ 
++  // zelium: first, as what is revealed depends on where the toolbar is.
++  UpdateTabStripCollapse();
++  zelium::UpdateSidebarToolbar(*view_, view_->vertical_tab_strip_region_view_);
++
+   if (enabled_) {
+     // When entering zen mode with pinned chrome, snap that chrome fully shown.
+     // Unpinned chrome should slide out from its current position.
+@@ -288,7 +301,6 @@ void ZenModeController::UpdateState() {
+     UpdateReveal(/*reveal_top=*/false, /*reveal_side=*/false);
+   }
+ 
+-  UpdateTabStripCollapse();
+   UpdateCollapseButtonVisibility();
+ 
+   if (!enabled_) {
+@@ -487,12 +499,18 @@ void ZenModeController::UpdateReveal(bool reveal_top, bool reveal_side) {
+     }
+   }
+ 
++  // zelium: what keeps the toolbar in sight keeps the strip when the toolbar
++  // is in it, see docs/frameless.md.
++  const bool toolbar_in_strip =
++      view_->zelium_->AdjustReveal(reveal_top, reveal_side);
++  bool& reveal_toolbar = toolbar_in_strip ? reveal_side : reveal_top;
++
+   // Keep the top chrome visible while the omnibox is focused.
+   const bool omnibox_focused =
+       view_->toolbar() && view_->toolbar()->location_bar_view() &&
+       view_->toolbar()->location_bar_view()->HasFocus();
+   if (omnibox_focused) {
+-    reveal_top = true;
++    reveal_toolbar = true;
+   }
+ 
+   // Keep the top chrome visible while a bubble/popup anchored inside the top
+@@ -503,10 +521,10 @@ void ZenModeController::UpdateReveal(bool reveal_top, bool reveal_side) {
+ 
+   // Menus are not BubbleDialogDelegate widgets, so handle the app menu
+   // explicitly.
+-  if (!reveal_top) {
++  if (!reveal_toolbar) {
+     const auto* app_menu_control = app_menu_control_observation_.GetSource();
+     if (app_menu_control && app_menu_control->IsMenuShowing()) {
+-      reveal_top = true;
++      reveal_toolbar = true;
+     }
+   }
+ 
+@@ -524,6 +542,10 @@ void ZenModeController::UpdateReveal(bool reveal_top, bool reveal_side) {
+   if (reveal_side) {
+     if (!side_chrome_animation_.IsShowing()) {
+       side_chrome_animation_.Show();
++      // zelium: as above, for the toolbar that comes with the strip.
++      if (toolbar_in_strip && view_->toolbar()) {
++        view_->toolbar()->AbortToolbarContainerAnimationsForZenReveal();
++      }
+     }
+   } else if (side_chrome_animation_.IsShowing()) {
+     side_chrome_animation_.Hide();
+@@ -646,7 +668,8 @@ bool IsSidePanelOpen(const SidePanel* side_panel) {
+ }  // namespace
+ 
+ bool ZenModeController::HasOpenBubbleFromTopContainer() const {
+-  if (IsSidePanelOpen(view_->side_panel())) {
++  if (IsSidePanelOpen(view_->side_panel()) &&
++      !zelium::IsToolbarInSidebar(view_->toolbar())) {
+     return true;
+   }
+ 
+@@ -666,7 +689,8 @@ bool ZenModeController::HasOpenBubbleFromTopContainer() const {
+ 
+ void ZenModeController::AppMenuShown() {
+   if (enabled_) {
+-    UpdateReveal(/*reveal_top=*/true, /*reveal_side=*/false);
++    const bool in_strip = zelium::IsToolbarInSidebar(view_->toolbar());
++    UpdateReveal(/*reveal_top=*/!in_strip, /*reveal_side=*/in_strip);
+   }
+ }
+ 
+@@ -711,7 +735,8 @@ bool ZenModeController::IsPointInSideChromeBounds(
+ 
+ bool ZenModeController::GetCursorLocationInBrowserView(
+     gfx::Point* cursor_location) const {
+-  if (!event_monitor_) {
++  // zelium: a pointer that left the window is nowhere in it.
++  if (!event_monitor_ || view_->zelium_->HasPointerLeftWindow()) {
+     return false;
+   }
+   *cursor_location = event_monitor_->GetLastMouseLocation();
+@@ -719,6 +744,10 @@ bool ZenModeController::GetCursorLocationInBrowserView(
+   return true;
+ }
+ void ZenModeController::OnEvent(const ui::Event& event) {
++  // zelium: for a hidden sidebar too, and a pointer that left the window.
++  if (view_->zelium_->OnEvent(event)) {
++    return;
++  }
+   if (!enabled_ || !event.IsMouseEvent()) {
+     return;
+   }
+diff --git a/chrome/browser/ui/views/helium/zen_mode_controller.h b/chrome/browser/ui/views/helium/zen_mode_controller.h
+index ef9c080..c6b4603 100644
+--- a/chrome/browser/ui/views/helium/zen_mode_controller.h
++++ b/chrome/browser/ui/views/helium/zen_mode_controller.h
+@@ -27,6 +27,10 @@ namespace views {
+ class EventMonitor;
+ }
+ 
++namespace zelium {
++class BrowserViewParts;
++}  // namespace zelium
++
+ class ZenModeController : public ui::EventObserver,
+                           public views::AnimationDelegateViews,
+                           public AppMenuButtonObserver {
+@@ -72,6 +76,10 @@ class ZenModeController : public ui::EventObserver,
+   void RevealTopChromeImmediately();
+ 
+  private:
++  // zelium: zen mode's reveal also shows and hides the sidebar and the top bar
++  // that compact mode hides, see zelium/browser_view_parts.h.
++  friend class zelium::BrowserViewParts;
++
+   // ui::EventObserver:
+   void OnEvent(const ui::Event& event) override;
  
 diff --git a/chrome/browser/ui/views/location_bar/location_bar_view.cc b/chrome/browser/ui/views/location_bar/location_bar_view.cc
 index 13a0455..b915f41 100644

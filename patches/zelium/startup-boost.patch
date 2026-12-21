@@ -216,9 +216,9 @@ index d4bd6ff..114ff95 100644
  #include "chrome/browser/accessibility/page_colors_controller.h"
  #include "chrome/browser/accessibility/prefers_default_scrollbar_styles_prefs.h"
 +#include "chrome/browser/background/zelium/startup_boost_hooks.h"
+ #include "chrome/browser/browser_process.h"
  #include "chrome/browser/browser_process_impl.h"
  #include "chrome/browser/chrome_content_browser_client.h"
- #include "chrome/browser/component_updater/component_updater_prefs.h"
 @@ -1860,6 +1861,9 @@ void RegisterLocalState(PrefRegistrySimple* registry) {
    tracing::RegisterPrefs(registry);
    update_client::RegisterPrefs(registry);

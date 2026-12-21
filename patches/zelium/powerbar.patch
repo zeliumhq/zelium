@@ -125,16 +125,6 @@ diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/v
 index 9cb6e7b..611802d 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
-@@ -2220,7 +2220,8 @@ void BrowserView::UpdateZenModeReveal(bool reveal_top, bool reveal_side) {
-   // Keep the top chrome visible while the omnibox is focused.
-   const bool omnibox_focused = toolbar_ && toolbar_->location_bar_view() &&
-                                toolbar_->location_bar_view()->HasFocus();
--  if (omnibox_focused) {
-+  // zelium: not in the powerbar, where the field is out of the toolbar.
-+  if (omnibox_focused && !zelium::IsPowerbarOpen(*this)) {
-     reveal_toolbar = true;
-   }
- 
 @@ -3241,6 +3242,9 @@ void BrowserView::SetFocusToLocationBar(bool is_user_initiated) {
      return;
    }
@@ -145,6 +135,20 @@ index 9cb6e7b..611802d 100644
    // In zen mode, snap the toolbar to fully shown so the omnibox is visible
    // and can receive focus.  A synchronous layout is required so the toolbar
    // has non-zero height before FocusLocation runs.
+diff --git a/chrome/browser/ui/views/helium/zen_mode_controller.cc b/chrome/browser/ui/views/helium/zen_mode_controller.cc
+index a1d9cc5..e9ba82c 100644
+--- a/chrome/browser/ui/views/helium/zen_mode_controller.cc
++++ b/chrome/browser/ui/views/helium/zen_mode_controller.cc
+@@ -529,7 +529,8 @@ void ZenModeController::UpdateReveal(bool reveal_top, bool reveal_side) {
+   const bool omnibox_focused =
+       view_->toolbar() && view_->toolbar()->location_bar_view() &&
+       view_->toolbar()->location_bar_view()->HasFocus();
+-  if (omnibox_focused) {
++  // zelium: not in the powerbar, where the field is out of the toolbar.
++  if (omnibox_focused && !zelium::IsPowerbarOpen(*view_)) {
+     reveal_toolbar = true;
+   }
+ 
 diff --git a/chrome/browser/ui/views/location_bar/extension_debugger_warning_view.cc b/chrome/browser/ui/views/location_bar/extension_debugger_warning_view.cc
 index a71bdf8..b48ceb7 100644
 --- a/chrome/browser/ui/views/location_bar/extension_debugger_warning_view.cc

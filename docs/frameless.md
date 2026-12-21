@@ -68,10 +68,11 @@ compact mode being the hidden sidebar, nothing was left to hide the top.
 - `zelium::BrowserViewParts::top_bar_hidden()` is that state, worked out with the hidden
   sidebar's from the prefs alone (`UpdateSidebarHidden()`), as the toolbar may not have moved yet
   when the layout changes. The two are apart: the top bar hides over a docked sidebar, and
-  BrowserView's reveal of the top chrome runs while either hides (`hides_chrome()`).
+  zen mode's reveal of the top chrome (`ZenModeController`) runs while either hides
+  (`hides_chrome()`).
 - What hides is what zen mode hid at the top, and it is driven the same way: BrowserView's top
-  chrome (`zen_top_chrome_animation_`, the toolbar on top and the bookmarks bar).
-  `BrowserView::IsZenModeEnabledForLayout()` and `GetTopChromeRevealRatio()` answer as in zen
+  chrome (`ZenModeController::top_chrome_animation_`, the toolbar on top and the bookmarks bar).
+  `ZenModeController::GetState()` and `GetTopChromeRevealRatio()` answer as in zen
   mode while the top bar hides, so the layout slides the top chrome and the card hangs from the
   window's top. The rest of zen mode stays off: the strip is the hidden sidebar's, and the page
   keeps its rounded frame (`MultiContentsView::ShouldUseRoundedFrame()` leaves zen mode's own out
@@ -170,9 +171,9 @@ How it is done:
 
 - `ShouldBeInSidebar()` and `ShouldUseSurface()` no longer leave zen mode out: the toolbar stays in
   the strip, unless the user put it on top, and the strip keeps its tinted surface. Helium already floats an expanded strip as it
-  is (`BrowserView::UpdateZenModeTabStripCollapse()`).
+  is (`ZenModeController::UpdateTabStripCollapse()`).
 - Two things show at the top edge, and they are driven apart. Helium's top chrome is the top
-  container (`zen_top_chrome_animation_`, `reveal_top`), which with the toolbar in the strip holds
+  container (`top_chrome_animation_`, `reveal_top`), which with the toolbar in the strip holds
   the bookmarks bar at most. The bar with the window buttons is zelium's own
   (`window_controls.cc`), with its own timers that follow the same rule as the strip's: an edge
   shows its chrome at once, also to a pointer that leaves the window over it, and the strip goes
@@ -180,7 +181,7 @@ How it is done:
   Since 2026-12-13 the bar goes sooner, 600 ms after the pointer left its row, out of the window
   too ([`compact-layout.md`](compact-layout.md)).
 - What kept Helium's top chrome in sight keeps the strip in sight when the toolbar is in it
-  (`BrowserView::UpdateZenModeReveal()`): a focused address field, the open app menu, and a bubble
+  (`ZenModeController::UpdateReveal()`): a focused address field, the open app menu, and a bubble
   anchored in the toolbar (`zelium::BrowserViewParts::HasOpenBubbleFromToolbar()`: page info, an
   extension's popup, the profile menu). An open side panel reveals nothing: there is no toolbar
   beside it.
@@ -206,7 +207,7 @@ How it is done:
   agrees. It did not show under sway: the window there is not active, so nothing was
   deactivated, and nothing of this runs there.
 - A pointer that leaves the window lets the chrome go after 1000 ms, as Zen does (since
-  2026-12-10); Helium waits 3000 (`kZenModeCursorExitGracePeriod`). Before this it could stay
+  2026-12-10); Helium waits 3000 (`kCursorExitGracePeriod`). Before this it could stay
   for good: a pointer taken out over the left edge brought the sidebar, which stayed until the
   pointer came back into the window or the window lost the focus. Helium took the pointer for inside the window whenever the last place known was, and
   on Wayland a leave has no place: the last one known is where the pointer went out, the strip's
@@ -224,7 +225,7 @@ How it is done:
   in it (`zelium::IsCustomizingToolbar()`), so that what the panel pins and unpins is seen
   (since 2026-12-10). `toolbar_customization.cc` watches the side panel's view and
   what it shows and has the browser view look again (`zelium::RefreshZenModeReveal()`).
-- The strip comes first under the pointer (`UpdateZenModeRevealFromCursor()`). Helium gave the top
+- The strip comes first under the pointer (`ZenModeController::UpdateRevealForPoint()`). Helium gave the top
   chrome the first say, and its hover area reaches down over the strip's first row. The open bar
   with the window buttons is the exception: the strip's edge of the window does not bring the
   strip from there, or reaching for the button in the window's corner would
@@ -334,7 +335,7 @@ floating strip be resized; the one that only expands while hovered still isn't).
 strip's one width: the card keeps it when it comes back and when the sidebar is pinned. Two
 things differ from the docked strip:
 
-- The card stays while its edge is dragged (`UpdateZenModeReveal()` asks the strip's state
+- The card stays while its edge is dragged (`UpdateReveal()` asks the strip's state
   for `IsResizing()`). The pointer is ahead of the edge once the width has reached its limit, or
   out of the window, and neither is over the card.
 - Dragged below its least width (160) the card stops there. So does the docked strip, which

@@ -605,7 +605,7 @@ index 9539627..3761fb2 100644
  }
  
  TabMenuModel::TabMenuModel(ui::SimpleMenuModel::Delegate* delegate,
-@@ -332,20 +337,61 @@ void TabMenuModel::Build(tabs::TabHandle context_tab) {
+@@ -333,20 +338,81 @@ void TabMenuModel::Build(tabs::TabHandle context_tab) {
        tab_strip_->GetTabsForCommand(context_tab);
    const int num_tabs = tabs.size();
  
@@ -629,6 +629,26 @@ index 9539627..3761fb2 100644
 +  AddItemWithStringId(TabStripModel::CommandDuplicate,
 +                      IDS_TAB_CXMENU_DUPLICATE);
 +  SetElementIdentifierAt(GetItemCount() - 1, kDuplicateMenuItem);
++
++  // zelium: Helium's Open in container, a copy of the page as Duplicate is.
++  containers::ContainersOpenMenu::Params containers_params;
++  std::vector<content::WebContents*> tab_contents;
++
++  for (tabs::TabHandle tab : tabs) {
++    content::WebContents* contents = tab.Get()->GetContents();
++    tab_contents.push_back(contents);
++    containers_params.urls.push_back(contents->GetLastCommittedURL());
++  }
++
++  containers_menu_ = containers::ContainersOpenMenu::MaybeCreate(
++      context_tab_ptr->GetBrowserWindowInterface(),
++      std::move(containers_params), tab_contents);
++
++  if (containers_menu_) {
++    AddSubMenuWithStringId(TabStripModel::CommandOpenInContainer,
++                           IDS_CXMENU_OPEN_IN_CONTAINER,
++                           containers_menu_->model());
++  }
 +
 +  AddItemWithStringId(TabStripModel::CommandCopyURL,
 +                      num_tabs == 1 ? IDS_TAB_CXMENU_COPY_URL
@@ -690,10 +710,29 @@ index 9539627..3761fb2 100644
    if (tab_strip_->SupportsTabGroups() &&
        base::FeatureList::IsEnabled(features::kTabGroupsFocusing) &&
        std::ranges::none_of(tabs, [](tabs::TabHandle tab) {
-@@ -521,103 +571,6 @@ void TabMenuModel::Build(tabs::TabHandle context_tab) {
+@@ -522,122 +592,6 @@ void TabMenuModel::Build(tabs::TabHandle context_tab) {
      }
    }
  
+-  containers::ContainersOpenMenu::Params containers_params;
+-  std::vector<content::WebContents*> tab_contents;
+-
+-  for (tabs::TabHandle tab : tabs) {
+-    content::WebContents* contents = tab.Get()->GetContents();
+-    tab_contents.push_back(contents);
+-    containers_params.urls.push_back(contents->GetLastCommittedURL());
+-  }
+-
+-  containers_menu_ = containers::ContainersOpenMenu::MaybeCreate(
+-      context_tab_ptr->GetBrowserWindowInterface(),
+-      std::move(containers_params), tab_contents);
+-
+-  if (containers_menu_) {
+-    AddSubMenuWithStringId(TabStripModel::CommandOpenInContainer,
+-                           IDS_CXMENU_OPEN_IN_CONTAINER,
+-                           containers_menu_->model());
+-  }
+-
 -  AddSeparator(ui::NORMAL_SEPARATOR);
 -  AddItemWithStringId(TabStripModel::CommandCopyURL,
 -                      num_tabs == 1 ? IDS_TAB_CXMENU_COPY_URL

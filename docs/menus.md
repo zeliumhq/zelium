@@ -224,7 +224,8 @@ A normal tab's menu (`TabMenuModel::Build()`) has four groups, compact since
 2026-12-16. It had six groups and up to 22 items before, and ran past the bottom of a window
 of normal height with a scroll arrow:
 
-1. Reload (Ctrl R), Duplicate, Copy URL, Mute tab or Unmute tab
+1. Reload (Ctrl R), Duplicate, Helium's Open in container (a submenu, when containers are on,
+   since Helium 0.23.4.1), Copy URL, Mute tab or Unmute tab
 2. Pin or Unpin in the workspace, with Reset Pinned Tab and Replace Pinned URL with Current for a
    pinned one (`docs/workspaces.md`); Add to Essentials (Pin or Unpin in a window without
    Essentials, with Helium's Return to pinned URL and Use current URL as pinned URL for a
@@ -255,8 +256,8 @@ workspace's items are added in their groups by `AddWorkspacePinItems()`,
 
 The menu of an Essential (`docs/essentials-behaviour.md`, "Context menu") and of a web app are
 built apart and keep their items. `patches/helium-removals` lists the lines of Helium's items
-that moved (Copy URL, Mute tab, the pinned URL items, Close tabs to the left, now in Close
-multiple) or went (Hibernate).
+that moved (Copy URL, Mute tab, Open in container, the pinned URL items, Close tabs to the left,
+now in Close multiple) or went (Hibernate).
 
 ## The sidebar's menu
 

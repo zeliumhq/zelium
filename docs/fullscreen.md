@@ -45,8 +45,8 @@ window that keeps its toolbar doesn't need.
   back in fullscreen (`BrowserViewParts::UpdateSidebarHidden()` updates the page's border).
 - A page that enters or leaves its fullscreen in a window that is fullscreen already changes no
   window state: `ExclusiveAccessContextImpl::UpdateUIForTabFullscreen()` refreshes the sidebar
-  and the toolbar's place (`UpdateZenModeState()`, which zelium's sidebar parts hook; Helium's zen
-  mode itself is never on, see [`frameless.md`](frameless.md)), the page's frame
+  and the toolbar's place (`ZenModeController::UpdateState()`, which zelium's sidebar parts
+  hook; Helium's zen mode itself is never on, see [`frameless.md`](frameless.md)), the page's frame
   (`MultiContentsView::OnFullscreenStateChanged()`), and the bookmarks bar and the commands
   (`FullscreenController::FullscreenTopUIStateChanged()`), as Mac's frame does for its toolbar
   style. `FullscreenController` calls it after it set the tab that has the fullscreen, and after

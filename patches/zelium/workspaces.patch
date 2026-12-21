@@ -989,15 +989,15 @@ index 6a284e1..f3eb7bc 100644
    // Layout manager must be set after child views are created because the
    // vertical layout stores pointers to those children.
    SetLayoutManager(CreateTabViewLayout(orientation_));
-@@ -1343,6 +1350,8 @@ void TabView::UpdateTabData(const tabs::TabData& data) {
-   SetHoverCardDataFrom(tab_data_);
+@@ -1363,6 +1370,8 @@ void TabView::UpdateTabData(const tabs::TabData& data) {
+   SetHoverCardDataFrom(tab_data_, container_accent_->container_name());
    // zelium: an Essentials tile shows hibernation, attention and media.
    zelium::UpdateEssentialTile(*this, *icon_, collapsed_);
 +  // zelium: and a pinned tab away from its home its reset button.
 +  zelium::UpdatePinResetButton(*this);
  }
  
- void TabView::SetDataForTesting(const tabs::TabData& data) {
+ void TabView::OnContainerChanged() {
 @@ -1358,6 +1367,8 @@ void TabView::UpdateTitle(std::u16string title,
    } else {
      title = WindowMetadataController::FormatTitleForDisplay(title);

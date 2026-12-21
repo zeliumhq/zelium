@@ -50,8 +50,8 @@ zelium/branding.patch media/audio/pulse/pulse_util.cc
     #define PRODUCT_STRING "Helium"
     constexpr char kBrowserDisplayName[] = "helium";
 zelium/bubbles.patch ui/views/controls/button/md_text_button.cc
-    int bottom_padding = ((target_height - label_height + 1) / 2) - 1;
-    int top_padding = ((target_height - label_height) / 2) - 1;
+    --bottom_padding;
+    --top_padding;
 zelium/crash-reports.patch chrome/app/chrome_crash_reporter_client.cc
     const char* product_name = "Helium";
 zelium/crash-reports.patch chrome/browser/resources/settings/privacy_page/services_page.html
@@ -146,14 +146,8 @@ zelium/frame.patch chrome/browser/ui/navigator/browser_navigator.cc
 zelium/frame.patch chrome/browser/ui/tabs/vertical_tab_strip_state_controller_impl.cc
     pref_service_->GetInteger(prefs::kHeliumLayout) ==
     std::to_underlying(HeliumLayoutType::kVertical);
-zelium/frame.patch chrome/browser/ui/views/frame/browser_view.cc
-    if (!GetWidget() || !IsZenModeEnabled()) {
-    if (!zen_mode_enabled_ || zen_reveal_paused_) {
-    if (!zen_mode_enabled_ || zen_reveal_paused_) {
-    if (!zen_side_chrome_animation_.IsShowing()) {
-    if (zen_mode_enabled_) {
-    if (zen_mode_enabled_) {
-    if (zen_mode_enabled_) {
+zelium/frame.patch chrome/browser/ui/views/frame/browser_frame_view_win.cc
+    !GetBrowserView()->zen_mode().IsEnabled() ||
 zelium/frame.patch chrome/browser/ui/views/frame/contents_container_view.cc
     const int frame_radius = GetPaddedFrameRadius();
     const int generic_radius = GetGenericFrameRadius();
@@ -161,7 +155,6 @@ zelium/frame.patch chrome/browser/ui/views/frame/contents_container_view.cc
     if (is_in_split) {
     should_round_contents != should_round_contents_;
 zelium/frame.patch chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
-    !delegate.IsZenModeSideChromePinned();
     !zen.floating_vertical_tab_strip) {
     1.0f))
     bool vertical_tab_strip_active) {
@@ -170,23 +163,36 @@ zelium/frame.patch chrome/browser/ui/views/frame/layout/browser_view_tabbed_layo
     const int vertical_width = horizontal_layout.vertical_tab_strip_width;
     delegate(), layout_data_->tab_strip_type == TabStripType::kVertical);
     delegate(), layout_data_->tab_strip_type == TabStripType::kVertical);
-    if (delegate.IsZenModeTopChromePinned()) {
+    if (state.top_pinned) {
     if (zen.enabled) {
-    state.floating_vertical_tab_strip = state.enabled &&
+    state.enabled && vertical_tab_strip_active && !state.side_pinned;
     std::clamp(1.0f - zen.top_chrome_ratio, 0.0f,
     top_offset = ScaleExtent(top_offset, zen.top_chrome_ratio);
-    vertical_tab_strip_active &&
 zelium/frame.patch chrome/browser/ui/views/frame/multi_contents_background_view.cc
     helium::ShouldUseNativeFrameMaterials(browser_view_);
 zelium/frame.patch chrome/browser/ui/views/frame/multi_contents_view.cc
     !is_fullscreen;
+    (!browser_view.zen_mode().IsEnabled() ||
     available_space.Inset(single_insets);
+    const bool zen_mode = browser_view_->zen_mode().IsEnabled();
 zelium/frame.patch chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
     : bounds().right() - resize_area_width_;
     SetClipLayerToVisibleBounds(floating);
     gfx::Rect(resize_area_x, 0, resize_area_width_, bounds().height()));
-    if (browser && browser->IsZenModeEnabledForLayout()) {
+    if (browser && browser->zen_mode().IsEnabled()) {
     if (floating_style_ != FloatingStyle::kNone ||
+zelium/frame.patch chrome/browser/ui/views/helium/zen_mode_controller.cc
+    if (!enabled_ || !last_cursor_) {
+    if (!enabled_ || reveal_paused_) {
+    if (!enabled_ || reveal_paused_) {
+    if (!enabled_) {
+    if (!enabled_) {
+    if (!enabled_) {
+    if (!side_chrome_animation_.IsShowing()) {
+    if (enabled_) {
+    if (enabled_) {
+    return {.enabled = IsEnabled(),
+    } else if (enabled_) {
 zelium/frame.patch chrome/browser/ui/views/toolbar/toolbar_view.cc
     !zen_hide;
     : IDS_COLLAPSE_VERTICAL_TABS;
@@ -194,7 +200,7 @@ zelium/frame.patch chrome/browser/ui/views/toolbar/toolbar_view.cc
     controller->RequestCollapse(!controller->IsCollapsed());
 zelium/import-lock-dialog.patch chrome/browser/ui/views/importer/import_lock_dialog_view.cc
     parent, parent_view)
-zelium/powerbar.patch chrome/browser/ui/views/frame/browser_view.cc
+zelium/powerbar.patch chrome/browser/ui/views/helium/zen_mode_controller.cc
     if (omnibox_focused) {
 zelium/powerbar.patch chrome/browser/ui/views/omnibox/omnibox_match_cell_view.cc
     kImageBoundsWidth / 2;
@@ -207,23 +213,23 @@ zelium/powerbar.patch chrome/browser/ui/views/omnibox/omnibox_suggestion_button_
 zelium/powerbar.patch chrome/browser/ui/views/toolbar/toolbar_view.cc
     chrome::NewTab(browser_, NewTabTypes::kNewTabButton);
 zelium/sidebar-toolbar.patch chrome/browser/ui/views/frame/browser_view.cc
-    UpdateZenModeReveal(/*reveal_top=*/true, /*reveal_side=*/false);
-    UpdateZenModeTabStripCollapse();
-    base::Milliseconds(3000);
     if (!IsToolbarVisible()) {
-    if (!active && zen_mode_enabled_) {
-    if (!reveal_top) {
-    if (!zen_mode_event_monitor_) {
-    if (IsSidePanelOpen(side_panel_)) {
+    if (!active) {
     if (toolbar_) {
-    if (zen_mode_enabled_) {
-    reveal_top = true;
-    reveal_top = true;
-    zen_side_chrome_animation_(this) {
+    zen_mode_.RevealTopChromeImmediately();
 zelium/sidebar-toolbar.patch chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
     const BrowserLayoutParams top_container_parent_params = params;
     if (delegate().IsToolbarVisible()) {
     separator_info.multi_contents_separator &&
+zelium/sidebar-toolbar.patch chrome/browser/ui/views/helium/zen_mode_controller.cc
+    UpdateReveal(/*reveal_top=*/true, /*reveal_side=*/false);
+    UpdateTabStripCollapse();
+    constexpr base::TimeDelta kCursorExitGracePeriod = base::Milliseconds(3000);
+    if (!event_monitor_) {
+    if (!reveal_top) {
+    if (IsSidePanelOpen(view_->side_panel())) {
+    reveal_top = true;
+    reveal_top = true;
 zelium/sidebar-toolbar.patch chrome/browser/ui/views/omnibox/omnibox_view_views.cc
     prefs::kHeliumMinimalLocationBar);
 zelium/sidebar-toolbar.patch chrome/browser/ui/views/toolbar/toolbar_view.cc
@@ -278,6 +284,8 @@ zelium/tab-ux.patch chrome/browser/ui/tabs/tab_menu_model.cc
     AddItemWithStringId(TabStripModel::CommandCopyURL,
     AddItemWithStringId(TabStripModel::CommandReturnToPinnedUrl,
     AddItemWithStringId(TabStripModel::CommandUseCurrentUrlAsPinnedUrl,
+    AddSubMenuWithStringId(TabStripModel::CommandOpenInContainer,
+    IDS_CXMENU_OPEN_IN_CONTAINER,
     IDS_TAB_CXMENU_CLOSETABSABOVE);
     IDS_TAB_CXMENU_RETURN_TO_PINNED_URL);
     IDS_TAB_CXMENU_USE_CURRENT_URL_AS_PINNED_URL);
@@ -287,14 +295,25 @@ zelium/tab-ux.patch chrome/browser/ui/tabs/tab_menu_model.cc
     TabStripModel::CommandDiscard,
     base::i18n::IsRTL() ? IDS_TAB_CXMENU_CLOSETABSTORIGHT
     const bool will_mute_tab = tab_strip_->WillContextMenuMuteTabs(context_tab);
+    containers::ContainersOpenMenu::Params containers_params;
+    containers_menu_ = containers::ContainersOpenMenu::MaybeCreate(
+    containers_menu_->model());
+    containers_params.urls.push_back(contents->GetLastCommittedURL());
+    content::WebContents* contents = tab.Get()->GetContents();
     context_tab, TabStripModel::CommandCloseTabsToLeft));
+    context_tab_ptr->GetBrowserWindowInterface(),
+    for (tabs::TabHandle tab : tabs) {
+    if (containers_menu_) {
     if (helium_pins::IsPersistentPin(context_tab_ptr) &&
     l10n_util::GetPluralStringFUTF16(
     num_tabs == 1 ? IDS_TAB_CXMENU_COPY_URL
     num_tabs));
     return tab && (tab == context_tab_ptr ||
+    std::move(containers_params), tab_contents);
     std::ranges::all_of(tabs, [context_tab_ptr](tabs::TabHandle handle) {
+    std::vector<content::WebContents*> tab_contents;
     tab->GetSplit() == context_tab_ptr->GetSplit()));
+    tab_contents.push_back(contents);
     tab_strip_->IsContextMenuCommandEnabled(
     tab_strip_->IsContextMenuCommandEnabled(
     tab_strip_->IsTabInForeground(tab_strip_->GetIndexOfTab(context_tab_ptr))
@@ -315,9 +334,6 @@ zelium/webui-design.patch chrome/browser/resources/settings/clear_browsing_data_
     <cr-button id="saveOnExitButton" class="action-button"
 zelium/webui-design.patch chrome/browser/resources/settings/people_page/manage_profile.html.ts
     <cr-button class="action-button" @click="${this.onClearCustomAvatarClick_}">
-zelium/webui-design.patch chrome/browser/resources/settings/search_page/search_page.css
-    padding-inline-end: 0;
-    padding-inline-start: 0;
 zelium/webui-design.patch chrome/browser/resources/settings/search_page/search_page.html.ts
     $i18n{localSuggestions}
 zelium/webui-design.patch ui/webui/resources/cr_elements/cr_nav_menu_item_style_lit.css

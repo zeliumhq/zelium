@@ -496,7 +496,7 @@ measured.
 - `LocationBarView::RefreshBackground()` and the focus ring's predicate: the look in the panel.
 - `BrowserView::SetFocusToLocationBar()`: closes it; the address field was asked for in its own
   place. When that comes within a tab switch that is still to close it, the field keeps the next
-  tab's state (the close counts as the tab switch's). `BrowserView::UpdateZenModeReveal()`: a
+  tab's state (the close counts as the tab switch's). `ZenModeController::UpdateReveal()`: a
   focused field in the powerbar doesn't keep the strip of compact mode in sight.
 - Escape is taken by a pre-target handler on the omnibox view (`EscapeHandler`, installed by the
   field's lease), which closes the powerbar a task later: the omnibox alone would first put the

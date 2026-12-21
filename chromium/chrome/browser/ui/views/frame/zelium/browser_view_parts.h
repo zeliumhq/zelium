@@ -9,7 +9,6 @@
 #include "base/functional/callback_helpers.h"
 #include "base/memory/raw_ref.h"
 #include "base/memory/weak_ptr.h"
-#include "base/time/time.h"
 #include "ui/gfx/geometry/rect.h"
 
 class BrowserAnimationController;
@@ -27,9 +26,9 @@ class Event;
 namespace zelium {
 
 // What zelium adds to BrowserView: the state it keeps for a browser view, and
-// the code that needs what BrowserView keeps to itself. BrowserView names
-// this class its friend and owns one, and that is all zelium adds to
-// browser_view.h. Some 200 files of the development build include that
+// the code that needs what BrowserView and its ZenModeController keep to
+// themselves. Both name this class their friend, BrowserView owns one, and
+// that is all zelium adds to browser_view.h. Some 200 files of the development build include that
 // header, and a method or a member added to it rebuilt them all, five minutes
 // and more. This header is included by browser_view.cc and
 // browser_view_parts.cc alone.
@@ -40,10 +39,7 @@ namespace zelium {
 // (see hooks/common_hooks.h), zelium's include that header.
 class BrowserViewParts {
  public:
-  // `hover_exit_grace_period` is how long BrowserView waits before it hides
-  // chrome the pointer left.
-  BrowserViewParts(BrowserView& browser_view,
-                   base::TimeDelta hover_exit_grace_period);
+  explicit BrowserViewParts(BrowserView& browser_view);
   BrowserViewParts(const BrowserViewParts&) = delete;
   BrowserViewParts& operator=(const BrowserViewParts&) = delete;
   ~BrowserViewParts();
@@ -73,22 +69,23 @@ class BrowserViewParts {
   base::ScopedClosureRunner HoldSideChromeReveal();
 
   // Whether the sidebar is hidden, see sidebar_hide.h: what
-  // UpdateSidebarHidden() last found. BrowserView then shows and hides the
-  // strip as it does zen mode's unpinned sidebar, with the top chrome left
+  // UpdateSidebarHidden() last found. ZenModeController then shows and hides
+  // the strip as it does zen mode's unpinned sidebar, with the top chrome left
   // alone.
   bool sidebar_hidden() const { return sidebar_hidden_; }
 
   // Whether the top bar is hidden, see sidebar_hide.h: what
-  // UpdateSidebarHidden() last found. BrowserView then shows and hides its
-  // top chrome as in zen mode.
+  // UpdateSidebarHidden() last found. ZenModeController then shows and hides
+  // the top chrome as in zen mode.
   bool top_bar_hidden() const { return top_bar_hidden_; }
 
-  // Whether the sidebar or the top bar is hidden: BrowserView then watches
-  // the pointer, the focus and its menus to bring them, as in zen mode.
+  // Whether the sidebar or the top bar is hidden: ZenModeController then
+  // watches the pointer, the focus and the window's menus to bring them, as
+  // in zen mode.
   bool hides_chrome() const { return sidebar_hidden_ || top_bar_hidden_; }
 
-  // Whether Helium's zen mode itself is on, which BrowserView keeps to
-  // itself: IsZenModeEnabledForLayout() is also true for the hidden top bar.
+  // Whether Helium's zen mode itself is on, which ZenModeController keeps to
+  // itself: its GetState() is also enabled for the hidden top bar.
   bool IsZenModeOn() const;
 
   // Looks again at whether the sidebar is hidden, and the top bar.
@@ -109,12 +106,12 @@ class BrowserViewParts {
   // See browser_overlays.h.
   void RestackOverlays();
 
-  // Finishes BrowserView::UpdateZenModeRevealFromCursor() for a pointer at
+  // Finishes ZenModeController::UpdateRevealForPoint() for a pointer at
   // `cursor` when the strip holds the toolbar, where the strip comes first,
   // and outside zen mode, where the strip comes and goes, and the top chrome
   // when the top bar hides too. `at_top` is
   // whether the pointer is at the top chrome. Returns false, having done
-  // nothing, when BrowserView's own result stands.
+  // nothing, when the controller's own result stands.
   bool RevealFromCursor(const gfx::Point& cursor,
                         bool in_side_trigger,
                         bool in_side_chrome,
@@ -122,7 +119,7 @@ class BrowserViewParts {
                         bool at_top);
 
   // Adds what keeps chrome in sight whatever the pointer does, for
-  // BrowserView::UpdateZenModeReveal(): the top chrome outside zen mode,
+  // ZenModeController::UpdateReveal(): the top chrome outside zen mode,
   // unless the top bar hides, and
   // the strip for a bubble of the toolbar in it, a drag of its edge, the
   // side panel that customizes the toolbar and a menu opened in it
@@ -206,7 +203,7 @@ class BrowserViewParts {
   void OnDockSlide(bool ended, bool out);
 
   // The column the docked sidebar had at the window's edge, in the browser
-  // view's coordinates and with the leeway BrowserView keeps around chrome
+  // view's coordinates and with the leeway zen mode keeps around chrome
   // under the pointer.
   gfx::Rect GetDockedStripArea() const;
   // Sends the strip of a sidebar that was docked and is now hidden out of
@@ -215,7 +212,6 @@ class BrowserViewParts {
   void HideStripAfterDocked(float card_reveal);
 
   const raw_ref<BrowserView> browser_view_;
-  const base::TimeDelta hover_exit_grace_period_;
   // Whether the pointer left the window and has not moved in it since.
   bool pointer_left_window_ = false;
   bool sidebar_hidden_ = false;

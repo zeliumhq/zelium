@@ -42,6 +42,7 @@
 #include "chrome/browser/ui/views/frame/zelium/window_controls.h"
 #include "chrome/browser/ui/views/frame/zelium/window_glass.h"
 #include "chrome/browser/ui/views/frame/zelium/zen_mode_reveal.h"
+#include "chrome/browser/ui/views/helium/zen_mode_controller.h"
 #include "chrome/browser/ui/views/location_bar/location_bar_view.h"
 #include "chrome/browser/ui/views/tabs/organizer/organizer_tray_view.h"
 #include "chrome/browser/ui/views/toolbar/toolbar_view.h"
@@ -75,9 +76,15 @@ DEFINE_UI_CLASS_PROPERTY_KEY(BrowserOverlayRole,
                              kBrowserOverlayRoleKey,
                              BrowserOverlayRole::kNone)
 
-// The leeway BrowserView keeps around chrome under the pointer
-// (kZenModeChromeHoverLeeway in browser_view.cc).
+// The leeway zen mode keeps around chrome under the pointer
+// (kChromeHoverLeeway in zen_mode_controller.cc).
 constexpr int kDockedStripLeeway = 8;
+
+// How far from the window's edge the pointer brings chrome, and how long
+// chrome the pointer left stays (kRevealTriggerThickness and
+// kHoverExitGracePeriod in zen_mode_controller.cc).
+constexpr int kRevealTriggerThickness = 6;
+constexpr base::TimeDelta kHoverExitGracePeriod = base::Milliseconds(150);
 
 // The children of `parent` that have `role`, in their order.
 std::vector<views::View*> GetOverlays(views::View& parent,
@@ -153,10 +160,8 @@ bool IsOpenBubbleAnchoredIn(views::Widget* widget,
 
 }  // namespace
 
-BrowserViewParts::BrowserViewParts(BrowserView& browser_view,
-                                   base::TimeDelta hover_exit_grace_period)
-    : browser_view_(browser_view),
-      hover_exit_grace_period_(hover_exit_grace_period) {}
+BrowserViewParts::BrowserViewParts(BrowserView& browser_view)
+    : browser_view_(browser_view) {}
 
 BrowserViewParts::~BrowserViewParts() = default;
 
@@ -172,7 +177,7 @@ const BrowserViewParts& BrowserViewParts::From(
 }
 
 bool BrowserViewParts::IsZenModeOn() const {
-  return browser_view_->zen_mode_enabled_;
+  return browser_view_->zen_mode_.enabled_;
 }
 
 void BrowserViewParts::StartWatchers() {
@@ -251,13 +256,14 @@ void BrowserViewParts::MoveHideTopBarToTopBarHide() {
   pref_service->ClearPref(kHideTopBarPref);
 }
 
-// What RevealZenModeTopChromeImmediately() is to a toolbar on top. Something
-// is about to be shown at the toolbar in the strip, which a hidden strip
-// can't anchor.
+// What ZenModeController::RevealTopChromeImmediately() is to a toolbar on
+// top. Something is about to be shown at the toolbar in the strip, which a
+// hidden strip can't anchor.
 void BrowserViewParts::RevealZenModeSideChromeImmediately() {
   BrowserView& view = *browser_view_;
-  if ((!view.zen_mode_enabled_ && !hides_chrome()) ||
-      view.zen_reveal_paused_ || !view.ShouldDrawVerticalTabStrip()) {
+  ZenModeController& zen = view.zen_mode_;
+  if ((!zen.enabled_ && !hides_chrome()) || zen.reveal_paused_ ||
+      !view.ShouldDrawVerticalTabStrip()) {
     return;
   }
   // Layout() would do nothing in these, and an anchor is asked for at any
@@ -270,28 +276,31 @@ void BrowserViewParts::RevealZenModeSideChromeImmediately() {
   // The toolbar on top hides with the top bar: it comes as the strip does,
   // and leaves as the strip does.
   if (!IsToolbarInSidebar(view.toolbar_.get())) {
-    if (!top_bar_hidden_ || (view.zen_top_chrome_animation_.IsShowing() &&
-                             !view.zen_top_chrome_animation_.is_animating())) {
+    if (!top_bar_hidden_ || (zen.top_chrome_animation_.IsShowing() &&
+                             !zen.top_chrome_animation_.is_animating())) {
       return;
     }
-    view.RevealZenModeTopChromeImmediately();
-    view.zen_cursor_exit_timer_.Start(
-        FROM_HERE, hover_exit_grace_period_,
-        base::BindOnce(&BrowserView::UpdateZenModeRevealFromCursor,
-                       base::Unretained(&view)));
+    // RevealTopChromeImmediately(), which is for zen mode alone.
+    zen.top_chrome_animation_.Reset(1);
+    zen.UpdateTopChromeLayout();
+    view.DeprecatedLayoutImmediately();
+    zen.cursor_exit_timer_.Start(
+        FROM_HERE, kHoverExitGracePeriod,
+        base::BindOnce(&ZenModeController::UpdateRevealFromCursor,
+                       base::Unretained(&zen)));
     return;
   }
   // A docked strip is in sight already.
-  if (!view.zen_mode_enabled_ && !sidebar_hidden_) {
+  if (!zen.enabled_ && !sidebar_hidden_) {
     return;
   }
-  if (view.zen_side_chrome_animation_.IsShowing() &&
-      !view.zen_side_chrome_animation_.is_animating()) {
+  if (zen.side_chrome_animation_.IsShowing() &&
+      !zen.side_chrome_animation_.is_animating()) {
     return;
   }
   // Asked for: the pointer that hid the sidebar no longer keeps it out.
   suppress_side_reveal_ = false;
-  view.zen_side_chrome_animation_.Reset(1);
+  zen.side_chrome_animation_.Reset(1);
   if (view.toolbar_) {
     view.toolbar_->AbortToolbarContainerAnimationsForZenReveal();
   }
@@ -300,10 +309,10 @@ void BrowserViewParts::RevealZenModeSideChromeImmediately() {
   // Whatever it was for keeps the strip from here on, see AdjustReveal(). If
   // nothing came, the strip leaves again, unless the pointer is on it: the
   // timer looks at the pointer, which starts the usual collapse.
-  view.zen_cursor_exit_timer_.Start(
-      FROM_HERE, hover_exit_grace_period_,
-      base::BindOnce(&BrowserView::UpdateZenModeRevealFromCursor,
-                     base::Unretained(&view)));
+  zen.cursor_exit_timer_.Start(
+      FROM_HERE, kHoverExitGracePeriod,
+      base::BindOnce(&ZenModeController::UpdateRevealFromCursor,
+                     base::Unretained(&zen)));
 }
 
 void BrowserViewParts::PlaceTopContainer() {
@@ -466,7 +475,7 @@ void BrowserViewParts::RestackOverlays() {
 
 void BrowserViewParts::RefreshZenModeReveal() {
   // It returns at once when nothing is there to show or hide.
-  browser_view_->UpdateZenModeRevealFromCursor();
+  browser_view_->zen_mode_.UpdateRevealFromCursor();
 }
 
 base::ScopedClosureRunner BrowserViewParts::HoldSideChromeReveal() {
@@ -498,12 +507,13 @@ base::ScopedClosureRunner BrowserViewParts::HoldSideChromeReveal() {
 
 void BrowserViewParts::UpdateSidebarHidden() {
   BrowserView& view = *browser_view_;
+  ZenModeController& zen = view.zen_mode_;
   const PrefService* const prefs = view.GetProfile()->GetPrefs();
   // A window without its widget, which is being built or is going, draws
   // none, and has no fullscreen to ask about.
   const bool draws_strip =
       view.GetWidget() && view.ShouldDrawVerticalTabStrip();
-  const bool can_hide = draws_strip && !view.IsZenModeEnabled();
+  const bool can_hide = draws_strip && !zen.IsEnabled();
   const bool compact_mode = prefs->GetBoolean(kSidebarHiddenPref);
   const bool hidden =
       can_hide &&
@@ -552,13 +562,13 @@ void BrowserViewParts::UpdateSidebarHidden() {
     }
     // A change of what compact mode hides may give the sidebar button a use
     // or take it, see CompactModeHidesSidebar().
-    view.UpdateZenCollapseButtonVisibility();
+    zen.UpdateCollapseButtonVisibility();
     return;
   }
   // How far the card of a hidden sidebar is out and where, for one put back,
   // and how far the card a docking sidebar came from was, for one hidden
   // again. The card is where the last layout put it.
-  const float revealed = view.GetSideChromeRevealRatio();
+  const float revealed = zen.GetSideChromeRevealRatio();
   const views::View* const strip = view.vertical_tab_strip_region_view_;
   const gfx::Rect card_bounds =
       strip && strip->parent() == &view ? strip->bounds() : gfx::Rect();
@@ -574,7 +584,7 @@ void BrowserViewParts::UpdateSidebarHidden() {
   if (!view.GetWidget()) {
     return;
   }
-  view.UpdateZenModeEventMonitor();
+  zen.UpdateEventMonitor(zen.IsEnabled());
   // The window buttons are not in a strip that floats, see window_controls.h.
   UpdateSidebarToolbar(view, view.vertical_tab_strip_region_view_);
   if (top_changed) {
@@ -583,30 +593,30 @@ void BrowserViewParts::UpdateSidebarHidden() {
     // pointer is on it, or comes back.
     gfx::Point cursor;
     if (!top_hidden) {
-      view.zen_top_chrome_animation_.Reset(1);
+      zen.top_chrome_animation_.Reset(1);
     } else if (!view.initialized_ ||
-               !view.GetCursorLocationInBrowserView(&cursor) ||
-               (!view.IsPointInZenTopTrigger(cursor) &&
-                !view.IsPointInZenTopChromeBounds(cursor))) {
-      view.zen_top_chrome_animation_.Reset(0);
+               !zen.GetCursorLocationInBrowserView(&cursor) ||
+               (!zen.IsPointInTopTrigger(cursor, kRevealTriggerThickness) &&
+                !zen.IsPointInTopChromeBounds(cursor))) {
+      zen.top_chrome_animation_.Reset(0);
     }
     if (BrowserFrameView* const frame_view = view.GetFrameView()) {
-      frame_view->SetCaptionButtonsOpacity(view.GetTopChromeRevealRatio());
+      frame_view->SetCaptionButtonsOpacity(zen.GetTopChromeRevealRatio());
     }
     if (view.multi_contents_view_) {
       view.multi_contents_view_->MaybeUpdateBorderForZenReveal();
     }
     if (!sidebar_changed && top_hidden) {
-      view.UpdateZenModeRevealFromCursor();
+      zen.UpdateRevealFromCursor();
     }
   }
   if (sidebar_changed && hidden) {
     HideStripAfterDocked(card_reveal);
-  } else if (sidebar_changed && !view.zen_mode_enabled_) {
+  } else if (sidebar_changed && !zen.enabled_) {
     // Docked again. In zen mode the strip is zen mode's to show.
-    view.zen_cursor_exit_timer_.Stop();
+    zen.cursor_exit_timer_.Stop();
     suppress_side_reveal_ = false;
-    view.zen_side_chrome_animation_.Reset(1);
+    zen.side_chrome_animation_.Reset(1);
     // It slides in, from the card when that was out, and the page makes room
     // for it as it does. Not with a top bar that comes back with it, at once,
     // as one that hides with it keeps it from sliding out.
@@ -624,7 +634,7 @@ void BrowserViewParts::UpdateSidebarHidden() {
   if (view.multi_contents_view_) {
     view.multi_contents_view_->MaybeUpdateContentsBorderAndOverlay();
   }
-  view.UpdateZenCollapseButtonVisibility();
+  zen.UpdateCollapseButtonVisibility();
   view.InvalidateLayout();
 }
 
@@ -686,7 +696,7 @@ bool BrowserViewParts::CanSlideSidebar() const {
   const BrowserView& view = *browser_view_;
   const views::Widget* const widget = view.GetWidget();
   return view.initialized_ && widget && widget->IsVisible() &&
-         !widget->IsMinimized() && !view.zen_mode_enabled_ &&
+         !widget->IsMinimized() && !view.zen_mode_.enabled_ &&
          view.ShouldDrawVerticalTabStrip() &&
          gfx::Animation::ShouldRenderRichAnimation();
 }
@@ -781,7 +791,7 @@ gfx::Rect BrowserViewParts::GetDockedStripArea() const {
   const int width =
       std::min(view.width(), (strip ? strip->width() : 0) + kDockedStripLeeway);
   gfx::Rect area(0, 0, width, view.height());
-  // As BrowserView::IsPointInZenSideTrigger() has it.
+  // As ZenModeController::IsPointInSideTrigger() has it.
   if (view.IsVerticalTabStripRightAligned()) {
     area.set_x(view.width() - width);
   }
@@ -790,16 +800,17 @@ gfx::Rect BrowserViewParts::GetDockedStripArea() const {
 
 void BrowserViewParts::HideStripAfterDocked(float card_reveal) {
   BrowserView& view = *browser_view_;
+  ZenModeController& zen = view.zen_mode_;
   if (card_reveal > 0.0f) {
     // A card put back and hidden again before it docked is where it was when
     // it was put back, and the pointer decides from there.
     suppress_side_reveal_ = false;
-    view.zen_side_chrome_animation_.Reset(card_reveal);
+    zen.side_chrome_animation_.Reset(card_reveal);
     if (card_reveal < 1.0f) {
       // Reset() to a part of the way leaves it neither showing nor hiding.
-      view.zen_side_chrome_animation_.Show();
+      zen.side_chrome_animation_.Show();
     }
-    view.UpdateZenModeRevealFromCursor();
+    zen.UpdateRevealFromCursor();
     return;
   }
   // The sidebar slid out of the window, or went at once. Its card doesn't
@@ -809,20 +820,20 @@ void BrowserViewParts::HideStripAfterDocked(float card_reveal) {
   // is being built starts without it.
   gfx::Point cursor;
   suppress_side_reveal_area_ = GetDockedStripArea();
-  suppress_side_reveal_ = view.initialized_ &&
-                          view.GetCursorLocationInBrowserView(&cursor) &&
-                          (suppress_side_reveal_area_.Contains(cursor) ||
-                           view.IsPointInZenSideTrigger(cursor));
-  view.zen_side_chrome_animation_.Reset(0);
+  suppress_side_reveal_ =
+      view.initialized_ && zen.GetCursorLocationInBrowserView(&cursor) &&
+      (suppress_side_reveal_area_.Contains(cursor) ||
+       zen.IsPointInSideTrigger(cursor, kRevealTriggerThickness));
+  zen.side_chrome_animation_.Reset(0);
   // What keeps the strip in sight whatever the pointer does brings the card
   // out from there, as a bubble of the toolbar in it.
   bool reveal_top = false;
   bool reveal_side = false;
   AdjustReveal(reveal_top, reveal_side);
   if (reveal_side && view.ShouldDrawVerticalTabStrip()) {
-    view.zen_side_chrome_animation_.Show();
+    zen.side_chrome_animation_.Show();
   }
-  view.UpdateZenModeRevealFromCursor();
+  zen.UpdateRevealFromCursor();
 }
 
 bool BrowserViewParts::RevealFromCursor(const gfx::Point& cursor,
@@ -831,8 +842,9 @@ bool BrowserViewParts::RevealFromCursor(const gfx::Point& cursor,
                                         bool leaving_through_side_gap,
                                         bool at_top) {
   BrowserView& view = *browser_view_;
+  ZenModeController& zen = view.zen_mode_;
   const bool toolbar_in_strip = IsToolbarInSidebar(view.toolbar_.get());
-  if (!toolbar_in_strip && view.zen_mode_enabled_) {
+  if (!toolbar_in_strip && zen.enabled_) {
     return false;
   }
   // The top bar that slides over the page stops at a side panel, whose top
@@ -846,7 +858,7 @@ bool BrowserViewParts::RevealFromCursor(const gfx::Point& cursor,
   }
   // The pointer that hid the sidebar brings it back once it has left where
   // the sidebar was, see HideStripAfterDocked().
-  if (suppress_side_reveal_ && !view.zen_mode_enabled_) {
+  if (suppress_side_reveal_ && !zen.enabled_) {
     if (suppress_side_reveal_area_.Contains(cursor)) {
       in_side_trigger = false;
       in_side_chrome = false;
@@ -871,9 +883,9 @@ bool BrowserViewParts::RevealFromCursor(const gfx::Point& cursor,
   // from the strip, unless the top bar hides too. A strip that is all out of
   // the window keeps its bounds beside the window's edge, which are no place
   // to hover: only the edge brings it, when it may.
-  if (!view.zen_mode_enabled_) {
+  if (!zen.enabled_) {
     const bool strip_in_sight =
-        view.zen_side_chrome_animation_.GetCurrentValue() > 0;
+        zen.side_chrome_animation_.GetCurrentValue() > 0;
     // The toolbar on top that hides comes first, as in zen mode: its sidebar
     // button is at the strip's edge of the window.
     const bool top_first = top_bar_hidden_ && !toolbar_in_strip && at_top;
@@ -884,13 +896,13 @@ bool BrowserViewParts::RevealFromCursor(const gfx::Point& cursor,
          (in_side_chrome && strip_in_sight));
     reveal_top = top_bar_hidden_ && !reveal_side && at_top;
   }
-  // The rest of UpdateZenModeRevealFromCursor().
+  // The rest of ZenModeController::UpdateRevealForPoint().
   if (!reveal_top && !reveal_side) {
-    view.StartZenCollapseTimer(hover_exit_grace_period_);
+    zen.StartCollapseTimer(kHoverExitGracePeriod);
     return true;
   }
-  view.zen_cursor_exit_timer_.Stop();
-  view.UpdateZenModeReveal(reveal_top, reveal_side);
+  zen.cursor_exit_timer_.Stop();
+  zen.UpdateReveal(reveal_top, reveal_side);
   return true;
 }
 
@@ -898,7 +910,7 @@ bool BrowserViewParts::AdjustReveal(bool& reveal_top, bool& reveal_side) const {
   const BrowserView& view = *browser_view_;
   // Outside zen mode the top chrome is never hidden, unless the top bar
   // hides with the sidebar.
-  if (!view.zen_mode_enabled_ && !top_bar_hidden_) {
+  if (!view.zen_mode_.enabled_ && !top_bar_hidden_) {
     reveal_top = true;
   }
   const bool toolbar_in_strip = IsToolbarInSidebar(view.toolbar_.get());
@@ -946,7 +958,7 @@ bool BrowserViewParts::HasPointerLeftWindow() const {
 
 bool BrowserViewParts::OnEvent(const ui::Event& event) {
   BrowserView& view = *browser_view_;
-  if ((!view.zen_mode_enabled_ && !hides_chrome()) || !event.IsMouseEvent()) {
+  if ((!view.zen_mode_.enabled_ && !hides_chrome()) || !event.IsMouseEvent()) {
     return false;
   }
   if (event.type() == ui::EventType::kMouseExited) {
@@ -968,13 +980,14 @@ bool BrowserViewParts::OnEvent(const ui::Event& event) {
     return true;
   }
   pointer_left_window_ = false;
-  view.UpdateZenModeRevealFromCursor();
+  view.zen_mode_.UpdateRevealFromCursor();
   return true;
 }
 
 bool BrowserViewParts::OnActivationChanged() {
   BrowserView& view = *browser_view_;
-  if (!view.zen_mode_enabled_ && !hides_chrome()) {
+  ZenModeController& zen = view.zen_mode_;
+  if (!zen.enabled_ && !hides_chrome()) {
     return false;
   }
   // A bubble takes the activation while it is being shown
@@ -982,17 +995,17 @@ bool BrowserViewParts::OnActivationChanged() {
   // of an active window (WaylandWindow::ActivateBubble()). The activation
   // coming back is looked at too: a bubble that closed without a move of the
   // pointer left the chrome it had kept in sight.
-  view.zen_cursor_exit_timer_.Start(
+  zen.cursor_exit_timer_.Start(
       FROM_HERE, base::TimeDelta(),
       base::BindOnce(
           [](BrowserView* browser_view) {
+            ZenModeController& zen = browser_view->zen_mode_;
             const views::Widget* const widget = browser_view->GetWidget();
             if (widget && widget->IsActive()) {
               // Only the pointer keeps the chrome of an active window.
-              browser_view->UpdateZenModeRevealFromCursor();
+              zen.UpdateRevealFromCursor();
             } else {
-              browser_view->UpdateZenModeReveal(/*reveal_top=*/false,
-                                                /*reveal_side=*/false);
+              zen.UpdateReveal(/*reveal_top=*/false, /*reveal_side=*/false);
             }
           },
           base::Unretained(&view)));
@@ -1081,12 +1094,12 @@ bool CompactModeHidesSidebar(const BrowserView* browser_view) {
 
 bool IsSidebarFloating(const BrowserView* browser_view) {
   // Zen mode itself, not the top bar that hides as in zen mode beside a
-  // docked strip (IsZenModeEnabledForLayout()).
+  // docked strip (ZenModeController::GetState()).
   return browser_view &&
          (IsSidebarHidden(browser_view) ||
           (BrowserViewParts::From(*browser_view).IsZenModeOn() &&
            browser_view->ShouldDrawVerticalTabStrip() &&
-           !browser_view->IsZenModeSideChromePinned()));
+           !browser_view->zen_mode().IsSideChromePinned()));
 }
 
 void SetBrowserOverlayRole(views::View& view, BrowserOverlayRole role) {

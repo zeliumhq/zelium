@@ -1453,7 +1453,7 @@ index 9cf75c3..100a042 100644
    return html`<!--_html_template_start_-->
 +<!-- zelium: one row, the name and the menu. What the processor is and the
 +     tier it has wait behind the name's info mark with the description. -->
- <div class="cr-row">
+ <div class="cr-row first">
    <div class="cpu-performance-override-header cr-padded-text">
      <div>$i18n{cpuPerformanceOverrideTitle}</div>
 -    <div class="cr-secondary-text">
@@ -1664,7 +1664,7 @@ diff --git a/chrome/browser/resources/settings/search_page/search_page.css b/chr
 index f170b2f..773a01c 100644
 --- a/chrome/browser/resources/settings/search_page/search_page.css
 +++ b/chrome/browser/resources/settings/search_page/search_page.css
-@@ -16,24 +16,17 @@
+@@ -16,16 +16,17 @@
    min-height: var(--cr-section-min-height);
  }
  
@@ -1672,28 +1672,22 @@ index f170b2f..773a01c 100644
 -  --cr-section-min-height: 55px;
 -  gap: 12px;
 -  padding: 0;
--}
--
--.default-search-engine {
--  padding-top: var(--cr-section-vertical-padding);
--}
--
--.search-engine-name {
--  margin-inline-end: auto;
 +/* zelium: the chosen engine is the row's name, with its icon before it. */
 +.default-search-engine settings-search-engine-icon {
 +  margin-inline-end: 12px;
  }
  
+-.default-search-engine {
+-  padding-top: var(--cr-section-vertical-padding);
 +/* zelium: the local suggestions are a group of their own under their name,
 + * so their toggles keep the padding of every row in a card. */
- .indented-toggles {
--  padding-inline-end: 0;
++.indented-toggles {
 +  padding-inline: 0;
  }
  
- .indented-toggles settings-toggle-button {
--  padding-inline-start: 0;
+-.search-engine-name {
+-  margin-inline-end: auto;
++.indented-toggles settings-toggle-button {
 +  padding-inline-start: var(--cr-section-padding);
  }
 diff --git a/chrome/browser/resources/settings/search_page/search_page.html.ts b/chrome/browser/resources/settings/search_page/search_page.html.ts

@@ -22,10 +22,10 @@ diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/v
 index bf147b9..6731b9e 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
-@@ -1199,6 +1199,8 @@ BrowserView::BrowserView(BrowserWindowInterface* browser)
-       prefs::kHeliumZenModeTopChromePinned,
-       base::BindRepeating(&BrowserView::OnZenModeTopChromePinnedPrefChanged,
-                           base::Unretained(this)));
+@@ -1162,6 +1162,8 @@ BrowserView::BrowserView(BrowserWindowInterface* browser)
+       prefs::kFullscreenAllowed,
+       base::BindRepeating(&BrowserView::UpdateFullscreenAllowedFromPolicy,
+                           base::Unretained(this), CanFullscreen()));
 +  zelium_->WatchSidebarHiddenPref(registrar_);
 +  zelium::WatchWindowCorners(*this);
    UpdateFullscreenAllowedFromPolicy(CanFullscreen());

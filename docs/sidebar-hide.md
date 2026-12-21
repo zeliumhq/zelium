@@ -92,11 +92,11 @@ sidebar is the same strip without the rest of zen mode. So there is no second me
 
 - `zelium::BrowserViewParts` keeps `sidebar_hidden_`: the pref is set, the window draws a
   vertical strip and zen mode is off. `UpdateSidebarHidden()` works it out when the pref changes
-  and from `BrowserView::UpdateZenModeState()`, which runs for zen mode, fullscreen and a new
+  and from `ZenModeController::UpdateState()`, which runs for zen mode, fullscreen and a new
   window. When it changed, the strip's reveal animation is set to 0 (or left alone with the
   pointer on the strip) or to 1, and the toolbar, the window buttons and the layout follow.
-- Where `BrowserView` asked `zen_mode_enabled_` before it showed or hid the side chrome, it asks
-  for either: the event monitor, `UpdateZenModeRevealFromCursor()`, `UpdateZenModeReveal()`,
+- Where `ZenModeController` asks `enabled_` before it shows or hides the side chrome, it asks
+  for either: the event monitor, `UpdateRevealFromCursor()`, `UpdateReveal()`,
   `GetSideChromeRevealRatio()`, the focus and activation observers, `AppMenuShown()`,
   `SetFocusToLocationBar()` and `RevealZenModeSideChromeImmediately()`. Outside zen mode the top
   chrome is always revealed and takes no precedence over the strip.
@@ -112,7 +112,7 @@ sidebar is the same strip without the rest of zen mode. So there is no second me
   (`ZeliumSidebarAnimations::kSlideDurationMs`), a quarter less than the side panel's 350, which it
   had at first: the same day the sidebar's opening and closing were made 25 % faster, while the card
   that compact mode and a hidden sidebar bring out over the page under the pointer keeps its pace:
-  that reveal is Helium's `kZenModeRevealAnimationDuration`, 200 ms, in `browser_view.cc`, and
+  that reveal is Helium's `kRevealAnimationDuration`, 200 ms, in `zen_mode_controller.cc`, and
   unchanged. `ZeliumSidebarAnimations::kSidebarDock` carries `kStripReveal` and `kPageRoom` with
   `Transition::kStartAtOldValue`, and `zelium::GetSidebarDockMotion()` feeds them to the layout
   (along with `MultiContentsView::SetIsAnimatingContent()` and animated width for `bookmark_bar` /
