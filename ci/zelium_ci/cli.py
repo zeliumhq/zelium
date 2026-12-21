@@ -33,6 +33,11 @@ def usage():
 
 
 def main(argv=None):
+    # Windows defaults redirected stdout/stderr to the legacy code page (cp1252), which cannot
+    # encode thin spaces (\u2009) or other UTF-8 characters echoed from reapi-trust-proxy logs.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, 'reconfigure'):
+            stream.reconfigure(encoding='utf-8', errors='replace')
     argv = sys.argv[1:] if argv is None else list(argv)
     if not argv or argv[0] in ('-h', '--help', 'help'):
         print(usage())
