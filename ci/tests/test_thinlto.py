@@ -593,8 +593,9 @@ class CheckTest(unittest.TestCase):
         quiet(check.put_back, self.check, self.out)
         shutil.rmtree(self.check)
         binaries = check.default_binaries(platforms.get('windows'))
-        self.assertIn('helium_update_helper.exe', binaries)
         self.assertIn('chrome_wer.dll', binaries)
+        self.assertNotIn('vk_swiftshader.dll', binaries)
+        self.assertNotIn('helium_update_helper.exe', binaries)
         # Without --require-all a binary the tree lacks is skipped; with it, the check fails
         # before it moves anything.
         with self.assertRaisesRegex(Refused, 'lacks chrome_elf.dll, chrome_proxy.exe'):

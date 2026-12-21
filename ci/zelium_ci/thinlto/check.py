@@ -58,8 +58,7 @@ EXTRA_BINARIES = {
               'libqt6_shim.so'),
     'windows': ('chrome_elf.dll', 'chrome_proxy.exe', 'chrome_pwa_launcher.exe',
                 'elevation_service.exe', 'notification_helper.exe', 'libEGL.dll',
-                'libGLESv2.dll', 'vk_swiftshader.dll', 'vulkan-1.dll',
-                'helium_update_helper.exe', 'chrome_wer.dll'),
+                'libGLESv2.dll', 'vulkan-1.dll', 'chrome_wer.dll'),
 }
 ADVISORY = {
     'windows': ('mini_installer.exe',),
