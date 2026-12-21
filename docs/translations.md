@@ -157,6 +157,10 @@ python3 scripts/apply_i18n.py --check                # zelium's translations, wi
 python3 scripts/apply_i18n.py --tree SRC --check     # and against a tree, writing nothing
 ```
 
+Helium's translations and tools come from `helium-linux/helium-chromium`. A platform that checks
+out Helium elsewhere, such as helium-macos' or helium-windows' copy of the same commit, gives its
+`helium-chromium` with `--helium PATH`, as `scripts/check_patches.py` takes it.
+
 A translation fails the check when it is empty or has space at its ends, when its placeholders
 are not the English's, when it has markup of its own or is no well-formed XML, when it loses the
 ICU form or its `other` case, or when it drops "Zelium". Helium's translations are checked the

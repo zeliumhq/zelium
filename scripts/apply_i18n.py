@@ -6,9 +6,13 @@
     apply_i18n.py --check               check zelium's own translations, without a tree
     apply_i18n.py --write-source NAME   take the current English of NAME into source.json
 
+    --helium PATH                       with --tree: Helium's helium-chromium checkout (default:
+                                        helium-linux/helium-chromium), e.g. helium-macos' or
+                                        helium-windows' copy of the same commit
+
 Three sets of messages get translated:
 
-- Helium's (helium-linux/helium-chromium/i18n). Helium writes its translations in with
+- Helium's (the i18n directory of helium-chromium). Helium writes its translations in with
   utils/i18n_apply.py after its name substitution has turned "Chromium" into "Helium" in the
   tree, and finds a message by the fingerprint of the substituted text. zelium's tree keeps
   "Chromium" (grit puts the name in, docs/product-name.md), so each message is looked up by name,
@@ -41,7 +45,6 @@ from xml.sax.saxutils import escape, unescape
 
 ROOT = Path(__file__).resolve().parent.parent
 HELIUM = ROOT / 'helium-linux' / 'helium-chromium'
-HELIUM_I18N = HELIUM / 'i18n'
 I18N = ROOT / 'i18n' / 'zelium'
 SOURCE = I18N / 'source.json'
 PATCHES = ROOT / 'patches'
@@ -471,13 +474,15 @@ class Report:
 
 
 class Tree:
-    """A Chromium tree with Helium's and zelium's patches applied"""
+    """A Chromium tree with Helium's and zelium's patches applied, and the Helium checkout
+    whose translations and tools go with it"""
 
-    def __init__(self, path):
+    def __init__(self, path, helium=HELIUM):
         self.path = path
+        self.helium = helium
         self._messages = {}
         self.langs = {}  # .xtb path: the language of Helium's or zelium's translations in it
-        helium_utils = str(HELIUM / 'utils')
+        helium_utils = str(helium / 'utils')
         if helium_utils not in sys.path:
             sys.path.insert(0, helium_utils)
         sys.path.insert(0, str(path / 'tools' / 'grit'))
@@ -519,8 +524,9 @@ class Tree:
 
 def helium_translations(tree, zelium, report):
     """{xtb path: {id: translation}} of Helium's translations, matched to the tree's messages"""
-    source = load_json(HELIUM_I18N / 'source.gen.json')
-    languages = load_json(HELIUM_I18N / 'languages.json')
+    helium_i18n = tree.helium / 'i18n'
+    source = load_json(helium_i18n / 'source.gen.json')
+    languages = load_json(helium_i18n / 'languages.json')
     index = tree.xtb_index(sorted({entry['source'] for entry in source}))
     patched_names = {name for _, name in zelium.patched}
 
@@ -558,7 +564,7 @@ def helium_translations(tree, zelium, report):
     desired = collections.defaultdict(dict)
     for lang in languages:
         table = {}
-        for item in load_json(HELIUM_I18N / 'translations' / f'{lang}.json'):
+        for item in load_json(helium_i18n / 'translations' / f'{lang}.json'):
             if item:
                 table[(item['name'], item['source'])] = item['message']
         xtb_lang = 'no' if lang == 'nb' else lang
@@ -659,8 +665,8 @@ def write_if_changed(path, content):
     return True
 
 
-def apply_to_tree(tree_path, zelium, check):
-    tree = Tree(tree_path)
+def apply_to_tree(tree_path, zelium, check, helium=HELIUM):
+    tree = Tree(tree_path, helium)
     report = zelium.report
     desired = collections.defaultdict(dict)
     for part in (patched_translations(tree, zelium, report),
@@ -756,9 +762,22 @@ def print_report(report, written, check, tree, quiet):
             print(f'  {name}')
 
 
-def main():
+def is_helium_checkout(path):
+    """Whether path has what apply_to_tree() takes from Helium: its translations and tools"""
+    return all((path / name).is_file()
+               for name in ('i18n/source.gen.json', 'i18n/languages.json', 'utils/i18n_apply.py',
+                            'utils/name_substitution_utils.py'))
+
+
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n', 1)[0])
     parser.add_argument('--tree', type=Path, help='the Chromium tree to write into')
+    parser.add_argument('--helium',
+                        type=Path,
+                        default=HELIUM,
+                        metavar='PATH',
+                        help="Helium's helium-chromium checkout (default: "
+                        'helium-linux/helium-chromium)')
     parser.add_argument('--check', action='store_true', help='check and count, writing nothing')
     parser.add_argument('--quiet',
                         action='store_true',
@@ -767,19 +786,28 @@ def main():
                         nargs='+',
                         metavar='NAME',
                         help="take the messages' current English into i18n/zelium/source.json")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    if args.tree and not args.write_source:
+        args.helium = args.helium.resolve()
+        if not is_helium_checkout(args.helium):
+            parser.error(f'{args.helium}: no Helium checkout with its translations '
+                         '(give its helium-chromium with --helium)')
+    if not args.tree and not args.check and not args.write_source:
+        parser.error('give --tree, or --check to check without one')
+    return args
 
+
+def main(argv=None):
+    args = parse_args(argv)
     zelium = Zelium()
     if args.write_source:
         zelium.write_source(args.write_source)
         return
     written = []
     if args.tree:
-        written = apply_to_tree(args.tree.resolve(), zelium, args.check)
-    elif args.check:
-        zelium.count_offline()
+        written = apply_to_tree(args.tree.resolve(), zelium, args.check, args.helium)
     else:
-        parser.error('give --tree, or --check to check without one')
+        zelium.count_offline()
     print_report(zelium.report, written, args.check, args.tree, args.quiet)
     if zelium.report.errors:
         sys.exit(1)
