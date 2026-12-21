@@ -35,6 +35,12 @@ bool GetSidebarDockMotion(const BrowserView* browser_view,
 bool GetSidebarCardMorph(const BrowserView* browser_view,
                          gfx::Rect& card_bounds);
 
+// page_pacer.h
+void UpdatePageSlide(MultiContentsView& contents,
+                     std::optional<int> sidebar_room,
+                     std::optional<int> side_panel_room,
+                     bool side_panel_closing);
+
 // sidebar_surface.h
 int GetPageCardInset();
 int GetFloatingSidebarCornerRadius(const BrowserView* browser_view);

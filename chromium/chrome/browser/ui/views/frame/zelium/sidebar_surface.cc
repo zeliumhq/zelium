@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <initializer_list>
+#include <memory>
 
 #include "base/numerics/safe_conversions.h"
 #include "chrome/browser/ui/color/chrome_color_id.h"
@@ -48,12 +49,31 @@
 
 namespace zelium {
 
+struct SideChromeBesidePage;
+
+}  // namespace zelium
+
+DEFINE_UI_CLASS_PROPERTY_TYPE(zelium::SideChromeBesidePage*)
+
+namespace zelium {
+
+// What UpdatePageInsetsBesideStrip() was last given, for
+// GetPageWidthGainedWithout().
+struct SideChromeBesidePage {
+  double strip_leading = 0.0;
+  double strip_trailing = 0.0;
+  bool side_panel_leading = false;
+  double side_panel_reveal = 0.0;
+};
+
 namespace {
 
 DEFINE_UI_CLASS_PROPERTY_KEY(bool, kSidebarSurfaceKey, false)
 // On MultiContentsView: see UpdatePageInsetsBesideStrip().
 DEFINE_UI_CLASS_PROPERTY_KEY(int, kLeadingStripRoomKey, 0)
 DEFINE_UI_CLASS_PROPERTY_KEY(int, kTrailingStripRoomKey, 0)
+DEFINE_OWNED_UI_CLASS_PROPERTY_KEY(SideChromeBesidePage,
+                                   kSideChromeBesidePageKey)
 // On BrowserView: see UpdatePageKeepsStripRoom().
 DEFINE_UI_CLASS_PROPERTY_KEY(bool, kPageKeepsStripRoomKey, false)
 // On ContentsContainerView: see UpdatePageCardRadius().
@@ -230,6 +250,68 @@ void UpdatePageKeepsStripRoom(const MultiContentsView& contents) {
   }
 }
 
+// The room the page keeps from the strip on each side, as
+// UpdatePageInsetsBesideStrip() says, for `chrome` beside it.
+gfx::Insets GetStripRooms(const MultiContentsView& contents,
+                          const SideChromeBesidePage& chrome) {
+  // Without the surface there is no room to go from.
+  const bool surface = UsesSidebarSurface(contents);
+  // With the strip's own padding, the page card's inset.
+  const int room =
+      surface ? std::max(0, kPageCardInset -
+                                GetLayoutConstant(
+                                    LayoutConstant::
+                                        kVerticalTabStripHorizontalPadding))
+              : 0;
+  // Where no strip is attached MultiContentsView keeps the page card's inset
+  // itself (GetPageCardInsets() of kSplitViewContentInset).
+  const int unattached = surface ? kPageCardInset : 0;
+  // Without a side panel the reveal is 0 and its side doesn't matter.
+  const auto room_on = [&](double strip_on_side, bool side_panel_on_side) {
+    if (strip_on_side <= 0.0) {
+      return 0;
+    }
+    const double attached = std::min(strip_on_side, 1.0);
+    const double strip_room = unattached + (room - unattached) * attached;
+    return base::ClampRound(side_panel_on_side
+                                ? (1.0 - chrome.side_panel_reveal) * strip_room
+                                : strip_room);
+  };
+  return gfx::Insets::TLBR(
+      0, room_on(chrome.strip_leading, chrome.side_panel_leading), 0,
+      room_on(chrome.strip_trailing, !chrome.side_panel_leading));
+}
+
+// The width MultiContentsView takes from a single page, or from the panes of
+// a split together, beside `chrome`: the room from the strip, and the page
+// card's distance from where no side chrome is attached. Not the room a
+// split keeps around its panes, which the browser's layout gives it
+// (MultiContentsView::SetSplitViewInsets()).
+int GetPageSideInsets(const MultiContentsView& contents,
+                      const SideChromeBesidePage& chrome) {
+  const bool split = contents.IsInSplitView();
+  const bool rounded = contents.ShouldUseRoundedFrame();
+  if (!split && !rounded) {
+    return 0;
+  }
+  int width = GetStripRooms(contents, chrome).width();
+  if (!split) {
+    // As MultiContentsView::CalculateProposedLayout() has it: the browser's
+    // layout attaches what takes room on a side.
+    const bool panel = chrome.side_panel_reveal > 0.0;
+    const bool leading =
+        chrome.strip_leading > 0.0 || (panel && chrome.side_panel_leading);
+    const bool trailing =
+        chrome.strip_trailing > 0.0 || (panel && !chrome.side_panel_leading);
+    constexpr int kInset = MultiContentsView::kSplitViewContentInset;
+    width += GetPageCardInsets(GetBrowserViewOf(contents),
+                               gfx::Insets::TLBR(0, leading ? 0 : kInset, 0,
+                                                 trailing ? 0 : kInset))
+                 .width();
+  }
+  return width;
+}
+
 }  // namespace
 
 bool UsesSidebarSurface(const BrowserView* browser_view) {
@@ -383,37 +465,20 @@ void UpdatePageInsetsBesideStrip(MultiContentsView& contents,
                                  bool side_panel_leading,
                                  double side_panel_reveal) {
   UpdatePageKeepsStripRoom(contents);
-  // Without the surface there is no room to go from.
-  const bool surface = UsesSidebarSurface(contents);
-  // With the strip's own padding, the page card's inset.
-  const int room =
-      surface ? std::max(0, kPageCardInset -
-                                GetLayoutConstant(
-                                    LayoutConstant::
-                                        kVerticalTabStripHorizontalPadding))
-              : 0;
-  // Where no strip is attached MultiContentsView keeps the page card's inset
-  // itself (GetPageCardInsets() of kSplitViewContentInset).
-  const int unattached = surface ? kPageCardInset : 0;
-  // Without a side panel the reveal is 0 and its side doesn't matter.
-  const auto room_on = [&](double strip_on_side, bool side_panel_on_side) {
-    if (strip_on_side <= 0.0) {
-      return 0;
-    }
-    const double attached = std::min(strip_on_side, 1.0);
-    const double strip_room = unattached + (room - unattached) * attached;
-    return base::ClampRound(side_panel_on_side
-                                ? (1.0 - side_panel_reveal) * strip_room
-                                : strip_room);
-  };
-  const int leading = room_on(strip_leading, side_panel_leading);
-  const int trailing = room_on(strip_trailing, !side_panel_leading);
-  if (contents.GetProperty(kLeadingStripRoomKey) == leading &&
-      contents.GetProperty(kTrailingStripRoomKey) == trailing) {
+  SideChromeBesidePage* chrome = contents.GetProperty(kSideChromeBesidePageKey);
+  if (!chrome) {
+    chrome = contents.SetProperty(kSideChromeBesidePageKey,
+                                  std::make_unique<SideChromeBesidePage>());
+  }
+  *chrome = {strip_leading, strip_trailing, side_panel_leading,
+             side_panel_reveal};
+  const gfx::Insets rooms = GetStripRooms(contents, *chrome);
+  if (contents.GetProperty(kLeadingStripRoomKey) == rooms.left() &&
+      contents.GetProperty(kTrailingStripRoomKey) == rooms.right()) {
     return;
   }
-  contents.SetProperty(kLeadingStripRoomKey, leading);
-  contents.SetProperty(kTrailingStripRoomKey, trailing);
+  contents.SetProperty(kLeadingStripRoomKey, rooms.left());
+  contents.SetProperty(kTrailingStripRoomKey, rooms.right());
   // Called from the browser view's layout: no way up from here.
   contents.InvalidateLayout(/*avoid_propagate_during_layout=*/true);
 }
@@ -421,6 +486,26 @@ void UpdatePageInsetsBesideStrip(MultiContentsView& contents,
 gfx::Insets GetPageInsetsBesideStrip(const MultiContentsView& contents) {
   return gfx::Insets::TLBR(0, contents.GetProperty(kLeadingStripRoomKey), 0,
                            contents.GetProperty(kTrailingStripRoomKey));
+}
+
+int GetPageWidthGainedWithout(const MultiContentsView& contents,
+                              bool strip,
+                              bool side_panel) {
+  const SideChromeBesidePage* const now =
+      contents.GetProperty(kSideChromeBesidePageKey);
+  if (!now) {
+    return 0;
+  }
+  SideChromeBesidePage without = *now;
+  if (strip) {
+    without.strip_leading = 0.0;
+    without.strip_trailing = 0.0;
+  }
+  if (side_panel) {
+    without.side_panel_reveal = 0.0;
+  }
+  return GetPageSideInsets(contents, *now) -
+         GetPageSideInsets(contents, without);
 }
 
 bool UpdateSidebarSurface(BrowserView& browser_view) {

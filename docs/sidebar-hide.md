@@ -125,6 +125,7 @@ sidebar is the same strip without the rest of zen mode. So there is no second me
   revealed floating card morphs bounds, corner radius, shadow opacity, page-side inset, and top
   padding smoothly from the card (`GetSidebarCardMorph()` / `GetSidebarCardLook()`) into the docked
   column without a frame-0 jump. Reversing mid-slide transitions smoothly from the current values.
+  How the page beside the slide is resized is in "The page while side chrome slides" below.
   No slide for a hidden window, in zen mode, with animations turned off, or when the top bar hides
   or comes back with the sidebar. No slide either for a strip the window did not draw the last time
   `UpdateSidebarHidden()` looked (`BrowserViewParts::strip_drawn_`), as when a page leaves its
@@ -138,6 +139,58 @@ sidebar is the same strip without the rest of zen mode. So there is no second me
   8 DIP around the strip as the strip. In compact mode that only widens the edge. With "expand
   on hover" off it would bring the strip anyway, so outside zen mode the strip's bounds count
   only while some of it is in sight.
+
+## The page while side chrome slides
+
+Chromium on Linux and Windows gives the page a new width in every frame of a side panel's slide
+(`browser_animations::PanelAnimationType::kContinuousFrameResize`, which Helium's
+`disable-side-panel-flyover.patch` sets on every platform), and the sidebar's slide did the same.
+A page whose renderer takes longer than a frame to lay itself out at a new width falls behind: it
+is laid out again for widths that are already gone, the slide stutters, and the edge the chrome
+leaves shows the page's background until the renderer catches up. Heavy pages and a laptop that
+saves power show it most.
+
+Since 2026-12-21 the page gets fewer widths, beside the sidebar's slide and a side panel's alike
+(`zelium/page_pacer.{h,cc}`). In between it is laid out wider than its room and cut to it, with
+the clip Chromium has for `kClipAndSingleReflow` (`ContentsContainerView::SetTargetContentBounds()`),
+which `MultiContentsView::BeforeApplyLayout()` now takes from `zelium::PaceSlidingPage()` while
+that type is not in force. The type stays as Helium has it: it also picks the side panel's curve
+and durations.
+
+- The browser's layout tells `zelium::UpdatePageSlide()` what slides: the width the page leaves
+  the docked sidebar as `GetSidebarDockMotion()` moves it, and the side panel's room with the
+  padding around it and whether the panel is closing.
+- While everything that slides leaves and the page widens, the page is laid out once, in the
+  first frame, at the width it ends with, and not again. That width is its room, the room of what
+  leaves, and what the page card's insets gain once nothing is attached on that side
+  (`zelium::GetPageWidthGainedWithout()`, from what `UpdatePageInsetsBesideStrip()` was given).
+  The chrome then slides off beside a page that already has its end width. Panes of a split share
+  the gain as they share the width, which can be a pixel off: such a pane is laid out once more at
+  the end.
+- While something comes and the page narrows, it gets its room's width only once its renderer has
+  answered the width before: `content::RenderWidgetHostObserver::
+  RenderWidgetHostDidUpdateVisualProperties()`, which comes after the renderer has laid the page
+  out at that width and committed it. So a new width never goes out while one is on its way, and a
+  fast renderer follows the room every frame or two. One that takes longer than
+  `GetResizeBudget()` (two and a half frames of the display, and no less than 25 ms) keeps the
+  page at its width for the rest of the slide, cut as the room narrows, and the page is laid out
+  once more as the slide ends. A tab switched to mid-slide starts over with its own renderer.
+- What the page has beyond its room is on its right in the window, in a right-to-left language
+  too: the frames its renderer drew for an earlier width start at the page's left edge, which
+  stays at the room's. A panel or sidebar coming from the left pushes the page; one from the right
+  covers it. A slow page that widens can show its background at its right edge until its one new
+  frame arrives.
+- Turned round mid-slide (`Transition::kStartAtOldValue`), the page goes on from the width it has:
+  to its end width at once when it now widens, in steps from there when it now narrows.
+- The page card's corners follow the cut. cc puts circular corners on a layer's clip rect, and the
+  squircle mask draws its shape there too (`views::SquircleMask`, [`squircles.md`](squircles.md)),
+  repainted as `ContentsContainerView::UpdateContentsClip()` changes the clip.
+- Where the sidebar does not slide (above), and where a side panel opens or closes without its
+  animation, the layout reports nothing sliding and the page is laid out in its room as before.
+
+Not seen run: either slide over a heavy page or with power saving, a split, a side panel on the
+left, the sidebar on the right, RTL. These were read in the code only. The changed sources passed
+a syntax-only compile and every patch applied without fuzz.
 
 ## The strip never collapses
 

@@ -26,9 +26,11 @@ class View;
 // the layer keeps itself: none while the mask draws the corners, else
 // `radii`, and `owner` has no mask any more. That is when every corner is
 // circular: in the Round style, under SquircleRect::kMinRadius, as a pill.
-// The mask is as large as the layer and repaints only as the layer's size,
-// the radii or the corner style change; it takes the layer's device scale
-// factor with it.
+// The mask is as large as the layer and draws the shape on the layer's
+// bounds, or on what the layer's clip rect leaves of them, where cc puts
+// circular corners too. It repaints only as the layer's size or clip rect, the
+// radii or the corner style change; it takes the layer's device scale factor
+// with it.
 VIEWS_EXPORT gfx::RoundedCornersF ApplySquircleMask(
     View& owner,
     ui::Layer& layer,
@@ -37,7 +39,8 @@ VIEWS_EXPORT gfx::RoundedCornersF ApplySquircleMask(
 // Gives `view`'s own layer, and with it the layers in it, the corners `radii`
 // in the corner style in force. As ApplySquircleMask(), but the mask, owned
 // by `view`, follows the layer as it is resized; a recreated layer takes it
-// at its next bounds.
+// at its next bounds. One who changes the layer's clip rect calls
+// RefreshSquircleMask() after.
 //
 // For one clip round a layer and what is in it, as the page card's
 // background and the page in it take (ContentsWebView::SetBackgroundRadii()):
@@ -49,7 +52,7 @@ VIEWS_EXPORT void ApplySquircleMaskToOwnLayer(
     const gfx::RoundedCornersF& radii);
 
 // Repaints the mask ApplySquircleMaskToOwnLayer() gave `view`, if any, in the
-// corner style in force.
+// corner style in force and on the layer's clip rect.
 VIEWS_EXPORT void RefreshSquircleMask(View& view);
 
 // Takes the mask of ApplySquircleMask() or ApplySquircleMaskToOwnLayer() off

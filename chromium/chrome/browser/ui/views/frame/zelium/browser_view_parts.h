@@ -100,6 +100,7 @@ class BrowserViewParts {
   // See sidebar_hide.h.
   bool GetDockMotion(float& strip, float& page) const;
   bool GetCardMorph(gfx::Rect& card_bounds) const;
+  bool IsDockSlidingOut() const;
 
   // Stops the sidebar's slide for good, without its end: BrowserView's
   // destructor, after which the end would ask the browser for its prefs.

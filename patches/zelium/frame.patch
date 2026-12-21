@@ -617,7 +617,7 @@ index 7236c33..0317411 100644
    }
    if (browser_view_->IsMaximized()) {
 diff --git a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
-index 5475631..e9dc136 100644
+index 5475631..0e1eb60 100644
 --- a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
 +++ b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
 @@ -89,6 +89,8 @@ struct ZenModeLayoutState {
@@ -718,7 +718,7 @@ index 5475631..e9dc136 100644
    std::optional<int> dynamic_tab_strip_top;
    const HorizontalLayout& horizontal_layout = layout_data_->horizontal_layout;
    const bool infobar_visible = delegate().IsInfobarVisible();
-@@ -1041,6 +1085,26 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+@@ -1041,6 +1085,29 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
    const VerticalTabStripAnimation& vertical_tab_strip_animation =
        layout_data_->vertical_tab_strip_animation;
    gfx::Rect vertical_tab_strip_bounds;
@@ -742,10 +742,13 @@ index 5475631..e9dc136 100644
 +      zelium::GetSidebarCardMorph(
 +          views::AsViewClass<BrowserView>(views().browser_view.get()),
 +          dock_card);
++  // zelium: the width the page leaves the sidebar while it slides, for how
++  // the page is resized meanwhile (zelium/page_pacer.h).
++  std::optional<int> sidebar_page_room;
    if (IsParentedTo(views().vertical_tab_strip_region_view,
                     views().browser_view)) {
      if (layout_data_->tab_strip_type == TabStripType::kVertical) {
-@@ -1081,7 +1145,12 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+@@ -1081,7 +1148,12 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
  
        int top_offset = vertical_tab_strip_animation.top_offset;
        if (zen.enabled) {
@@ -759,7 +762,7 @@ index 5475631..e9dc136 100644
        }
  
        const int vertical_tab_strip_height =
-@@ -1098,6 +1167,23 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+@@ -1098,6 +1170,23 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
              vertical_tab_strip_bounds, params.visual_client_area,
              zen.side_chrome_ratio, vertical_right_aligned);
        }
@@ -783,7 +786,7 @@ index 5475631..e9dc136 100644
  
        if (layout_data_->window_state == WindowState::kFullscreenWithToolbar &&
            layout_data_->separator_info.adjust_for_missing_separator) {
-@@ -1125,6 +1211,15 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+@@ -1125,6 +1214,15 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
        }
  
        vertical_tab_strip_width = vertical_tab_strip_bounds.width();
@@ -799,30 +802,18 @@ index 5475631..e9dc136 100644
        if (!zen.floating_vertical_tab_strip) {
          // Expand on hover overlaps the contents instead of resizing them.
          const int inset_amount = vertical_tab_strip_width -
-@@ -1134,6 +1229,8 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+@@ -1132,6 +1230,10 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+                                  GetVerticalTabStripContentOverlap();
+         params.InsetHorizontal(inset_amount,
                                 /*leading=*/!vertical_right_aligned);
++        // zelium: see `sidebar_page_room` above.
++        if (docking) {
++          sidebar_page_room = inset_amount;
++        }
        }
  
-+      // zelium: for the sidebar's slide, see `if (docking)` below.
-+      const gfx::Rect unclipped_without_strip = unclipped_contents_region;
        // Let the vertical tab strip animate out over the content.
-       if (vertical_tab_strip_animation.current_motion) {
-         const bool vertical_tab_strip_resize_animation =
-@@ -1148,6 +1245,13 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
-                         horizontal_layout.vertical_tab_strip_width,
-                         !vertical_right_aligned);
-       }
-+      // zelium: where a page beside a side panel that slides is laid out
-+      // once and cut (kClipAndSingleReflow, no platform today), so is this
-+      // one, at its size with the sidebar hidden.
-+      if (docking) {
-+        clip_content_for_animation = true;
-+        unclipped_contents_region = unclipped_without_strip;
-+      }
-     }
-     layout.AddChild(views().vertical_tab_strip_region_view,
-                     vertical_tab_strip_bounds,
-@@ -1204,6 +1308,23 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+@@ -1204,6 +1306,23 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
      auto& top_container_layout =
          layout.AddChild(views().top_container, gfx::Rect());
  
@@ -846,7 +837,7 @@ index 5475631..e9dc136 100644
      // Calculate the params for laying out the top container.
      const BrowserLayoutParams& parent_params =
          layout_data_->tab_strip_type == TabStripType::kVertical
-@@ -1219,11 +1340,15 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+@@ -1219,11 +1338,15 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
  
      if (layout_data_->tab_strip_type == TabStripType::kVertical &&
          !zen.floating_vertical_tab_strip) {
@@ -863,7 +854,7 @@ index 5475631..e9dc136 100644
          gfx::Rect& bookmarks_bounds = bookmarks_child->second.bounds;
          bookmarks_bounds.set_width(
              std::max(0, bookmarks_bounds.width() - vertical_width));
-@@ -1235,7 +1360,6 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+@@ -1235,7 +1358,6 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
            top_container_children.find(views().top_container_separator);
        if (separator_child != top_container_children.end() &&
            !separator_child->second.bounds.IsEmpty()) {
@@ -871,7 +862,7 @@ index 5475631..e9dc136 100644
          gfx::Rect& separator_bounds = separator_child->second.bounds;
          separator_bounds.set_width(
              std::max(0, separator_bounds.width() - vertical_width));
-@@ -1264,10 +1388,19 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+@@ -1264,10 +1386,19 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
  
      params.SetTop(top_container_layout.bounds.bottom());
  
@@ -892,7 +883,7 @@ index 5475631..e9dc136 100644
  
      // The floating VTS offset only accounts for toolbar height, but the
      // top container may be taller (e.g. bookmarks bar, zen border strip).
-@@ -1277,7 +1410,8 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+@@ -1277,7 +1408,8 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
        auto it = layout.children.find(views().vertical_tab_strip_region_view);
        if (it != layout.children.end()) {
          const int tc_bottom = top_container_layout.bounds.bottom();
@@ -902,7 +893,7 @@ index 5475631..e9dc136 100644
          if (it->second.bounds.y() < floating_top) {
            it->second.bounds.set_y(floating_top);
            it->second.bounds.set_height(
-@@ -1439,8 +1573,9 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+@@ -1439,8 +1571,9 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
      params.SetTop(top_container_layout.bounds.bottom());
    }
  
@@ -913,7 +904,7 @@ index 5475631..e9dc136 100644
      if (delegate().IsVerticalTabStripRightAligned()) {
        trailing_side_chrome_attached = true;
        trailing_vertical_tab_strip_attached = true;
-@@ -1483,10 +1618,12 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+@@ -1483,10 +1616,12 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
    // especially obvious in split view, where turning the separator off provides
    // the required top padding.
    const auto& separator_info = layout_data_->separator_info;
@@ -928,7 +919,7 @@ index 5475631..e9dc136 100644
    views().multi_contents_view->SetTopChromeAttachmentState(
        infobar_visible && should_use_rounded_frame,
        separator_info.multi_contents_separator && !page_at_window_top &&
-@@ -1499,10 +1636,13 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+@@ -1499,10 +1634,13 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
          layout_data_->window_state == WindowState::kFullscreen ||
                  infobar_visible
              ? MultiContentsView::kSplitViewContentInset
@@ -944,7 +935,7 @@ index 5475631..e9dc136 100644
                    : 0;
      const bool include_leading_inset =
          separator_info.shadow_box ||
-@@ -1530,17 +1670,29 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+@@ -1530,17 +1668,40 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
  
    views().multi_contents_view->SetAttachedSideChromeVisibility(
        leading_side_chrome_attached, trailing_side_chrome_attached);
@@ -956,6 +947,17 @@ index 5475631..e9dc136 100644
 +      trailing_vertical_tab_strip_attached ? strip_attached : 0.0,
 +      horizontal_layout.has_side_panel() && side_panel_leading,
 +      horizontal_layout.has_side_panel() ? side_panel_reveal_amount : 0.0);
++  // zelium: and how its page is resized as the sidebar or a side panel
++  // slides (zelium/page_pacer.h). The side panel takes its room and the
++  // padding around it.
++  zelium::UpdatePageSlide(
++      *views().multi_contents_view, sidebar_page_room,
++      side_panel_is_animating
++          ? std::optional<int>(side_panel_room +
++                               shadow_overlay_insets.width())
++          : std::nullopt,
++      side_panel_is_animating &&
++          views().side_panel->state() == SidePanel::State::kClosing);
  
    // Update the multi-contents view about if we will be animating content
    // bounds. This is to make optimizations during animations e.g. avoid
@@ -976,7 +978,7 @@ index 5475631..e9dc136 100644
        is_origin_changing);
  
    // Lay out contents container. The contents container contains the multi-
-@@ -1644,6 +1796,16 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+@@ -1644,6 +1805,16 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
      int floating_corner_radius = GetGenericFrameRadius();
      if (zen.floating_vertical_tab_strip) {
        floating_style = FloatingStyle::kDetached;
@@ -993,7 +995,7 @@ index 5475631..e9dc136 100644
      } else if (vertical_tab_strip_animation.expand_on_hover_width > 0.0) {
        floating_style = vertical_right_aligned ? FloatingStyle::kAttachedTrailing
                                                : FloatingStyle::kAttachedLeading;
-@@ -1696,7 +1858,13 @@ gfx::Rect BrowserViewTabbedLayoutImpl::CalculateTopContainerLayout(
+@@ -1696,7 +1867,13 @@ gfx::Rect BrowserViewTabbedLayoutImpl::CalculateTopContainerLayout(
    const bool show_dynamic_tab_strip =
        ShowDynamicTabStrip(layout_data_->tab_strip_type);
    const ZenModeLayoutState zen = GetZenModeLayoutState(
@@ -1008,7 +1010,7 @@ index 5475631..e9dc136 100644
  
    if (IsParentedTo(views().horizontal_tab_strip_region_view,
                     views().top_container)) {
-@@ -1745,6 +1913,14 @@ gfx::Rect BrowserViewTabbedLayoutImpl::CalculateTopContainerLayout(
+@@ -1745,6 +1922,14 @@ gfx::Rect BrowserViewTabbedLayoutImpl::CalculateTopContainerLayout(
      }
      layout.AddChild(views().toolbar, toolbar_bounds,
                      toolbar_visible && toolbar_bounds.height() > 0);
@@ -1023,7 +1025,7 @@ index 5475631..e9dc136 100644
    }
  
    // Clamp the margins visually by overlapping toolbar and the tab strip
-@@ -1855,6 +2031,15 @@ void BrowserViewTabbedLayoutImpl::ConfigureTopContainerBackground(
+@@ -1855,6 +2040,15 @@ void BrowserViewTabbedLayoutImpl::ConfigureTopContainerBackground(
        corners[CornerOrientation::kTopLeading] = window_corner;
        corners[CornerOrientation::kTopTrailing] = window_corner;
      }
@@ -1071,7 +1073,7 @@ index 90bb056..2e1707a 100644
                                                   : ui::LAYER_SOLID_COLOR;
  }
 diff --git a/chrome/browser/ui/views/frame/multi_contents_view.cc b/chrome/browser/ui/views/frame/multi_contents_view.cc
-index d3fcd60..e9186df 100644
+index d3fcd60..23bb4c4 100644
 --- a/chrome/browser/ui/views/frame/multi_contents_view.cc
 +++ b/chrome/browser/ui/views/frame/multi_contents_view.cc
 @@ -32,6 +32,7 @@
@@ -1128,7 +1130,7 @@ index d3fcd60..e9186df 100644
    }
    ViewSizes sizes = GetViewSizes(available_space);
  
-@@ -628,6 +640,11 @@ views::ProposedLayout MultiContentsView::CalculateProposedLayout(
+@@ -628,9 +640,17 @@ views::ProposedLayout MultiContentsView::CalculateProposedLayout(
  }
  
  void MultiContentsView::BeforeApplyLayout(const views::ProposedLayout& layout) {
@@ -1139,8 +1141,15 @@ index d3fcd60..e9186df 100644
 +                                      layout);
    if (!target_content_bounds_) {
      for (auto& contents : contents_container_views_) {
-       contents->SetTargetContentBounds(std::nullopt);
-@@ -752,6 +769,10 @@ gfx::Rect MultiContentsView::CalculateDropTargetLayout(
+-      contents->SetTargetContentBounds(std::nullopt);
++      // zelium: a page beside side chrome that slides is laid out wider than
++      // its room now and then, and cut to it (zelium/page_pacer.h).
++      contents->SetTargetContentBounds(
++          zelium::PaceSlidingPage(*this, *contents, layout));
+     }
+     return;
+   }
+@@ -752,6 +772,10 @@ gfx::Rect MultiContentsView::CalculateDropTargetLayout(
      int top_margin = 0;
      if (IsInSplitView() || should_use_rounded_frame || zen_mode) {
        top_margin = attached_chrome.TopInset();
@@ -1151,7 +1160,7 @@ index d3fcd60..e9186df 100644
      } else if (contents_separators_.should_show_top) {
        top_margin =
            contents_separators_.top_separator->GetPreferredSize().height();
-@@ -889,11 +910,23 @@ bool MultiContentsView::ShouldUseRoundedFrame() const {
+@@ -889,11 +913,23 @@ bool MultiContentsView::ShouldUseRoundedFrame() const {
    const views::Widget* widget = browser_view_->GetWidget();
    const bool is_fullscreen = widget && widget->IsFullscreen();
  #endif
@@ -1176,7 +1185,7 @@ index d3fcd60..e9186df 100644
    return top_edge_attached_to_infobar_ ||
           IsTopChromeAttached(*browser_view_,
                               contents_separators_.should_show_top);
-@@ -939,6 +972,11 @@ void MultiContentsView::UpdateContentsBorderAndOverlay() const {
+@@ -939,6 +975,11 @@ void MultiContentsView::UpdateContentsBorderAndOverlay() const {
        can_use_system_corners && trailing_edge_is_window_edge &&
        !is_drop_target_on_bottom;
  
