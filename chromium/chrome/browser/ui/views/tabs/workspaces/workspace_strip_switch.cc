@@ -32,22 +32,29 @@
 #include "chrome/browser/ui/views/frame/zelium/workspace_switcher.h"
 #include "chrome/browser/ui/views/tabs/common/tab_drag_handler.h"
 #include "chrome/browser/ui/views/tabs/common/tab_strip_collection_controller.h"
+#include "chrome/browser/ui/views/tabs/common/tab_strip_utils.h"
 #include "chrome/browser/ui/views/tabs/common/tab_strip_view.h"
 #include "chrome/browser/ui/views/tabs/common/unpinned_tab_container_view.h"
 #include "chrome/browser/ui/views/tabs/dragging/drag_session_data.h"
 #include "chrome/browser/ui/views/tabs/dragging/tab_drag_controller.h"
 #include "chrome/browser/ui/views/tabs/shared/tab_strip_types.h"
+#include "chrome/browser/ui/views/tabs/workspaces/workspace_strip.h"
 #include "chrome/browser/ui/views/tabs/workspaces/workspace_strip_views.h"
+#include "chrome/browser/ui/views/tabs/zelium/tab_press.h"
 #include "components/tabs/public/tab_interface.h"
+#include "ui/base/class_property.h"
 #include "ui/base/models/list_selection_model.h"
+#include "ui/compositor/layer.h"
 #include "ui/events/event.h"
 #include "ui/events/event_constants.h"
 #include "ui/gfx/animation/animation.h"
 #include "ui/gfx/animation/slide_animation.h"
 #include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/rect.h"
+#include "ui/gfx/geometry/transform.h"
 #include "ui/views/controls/scroll_view.h"
 #include "ui/views/view.h"
+#include "ui/views/view_tracker.h"
 #include "ui/views/view_utils.h"
 
 namespace zelium {
@@ -73,7 +80,39 @@ double SpringProgress(double t) {
   return (1.0 - (1.0 + wt) * std::exp(-wt)) / end;
 }
 
+// Set on the rows and pages the slide moves, while it holds their layers.
+DEFINE_UI_CLASS_PROPERTY_KEY(bool, kWorkspaceRowSlidingKey, false)
+
+// The container's background, the tab tree's guide lines, is painted beside
+// the rows and has to follow them when they move by their transforms.
+void RepaintBackground(views::View* container) {
+  if (container && container->GetBackground()) {
+    container->SchedulePaint();
+  }
+}
+
+gfx::Transform GetSlideTransform(float x) {
+  gfx::Transform transform;
+  transform.Translate(x, 0);
+  return transform;
+}
+
+// Gives back the place of a row the slide moved by `slide`, unless a tab drag
+// took the row over meanwhile and moves it with a transform of its own.
+void ReleaseSlidingRow(views::View* row, const gfx::Transform& slide) {
+  if (row->layer() && row->layer()->transform() == slide) {
+    row->SetTransform(gfx::Transform());
+  }
+  row->ClearProperty(kWorkspaceRowSlidingKey);
+  ReleaseViewLayer(row);
+  RepaintBackground(row->parent());
+}
+
 }  // namespace
+
+bool IsWorkspaceRowSliding(const views::View* row) {
+  return row->GetProperty(kWorkspaceRowSlidingKey);
+}
 
 // The slide.
 
@@ -89,9 +128,119 @@ std::optional<int> WorkspaceStrip::ColumnOfWorkspace(
 }
 
 int WorkspaceStrip::XOffset(int column) const {
-  const float width = GetSlideWidth();
-  const float x = column == 0 ? offset_ : offset_ + direction_ * width;
+  if (column == 0) {
+    return 0;
+  }
+  const float x = direction_ * GetSlideWidth();
   return static_cast<int>(std::lround(base::i18n::IsRTL() ? -x : x));
+}
+
+float WorkspaceStrip::GetRowSlideX(const views::View* row) const {
+  return row->GetProperty(kWorkspaceRowSlidingKey) ? slide_x_ : 0.0f;
+}
+
+float WorkspaceStrip::GetSlideX() const {
+  const UnpinnedTabContainerView* const container = GetContainer();
+  const float scale = container && container->layer()
+                          ? container->layer()->device_scale_factor()
+                          : 1.0f;
+  return std::round(offset_ * scale) / scale;
+}
+
+bool WorkspaceStrip::SlidesWithColumn(const views::View* child) const {
+  if (!model_) {
+    return false;
+  }
+  if (const tabs::TabInterface* const tab = GetRowTab(child)) {
+    return !IsLiftedRow(child) &&
+           ColumnOfWorkspace(model_->GetWorkspaceOf(tab)).has_value();
+  }
+  for (const std::string* const id : {&primary_, &secondary_}) {
+    auto it = id->empty() ? pages_.end() : pages_.find(*id);
+    if (it == pages_.end()) {
+      continue;
+    }
+    const Page& page = it->second;
+    if (child == page.header.get() || child == page.line.get() ||
+        child == page.new_tab.get() || child == page.form.get()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void WorkspaceStrip::UpdateSlideTransforms() {
+  UnpinnedTabContainerView* const container = GetContainer();
+  // A tab drag that has started moves its rows by transforms of its own. A
+  // press on a row starts none yet, and the row goes on with its column.
+  TabStripCollectionController* const controller = GetCollectionController();
+  TabDragController* const drag =
+      controller && container && container->IsDragging()
+          ? controller->GetDragHandler().GetDragController()
+          : nullptr;
+  const auto is_dragged = [&](const views::View& row) {
+    return drag && drag->started_drag() && container->IsViewDragging(row);
+  };
+  // A row that left the container, or that a drag took or the strip carries,
+  // goes its own way.
+  const auto slides_on = [&](const views::View& row) {
+    return container && row.parent() == container && !is_dragged(row) &&
+           !IsLiftedRow(&row);
+  };
+  const gfx::Transform previous = GetSlideTransform(slide_x_);
+  std::erase_if(sliding_rows_, [&](const auto& tracker) {
+    views::View* const row = tracker->view();
+    if (row && slides_on(*row)) {
+      return false;
+    }
+    if (row) {
+      ReleaseSlidingRow(row, previous);
+    }
+    return true;
+  });
+  if (!container) {
+    return;
+  }
+  // Rows of the column coming in take their layers while still hidden, so
+  // they show where the slide has got to as the layout shows them.
+  for (views::View* const child : container->children()) {
+    if (!child->GetProperty(kWorkspaceRowSlidingKey) && !is_dragged(*child) &&
+        SlidesWithColumn(child)) {
+      child->SetProperty(kWorkspaceRowSlidingKey, true);
+      AcquireViewLayer(child);
+      sliding_rows_.push_back(std::make_unique<views::ViewTracker>(child));
+    }
+  }
+  // Views mirror their bounds in a right-to-left UI, not their transforms:
+  // the offset moves the columns the same way on the screen either way, as
+  // XOffset() mirrored puts them.
+  slide_x_ = GetSlideX();
+  const gfx::Transform transform = GetSlideTransform(slide_x_);
+  bool moved = false;
+  for (const auto& tracker : sliding_rows_) {
+    views::View* const row = tracker->view();
+    // A press narrows a row by its transform too: the slide takes it over,
+    // and the row is its full width while it moves.
+    CancelTabPress(*row);
+    if (row->layer()->transform() != transform) {
+      row->SetTransform(transform);
+      moved = true;
+    }
+  }
+  if (moved) {
+    RepaintBackground(container);
+  }
+}
+
+void WorkspaceStrip::ReleaseSlidingRows() {
+  const gfx::Transform slide = GetSlideTransform(slide_x_);
+  for (const auto& tracker : sliding_rows_) {
+    if (views::View* const row = tracker->view()) {
+      ReleaseSlidingRow(row, slide);
+    }
+  }
+  sliding_rows_.clear();
+  slide_x_ = 0;
 }
 
 void WorkspaceStrip::OnActiveWorkspaceChanged(const std::string& from,
@@ -148,7 +297,10 @@ void WorkspaceStrip::OnActiveWorkspaceChanged(const std::string& from,
   secondary_ = to;
   direction_ = direction;
   offset_ = 0;
+  // The layout puts the columns side by side once; the frames of the slide
+  // only move their layers.
   Relayout();
+  UpdateSlideTransforms();
   AnimateTo(-direction_ * GetSlideWidth());
 }
 
@@ -160,7 +312,7 @@ void WorkspaceStrip::AnimationProgressed(const gfx::Animation* animation) {
   offset_ = slide_from_ +
             (slide_to_ - slide_from_) *
                 static_cast<float>(SpringProgress(slide_.GetCurrentValue()));
-  Relayout();
+  UpdateSlideTransforms();
 }
 
 void WorkspaceStrip::AnimationEnded(const gfx::Animation* animation) {
@@ -218,6 +370,9 @@ void WorkspaceStrip::FinishSlide(bool relayout) {
   offset_ = 0;
   slide_from_ = slide_to_ = 0;
   swipe_ = false;
+  // The rows take their places at rest in the same frame as the layout that
+  // follows puts the column shown there.
+  ReleaseSlidingRows();
   if (relayout) {
     Relayout();
   }

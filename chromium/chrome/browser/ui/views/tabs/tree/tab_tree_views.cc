@@ -13,6 +13,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -72,6 +73,7 @@
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/rect_f.h"
 #include "ui/gfx/geometry/transform.h"
+#include "ui/gfx/scoped_canvas.h"
 #include "ui/gfx/text_utils.h"
 #include "ui/views/animation/animation_delegate_views.h"
 #include "ui/views/background.h"
@@ -349,7 +351,10 @@ bool IsRow(const views::View* view) {
 //
 // While the strip slides between workspaces, each workspace shown is a column
 // of its own, moved sideways as a whole. A row's level is read from where it
-// sits in its column, its lines are drawn in that column and go along with it.
+// sits in its column, its lines are drawn in that column and go along with it:
+// the layout puts the column coming in beside the one shown, and the slide
+// moves the rows from there by their transforms, so the lines are drawn as far
+// beyond the layout as the slide moved the column's rows.
 class TabTreeGuides : public views::Background {
  public:
   void Paint(gfx::Canvas* canvas, views::View* view) const override {
@@ -399,9 +404,10 @@ class TabTreeGuides : public views::Background {
       int y = 0;
     };
     constexpr int kNoIndex = std::numeric_limits<int>::max();
-    // The shown children with how far their column is moved sideways, unknown
-    // for a closing row.
-    std::vector<std::pair<const views::View*, std::optional<int>>> children;
+    // The shown children with how far the layout puts their column sideways,
+    // unknown for a closing row, and how far the slide draws them beyond it.
+    std::vector<std::tuple<const views::View*, std::optional<int>, float>>
+        children;
     std::set<int> column_offsets;
     const TabTreeModel* tree = nullptr;
     for (const views::View* child : view->children()) {
@@ -416,16 +422,18 @@ class TabTreeGuides : public views::Background {
       if (offset) {
         column_offsets.insert(*offset);
       }
-      children.emplace_back(child, offset);
+      children.emplace_back(child, offset, GetWorkspaceRowSlideX(child));
     }
     if (!tree) {
       return;
     }
     // A closing row has no tab, and so no workspace. It is in the column whose
     // indents it is within, as the columns are a strip's width apart. One in
-    // none of them gets no lines, which would hang where no row is.
-    std::map<int, std::vector<Entry>> columns;
-    for (auto [child, offset] : children) {
+    // none of them gets no lines, which would hang where no row is. A dragged
+    // row the strip carries keeps the layout's place while its column slides
+    // away, so its lines are drawn apart from the column's.
+    std::map<std::pair<int, float>, std::vector<Entry>> columns;
+    for (auto [child, offset, slide] : children) {
       if (!offset) {
         for (const int column_offset : column_offsets) {
           const int indent = child->x() - padding - column_offset;
@@ -444,7 +452,7 @@ class TabTreeGuides : public views::Background {
             static_cast<float>(child->x() - padding - *offset) / kTabTreeIndent,
             0.0f, static_cast<float>(kTabTreeMaxIndentedDepth));
       }
-      columns[*offset].push_back(entry);
+      columns[{*offset, slide}].push_back(entry);
     }
     // Paints the lines of one column's entries, a workspace's shown rows and
     // groups.
@@ -579,8 +587,11 @@ class TabTreeGuides : public views::Background {
       // The floating rows take only the lines inside the dragged branch along.
       paint_runs(floating, dragged_root_depth + 1, /*with_target=*/false);
     };
-    for (auto& [offset, entries] : columns) {
-      column_x = offset;
+    for (auto& [column, entries] : columns) {
+      column_x = column.first;
+      // The slide moves the rows by whole pixels, and the lines with them.
+      gfx::ScopedCanvas scoped_canvas(canvas);
+      canvas->sk_canvas()->translate(column.second, 0);
       paint_column(entries);
     }
   }
@@ -588,6 +599,8 @@ class TabTreeGuides : public views::Background {
 
 // Repaints the guide lines whenever a row of `container` moves: the layout
 // animates the rows without repainting the container, which paints the lines.
+// The slide between workspaces, which moves the rows by their transforms,
+// repaints the container itself.
 class TabTreeGuidesRepainter : public views::ViewObserver {
  public:
   explicit TabTreeGuidesRepainter(views::View* container)

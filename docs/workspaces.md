@@ -187,8 +187,30 @@ the drag threshold is a click and shows the workspace. This is since 2026-12-12.
 - The slide: the column shown and the one coming in move sideways together, a whole width,
   the new one from the right when it comes after in the list. Zen's spring without bounce over
   250 ms, `x = 1 - (1 + wt) e^-wt` normalized at `wt = 9.23`. A switch during a slide completes
-  the running one first, as Zen does. The layout offsets the columns along x on every frame; the
-  container's own spring is not involved, since it animates only inside model changes.
+  the running one first, as Zen does. The container's own spring is not involved, since it
+  animates only inside model changes.
+- How the columns move: the layout runs once when a slide starts, and puts the column coming in a
+  whole width beside the one shown (`WorkspaceColumns::XOffset()`). Each frame of the slide, and
+  each step of a swipe, then only sets the transform of the rows and pages of both columns
+  (`WorkspaceStrip::UpdateSlideTransforms()`): every one of them paints to a layer of its own
+  while the columns move, and the compositor draws those layers where they are, so nothing is laid
+  out or painted anew. Until 2026-12-21 the layout offset the columns on every frame, which laid
+  out every view from the container up to the window's root and painted every row of both columns
+  again at each step. The offset is rounded to whole pixels of the display: the compositor draws a
+  layer moved by a fraction of a pixel between pixels, which blurs its text at scales such as 1.25
+  and 1.5; moved by whole pixels it is drawn as it was painted. At a scale of 1 this is the whole
+  DIP the layout rounded the offset to before. A row that comes into a column during the slide,
+  such as the creation form, gets its layer and transform at the next frame; the column coming in
+  rests out of sight beside the strip, so none of it shows before that. The layers let go when the
+  slide ends, in the same frame as the layout that puts the column shown at rest. They are clipped
+  where the rows were clipped before: by the scroll view's viewport, whose layer masks to its
+  bounds. Rows of a tab drag that has started keep the drag's own transform, and the rows the
+  strip carries stay where the layout puts them, under the pointer (see below). A row held down
+  when the slide starts is its full width at once, and a press on a row while it slides does not
+  narrow it ([tab press](tab-press.md)): the slide holds the row's transform. The tab tree's guide
+  lines are painted on the container, not on the rows, so the container is painted anew at each
+  step of a slide when it has them, with each column's lines moved as far as its rows
+  (`GetWorkspaceRowSlideX()`).
 
 ## Dragging a tab to another workspace
 

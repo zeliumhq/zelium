@@ -222,6 +222,8 @@ void WorkspaceStrip::UpdateSwipe(float dx) {
 
   // The column beside the one shown follows the fingers in: the next one
   // from the right as they move left.
+  const std::string previous_secondary = secondary_;
+  const int previous_direction = direction_;
   const int direction = raw_offset_ < 0 ? 1 : -1;
   const int index = model_->active_index() + direction;
   const bool has_neighbour =
@@ -241,7 +243,12 @@ void WorkspaceStrip::UpdateSwipe(float dx) {
     offset_ = std::copysign(width * 0.12f * (1.0f - std::exp(-pull / width)),
                             raw_offset_);
   }
-  Relayout();
+  // The columns are laid out again only when another one comes in beside
+  // the one shown; the fingers move them by their layers.
+  if (secondary_ != previous_secondary || direction_ != previous_direction) {
+    Relayout();
+  }
+  UpdateSlideTransforms();
   swipe_idle_.Start(FROM_HERE, kSwipeIdleEnd,
                     base::BindOnce(&WorkspaceStrip::EndSwipe,
                                    base::Unretained(this), 0.0f));

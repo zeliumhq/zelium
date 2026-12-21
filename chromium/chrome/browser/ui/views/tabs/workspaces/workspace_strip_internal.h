@@ -136,8 +136,16 @@ class WorkspaceStrip : public WorkspaceModel::Observer,
 
   std::optional<int> ColumnOfWorkspace(const std::string& id) const;
 
-  // Where the column goes along x, away from its place at rest.
+  // Where the layout puts the column along x, away from its place at rest:
+  // the column coming in is a strip's width beside the one shown. The slide
+  // moves both from there by their layers' transforms, see
+  // UpdateSlideTransforms().
   int XOffset(int column) const;
+
+  // How far the slide draws `row`, a child of the unpinned container, beyond
+  // where the layout puts it: the columns' offset while it moves the row
+  // along, else 0.
+  float GetRowSlideX(const views::View* row) const;
 
   // Whether the workspaces' "New Tab" rows show, and under the tabs.
   bool ShowsNewTab() const {
@@ -300,6 +308,28 @@ class WorkspaceStrip : public WorkspaceModel::Observer,
 
   float GetSlideWidth() const;
 
+  // The columns' offset, on whole pixels of the strip's display. The
+  // compositor draws a layer moved by a fraction of a pixel between pixels,
+  // which blurs its text; by whole pixels it is drawn as it was painted.
+  float GetSlideX() const;
+
+  // Moves the rows and pages of the columns shown sideways by the slide's
+  // offset with their layers' transforms. The layout keeps them where they
+  // rest (XOffset()), so a frame of the slide lays nothing out and paints
+  // nothing anew. A row coming into a column gets a layer of its own and
+  // goes along until the slide ends, closing or not. Rows of a tab drag are
+  // left to the drag's transform, and rows the strip carries stay where the
+  // layout puts them, under the pointer.
+  void UpdateSlideTransforms();
+
+  // Whether `child` of the unpinned container is a row or a page of a column
+  // shown that the slide moves: not a row the strip carries.
+  bool SlidesWithColumn(const views::View* child) const;
+
+  // Gives the rows the slide moved their place back and lets go of their
+  // layers.
+  void ReleaseSlidingRows();
+
   void Relayout();
 
   // Whether `view`, a row or a part of one, shows `tab`.
@@ -419,6 +449,9 @@ class WorkspaceStrip : public WorkspaceModel::Observer,
   float slide_to_ = 0;
   gfx::SlideAnimation slide_{this};
   bool finishing_ = false;
+  // The rows and pages the slide moves, and how far it moved them last.
+  Rows sliding_rows_;
+  float slide_x_ = 0;
 
   bool swipe_ = false;
   Axis axis_ = Axis::kNone;

@@ -217,6 +217,7 @@ WorkspaceStrip::WorkspaceStrip(
 
 WorkspaceStrip::~WorkspaceStrip() {
   FinishFold(/*relayout=*/false);
+  ReleaseSlidingRows();
   if (auto it = Strips().find(tab_strip_model_.get());
       it != Strips().end() && it->second == this) {
     Strips().erase(it);

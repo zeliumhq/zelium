@@ -14,6 +14,7 @@
 #include "base/task/sequenced_task_runner.h"
 #include "base/time/time.h"
 #include "chrome/browser/ui/views/tabs/common/tab_strip_utils.h"
+#include "chrome/browser/ui/views/tabs/workspaces/workspace_strip.h"
 #include "chrome/browser/ui/views/tabs/zelium/hooks/tab_view_hooks.h"
 #include "ui/base/class_property.h"
 #include "ui/compositor/layer.h"
@@ -183,6 +184,11 @@ void StartTabPress(views::View& tab, const ui::MouseEvent& event) {
   }
   // No motion for those who asked for none.
   if (!gfx::Animation::ShouldRenderRichAnimation()) {
+    return;
+  }
+  // The slide between workspaces moves the row by its transform, which the
+  // press would take over.
+  if (IsWorkspaceRowSliding(&tab)) {
     return;
   }
   if (!tab.GetProperty(kTabPressKey)) {
