@@ -51,6 +51,16 @@ Two parts, one in the compositor and one painted:
    scaled to the painted size (`GetPaintScaleOverLayerScale()`), and taken again when a move
    rounds that size another way.
 
+   cc's `Layer::SetBackdropFilterBounds()` only kept the new shape. The effect node takes it as
+   the property trees are built, and a change of the shape alone did not have them built again,
+   nor did the layer's new size, as the layer has no mask or clip. When the powerbar's card
+   grew or shrank with its suggestions, its backdrop kept the old shape until something else
+   rebuilt the trees, at the latest the caret's next blink: a blurred slab as high as the old
+   card under the shorter one, and a grown card whose new rows let the sharp page through for
+   up to 600 ms (measured 2026-12-21 in a niri window at 1.25x). glass.patch has a change of
+   the bounds, or their removal, rebuild the trees, damage the layer and ask for a commit, as
+   `SetBackdropFilters()` does, so the blur takes the card's shape in the frame it changes.
+
    The blurred backdrop is dithered too. viz draws a render pass with a backdrop filter into a
    layer of its own: the filtered backdrop first, then the card over it, and the layer goes back
    onto the frame when it is restored. In an 8-bit layer each of the blur's downscaled passes

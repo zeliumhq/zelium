@@ -199,6 +199,11 @@ whether it is in a card at all, so a toolbar's suggestions are Chromium's in bot
   and a toolbar's popup, or a card that is classic at its next opening, have no theme change, as
   the window's theme is the same. A button that leaves the default look gets Chromium's text
   style, radius, highlight shape and icon back.
+- A row's text paints at the screen's scale (`OmniboxTextView::GetPaintScaleType()`). The text
+  views are as wide as their text, and views stretches a view's paint to the width it rounds to
+  in pixels, so at 1.25 each letter typed stretched the text by a little more or less and its
+  glyphs moved by up to half a pixel (measured 2026-12-21). The suggestions of a toolbar's field
+  take the same.
 - The look's numbers are in `powerbar_row_look.cc` and `powerbar_panel.cc`, not in Chromium's
   files, which call them through `hooks/omnibox_rows_hooks.h`.
 

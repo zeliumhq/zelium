@@ -770,7 +770,7 @@ index 0bec872..910d50b 100644
          views::Painter::CreateRoundRectWith1PxBorderPainter(
              fill_color, stroke_color, GetCornerRadii(), SkBlendMode::kSrcOver,
 diff --git a/chrome/browser/ui/views/omnibox/omnibox_text_view.cc b/chrome/browser/ui/views/omnibox/omnibox_text_view.cc
-index f896b2d..1c620dd 100644
+index f896b2d..5290006 100644
 --- a/chrome/browser/ui/views/omnibox/omnibox_text_view.cc
 +++ b/chrome/browser/ui/views/omnibox/omnibox_text_view.cc
 @@ -16,6 +16,7 @@
@@ -781,7 +781,18 @@ index f896b2d..1c620dd 100644
  #include "ui/base/metadata/metadata_impl_macros.h"
  #include "ui/base/resource/resource_bundle.h"
  #include "ui/color/color_provider.h"
-@@ -160,6 +161,8 @@ void OmniboxTextView::ReapplyStyling() {
+@@ -88,6 +89,10 @@ void OmniboxTextView::OnPaint(gfx::Canvas* canvas) {
+   render_text_->Draw(canvas);
+ }
+ 
++views::PaintInfo::ScaleType OmniboxTextView::GetPaintScaleType() const {
++  return views::PaintInfo::ScaleType::kUniformScaling;
++}
++
+ void OmniboxTextView::ApplyTextColor(ui::ColorId id) {
+   if (GetText().empty()) {
+     return;
+@@ -160,6 +165,8 @@ void OmniboxTextView::ReapplyStyling() {
    if (!cached_classifications_) {
      return;
    }
@@ -790,6 +801,22 @@ index f896b2d..1c620dd 100644
  
    const size_t text_length = GetText().length();
    for (size_t i = 0; i < cached_classifications_->size(); ++i) {
+diff --git a/chrome/browser/ui/views/omnibox/omnibox_text_view.h b/chrome/browser/ui/views/omnibox/omnibox_text_view.h
+index 67f80e8..61927e2 100644
+--- a/chrome/browser/ui/views/omnibox/omnibox_text_view.h
++++ b/chrome/browser/ui/views/omnibox/omnibox_text_view.h
+@@ -38,6 +38,11 @@ class OmniboxTextView : public views::View {
+   gfx::Size CalculatePreferredSize(
+       const views::SizeBounds& available_size) const override;
+   void OnPaint(gfx::Canvas* canvas) override;
++  // zelium: the view is as wide as its text, and edge snapping would stretch
++  // the text to that width in whole pixels, a little more or less with each
++  // letter typed at a fractional scale. The glyphs moved by up to half a
++  // pixel at 1.25.
++  views::PaintInfo::ScaleType GetPaintScaleType() const override;
+ 
+   // Applies given theme color to underlying render text. This is called Apply*
+   // instead of Set* because the only state kept is in render_text, so call this
 diff --git a/chrome/browser/ui/views/omnibox/omnibox_view_views.cc b/chrome/browser/ui/views/omnibox/omnibox_view_views.cc
 index 366a417..0f85262 100644
 --- a/chrome/browser/ui/views/omnibox/omnibox_view_views.cc
