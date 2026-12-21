@@ -1,3 +1,40 @@
+diff --git a/cc/layers/layer.cc b/cc/layers/layer.cc
+--- a/cc/layers/layer.cc
++++ b/cc/layers/layer.cc
+@@ -705,12 +705,30 @@ void Layer::SetBackdropFilters(const FilterOperations& filters) {
+ }
+ 
+ void Layer::SetBackdropFilterBounds(const SkPath& backdrop_filter_bounds) {
+-  EnsureLayerTreeInputs().backdrop_filter_bounds = backdrop_filter_bounds;
++  // zelium: the effect node takes the bounds as the property trees are
++  // built, so a change alone, as the powerbar's card growing or shrinking
++  // under the same blur, has them built again and the old area redrawn.
++  // Without it the blur kept its old shape until something else rebuilt
++  // them (docs/glass.md).
++  auto& inputs = EnsureLayerTreeInputs();
++  if (inputs.backdrop_filter_bounds == backdrop_filter_bounds) {
++    return;
++  }
++  inputs.backdrop_filter_bounds = backdrop_filter_bounds;
++  SetSubtreePropertyChanged();
++  SetPropertyTreesNeedRebuild();
++  SetNeedsCommit();
+ }
+ 
+ void Layer::ClearBackdropFilterBounds() {
+-  if (layer_tree_inputs())
+-    layer_tree_inputs_.Write(*this)->backdrop_filter_bounds.reset();
++  // zelium: see SetBackdropFilterBounds().
++  if (!layer_tree_inputs() || !layer_tree_inputs()->backdrop_filter_bounds) {
++    return;
++  }
++  layer_tree_inputs_.Write(*this)->backdrop_filter_bounds.reset();
++  SetSubtreePropertyChanged();
++  SetPropertyTreesNeedRebuild();
++  SetNeedsCommit();
+ }
+ 
+ void Layer::SetBackdropFilterQuality(const float quality) {
 diff --git a/chrome/browser/ui/views/frame/BUILD.gn b/chrome/browser/ui/views/frame/BUILD.gn
 --- a/chrome/browser/ui/views/frame/BUILD.gn
 +++ b/chrome/browser/ui/views/frame/BUILD.gn
