@@ -259,7 +259,8 @@ Letting go during the slide drops the tabs there too. `TabDragHandler::EndDrag()
 (`DeferWorkspaceDrop()`): the row stays where it was let go, and once the columns are still the
 step at the pointer places it and the drop ends the drag. Anything that would act on the tabs
 meanwhile lands the drop first, with the slide ended at once: any mouse press in the window (a
-handler on the window's aura window, ahead of the views), any switch
+handler on the window's aura window, ahead of the views; on macOS a monitor of the window's
+events), any switch
 (`WorkspaceModel::SetSettleDragCallback()`) and any other end of the drag. A drag that ends some
 other way during the slide, by a key, still takes its tabs to the workspace shown, but no later
 switch sends them further. The step that places the tabs only places them: it neither hovers a

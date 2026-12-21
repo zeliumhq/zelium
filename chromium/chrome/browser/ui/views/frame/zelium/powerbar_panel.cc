@@ -47,7 +47,13 @@
 #include "ui/views/layout/flex_layout_types.h"
 #include "ui/views/view_class_properties.h"
 #include "ui/views/zelium_squircle.h"
+
+#if defined(USE_AURA)
 #include "ui/wm/core/window_util.h"
+#else
+#include "base/memory/raw_ptr.h"
+#include "ui/compositor/layer_owner.h"
+#endif
 
 namespace zelium {
 
@@ -157,6 +163,42 @@ void CollectCarets(views::View& view, std::vector<views::Textfield*>& fields) {
     CollectCarets(*child, fields);
   }
 }
+
+#if !defined(USE_AURA)
+// wm::RecreateLayers() for a build without //ui/wm: gives each owner of a
+// layer under `from` a new layer, and hangs the old one under `to`.
+void RecreateChildLayers(ui::Layer& from, ui::Layer& to) {
+  // A copy: recreating a layer moves its children to the new one.
+  const std::vector<raw_ptr<ui::Layer, VectorExperimental>> children(
+      from.children());
+  for (ui::Layer* const child : children) {
+    ui::LayerOwner* const owner = child->owner();
+    std::unique_ptr<ui::Layer> old = owner ? owner->RecreateLayer() : nullptr;
+    if (!old) {
+      continue;
+    }
+    // The tree's owner deletes every layer in it.
+    ui::Layer* const old_layer = old.release();
+    to.Add(old_layer);
+    RecreateChildLayers(*owner->layer(), *old_layer);
+  }
+}
+
+// The layers `root` shows now, in a tree of their own, with new ones in
+// their place.
+std::unique_ptr<ui::LayerTreeOwner> RecreateLayers(ui::LayerOwner& root) {
+  if (!root.OwnsLayer()) {
+    return nullptr;
+  }
+  std::unique_ptr<ui::Layer> layer = root.RecreateLayer();
+  if (!layer) {
+    return nullptr;
+  }
+  auto tree = std::make_unique<ui::LayerTreeOwner>(std::move(layer));
+  RecreateChildLayers(*root.layer(), *tree->root());
+  return tree;
+}
+#endif
 
 }  // namespace
 
@@ -419,7 +461,11 @@ void PowerbarPanel::FadeOutCopy() {
   for (views::Textfield* const field : carets) {
     field->SetCursorEnabled(false);
   }
+#if defined(USE_AURA)
   fading_copy_ = wm::RecreateLayers(this);
+#else
+  fading_copy_ = RecreateLayers(*this);
+#endif
   for (views::Textfield* const field : carets) {
     field->SetCursorEnabled(true);
   }

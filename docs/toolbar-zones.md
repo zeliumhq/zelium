@@ -289,7 +289,8 @@ still the system's, as an extension's icon within the extensions container).
 - The release writes the pref (`MoveItem()`, the slot's zone and index) and the item lands from
   under the pointer to its place, shrinking back on the same spring. Escape puts it back where it
   was, as does a move or press that tells the release went where the window didn't see it
-  (`DragWatcher`, on the window's aura window, so Escape works with the focus in the page).
+  (`DragWatcher`, on the window's aura window, so Escape works with the focus in the page; on
+  macOS an event monitor of the window hands it the events, and the page gets Escape too).
 - What moves: the app menu and the strip's toggle; back, forward, reload and home, enabled or
   not (a disabled button takes no events, so the zone takes the press over one: forward is
   disabled most of the time); each pinned action; the profile button; the extensions by their

@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/ui/views/importer/import_lock_dialog_view.cc b/chrome/browser/ui/views/importer/import_lock_dialog_view.cc
-index ed79ffe..6d1b31c 100644
+index ed79ffe..825a89e 100644
 --- a/chrome/browser/ui/views/importer/import_lock_dialog_view.cc
 +++ b/chrome/browser/ui/views/importer/import_lock_dialog_view.cc
-@@ -15,9 +15,31 @@
+@@ -15,9 +15,40 @@
  #include "ui/gfx/native_ui_types.h"
  #include "ui/views/controls/label.h"
  #include "ui/views/layout/fill_layout.h"
@@ -19,7 +19,16 @@ index ed79ffe..6d1b31c 100644
 +// dialog opens as a window of its own (docs/onboarding.md).
 +gfx::NativeView GetLockDialogParent(gfx::NativeView parent_view,
 +                                    gfx::NativeWindow parent) {
-+  for (gfx::NativeView view : {parent_view, parent}) {
++#if defined(USE_AURA)
++  const gfx::NativeView window_view = parent;
++#else
++  // A window is no view here: its widget's view stands in for it.
++  const views::Widget* const parent_widget =
++      views::Widget::GetWidgetForNativeWindow(parent);
++  const gfx::NativeView window_view =
++      parent_widget ? parent_widget->GetNativeView() : gfx::NativeView();
++#endif
++  for (gfx::NativeView view : {parent_view, window_view}) {
 +    const views::Widget* const window =
 +        views::Widget::GetTopLevelWidgetForNativeView(view);
 +    if (window && window->GetFocusManager()) {
@@ -34,7 +43,7 @@ index ed79ffe..6d1b31c 100644
  namespace importer {
  
  void ShowImportLockDialog(gfx::NativeWindow parent,
-@@ -49,7 +71,7 @@ void ImportLockDialogView::Show(gfx::NativeView parent_view,
+@@ -49,7 +80,7 @@ void ImportLockDialogView::Show(gfx::NativeView parent_view,
    views::DialogDelegate::CreateDialogWidget(
        new ImportLockDialogView(std::move(callback), importer_lock_title_id,
                                 importer_lock_text_id),

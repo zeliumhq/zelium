@@ -49,7 +49,6 @@
 #include "chrome/common/pref_names.h"
 #include "components/prefs/pref_change_registrar.h"
 #include "components/prefs/pref_service.h"
-#include "ui/aura/window.h"
 #include "ui/base/class_property.h"
 #include "ui/compositor/layer.h"
 #include "ui/display/screen.h"
@@ -65,6 +64,10 @@
 #include "ui/views/view_class_properties.h"
 #include "ui/views/widget/widget.h"
 #include "ui/views/widget/widget_delegate.h"
+
+#if defined(USE_AURA)
+#include "ui/aura/window.h"
+#endif
 
 DEFINE_UI_CLASS_PROPERTY_TYPE(zelium::BrowserOverlayRole)
 
@@ -1123,7 +1126,12 @@ bool IsPointerOverWidgetOrOwned(const views::Widget& root) {
   }
   const auto is_under = [under](const views::Widget* widget) {
     const gfx::NativeWindow window = widget->GetNativeWindow();
+#if defined(USE_AURA)
     return window && window->GetRootWindow() == under->GetRootWindow();
+#else
+    // Each top-level widget has a window of its own here.
+    return window && window == under;
+#endif
   };
   if (is_under(&root)) {
     return true;

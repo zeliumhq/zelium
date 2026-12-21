@@ -47,8 +47,6 @@
 #include "chrome/grit/zelium_strings.h"
 #include "components/prefs/pref_service.h"
 #include "components/tabs/public/tab_interface.h"
-#include "ui/aura/window.h"
-#include "ui/aura/window_observer.h"
 #include "ui/base/class_property.h"
 #include "ui/base/l10n/l10n_util.h"
 #include "ui/base/mojom/menu_source_type.mojom.h"
@@ -67,8 +65,18 @@
 #include "ui/views/widget/widget.h"
 #include "url/gurl.h"
 
+#if defined(USE_AURA)
+#include "ui/aura/window.h"
+#include "ui/aura/window_observer.h"
+#else
+#include "ui/events/event_observer.h"
+#include "ui/gfx/native_ui_types.h"
+#include "ui/views/event_monitor.h"
+#endif
+
 namespace zelium::workspace_strip_internal {
 
+#if defined(USE_AURA)
 // Runs `on_press` at every mouse press or touch in the window of `view`, the
 // page's included, before anything in the window sees it.
 class WindowPressWatcher : public ui::EventHandler,
@@ -140,6 +148,63 @@ class WindowPressWatcher : public ui::EventHandler,
   base::ScopedObservation<aura::Window, aura::WindowObserver>
       window_observation_{this};
 };
+#else
+// Runs `on_press` at every mouse press in the window of `view`, the page's
+// included, before anything in the window sees it. An event monitor sees the
+// window's events where there is no aura window to put a handler on.
+class WindowPressWatcher : public ui::EventObserver,
+                           public views::ViewObserver {
+ public:
+  WindowPressWatcher(views::View* view, base::RepeatingClosure on_press)
+      : view_(view), on_press_(std::move(on_press)) {
+    view_observation_.Observe(view);
+    Attach();
+  }
+  WindowPressWatcher(const WindowPressWatcher&) = delete;
+  WindowPressWatcher& operator=(const WindowPressWatcher&) = delete;
+  ~WindowPressWatcher() override = default;
+
+  // ui::EventObserver:
+  void OnEvent(const ui::Event& event) override { on_press_.Run(); }
+
+  // views::ViewObserver:
+  void OnViewAddedToWidget(views::View* view) override { Attach(); }
+  void OnViewRemovedFromWidget(views::View* view) override { Detach(); }
+  void OnViewIsDeleting(views::View* view) override {
+    Detach();
+    view_observation_.Reset();
+  }
+
+ private:
+  void Attach() {
+    views::Widget* const widget = view_->GetWidget();
+    const gfx::NativeWindow window =
+        widget ? widget->GetNativeWindow() : gfx::NativeWindow();
+    if (window == window_) {
+      return;
+    }
+    Detach();
+    if (!window) {
+      return;
+    }
+    window_ = window;
+    monitor_ = views::EventMonitor::CreateWindowMonitor(
+        this, window_, {ui::EventType::kMousePressed});
+  }
+
+  void Detach() {
+    monitor_.reset();
+    window_ = gfx::NativeWindow();
+  }
+
+  const raw_ptr<views::View> view_;
+  base::RepeatingClosure on_press_;
+  gfx::NativeWindow window_;
+  std::unique_ptr<views::EventMonitor> monitor_;
+  base::ScopedObservation<views::View, views::ViewObserver> view_observation_{
+      this};
+};
+#endif
 
 }  // namespace zelium::workspace_strip_internal
 

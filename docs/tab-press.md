@@ -74,9 +74,11 @@ This holds since 2026-12-13. Chromium keeps the selection until another tab is c
 
 `chromium/chrome/browser/ui/views/tabs/zelium/tab_selection_reset.{h,cc}`, set up with the
 vertical strip in `SetUpVerticalTabStrip()`, is an event handler on the window's own aura window
-before its targets, so it sees presses on the page too. It finds the view under the press and
-leaves it alone when that is in a tab, an Essential, a tab group's header or a split, which handle
-the selection themselves. A press with Ctrl or Shift keeps the selection, since it builds one.
+before its targets, so it sees presses on the page too (macOS has no aura: a monitor of the
+window's events sees them there). It finds the view under the press and leaves it alone when that
+is in a tab, an Essential, a tab group's header or a split, which handle the selection
+themselves. A press with Ctrl or Shift keeps the selection, since it builds one, and on macOS
+also one with Command, which builds it there.
 Menus and bubbles are windows of their own, so choosing "Close 3 tabs" in a tab's menu still acts
 on all three.
 

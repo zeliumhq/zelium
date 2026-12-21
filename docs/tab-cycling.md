@@ -53,7 +53,9 @@ shortcuts page has no Ctrl to hold: it activates the previous tab at once
 (`IsCtrlHeld()`, which looks at the key event the window is dispatching). That needs the browser
 to have the key while the window dispatches it, as it has Ctrl+Tab, a key reserved for the
 browser. A remapped key the page gets first comes back to the browser after its dispatch, is
-taken for Ctrl+Tab, and its cycle waits for the next key, a click or the focus leaving.
+taken for Ctrl+Tab, and its cycle waits for the next key, a click or the focus leaving. macOS
+has no aura dispatcher to look at, so there every press is taken for Ctrl+Tab, and the first key
+event without Ctrl ends the cycle.
 
 ## The card
 

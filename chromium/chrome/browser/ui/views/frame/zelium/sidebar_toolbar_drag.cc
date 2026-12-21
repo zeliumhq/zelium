@@ -32,8 +32,6 @@
 #include "chrome/browser/ui/views/frame/zelium/zen_mode_reveal.h"
 #include "chrome/browser/ui/views/profiles/avatar_toolbar_button.h"
 #include "chrome/browser/ui/views/toolbar/toolbar_view.h"
-#include "ui/aura/window.h"
-#include "ui/aura/window_tracker.h"
 #include "ui/base/class_property.h"
 #include "ui/events/event.h"
 #include "ui/events/event_constants.h"
@@ -62,6 +60,16 @@
 #include "ui/views/view_tracker.h"
 #include "ui/views/view_utils.h"
 #include "ui/views/widget/widget.h"
+
+#if defined(USE_AURA)
+#include "ui/aura/window.h"
+#include "ui/aura/window_tracker.h"
+#else
+#include "base/memory/raw_ref.h"
+#include "ui/events/event_observer.h"
+#include "ui/gfx/native_ui_types.h"
+#include "ui/views/event_monitor.h"
+#endif
 
 namespace zelium::sidebar_toolbar_internal {
 
@@ -324,7 +332,8 @@ std::pair<views::View*, views::View*> FindDraggable(ToolbarView& toolbar,
 // Watches the window while an item is dragged: Escape puts the item back,
 // as does a move or a press that tells that its release went where the
 // window didn't see it. On the window's aura window rather than its root
-// view, so it hears the keys the page has the focus for.
+// view, so it hears the keys the page has the focus for; without aura, a
+// DragWatcherMonitor hands it the window's events.
 class DragWatcher : public ui::EventHandler {
  public:
   explicit DragWatcher(base::RepeatingClosure cancel)
@@ -352,6 +361,35 @@ class DragWatcher : public ui::EventHandler {
  private:
   base::RepeatingClosure cancel_;
 };
+
+#if !defined(USE_AURA)
+// Hands `watcher` the events of `window` where it has no aura window to be
+// on. They reach it before the page, which still gets them.
+class DragWatcherMonitor : public ui::EventObserver {
+ public:
+  DragWatcherMonitor(DragWatcher& watcher, gfx::NativeWindow window)
+      : watcher_(watcher),
+        monitor_(views::EventMonitor::CreateWindowMonitor(
+            this,
+            window,
+            {ui::EventType::kKeyPressed, ui::EventType::kMouseMoved,
+             ui::EventType::kMousePressed})) {}
+  DragWatcherMonitor(const DragWatcherMonitor&) = delete;
+  DragWatcherMonitor& operator=(const DragWatcherMonitor&) = delete;
+  ~DragWatcherMonitor() override = default;
+
+  // ui::EventObserver:
+  void OnEvent(const ui::Event& event) override {
+    // The watcher may end the drag, which deletes this.
+    std::unique_ptr<ui::Event> copy = event.Clone();
+    watcher_->OnEvent(copy.get());
+  }
+
+ private:
+  const raw_ref<DragWatcher> watcher_;
+  const std::unique_ptr<views::EventMonitor> monitor_;
+};
+#endif
 
 // Drags the zones' items from one place to another, with no mode to enter
 // first. A press on an item and a move past the drag threshold lift it: it
@@ -469,8 +507,13 @@ class ItemDragger : public ui::EventHandler, public gfx::AnimationDelegate {
     // zone over a disabled button.
     views::ViewTracker pressed;
     views::ViewTracker slot;
+#if defined(USE_AURA)
     // Where `watcher_` is.
     aura::WindowTracker window;
+#else
+    // What hands `watcher_` the window's events.
+    std::unique_ptr<DragWatcherMonitor> monitor;
+#endif
     base::TimeTicks press_time;
     // In the toolbar.
     gfx::Point press;
@@ -661,10 +704,16 @@ class ItemDragger : public ui::EventHandler, public gfx::AnimationDelegate {
     lift_.Reset(0.0);
     lift_.Show();
     if (views::Widget* const widget = toolbar.GetWidget()) {
+#if defined(USE_AURA)
       if (aura::Window* const window = widget->GetNativeWindow()) {
         window->AddPreTargetHandler(&watcher_);
         drag_->window.Add(window);
       }
+#else
+      if (const gfx::NativeWindow window = widget->GetNativeWindow()) {
+        drag_->monitor = std::make_unique<DragWatcherMonitor>(watcher_, window);
+      }
+#endif
     }
   }
 
@@ -738,9 +787,13 @@ class ItemDragger : public ui::EventHandler, public gfx::AnimationDelegate {
     Drag& drag = *drag_;
     drag.dragging = false;
     drag.over = true;
+#if defined(USE_AURA)
     while (!drag.window.windows().empty()) {
       drag.window.Pop()->RemovePreTargetHandler(&watcher_);
     }
+#else
+    drag.monitor.reset();
+#endif
     auto* const toolbar = static_cast<ToolbarView*>(drag.toolbar.view());
     views::View* const item = drag.item.view();
     ZoneMotion::Shots before;

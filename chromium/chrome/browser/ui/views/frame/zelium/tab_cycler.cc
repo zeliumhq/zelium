@@ -29,9 +29,6 @@
 #include "chrome/browser/ui/views/frame/zelium/tab_cycle_preview.h"
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/web_contents.h"
-#include "ui/aura/window.h"
-#include "ui/aura/window_event_dispatcher.h"
-#include "ui/aura/window_tree_host.h"
 #include "ui/base/class_property.h"
 #include "ui/events/event.h"
 #include "ui/events/event_constants.h"
@@ -44,6 +41,12 @@
 #include "ui/views/view_tracker.h"
 #include "ui/views/widget/widget.h"
 #include "ui/views/widget/widget_observer.h"
+
+#if defined(USE_AURA)
+#include "ui/aura/window.h"
+#include "ui/aura/window_event_dispatcher.h"
+#include "ui/aura/window_tree_host.h"
+#endif
 
 namespace zelium {
 class TabCycler;
@@ -96,8 +99,10 @@ std::vector<tabs::TabInterface*> GetCycleOrder(const TabStripModel& model) {
 // another event than a key with Ctrl, such as the key of a shortcut remapped
 // to one without Ctrl. A press the window isn't dispatching (one that came
 // back from the page, or out of an input method) is taken to be Ctrl+Tab:
-// TabCycler::OnEvent() ends a cycle at the first key without Ctrl.
+// TabCycler::OnEvent() ends a cycle at the first key without Ctrl. Without
+// aura the window's event is out of reach, and every press is taken so.
 bool IsCtrlHeld(const views::Widget& widget) {
+#if defined(USE_AURA)
   const gfx::NativeWindow window = widget.GetNativeWindow();
   aura::WindowTreeHost* const host = window ? window->GetHost() : nullptr;
   const ui::Event* const event =
@@ -105,6 +110,9 @@ bool IsCtrlHeld(const views::Widget& widget) {
                                  : nullptr;
   return !event ||
          (event->IsKeyEvent() && (event->flags() & ui::EF_CONTROL_DOWN));
+#else
+  return true;
+#endif
 }
 
 }  // namespace
@@ -278,10 +286,15 @@ class TabCycler : public ui::EventObserver,
         event.IsLocatedEvent()) {
       // A press on the card is the card's: it picks a tab. Anywhere else it
       // ends the cycle where it began. The monitor gives the root location in
-      // screen coordinates (aura::Env's EventObserverAdapter).
+      // screen coordinates (aura::Env's EventObserverAdapter); without aura
+      // the event has it in the window, and the monitor has the pointer's.
       auto* const preview = static_cast<TabCyclePreview*>(preview_.view());
+#if defined(USE_AURA)
       gfx::Point point =
           gfx::ToFlooredPoint(event.AsLocatedEvent()->root_location_f());
+#else
+      gfx::Point point = monitor_->GetLastMouseLocation();
+#endif
       if (preview) {
         views::View::ConvertPointFromScreen(preview, &point);
       }

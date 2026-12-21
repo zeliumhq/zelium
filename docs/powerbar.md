@@ -47,9 +47,10 @@ accept path.
 - It comes up from 96 % of its size while it fades in, 100 ms, and goes the same way in 80 ms
   (`views::AnimationBuilder`). The first version, a 120 ms fade in and no way out, was slow and
   flat, hence the zoom. What goes out is a copy of the card's last frame, the field and the rows in
-  it (`wm::RecreateLayers()`, `PowerbarPanel::FadeOutCopy()`): the field is back in the toolbar at
-  once, and the panel view is hidden, so nothing over the page takes events. Before that copy the
-  field left the card at once and an empty card faded. The copy has no caret: the caret is a
+  it (`wm::RecreateLayers()`, or a copy of it on macOS, which has no `//ui/wm`;
+  `PowerbarPanel::FadeOutCopy()`): the field is back in the toolbar at once, and the panel view
+  is hidden, so nothing over the page takes events. Before that copy the field left the card at
+  once and an empty card faded. The copy has no caret: the caret is a
   layer of its own that moves as soon as the field's text changes, and Return gives the field the
   tab's address before the copy is made. Until 2026-12-19 the copy showed the URL that was opened
   with the caret where the tab's address ends, in the middle of that URL.
