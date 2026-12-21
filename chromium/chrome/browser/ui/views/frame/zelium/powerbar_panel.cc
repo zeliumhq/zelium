@@ -307,9 +307,11 @@ void PowerbarPanel::SetBoundsInWindow(const gfx::Rect& window,
   gfx::Rect panel_bounds((window.width() - width) / 2, y, width,
                          std::max(height, popup_height));
   panel_bounds.Outset(kShadowRoom);
+  // A new size has the card and its wide shadow drawn again, which the layer
+  // asks for itself (ui::Layer::SetBounds()). A move alone takes the layer
+  // elsewhere as it was drawn (View::SchedulePaintBoundsChanged()).
   if (panel_bounds != bounds()) {
     SetBoundsRect(panel_bounds);
-    SchedulePaint();
   }
   PlaceField();
 }
@@ -348,6 +350,19 @@ void PowerbarPanel::AddRows(views::View& rows) {
   if (rows.parent() != this) {
     AddChildViewRaw(&rows);
   }
+  // A layer of their own over the card's, as the field has
+  // (LocationBarView): the suggestions changing as the text does, the pointer
+  // over a row and the selection moving repaint the rows alone, and the card
+  // with its wide shadow stays as rastered. The panel's layer holds it and
+  // fades and scales it with the card, as one. Views puts it on the same
+  // pixels, at the same scale, as the rows had in the panel's layer
+  // (View::LayerOffsetData, views::PaintInfo), and neither layer is opaque,
+  // so their text is antialiased as it was.
+  if (!rows.layer()) {
+    rows.SetPaintToLayer();
+    rows.layer()->SetFillsBoundsOpaquely(false);
+    rows_layer_ = true;
+  }
   rows_.SetView(&rows);
   rows_observation_.Reset();
   rows_observation_.Observe(&rows);
@@ -369,6 +384,12 @@ void PowerbarPanel::RemoveRows() {
   rows_observation_.Reset();
   rows->SetCanProcessEventsWithinSubtree(true);
   RemoveChildView(rows);
+  // Out of the panel, as upstream: the toolbar's popup window has a layer
+  // for them (RoundedOmniboxResultsFrame).
+  if (rows_layer_) {
+    rows_layer_ = false;
+    rows->DestroyLayer();
+  }
 }
 
 void PowerbarPanel::SetAway() {
@@ -440,6 +461,7 @@ void PowerbarPanel::OnViewBoundsChanged(views::View* observed_view) {
 
 void PowerbarPanel::OnViewIsDeleting(views::View* observed_view) {
   rows_observation_.Reset();
+  rows_layer_ = false;
 }
 
 void PowerbarPanel::Layout(PassKey) {

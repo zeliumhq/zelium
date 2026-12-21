@@ -71,8 +71,10 @@ class PowerbarPlaceholder : public views::View {
 // The panel over the page that holds the address field, and the suggestions'
 // rows under it while they are open. The view is larger than the panel it
 // paints, by the room its shadow takes. A child of the browser view, with a
-// layer: the card, the field and the rows are drawn in it, and come and go
-// as one.
+// layer: the card and its shadow are drawn in it, and the field and the rows
+// in layers of their own inside it, so what they show changes without the
+// card being drawn again. The panel's layer fades and scales them with it, as
+// one.
 class PowerbarPanel : public views::View, public views::ViewObserver {
   METADATA_HEADER(PowerbarPanel, views::View)
 
@@ -128,7 +130,8 @@ class PowerbarPanel : public views::View, public views::ViewObserver {
   // The suggestions' `rows` go under the field. The location bar owns them
   // (OmniboxPopupViewViews). They may come from the toolbar's popup window,
   // which is still fading out and lays out what it had in it once more: the
-  // panel puts them back.
+  // panel puts them back. In the panel they have a layer of their own, which
+  // they lose as they leave it.
   void AddRows(views::View& rows);
   // The rows in the panel, open or not; null without.
   views::View* rows() { return rows_.view(); }
@@ -188,6 +191,8 @@ class PowerbarPanel : public views::View, public views::ViewObserver {
   views::ViewTracker rows_;
   base::ScopedObservation<views::View, views::ViewObserver> rows_observation_{
       this};
+  // Whether the panel gave the rows the layer they have, see AddRows().
+  bool rows_layer_ = false;
   // The closing card's layers as they were last painted, see FadeOutCopy().
   std::unique_ptr<ui::LayerTreeOwner> fading_copy_;
   // For the end of that fade alone.

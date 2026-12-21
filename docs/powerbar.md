@@ -61,8 +61,15 @@ accept path.
 - The suggestions' rows are in the panel, under the field: `OmniboxPopupViewViews`, the view
   with the rows that the location bar owns, is a child of the panel while it is open
   (`HoldPowerbarRows()` in `UpdatePopupAppearance()`, `ArePowerbarRows()` in `IsOpen()`), and
-  has no window. The card, the field and the rows are one layer, the panel's, which comes and
-  goes as one and is drawn in one frame. The panel is as high as the popup would be
+  has no window. The card is drawn in the panel's layer, with the field's layer
+  (`LocationBarView` has one) and the rows' in it: the panel's layer fades and scales them with
+  the card as one, in one frame. The rows have their layer while they are in the panel
+  (`PowerbarPanel::AddRows()`, since 2026-12-21) and lose it as they leave, so a suggestion
+  changing, the pointer over a row and the selection moving repaint the rows alone. The card
+  and its wide shadow are rastered again only as the panel comes up, gets another size, or the
+  look or the theme changes; a move alone takes the layer as it is. Views puts the rows' layer
+  on the pixels they had in the panel's, at the same scale (`View::LayerOffsetData`,
+  `views::PaintInfo`). The panel is as high as the popup would be
   (`OnPowerbarPopupBounds()`, `GetTargetBounds()` without the shadow) and puts the rows where
   `RoundedOmniboxResultsFrame` does: right under the field and as wide as the card
   (`PowerbarPanel::PlaceField()`). Elsewhere the rows are in their popup window as upstream.
@@ -364,7 +371,8 @@ card when the focus came back; `Hide()` takes out rows that are still open too; 
 no longer drops the metrics callbacks twice. Left as it is: the rows are in the browser
 window's focus order now, but the field keeps Tab while they are open (it steps through them),
 and closed rows stay a task or a fade; the popup window's metrics (first paint, visibility)
-aren't logged for rows in the card; the card's shadow is worked out on every paint.
+aren't logged for rows in the card; the card's shadow is worked out whenever the card is
+rastered, which is no longer on every change of the rows (since 2026-12-21, above).
 
 Frame by frame under sway (1440x900, 16 ms apart, dark theme over a white page, a profile
 with history), with the rows in the card (2026-12-13): the card with its five rows comes in as
