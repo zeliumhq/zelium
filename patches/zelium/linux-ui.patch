@@ -108,16 +108,23 @@ index d71cd95..79e7d98 100644
  #else
               base::FEATURE_DISABLED_BY_DEFAULT
 diff --git a/ui/compositor/compositor.cc b/ui/compositor/compositor.cc
-index fb3d79e..83fb0f0 100644
+index fb3d79e..e24846b 100644
 --- a/ui/compositor/compositor.cc
 +++ b/ui/compositor/compositor.cc
-@@ -183,6 +183,11 @@ Compositor::Compositor(const viz::FrameSinkId& frame_sink_id,
+@@ -183,6 +183,18 @@ Compositor::Compositor(const viz::FrameSinkId& frame_sink_id,
    // UI compositor always uses partial raster if not using zero-copy. Zero copy
    // doesn't currently support partial raster.
    settings.use_partial_raster = !settings.use_zero_copy;
 +#if BUILDFLAG(IS_LINUX)
-+  // zelium: with ANGLE on OpenGL, the default on Linux, a tile partially
-+  // re-rastered in place keeps stale pixels under translucent UI.
++  // zelium: with ANGLE on OpenGL, the default on Linux, a translucent paint
++  // redrawn into a tile re-rastered in place builds up over itself, as if
++  // the clear cc gives the dirty rect of a layer that isn't opaque were lost:
++  // the tab tree's guide lines grew brighter with every hover. The clear is
++  // the layer's own, so whether the window is translucent doesn't matter.
++  // Seen 2026-12-08 with Mesa's radeonsi in a KWin Wayland session: turning
++  // partial raster off (--ui-enable-zero-copy) or running ANGLE on Vulkan
++  // (--use-angle=vulkan) removed it, turning partial swap off
++  // (--ui-disable-partial-swap) didn't. Whole tiles are rastered instead.
 +  settings.use_partial_raster = false;
 +#endif
  

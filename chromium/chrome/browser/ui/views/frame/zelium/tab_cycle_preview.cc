@@ -124,6 +124,41 @@ void DrawCover(gfx::Canvas& canvas,
                       bounds.width(), bounds.height(), /*filter=*/true);
 }
 
+// The row of tabs over the card, in a layer of its own: a step, the pointer
+// and a preview coming in repaint the tabs they change in it, and the card's
+// layer under it, with the card's wide shadow, stays as it was rastered. As
+// large as the preview and at its origin, at the preview's scale
+// (TabCyclePreview::GetPaintScaleType()), so every tab is on the pixels it
+// had in the card's layer. The preview's layer holds it, and fades and
+// scales it with the card as one. The preview takes the pointer, not the
+// row.
+class TabCycleRow : public views::View {
+  METADATA_HEADER(TabCycleRow, views::View)
+
+ public:
+  explicit TabCycleRow(base::RepeatingCallback<void(gfx::Canvas&)> paint)
+      : paint_(std::move(paint)) {
+    SetPaintToLayer();
+    layer()->SetFillsBoundsOpaquely(false);
+    SetCanProcessEventsWithinSubtree(false);
+  }
+  TabCycleRow(const TabCycleRow&) = delete;
+  TabCycleRow& operator=(const TabCycleRow&) = delete;
+  ~TabCycleRow() override = default;
+
+  // views::View:
+  void OnPaint(gfx::Canvas* canvas) override { paint_.Run(*canvas); }
+  views::PaintInfo::ScaleType GetPaintScaleType() const override {
+    return views::PaintInfo::ScaleType::kUniformScaling;
+  }
+
+ private:
+  const base::RepeatingCallback<void(gfx::Canvas&)> paint_;
+};
+
+BEGIN_METADATA(TabCycleRow)
+END_METADATA
+
 }  // namespace
 
 TabCyclePreview::Item::Item() = default;
@@ -135,6 +170,9 @@ TabCyclePreview::TabCyclePreview(
   SetProperty(views::kViewIgnoredByLayoutKey, true);
   SetPaintToLayer();
   layer()->SetFillsBoundsOpaquely(false);
+  // Owned by this view, which it calls back while it paints.
+  row_ = AddChildView(std::make_unique<TabCycleRow>(
+      base::BindRepeating(&TabCyclePreview::PaintRow, base::Unretained(this))));
   SetVisible(false);
 }
 
@@ -154,7 +192,7 @@ void TabCyclePreview::Update(const std::vector<tabs::TabInterface*>& tabs,
   const size_t count = std::min(tabs.size(), GetMaxShown(window));
   if (count == 0) {
     shown_.clear();
-    SchedulePaint();
+    row_->SchedulePaint();
     return;
   }
   selected = std::min(selected, tabs.size() - 1);
@@ -165,14 +203,22 @@ void TabCyclePreview::Update(const std::vector<tabs::TabInterface*>& tabs,
   } else if (selected >= first_ + count) {
     first_ = selected + 1 - count;
   }
+  const size_t previous_selected = selected_;
   selected_ = selected - first_;
 
-  shown_.clear();
+  const std::vector<int32_t> previous_shown = std::exchange(shown_, {});
+  // The tabs shown whose title or icon changed since they were painted.
+  std::vector<size_t> renamed;
   for (size_t i = first_; i < first_ + count; ++i) {
     Item& item = GetItem(*tabs[i]);
     if (TabUIHelper* const helper = TabUIHelper::From(tabs[i])) {
-      item.title = helper->GetTitle();
-      item.favicon = helper->GetFavicon();
+      std::u16string title = helper->GetTitle();
+      ui::ImageModel favicon = helper->GetFavicon();
+      if (title != item.title || favicon != item.favicon) {
+        item.title = std::move(title);
+        item.favicon = std::move(favicon);
+        renamed.push_back(shown_.size());
+      }
     }
     shown_.push_back(item.tab.raw_value());
   }
@@ -185,8 +231,25 @@ void TabCyclePreview::Update(const std::vector<tabs::TabInterface*>& tabs,
                  (window.height() - card_height) / 2, card_width,
                  card_height);
   card.Outset(kShadowRoom);
+  // A new size has the card and its wide shadow drawn again, and the row,
+  // which the layers ask for themselves (ui::Layer::SetBounds()). A move
+  // alone takes them elsewhere as they were drawn.
   SetBoundsRect(card);
-  SchedulePaint();
+
+  // Of the row, what changed alone: all of it when other tabs are shown or
+  // it scrolled, else the tabs the selection left and came to and those
+  // with a new title or icon. Never the card.
+  if (shown_ != previous_shown) {
+    row_->SchedulePaint();
+    return;
+  }
+  if (previous_selected != selected_) {
+    SchedulePaintItem(previous_selected);
+    SchedulePaintItem(selected_);
+  }
+  for (const size_t index : renamed) {
+    SchedulePaintItem(index);
+  }
 }
 
 bool TabCyclePreview::IsInCard(const gfx::Point& point) const {
@@ -261,19 +324,25 @@ bool TabCyclePreview::OnMousePressed(const ui::MouseEvent& event) {
 void TabCyclePreview::OnMouseMoved(const ui::MouseEvent& event) {
   const std::optional<size_t> hovered = GetItemAt(event.location());
   if (hovered != hovered_) {
+    if (hovered_) {
+      SchedulePaintItem(*hovered_);
+    }
+    if (hovered) {
+      SchedulePaintItem(*hovered);
+    }
     hovered_ = hovered;
-    SchedulePaint();
   }
 }
 
 void TabCyclePreview::OnMouseExited(const ui::MouseEvent& event) {
   if (hovered_) {
+    SchedulePaintItem(*hovered_);
     hovered_.reset();
-    SchedulePaint();
   }
 }
 
 void TabCyclePreview::OnBoundsChanged(const gfx::Rect& previous_bounds) {
+  row_->SetBoundsRect(GetLocalBounds());
   // The card is as wide as the tabs it shows.
   if (size() != previous_bounds.size()) {
     UpdateGlass();
@@ -296,19 +365,26 @@ void TabCyclePreview::OnPaint(gfx::Canvas* canvas) {
       *canvas, views::SquircleRect(gfx::RectF(GetCardBounds()), kCardRadius),
       color_provider->GetColor(kColorOmniboxResultsBackground), shadows,
       glass_look_);
-
-  for (size_t i = 0; i < shown_.size(); ++i) {
-    const auto item = items_.find(shown_[i]);
-    if (item != items_.end()) {
-      PaintItem(*canvas, *item->second, i);
-    }
-  }
 }
 
 void TabCyclePreview::OnThemeChanged() {
   views::View::OnThemeChanged();
   UpdateGlass();
   SchedulePaint();
+  // The tabs' colours, and their washes over glass.
+  row_->SchedulePaint();
+}
+
+views::PaintInfo::ScaleType TabCyclePreview::GetPaintScaleType() const {
+  // The device scale factor as it is. By default Views stretches what a view
+  // with a layer paints a little, so that its edges are on whole pixels
+  // where its bounds in its parent are (views::PaintInfo): for the card's
+  // view that depends on where it is in the window, for the row (TabCycleRow)
+  // at the view's origin it doesn't, and the tabs could end up a pixel off
+  // the card's edges. Both take the scale itself. Where the view is a whole
+  // number of pixels wide and high, as at the scales of 1, 1.25, 1.5, 1.75
+  // and 2, that stretch is none.
+  return views::PaintInfo::ScaleType::kUniformScaling;
 }
 
 void TabCyclePreview::UpdateGlass() {
@@ -353,8 +429,9 @@ void TabCyclePreview::OnThumbnail(int32_t tab, gfx::ImageSkia image) {
     return;
   }
   item->second->thumbnail = std::move(image);
-  if (std::ranges::find(shown_, tab) != shown_.end()) {
-    SchedulePaint();
+  if (const auto shown = std::ranges::find(shown_, tab);
+      shown != shown_.end()) {
+    SchedulePaintItem(static_cast<size_t>(shown - shown_.begin()));
   }
 }
 
@@ -380,6 +457,28 @@ std::optional<size_t> TabCyclePreview::GetItemAt(
     }
   }
   return std::nullopt;
+}
+
+void TabCyclePreview::PaintRow(gfx::Canvas& canvas) const {
+  if (!GetColorProvider()) {
+    return;
+  }
+  for (size_t i = 0; i < shown_.size(); ++i) {
+    const auto item = items_.find(shown_[i]);
+    if (item != items_.end()) {
+      PaintItem(canvas, *item->second, i);
+    }
+  }
+}
+
+void TabCyclePreview::SchedulePaintItem(size_t index) {
+  if (index >= shown_.size()) {
+    return;
+  }
+  // With the pixels its antialiased edges reach into.
+  gfx::Rect bounds = GetItemBounds(index);
+  bounds.Outset(1);
+  row_->SchedulePaintInRect(bounds);
 }
 
 void TabCyclePreview::PaintItem(gfx::Canvas& canvas,

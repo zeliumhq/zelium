@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "base/functional/callback.h"
+#include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
 #include "chrome/browser/ui/thumbnails/thumbnail_image.h"
 #include "chrome/browser/ui/views/frame/zelium/glass_material.h"
@@ -22,6 +23,7 @@
 #include "ui/base/models/image_model.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/image/image_skia.h"
+#include "ui/views/paint_info.h"
 #include "ui/views/view.h"
 
 namespace zelium {
@@ -31,7 +33,10 @@ namespace zelium {
 // page's preview, its icon and its title, and the one that Ctrl's release
 // activates marked. A child of the browser view with a layer, over every
 // other overlay (browser_overlays.h). The view is larger than the card by the
-// room its shadow takes. TabCycler (tab_cycler.cc) decides what it shows.
+// room its shadow takes. The card and its shadow are drawn in the view's
+// layer, and the row in a layer of its own over it, so a step, the pointer
+// and a preview coming in repaint the tabs they change and not the card.
+// TabCycler (tab_cycler.cc) decides what it shows.
 class TabCyclePreview : public views::View {
   METADATA_HEADER(TabCyclePreview, views::View)
 
@@ -74,6 +79,7 @@ class TabCyclePreview : public views::View {
   void OnBoundsChanged(const gfx::Rect& previous_bounds) override;
   void OnPaint(gfx::Canvas* canvas) override;
   void OnThemeChanged() override;
+  views::PaintInfo::ScaleType GetPaintScaleType() const override;
 
  private:
   // A tab of the row and what is shown for it.
@@ -103,7 +109,12 @@ class TabCyclePreview : public views::View {
   // The index among the tabs shown of the one under `point`.
   std::optional<size_t> GetItemAt(const gfx::Point& point) const;
 
+  // Paints the row's layer: the tabs shown, in the view's coordinates.
+  void PaintRow(gfx::Canvas& canvas) const;
   void PaintItem(gfx::Canvas& canvas, const Item& item, size_t index) const;
+
+  // Has the `index`th tab shown painted again, in the row's layer alone.
+  void SchedulePaintItem(size_t index);
 
   // The card is frosted glass while the window's material is, with the
   // backdrop in its shape alone and not in the room its shadow takes
@@ -114,6 +125,8 @@ class TabCyclePreview : public views::View {
   void OnFadedOut();
 
   const base::RepeatingCallback<void(tabs::TabInterface*)> choose_;
+  // The child that paints the row, as large as the view.
+  raw_ptr<views::View> row_ = nullptr;
   // Every tab shown since AnimateIn(), by its handle's value, so a tab
   // scrolled out and back keeps its preview.
   std::map<int32_t, std::unique_ptr<Item>> items_;
