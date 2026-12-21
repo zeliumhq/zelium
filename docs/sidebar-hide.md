@@ -164,38 +164,40 @@ and durations.
   before:
   `content::RenderWidgetHostObserver::RenderWidgetHostDidUpdateVisualProperties()`, which comes
   after the renderer has laid the page out at that width and committed it. So a new width never
-  goes out while one is on its way, and a fast renderer follows the room every frame or two. One
-  that takes longer than `GetResizeBudget()` (two and a half frames of the display, and no less
-  than 25 ms) for a width is held for the rest of the slide. A tab switched to mid-slide starts
-  over with its own renderer.
-- The page keeps what its renderer showed for the next slide: the time it took to answer its last
-  width, on its `WebContents` with the renderer it was measured on (`RendererPace`), so a
-  navigation that brings another renderer starts over. A page held in one slide is held from the
-  first frame of the next one. Before, a heavy page got a width a few pixels off its own in the
-  first frames of every slide in which the sidebar came back, laid itself out at that width for
-  as long as the whole slide takes, while the slide ran, and then again at the end. Now it is
-  laid out once, as the slide ends. A slide that leaves gives it the width it ends with at once
-  and measures it again, so a page that got light, as one that finished loading, is followed
-  again from its next slide. A fast page starts with the time its renderer took, for the lead of
-  its first width. `--disable-features=ZeliumRememberRendererPace` measures every slide afresh.
-- While something comes and the page narrows, each new width is its room's. Held, the page keeps
-  its width, cut as the room narrows, and is laid out once more as the slide ends.
+  goes out while one is on its way, and a fast renderer follows the room every frame or two. A
+  slow one follows it in steps, as often as it answers, to the end of the slide: the page itself
+  widens and narrows with the chrome however long its renderer takes. A tab switched to mid-slide
+  starts over with its own renderer.
+- Until a change later on 2026-12-21 a renderer that took longer than two and a half frames of the
+  display (25 ms at least) for a width was held for the rest of the slide. Hidden, the page got
+  its end width in the slide's first frame and the sidebar slid off it. Put back, it kept its
+  width and was laid out once as the slide ended. At 180 Hz that was nearly every real page, as
+  GitHub with uBlock Origin, and the page changed width at once instead of with the sidebar.
+- The page keeps the time its renderer took to answer its last width for the next slide, on its
+  `WebContents` with the renderer it was measured on (`RendererPace`), so a navigation that
+  brings another renderer starts over. The first width of a slide that leaves is then already as
+  far ahead as that renderer needs. `--disable-features=ZeliumRememberRendererPace` starts every
+  slide from a frame.
+- While something comes and the page narrows, each new width is its room's, and the page is cut
+  as the room narrows until the next.
 - While everything that slides leaves and the page widens, each new width is the one the room
-  will have while the renderer's frame for it is on screen: the room's speed, and how that speed
-  changes, over the time the renderer took to answer the last width (a frame before its first
-  answer) and two frames more. So the page covers its room until the next width comes, and its
-  left edge stays at the room's: a page centred in its room glides with the chrome, slightly
-  ahead of it while the room grows fastest. The widths go no further than the one the page ends
+  will have when the renderer's frame for it comes on screen: the room's speed now, over the time
+  the renderer took to answer the last width (a frame before its first answer, and no less than
+  it has waited for the one on its way) and a frame more. Its left edge stays at the room's, so a
+  page centred in its room glides with the chrome. Until the next frame comes the room can grow
+  past it, and the page shows its own background at that edge. Until a change later on
+  2026-12-21 the lead counted how fast the room's speed changed too, over two frames more: the
+  slide's curve speeds up so sharply as it starts that the third width was already the end width,
+  a third into the slide, and the page stopped widening with the sidebar. The widths go no further than the one the page ends
   with: its room, the room of what leaves, and what the page card's insets gain once nothing is
   attached on that side (`zelium::GetPageWidthGainedWithout()`, from what
   `UpdatePageInsetsBesideStrip()` was given). A page without a card (`helium.browser.rounded_frame`
   off) gains Chromium's 1 DIP separator on that side instead. Until 2026-12-21 that DIP was left
   out, so the page got a width one DIP short of its end and was laid out once more as the slide
   ended. Panes of a split share the gain as they share the
-  width, which can be a pixel off: such a pane is laid out once more at the end. Held, the page
-  gets that end width at once and no other. It can't keep its width as it can while narrowing:
-  the room outgrows it within a frame or two, and a page never narrower than its room would then
-  get each of the room's widths.
+  width, which can be a pixel off: such a pane is laid out once more at the end. Where the room
+  outgrows the page before its renderer answers, the page gets a new width at once, from the time
+  it has waited so far.
 - As pacing first came in (2026-12-21), a widening page was laid out at its end width in the
   first frame, wider than its room by all the room the chrome was about to leave. A fast renderer
   drew that width a frame or two later, and a page centred in its room, as `example.com` or
@@ -206,29 +208,26 @@ and durations.
   stays at the room's. A panel or sidebar coming from the left pushes the page; one from the right
   covers it. Where the room grows faster than the renderer's frames come, the page shows its own
   background at its right edge (the gutter Chromium draws past a frame drawn for a narrower page)
-  until the next frame arrives, and a held page that widens shows it until its one frame at the
-  end width arrives.
-- Turned round mid-slide (`Transition::kStartAtOldValue`), the page goes on from the width it has
-  and from rest: the speed the room shrank at doesn't count towards how fast it grows. A held page
-  stays held.
+  until the next frame arrives.
+- Turned round mid-slide (`Transition::kStartAtOldValue`), the page goes on from the width it has.
 - The page card's corners follow the cut. cc puts circular corners on a layer's clip rect, and the
   squircle mask draws its shape there too (`views::SquircleMask`, [`squircles.md`](squircles.md)),
   repainted as `ContentsContainerView::UpdateContentsClip()` changes the clip.
 - Where the sidebar does not slide (above), and where a side panel opens or closes without its
   animation, the layout reports nothing sliding and the page is laid out in its room as before.
 
-Run under sway at 1440x900, scale 1.25, 60 Hz, on 2026-12-21, with a page of 1500 justified
-cards and a table that takes 80 to 140 ms to lay out, the sidebar hidden and put back three
-times with Ctrl+S, with and without the page card:
+Run under sway at 1440x900, scale 1.25, 60 Hz, on 2026-12-21, with the page card, the sidebar
+hidden and put back three times with Ctrl+S. Widths are in pixels at that scale, 1464 docked and
+1780 hidden:
 
-- Put back, with `ZeliumRememberRendererPace` off: two layouts per slide, one for a width 3 px
-  off the page's own in the slide's first frames and one as it ends, and frames of the browser
-  28 to 31 ms apart while the first ran. On: one layout as the slide ends, from the first time
-  the sidebar comes back, and no frame further apart than 17 ms.
-- Hidden: two layouts per slide with it off. On, two in the first slide, which measures the
-  renderer, and one from the second, at the width the page ends with. Without the card that
-  width was one DIP short before the separator was counted, and the page was laid out a third
-  time as the slide ended.
+- A page that takes about 16 ms to lay out: put back, eight widths a slide, 1777, 1730, 1614,
+  1537, 1498, 1478, 1468, 1464, one every two frames. Hidden, three, 1480, 1594 and 1780, in the
+  first 100 ms of the slide, which covers three quarters of the way by then.
+- A page of 1500 justified cards and a table that takes 80 to 140 ms to lay out: two or three
+  widths a slide, as often as it answers. Put back, 1779, 1497, 1464; hidden, 1522, 1780.
+- With the hold, the heavy page was laid out once a slide, at its end width. At 60 Hz the hold
+  came after 42 ms and spared the medium page. At 180 Hz it came after 25 ms, which a page that
+  answers in about 30 ms, as the medium one did, never makes.
 - Frames of the browser stay 16 ms apart through every slide but for one 21 to 29 ms gap at a
   resize. The headless output leaves gaps that long without any resize too.
 

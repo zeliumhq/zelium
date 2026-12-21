@@ -15,6 +15,7 @@
 #include "base/numerics/safe_conversions.h"
 #include "base/scoped_observation.h"
 #include "base/supports_user_data.h"
+#include "base/time/time.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/frame/contents_container_view.h"
 #include "chrome/browser/ui/views/frame/contents_web_view.h"
@@ -46,9 +47,6 @@ namespace zelium {
 
 namespace {
 
-constexpr base::TimeDelta kMinResizeBudget = base::Milliseconds(25);
-constexpr double kResizeBudgetFrames = 2.5;
-
 // Whether a page starts a slide with what its renderer showed in the last
 // one (RendererPace). Off, every slide measures the renderer afresh.
 BASE_FEATURE(kZeliumRememberRendererPace, base::FEATURE_ENABLED_BY_DEFAULT);
@@ -59,9 +57,8 @@ float GetRefreshRate(float refresh_rate) {
 }
 
 // How long a page's renderer took to answer a width in its last slide, kept
-// on its WebContents from one slide to the next. A renderer too slow to follow
-// one slide is held from the first frame of the next, so it spends no layout
-// on a width the slide leaves behind at once.
+// on its WebContents from one slide to the next, so the first width of the
+// next slide is already as far ahead as that renderer needs.
 struct RendererPace : public base::SupportsUserData::Data {
   // The renderer it was measured on, for identity only and never followed: a
   // navigation that brings another renderer starts over.
@@ -123,21 +120,14 @@ class PagePacer : public content::RenderWidgetHostObserver {
   int Pace(ContentsContainerView& container,
            int room,
            std::optional<int> widening) {
+    Watch(container);
     const views::Widget* const widget = container.GetWidget();
     const ui::Compositor* const compositor =
         widget ? widget->GetCompositor() : nullptr;
-    const float refresh_rate = compositor ? compositor->refresh_rate() : 0.0f;
-    budget_ = GetResizeBudget(refresh_rate);
-    Watch(container);
-    const base::TimeDelta frame =
-        base::Seconds(1.0 / GetRefreshRate(refresh_rate));
+    const base::TimeDelta frame = base::Seconds(
+        1.0 / GetRefreshRate(compositor ? compositor->refresh_rate() : 0.0f));
     const base::TimeTicks now = base::TimeTicks::Now();
     MeasureRoom(room, now, frame);
-    // Still not laid out at the last width: the renderer can't keep up.
-    if (!given_.is_null() && now - given_ > budget_ && !held_) {
-      held_ = true;
-      Remember(now - given_);
-    }
     if (widening) {
       // A pixel of rounding on the way is no reason to lay it out again.
       const int end = room + *widening;
@@ -145,26 +135,20 @@ class PagePacer : public content::RenderWidgetHostObserver {
         end_ = end;
       }
       const int end_width = std::max(*end_, room);
-      if (held_) {
-        // Too slow to follow the room: the width it ends with, at once, and
-        // no other. Kept at its width, it would be narrower than the room
-        // within a frame or two, never is, and would get each width the room
-        // has, which is what it can't keep up with.
-        Give(end_width, now);
-      } else {
-        // As wide as the room will be while the renderer's frame for this
-        // width is on screen, so a page centred in its room moves with it.
-        // Answered: that far. Never narrower than its room, which would
-        // leave a gap at its edge, whether answered or not.
-        const int ahead = room + std::min(GetLead(frame), end_width - room);
-        if (width_ < room || (given_.is_null() && width_ < ahead)) {
-          Give(ahead, now);
-        }
+      // As wide as the room will be while the renderer's frame for this width
+      // is on screen, so a page centred in its room moves with it. Answered:
+      // that far. Never narrower than its room, which would leave a gap at
+      // its edge, whether answered or not.
+      const int ahead =
+          room + std::min(GetLead(frame, now), end_width - room);
+      if (width_ < room || (given_.is_null() && width_ < ahead)) {
+        Give(ahead, now);
       }
     } else {
       end_.reset();
-      // Never narrower than its room, which would leave a gap at its edge.
-      if (width_ < room || (!held_ && given_.is_null())) {
+      // Answered: its room. Never narrower than its room, which would leave a
+      // gap at its edge.
+      if (width_ < room || given_.is_null()) {
         Give(room, now);
       }
     }
@@ -196,14 +180,12 @@ class PagePacer : public content::RenderWidgetHostObserver {
     contents_.reset();
     given_ = base::TimeTicks();
     latency_.reset();
-    held_ = false;
     if (!widget) {
       return;
     }
     widget_.Observe(widget);
     contents_ = contents->GetWeakPtr();
     latency_ = RecallRendererPace(*contents, *widget);
-    held_ = latency_ && *latency_ > budget_;
   }
 
   // Keeps `latency` on the page for its next slide.
@@ -213,38 +195,35 @@ class PagePacer : public content::RenderWidgetHostObserver {
     }
   }
 
-  // How fast the room grows, in DIPs a second, and how fast that changes,
-  // from its last widths: a frame of the display, `frame`, at least between
-  // two of them, so two layouts close together don't make it look faster
-  // than it is.
+  // How fast the room grows, in DIPs a second, from its last widths: a frame
+  // of the display, `frame`, at least between two of them, so two layouts
+  // close together don't make it look faster than it is.
   void MeasureRoom(int room, base::TimeTicks now, base::TimeDelta frame) {
     if (!room_at_.is_null() && room == room_) {
       return;
     }
     if (!room_at_.is_null()) {
       const double elapsed = std::max(now - room_at_, frame).InSecondsF();
-      const double growth = (room - room_) / elapsed;
-      // While it keeps growing. A slide turned round starts from rest, and
-      // the change from shrinking would look like a leap.
-      speedup_ =
-          growth > 0.0 && growth_ > 0.0 ? (growth - growth_) / elapsed : 0.0;
-      growth_ = growth;
+      growth_ = (room - room_) / elapsed;
     }
     room_ = room;
     room_at_ = now;
   }
 
-  // How much wider than now the room will be while the frame for a width
-  // given now is on screen: from when the renderer answers, as long as it
-  // took the last time (or a frame before it answered once), to when its
-  // frame for the width after it comes, two frames later at most for a
-  // renderer that keeps up. At the speed the room grows and as that changes,
-  // so a slide that speeds up doesn't leave the page behind. None while the
-  // room shrinks.
-  int GetLead(base::TimeDelta frame) const {
-    const double horizon =
-        (std::min(latency_.value_or(frame), budget_) + 2 * frame).InSecondsF();
-    const double lead = growth_ * horizon + speedup_ * horizon * horizon / 2;
+  // How much wider than now the room will be when the frame for a width
+  // given now comes on screen: as long as the renderer took to answer the
+  // last time (or a frame before it answered once), and no less than it has
+  // waited for the width on its way, and a frame more, at the speed the room
+  // grows now. Not at the speed that speed changes at: the slide's curve
+  // speeds up so sharply as it starts that such a lead reached the end width
+  // a third into the slide, and the page stopped following the room. None
+  // while the room shrinks.
+  int GetLead(base::TimeDelta frame, base::TimeTicks now) const {
+    base::TimeDelta answer = latency_.value_or(frame);
+    if (!given_.is_null()) {
+      answer = std::max(answer, now - given_);
+    }
+    const double lead = growth_ * (answer + frame).InSecondsF();
     return lead > 0.0 ? base::ClampCeil(lead) : 0;
   }
 
@@ -270,9 +249,6 @@ class PagePacer : public content::RenderWidgetHostObserver {
       return;
     }
     latency_ = base::TimeTicks::Now() - given_;
-    if (*latency_ > budget_) {
-      held_ = true;
-    }
     given_ = base::TimeTicks();
     Remember(*latency_);
   }
@@ -292,8 +268,6 @@ class PagePacer : public content::RenderWidgetHostObserver {
   base::TimeTicks given_;
   // How long its renderer took to answer the last time.
   std::optional<base::TimeDelta> latency_;
-  // Whether it keeps its width to the end of the slide.
-  bool held_ = false;
   // The width a widening page ends with.
   std::optional<int> end_;
   // The container's room at the last change of it and when that was, and how
@@ -301,8 +275,6 @@ class PagePacer : public content::RenderWidgetHostObserver {
   int room_;
   base::TimeTicks room_at_;
   double growth_ = 0.0;
-  double speedup_ = 0.0;
-  base::TimeDelta budget_ = kMinResizeBudget;
   base::ScopedObservation<content::RenderWidgetHost,
                           content::RenderWidgetHostObserver>
       widget_{this};
@@ -321,12 +293,6 @@ BrowserView* GetBrowserViewOf(const views::View& view) {
 }
 
 }  // namespace
-
-base::TimeDelta GetResizeBudget(float refresh_rate) {
-  return std::max(
-      kMinResizeBudget,
-      base::Seconds(kResizeBudgetFrames / GetRefreshRate(refresh_rate)));
-}
 
 void UpdatePageSlide(MultiContentsView& contents,
                      std::optional<int> sidebar_room,

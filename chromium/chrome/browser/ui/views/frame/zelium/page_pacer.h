@@ -7,7 +7,6 @@
 
 #include <optional>
 
-#include "base/time/time.h"
 #include "ui/gfx/geometry/outsets.h"
 
 class ContentsContainerView;
@@ -41,37 +40,24 @@ struct ProposedLayout;
 // out at the width before (content::RenderWidgetHostObserver::
 // RenderWidgetHostDidUpdateVisualProperties(), which comes once it has
 // committed that width), so a fast renderer follows the room frame by frame
-// or every other one, and a slower one in steps. A renderer that takes
-// longer than GetResizeBudget() for one width can't follow the room:
+// or every other one, and a slower one in steps as long as it takes. Every
+// page follows the room to the end of the slide, however slow, so the page
+// itself widens and narrows with the chrome:
 //
 // - As side chrome comes and the room narrows, the page gets the width of
-//   its room each time. Held, it keeps its width for the rest of the slide,
-//   cut as the room narrows, and is laid out once more as the slide ends.
+//   its room each time, cut as the room narrows until the next.
 // - As side chrome leaves and the room widens, the page gets the width the
-//   room will have while the frame for it is on screen: from the speed the
-//   room grows at, as that changes, and the time the renderer took to answer
-//   the last width, so it covers its room until the next one comes and a
-//   page centred in it moves with the room. Held, it gets the width it ends
-//   with at once, and not another: kept at its width, it would soon be
-//   narrower than its room.
+//   room will have when the frame for it comes on screen: from the speed the
+//   room grows at and the time the renderer takes to answer, so a page
+//   centred in its room moves with the room.
 //
 // A slide turned round goes on from the width the page has: one that leaves
-// widens it from there, one that comes narrows it in steps, and a page
-// already held stays held.
+// widens it from there, one that comes narrows it in steps.
 //
-// What the renderer showed carries over to the page's next slide, on its
-// WebContents for as long as the same renderer draws it. A page held in one
-// slide is held from the first frame of the next, so a heavy page is laid out
-// once per slide and never mid-slide for a width the room leaves at once. A
-// fast one starts with the time it took to answer, for its first lead.
+// The time the renderer took carries over to the page's next slide, on its
+// WebContents for as long as the same renderer draws it, so the first width
+// of a slow page is already as far ahead as it needs.
 namespace zelium {
-
-// The longest a page's renderer may take to lay the page out at a new width,
-// from the layout that gives it the width to its answer, for the page to get
-// the next width during the slide: two and a half frames of the display the
-// window is on, and no less than 25 ms. A renderer answers a frame or two
-// after the width when it isn't busy.
-base::TimeDelta GetResizeBudget(float refresh_rate);
 
 // Tells `contents`, from the browser's layout, what slides beside its page in
 // this layout: the docked sidebar, as GetSidebarDockMotion() tells, with
