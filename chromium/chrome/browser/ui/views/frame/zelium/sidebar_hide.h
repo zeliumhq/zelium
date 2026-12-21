@@ -102,6 +102,12 @@ bool GetSidebarDockMotion(const BrowserView* browser_view,
                           float& strip,
                           float& page);
 
+// Whether the docked sidebar of `browser_view`'s window is sliding out of the
+// window, as GetSidebarDockMotion() tells, to be hidden at the end: the page
+// takes all of its room then. False as it slides in. Defined in
+// browser_view_parts.cc.
+bool IsSidebarSlidingOut(const BrowserView* browser_view);
+
 // Whether the sidebar of `browser_view`'s window, docking as
 // GetSidebarDockMotion() tells, was put back from the card of the hidden
 // sidebar while that was out, at `card_bounds` in the browser view. It then

@@ -502,7 +502,15 @@ diff --git a/chrome/browser/ui/views/frame/contents_container_outline.cc b/chrom
 diff --git a/chrome/browser/ui/views/frame/contents_container_view.cc b/chrome/browser/ui/views/frame/contents_container_view.cc
 --- a/chrome/browser/ui/views/frame/contents_container_view.cc
 +++ b/chrome/browser/ui/views/frame/contents_container_view.cc
-@@ -314,7 +314,9 @@ void ContentsContainerView::SetBorderRoundedCornersFrom(
+@@ -49,6 +49,7 @@
+ #include "ui/views/view.h"
+ #include "ui/views/view_class_properties.h"
+ #include "ui/views/widget/widget.h"
++#include "ui/views/zelium_squircle_mask.h"
+ 
+ #if BUILDFLAG(IS_WIN)
+ #include "ui/views/widget/native_widget_aura.h"
+@@ -314,7 +315,9 @@ void ContentsContainerView::SetBorderRoundedCornersFrom(
                     : content_rounded_corners;
  
    contents_view_->SetBackgroundRadii(radii);
@@ -513,6 +521,16 @@ diff --git a/chrome/browser/ui/views/frame/contents_container_view.cc b/chrome/b
    contents_scrim_view_->SetRoundedCorners(corner_radii);
  
    if (new_tab_footer_view_) {
+@@ -530,6 +533,9 @@ void ContentsContainerView::UpdateContentsClip() {
+   }
+   if (changed) {
+     contents_view_->SchedulePaint();
++    // zelium: the web view's squircle corners are on its clip, as circular
++    // ones are (ContentsWebView::SetBackgroundRadii()).
++    views::RefreshSquircleMask(*contents_view_);
+   }
+ }
+ 
 diff --git a/chrome/browser/ui/views/frame/contents_web_view.cc b/chrome/browser/ui/views/frame/contents_web_view.cc
 --- a/chrome/browser/ui/views/frame/contents_web_view.cc
 +++ b/chrome/browser/ui/views/frame/contents_web_view.cc

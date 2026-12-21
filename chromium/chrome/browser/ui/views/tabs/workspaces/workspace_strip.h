@@ -106,11 +106,21 @@ bool IsRowInShownWorkspace(const views::View* child);
 // away. It stays visible while it shrinks and fades.
 bool IsWorkspaceRowFolding(const views::View* row);
 
-// How far a switch between workspaces has moved the column of `row`, a row of
-// the unpinned tabs' container, sideways from where it rests. Nullopt for a
-// row with no tab, which a closing row no longer has, and for a row of a
+// How far the layout puts the column of `row`, a row of the unpinned tabs'
+// container, sideways from where it rests: the column coming in during a
+// switch between workspaces is a strip's width beside the one shown. Nullopt
+// for a row with no tab, which a closing row no longer has, and for a row of a
 // workspace with no column shown.
 std::optional<int> GetWorkspaceRowXOffset(const views::View* row);
+
+// How far the slide between workspaces draws `row`, a child of the unpinned
+// tabs' container, sideways beyond where the layout puts it. The slide moves
+// the columns by their rows' transforms; a row it doesn't move, such as a
+// dragged one, has 0.
+float GetWorkspaceRowSlideX(const views::View* row);
+
+// Whether the slide between workspaces moves `row` by its transform now.
+bool IsWorkspaceRowSliding(const views::View* row);
 
 // The unpinned tabs' container lays its rows out in the workspaces' columns
 // through this, row by row in strip order.
@@ -138,8 +148,10 @@ class WorkspaceColumns {
   // column's header, line and "New Tab" row take before it. Its x moves by
   // XOffset().
   int NextRowY(int column, const views::View* child);
-  // How far `column` is moved sideways. A row of a tab drag that the strip
-  // carries to another workspace is not: it stays under the pointer.
+  // How far `column` is put sideways: the column coming in during a switch
+  // is a strip's width beside the one shown, and the slide moves both from
+  // there by transforms. A row of a tab drag that the strip carries to
+  // another workspace is not moved: it stays under the pointer.
   int XOffset(int column, const views::View* child = nullptr) const;
   // The row took `height`, its gap below included. A row of a tab drag that
   // the strip carries from another workspace takes none.

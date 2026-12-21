@@ -647,6 +647,23 @@ bool BrowserViewParts::GetDockMotion(float& strip, float& page) const {
   return true;
 }
 
+bool BrowserViewParts::IsDockSlidingOut() const {
+  if (sidebar_hidden_ || !IsDockSliding()) {
+    return false;
+  }
+  const BrowserAnimationController* const animations = GetAnimations();
+  if (animations->IsAnimating(ZeliumSidebarAnimations::kSidebarDock)) {
+    return animations->GetCurrentMotion(
+               ZeliumSidebarAnimations::kSidebarDock) ==
+           ZeliumSidebarAnimations::kHide;
+  }
+  // Out, and not hidden yet (OnDockSlide()).
+  return animations
+             ->GetCurrentValue(ZeliumSidebarAnimations::kSidebarDock,
+                               ZeliumSidebarAnimations::kPageRoom)
+             .value_or(1.0) <= 0.0;
+}
+
 bool BrowserViewParts::GetCardMorph(gfx::Rect& card_bounds) const {
   if (sidebar_hidden_ || dock_card_reveal_ <= 0.0f || !IsDockSliding()) {
     return false;
@@ -1037,6 +1054,11 @@ bool GetSidebarCardMorph(const BrowserView* browser_view,
                          gfx::Rect& card_bounds) {
   return browser_view &&
          BrowserViewParts::From(*browser_view).GetCardMorph(card_bounds);
+}
+
+bool IsSidebarSlidingOut(const BrowserView* browser_view) {
+  return browser_view &&
+         BrowserViewParts::From(*browser_view).IsDockSlidingOut();
 }
 
 float GetSidebarCardLook(const BrowserView* browser_view) {

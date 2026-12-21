@@ -240,8 +240,11 @@ inside, under a page with a mask of its own: on glass the page's corners had a w
 Round style a fainter one.
 
 - The mask is a property of the view that owns it (the host, or the web view),
-  `views::SquircleMask`. It repaints only when the layer's size, the radii or the corner style
-  change. `SetMaskLayer()` hands it the layer's device scale factor.
+  `views::SquircleMask`. It draws the shape on the layer's bounds, or on what the layer's clip
+  rect leaves of them, as cc does circular corners (`cc::Layer::EffectiveClipRect()`): a page laid
+  out wider than its room while side chrome slides is cut to the room
+  ([`sidebar-hide.md`](sidebar-hide.md)). It repaints only when the layer's size or clip rect, the
+  radii or the corner style change. `SetMaskLayer()` hands it the layer's device scale factor.
 - In the Round style, under 6 DIP and for a pill the layer gets circular corners of its own
   instead. `NativeViewDetaching()` destroys a host's mask with the native view it was on.
 - `CornerStyleWatcher::Update()` (`corner_style.cc`) sets every host's radii again and repaints

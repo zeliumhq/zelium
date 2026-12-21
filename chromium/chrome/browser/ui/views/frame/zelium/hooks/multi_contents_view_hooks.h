@@ -5,10 +5,14 @@
 #ifndef CHROME_BROWSER_UI_VIEWS_FRAME_ZELIUM_HOOKS_MULTI_CONTENTS_VIEW_HOOKS_H_
 #define CHROME_BROWSER_UI_VIEWS_FRAME_ZELIUM_HOOKS_MULTI_CONTENTS_VIEW_HOOKS_H_
 
+#include <optional>
+
 #include "chrome/browser/ui/views/frame/zelium/hooks/common_hooks.h"
 #include "ui/gfx/geometry/insets.h"
+#include "ui/gfx/geometry/outsets.h"
 
 class BrowserView;
+class ContentsContainerView;
 class MultiContentsView;
 
 namespace views {
@@ -23,6 +27,12 @@ namespace zelium {
 
 // fullscreen.h
 bool DropsRoundedFrameInFullscreen(BrowserView& browser_view);
+
+// page_pacer.h
+std::optional<gfx::Outsets> PaceSlidingPage(
+    MultiContentsView& contents,
+    ContentsContainerView& container,
+    const views::ProposedLayout& layout);
 
 // sidebar_surface.h
 int GetPageCardInset();

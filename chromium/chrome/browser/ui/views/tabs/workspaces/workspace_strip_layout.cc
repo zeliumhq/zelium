@@ -251,6 +251,11 @@ std::optional<int> GetWorkspaceRowXOffset(const views::View* row) {
   return column ? std::make_optional(strip->XOffset(*column)) : std::nullopt;
 }
 
+float GetWorkspaceRowSlideX(const views::View* row) {
+  WorkspaceStrip* const strip = WorkspaceStrip::For(row);
+  return strip ? strip->GetRowSlideX(row) : 0.0f;
+}
+
 struct WorkspaceColumns::Column {
   std::string id;
   int y = 0;

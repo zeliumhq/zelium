@@ -1,0 +1,272 @@
+// Copyright 2026 The zelium Authors
+// You can use, redistribute, and/or modify this source code under
+// the terms of the GPL-3.0 license that can be found in the LICENSE file.
+
+#include "chrome/browser/ui/views/frame/zelium/page_pacer.h"
+
+#include <algorithm>
+#include <cstdlib>
+#include <memory>
+
+#include "base/i18n/rtl.h"
+#include "base/numerics/safe_conversions.h"
+#include "base/scoped_observation.h"
+#include "chrome/browser/ui/views/frame/browser_view.h"
+#include "chrome/browser/ui/views/frame/contents_container_view.h"
+#include "chrome/browser/ui/views/frame/contents_web_view.h"
+#include "chrome/browser/ui/views/frame/multi_contents_view.h"
+#include "chrome/browser/ui/views/frame/zelium/sidebar_hide.h"
+#include "chrome/browser/ui/views/frame/zelium/sidebar_surface.h"
+#include "content/public/browser/render_widget_host.h"
+#include "content/public/browser/render_widget_host_observer.h"
+#include "content/public/browser/render_widget_host_view.h"
+#include "content/public/browser/web_contents.h"
+#include "ui/base/class_property.h"
+#include "ui/compositor/compositor.h"
+#include "ui/gfx/geometry/rect.h"
+#include "ui/views/layout/proposed_layout.h"
+#include "ui/views/view.h"
+#include "ui/views/widget/widget.h"
+
+namespace zelium {
+
+struct PageSlide;
+class PagePacer;
+
+}  // namespace zelium
+
+DEFINE_UI_CLASS_PROPERTY_TYPE(zelium::PageSlide*)
+DEFINE_UI_CLASS_PROPERTY_TYPE(zelium::PagePacer*)
+
+namespace zelium {
+
+namespace {
+
+constexpr base::TimeDelta kMinResizeBudget = base::Milliseconds(25);
+constexpr double kResizeBudgetFrames = 2.5;
+
+}  // namespace
+
+// What UpdatePageSlide() was last told, on MultiContentsView.
+struct PageSlide {
+  bool operator==(const PageSlide&) const = default;
+
+  // Whether side chrome slides beside the page.
+  bool sliding = false;
+  // How much wider the page ends than it is now, while all that slides
+  // leaves; nullopt while some of it comes.
+  std::optional<int> widening;
+};
+
+// The widths one page gets during a slide, on its ContentsContainerView, in
+// the container's width.
+class PagePacer : public content::RenderWidgetHostObserver {
+ public:
+  // `width` is the container's at the start, the page's own.
+  explicit PagePacer(int width) : width_(width) {}
+  PagePacer(const PagePacer&) = delete;
+  PagePacer& operator=(const PagePacer&) = delete;
+  ~PagePacer() override = default;
+
+  // The width the page of `container` is laid out at in a layout that gives
+  // the container `room`, `widening` as PageSlide has it.
+  int Pace(ContentsContainerView& container,
+           int room,
+           std::optional<int> widening) {
+    Watch(container);
+    const views::Widget* const widget = container.GetWidget();
+    const ui::Compositor* const compositor =
+        widget ? widget->GetCompositor() : nullptr;
+    budget_ = GetResizeBudget(compositor ? compositor->refresh_rate() : 0.0f);
+    const base::TimeTicks now = base::TimeTicks::Now();
+    // Still not laid out at the last width: the renderer can't keep up.
+    if (!given_.is_null() && now - given_ > budget_) {
+      held_ = true;
+    }
+    if (widening) {
+      // Once, to the width it ends with. A pixel of rounding on the way is no
+      // reason to lay it out again.
+      const int end = room + *widening;
+      if (!end_ || std::abs(*end_ - end) > 1) {
+        end_ = end;
+      }
+      Give(std::max(*end_, room), now);
+    } else {
+      end_.reset();
+      // Never narrower than its room, which would leave a gap at its edge.
+      if (width_ < room || (!held_ && given_.is_null())) {
+        Give(room, now);
+      }
+    }
+    return std::max(width_, room);
+  }
+
+ private:
+  // Watches the renderer of the page that is in `container` now.
+  void Watch(ContentsContainerView& container) {
+    content::RenderWidgetHost* widget = nullptr;
+    if (ContentsWebView* const view = container.contents_view()) {
+      if (content::WebContents* const contents = view->web_contents()) {
+        if (content::RenderWidgetHostView* const host_view =
+                contents->GetRenderWidgetHostView()) {
+          widget = host_view->GetRenderWidgetHost();
+        }
+      }
+    }
+    const content::RenderWidgetHost* const watched =
+        widget_.IsObserving() ? widget_.GetSource() : nullptr;
+    if (widget == watched) {
+      return;
+    }
+    // Another page, as the tab changed: nothing known of its renderer yet.
+    widget_.Reset();
+    given_ = base::TimeTicks();
+    held_ = false;
+    if (widget) {
+      widget_.Observe(widget);
+    }
+  }
+
+  void Give(int width, base::TimeTicks now) {
+    if (width == width_) {
+      return;
+    }
+    width_ = width;
+    // A page without a renderer to wait for, as one that crashed, takes each
+    // width as it comes.
+    given_ = widget_.IsObserving() ? now : base::TimeTicks();
+  }
+
+  // content::RenderWidgetHostObserver:
+  void RenderWidgetHostDidUpdateVisualProperties(
+      content::RenderWidgetHost* widget_host) override {
+    if (given_.is_null()) {
+      return;
+    }
+    if (base::TimeTicks::Now() - given_ > budget_) {
+      held_ = true;
+    }
+    given_ = base::TimeTicks();
+  }
+  void RenderWidgetHostDestroyed(
+      content::RenderWidgetHost* widget_host) override {
+    widget_.Reset();
+    given_ = base::TimeTicks();
+  }
+
+  // The width the page was given last.
+  int width_;
+  // When, while its renderer hasn't laid it out at that width.
+  base::TimeTicks given_;
+  // Whether it keeps its width to the end of the slide.
+  bool held_ = false;
+  // The width a widening page ends with.
+  std::optional<int> end_;
+  base::TimeDelta budget_ = kMinResizeBudget;
+  base::ScopedObservation<content::RenderWidgetHost,
+                          content::RenderWidgetHostObserver>
+      widget_{this};
+};
+
+namespace {
+
+DEFINE_OWNED_UI_CLASS_PROPERTY_KEY(PageSlide, kPageSlideKey)
+DEFINE_OWNED_UI_CLASS_PROPERTY_KEY(PagePacer, kPagePacerKey)
+
+BrowserView* GetBrowserViewOf(const views::View& view) {
+  const views::Widget* const widget = view.GetWidget();
+  return widget ? BrowserView::GetBrowserViewForNativeWindow(
+                      widget->GetNativeWindow())
+                : nullptr;
+}
+
+}  // namespace
+
+base::TimeDelta GetResizeBudget(float refresh_rate) {
+  if (refresh_rate <= 0.0f) {
+    refresh_rate = 60.0f;
+  }
+  return std::max(kMinResizeBudget,
+                  base::Seconds(kResizeBudgetFrames / refresh_rate));
+}
+
+void UpdatePageSlide(MultiContentsView& contents,
+                     std::optional<int> sidebar_room,
+                     std::optional<int> side_panel_room,
+                     bool side_panel_closing) {
+  PageSlide slide;
+  slide.sliding = sidebar_room.has_value() || side_panel_room.has_value();
+  const bool sidebar_leaves =
+      sidebar_room && IsSidebarSlidingOut(GetBrowserViewOf(contents));
+  const bool side_panel_leaves = side_panel_room && side_panel_closing;
+  // The page widens to the end only while nothing that slides comes: it gets
+  // the room of what leaves, and loses no room to anything.
+  if (slide.sliding && (!sidebar_room || sidebar_leaves) &&
+      (!side_panel_room || side_panel_leaves)) {
+    slide.widening =
+        (sidebar_leaves ? *sidebar_room : 0) +
+        (side_panel_leaves ? *side_panel_room : 0) +
+        GetPageWidthGainedWithout(contents, sidebar_leaves, side_panel_leaves);
+  }
+  PageSlide* current = contents.GetProperty(kPageSlideKey);
+  if (current ? *current == slide : !slide.sliding) {
+    return;
+  }
+  if (!current) {
+    current =
+        contents.SetProperty(kPageSlideKey, std::make_unique<PageSlide>());
+  }
+  *current = slide;
+  // Called from the browser view's layout: no way up from here.
+  contents.InvalidateLayout(/*avoid_propagate_during_layout=*/true);
+}
+
+std::optional<gfx::Outsets> PaceSlidingPage(
+    MultiContentsView& contents,
+    ContentsContainerView& container,
+    const views::ProposedLayout& layout) {
+  const PageSlide* const slide = contents.GetProperty(kPageSlideKey);
+  const views::ChildLayout* const child = layout.GetLayoutFor(&container);
+  if (!slide || !slide->sliding || !child || !child->visible ||
+      child->bounds.IsEmpty()) {
+    // At rest: laid out in its room.
+    container.ClearProperty(kPagePacerKey);
+    return std::nullopt;
+  }
+  const int room = child->bounds.width();
+  std::optional<int> widening = slide->widening;
+  // Panes side by side share what the page gains as they share its width
+  // (MultiContentsView::GetViewSizes()), more or less: a pane that ends a
+  // pixel off is laid out once more at the end.
+  if (widening && contents.IsInSplitView()) {
+    int panes = 0;
+    for (const auto& pane : contents.contents_container_views()) {
+      const views::ChildLayout* const pane_layout =
+          layout.GetLayoutFor(pane.get());
+      if (pane_layout && pane_layout->visible &&
+          pane_layout->bounds.y() == child->bounds.y()) {
+        panes += pane_layout->bounds.width();
+      }
+    }
+    if (panes > room) {
+      widening = base::ClampRound(*widening * static_cast<double>(room) /
+                                  static_cast<double>(panes));
+    }
+  }
+  PagePacer* pacer = container.GetProperty(kPagePacerKey);
+  if (!pacer) {
+    pacer = container.SetProperty(
+        kPagePacerKey, std::make_unique<PagePacer>(container.width()));
+  }
+  const int width = pacer->Pace(container, room, widening);
+  if (width <= room) {
+    return std::nullopt;
+  }
+  // Beyond the room's right edge in the window, which is its trailing one in
+  // the mirrored layout of a right-to-left language.
+  const int beyond = width - room;
+  return base::i18n::IsRTL() ? gfx::Outsets::TLBR(0, beyond, 0, 0)
+                             : gfx::Outsets::TLBR(0, 0, 0, beyond);
+}
+
+}  // namespace zelium

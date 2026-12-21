@@ -43,7 +43,10 @@ How it is done (`chromium/chrome/browser/ui/views/tabs/zelium/tab_press.{h,cc}`,
     the drag moves a row with that same transform, and a drag of all the window's tabs runs a
     nested loop that takes the release;
   - when the row leaves its widget, as a tab that is pinned or grouped while the button is held
-    does (`TabView::RemovedFromWidget()`), and when its tab closes (`ResetCollectionNode()`).
+    does (`TabView::RemovedFromWidget()`), and when its tab closes (`ResetCollectionNode()`);
+  - when the strip starts to slide between workspaces: the slide moves the row with its
+    transform too ([workspaces](workspaces.md)). A press on a row while it slides does not
+    narrow it (`IsWorkspaceRowSliding()`).
 - The transform is about the row's middle, so it follows the row's width while the button is held
   (`OnViewBoundsChanged()`): the strip may expand under the pointer.
 - A click on a parent's favicon, which folds its branch, and a click on the close button are not

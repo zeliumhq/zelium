@@ -159,6 +159,16 @@ void UpdatePageInsetsBesideStrip(MultiContentsView& contents,
                                  double side_panel_reveal);
 gfx::Insets GetPageInsetsBesideStrip(const MultiContentsView& contents);
 
+// How much wider the page of `contents`, or its panes together, would be in
+// the same bounds once the strip (`strip`) or the side panel (`side_panel`)
+// beside it is gone, from what UpdatePageInsetsBesideStrip() was last given:
+// the room it keeps from the strip, and the page card's distance from a side
+// with nothing attached there any more. For the end of a slide that takes
+// them out (page_pacer.h). Not the room a split keeps around its panes.
+int GetPageWidthGainedWithout(const MultiContentsView& contents,
+                              bool strip,
+                              bool side_panel);
+
 // The room the vertical tab strip `view` is in keeps between its content and
 // the window's edge beside it, on top of the strip's own padding, so the
 // content is kSidebarEdgeInset from that edge. 0 without the surface.

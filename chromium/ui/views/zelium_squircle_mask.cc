@@ -26,6 +26,21 @@
 
 namespace views {
 
+namespace {
+
+// Where `layer`'s corners are: on its bounds, or on what its clip rect leaves
+// of them, as cc puts circular corners (cc::Layer::EffectiveClipRect()). A
+// page laid out wider than its room is cut so while side chrome slides beside
+// it (ContentsContainerView::SetTargetContentBounds()).
+gfx::RectF GetCornersBounds(const ui::Layer& layer) {
+  const gfx::Rect bounds(layer.GetTargetBounds().size());
+  const gfx::Rect clip = layer.GetTargetClipRect();
+  return gfx::RectF(clip.IsEmpty() ? bounds
+                                   : gfx::IntersectRects(bounds, clip));
+}
+
+}  // namespace
+
 // The mask: opaque inside the shape, clear outside it, as large as the layer
 // it masks.
 class SquircleMask : public ui::LayerDelegate, public ViewObserver {
@@ -48,10 +63,13 @@ class SquircleMask : public ui::LayerDelegate, public ViewObserver {
     }
     // The size the layer is going to, should its bounds animate.
     const gfx::Size size = target.GetTargetBounds().size();
+    const gfx::RectF shape = GetCornersBounds(target);
     const bool squircles = SquircleRect::UsesSquircles();
-    if (layer_.size() == size && radii_ == radii && squircles_ == squircles) {
+    if (layer_.size() == size && shape_ == shape && radii_ == radii &&
+        squircles_ == squircles) {
       return;
     }
+    shape_ = shape;
     radii_ = radii;
     squircles_ = squircles;
     layer_.SetBounds(gfx::Rect(size));
@@ -77,9 +95,7 @@ class SquircleMask : public ui::LayerDelegate, public ViewObserver {
       return;
     }
     const bool masked =
-        !SquircleRect(gfx::RectF(gfx::SizeF(layer->GetTargetBounds().size())),
-                      own_radii_)
-             .IsRoundedRect();
+        !SquircleRect(GetCornersBounds(*layer), own_radii_).IsRoundedRect();
     const gfx::RoundedCornersF own_radii =
         masked ? gfx::RoundedCornersF() : own_radii_;
     if (layer->GetTargetRoundedCornerRadius() != own_radii) {
@@ -107,13 +123,14 @@ class SquircleMask : public ui::LayerDelegate, public ViewObserver {
     cc::PaintFlags flags;
     flags.setAntiAlias(true);
     flags.setColor(SK_ColorBLACK);
-    SquircleRect(gfx::RectF(gfx::SizeF(layer_.size())), radii_)
-        .Draw(*recorder.canvas(), flags);
+    SquircleRect(shape_, radii_).Draw(*recorder.canvas(), flags);
   }
   void OnDeviceScaleFactorChanged(float old_device_scale_factor,
                                   float new_device_scale_factor) override {}
 
   ui::LayerTextured layer_;
+  // Where the shape is in the layer, GetCornersBounds().
+  gfx::RectF shape_;
   gfx::RoundedCornersF radii_;
   bool squircles_ = false;
   // What SetOwnLayerCorners() was given.
@@ -137,7 +154,7 @@ gfx::RoundedCornersF ApplySquircleMask(View& owner,
                                        const gfx::RoundedCornersF& radii) {
   const gfx::Size size = layer.size();
   if (radii.IsEmpty() || size.IsEmpty() ||
-      SquircleRect(gfx::RectF(gfx::SizeF(size)), radii).IsRoundedRect()) {
+      SquircleRect(GetCornersBounds(layer), radii).IsRoundedRect()) {
     ClearSquircleMask(owner);
     return radii;
   }

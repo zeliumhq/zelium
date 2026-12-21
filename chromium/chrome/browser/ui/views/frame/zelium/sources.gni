@@ -73,6 +73,8 @@ zelium_frame_sources = [
   "zelium/fullscreen.cc",
   "zelium/fullscreen.h",
   "zelium/glass_material.cc",
+  "zelium/page_pacer.cc",
+  "zelium/page_pacer.h",
   "zelium/powerbar.cc",
   "zelium/powerbar_panel.cc",
   "zelium/powerbar_panel.h",
