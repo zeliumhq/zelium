@@ -65,12 +65,28 @@ Two parts, one in the compositor and one painted:
    `SkiaRenderer::PrepareCanvasForRPDQ()`: when the backdrop filters blur, the layer is in half
    floats (`kF16ColorType`), the blur and the blend keep their fractions, and the layer paint
    gets `MakeBackdropDither()`, a runtime image filter that adds interleaved gradient noise of
-   one level to the premultiplied colour after any filter of the pass's own. That covers every
-   blurred backdrop the GPU compositor draws, a page's CSS `backdrop-filter` included. A GPU
-   that can't render half floats gets an 8-bit layer from Skia, where the dither rounds back to
-   what was there. The software compositor, a target deeper than 8 bits and a frame with HDR
-   content keep the layer they had: the dither is one 8-bit level, and its clamp to the alpha
-   would cut HDR colours.
+   one level to the premultiplied colour after any filter of the pass's own. A pass with a
+   `filter` of its own keeps it: the dither takes the pass's image filter as its input, and
+   that is set whenever its colour filter is, as the same filter. A GPU that can't render half
+   floats gets an 8-bit layer from Skia, where the dither rounds back to what was there. The
+   software compositor, a target deeper than 8 bits and a frame with HDR content keep the layer
+   they had: the dither is one 8-bit level, and its clamp to the alpha would cut HDR colours.
+
+   Only the browser's own blurred backdrops take that path (`HasUiBackdropBlur()`). A page's
+   CSS `backdrop-filter`, a sticky header that blurs what scrolls under it, is drawn as
+   Chromium draws it: in an 8-bit layer, without the dither's pass. Until 2026-12-21 it took
+   the half float layer too, with twice the bytes a pixel, on every frame it was drawn. The
+   two are told apart by the blur's tile mode, which goes with the backdrop filters from the
+   layer to viz: `ui::Layer`'s background blur clamps at its bounds
+   (`Layer::SetLayerBackgroundFilters()`), and Blink builds a page's `blur()` with the default,
+   decal (`FilterEffectBuilder::BuildFilterOperations()`). On Linux, besides the glass, only
+   the automatic picture-in-picture prompt (`AutoPipSettingOverlayView`) blurs a layer's
+   backdrop. A flag of its own on `cc::FilterOperations` would say the same, but
+   `cc/paint/filter_operations.h` is included by `ui/compositor/layer.h`, `cc/layers/layer.h`,
+   viz's quads and Blink, and its mojom carries it to viz: most of the browser would build
+   again. The clamp is a context line of glass.patch's hunk in `SetLayerBackgroundFilters()`: a
+   Chromium that changes it no longer takes the patch, and the glass can't lose its dither
+   unnoticed.
 2. The view paints the glass over that (`PaintFrostedSurface()`):
    - the tint: the surface's colour, `kColorZeliumSidebar` for the sidebar and
      `kColorOmniboxResultsBackground` for the powerbar and the preview, at the glass's alpha;
