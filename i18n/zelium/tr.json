@@ -46,6 +46,8 @@
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMPACT": "Kompakt",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_ESSENTIALS": "Yüklenmemiş Favorileri soluklaştır",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_ESSENTIALS_DESCRIPTION": "Yüklenmemiş bir favorinin simgesini soluk ve gri göster.",
+  "IDS_SETTINGS_ZELIUM_MEDIA_PLAYER": "Medya oynatıcı",
+  "IDS_SETTINGS_ZELIUM_MEDIA_PLAYER_DESCRIPTION": "Diğer sekmelerde çalan medyayı kenar çubuğunun altında oynatma denetimleriyle göster.",
   "IDS_SETTINGS_ZELIUM_LAYOUT_ONLY_SIDEBAR": "Yalnızca kenar çubuğu",
   "IDS_SETTINGS_ZELIUM_LAYOUT_ONLY_SIDEBAR_DESCRIPTION": "Gezinme, adres alanı ve pencere düğmeleri kenar çubuğunda durur, sayfa pencerenin tüm yüksekliğini kullanır.",
   "IDS_SETTINGS_ZELIUM_COMPACT_MODE_DESCRIPTION": "Kompakt modda gizlenecek şekilde ayarlanan panelleri, işaretçi pencere kenarına gelene kadar gizle",

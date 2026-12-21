@@ -1,0 +1,531 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Media player</title>
+<!--
+  zelium: the media player at the bottom of the sidebar (media_player.{h,cc} in
+  chrome/browser/ui/views/frame/zelium, docs/media-player.md), after Zen's.
+
+  At rest a 56 DIP card sits 4 DIP above the sidebar's foot, its content 12 DIP from its sides and
+  10 DIP from its top and bottom: 36 DIP artwork with a hairline inside its edge (a favicon on a
+  tile without), the title 13 px semibold on a 17 DIP line and 1 DIP under it the artist 12 px on
+  a 15 DIP line at 62%, one lockup centered on the artwork, and a 32 DIP play/pause button alone
+  at its end on a round plate. The tabs end 8 DIP above it. A second and a third session show as
+  slivers 6 and 12 DIP above it, 96% and 92% as wide, at 72% and 45%. The pointer resting on the
+  card for 120 ms, but not on play/pause, grows it upward over the tabs, without moving them, on
+  the strip's spring (200 ms, critically damped), to 134 DIP (96 without a length: unknown or a
+  live stream), in three rows: the header (the artwork and the text, close at its end), rising with
+  the card's top; the bar across the card's inner width with the times under its ends; and the
+  transport row at the bottom, mute at its start, picture-in-picture at its end, and previous,
+  play/pause and next in the middle. Play/pause slides there from the card's end; the rest shows
+  once the header clears it. Previous, play/pause and next never leave that row: where they don't
+  clear mute and picture-in-picture in the middle, picture-in-picture goes and they move only as
+  far as clears mute. A pointer that stands still while the controls come under it is held: a
+  click there goes to the tab, as it did at rest, until the pointer moves. The slivers fan out
+  above it as 40 DIP rows 5 DIP apart. 160 ms off the cards and they shrink back. In a
+  right-to-left window the card is mirrored, but the bar, and previous, play/pause and next, run
+  left to right.
+
+  Everything is 1:1 DIP. Self-contained: no network fonts or images; the artwork is gradients.
+  Glyphs are Lucide's (ISC). The tracks are made up.
+-->
+<style>
+  :root {
+    color-scheme: light dark;
+    --ui-fg: var(--foreground, #18181b);
+    --ui-muted: var(--muted-foreground, #71717a);
+    --ui-border: var(--border, rgba(24, 24, 27, .12));
+    --ui-wash: color-mix(in srgb, var(--ui-fg) 7%, transparent);
+    --ui-on: color-mix(in srgb, var(--ui-fg) 16%, transparent);
+    --st-backdrop: #dfe3ea;
+    --st-sidebar: #eceef2;
+    --st-fg: #18181b;
+    --st-page: #ffffff;
+    --st-card: #ffffff;
+    --st-row-hover: rgba(24, 24, 27, .05);
+    --st-edge: rgba(24, 24, 27, .08);
+    --st-shadow: 0 1px 2px rgba(24, 24, 27, .10), 0 0 0 .5px rgba(24, 24, 27, .06);
+    --st-glass-tint: rgba(236, 238, 242, .72);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ui-fg: var(--foreground, #f4f4f5);
+      --ui-muted: var(--muted-foreground, #a1a1aa);
+      --ui-border: var(--border, rgba(244, 244, 245, .14));
+    }
+  }
+  [data-theme="dark"], [data-theme="glass"][data-tone="dark"] {
+    --st-backdrop: #0f1012;
+    --st-sidebar: #1c1d21;
+    --st-fg: #f4f4f5;
+    --st-page: #26272b;
+    --st-card: #2c2d32;
+    --st-row-hover: rgba(244, 244, 245, .06);
+    --st-edge: rgba(244, 244, 245, .10);
+    --st-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 0 0 .5px rgba(0, 0, 0, .4);
+    --st-glass-tint: rgba(28, 29, 33, .70);
+  }
+  html, body { margin: 0; padding: 0; background: transparent; }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--ui-fg); font: 13px/1.4 var(--font-sans, system-ui, sans-serif); }
+
+  .controls { display: flex; flex-wrap: wrap; gap: 12px 20px; margin-bottom: 16px; }
+  .group { display: flex; align-items: center; gap: 8px; }
+  .group > span { color: var(--ui-muted); font-size: 12px; }
+  .seg { display: inline-flex; border-radius: 8px; padding: 2px; background: var(--ui-wash);
+         box-shadow: inset 0 0 0 1px var(--ui-border); }
+  .seg button { all: unset; cursor: pointer; padding: 4px 10px; border-radius: 6px; font-size: 12px; }
+  .seg button[aria-pressed="true"] { background: var(--ui-on); }
+
+  .stage {
+    position: relative; width: 100%; max-width: 760px; height: 520px; border-radius: 12px;
+    overflow: hidden; background: var(--st-backdrop); color: var(--st-fg);
+    font: 13px/1.35 var(--font-sans, "Noto Sans", "Inter", "Segoe UI", Roboto, Arial, sans-serif);
+  }
+  [data-theme="glass"] .stage {
+    background:
+      radial-gradient(60% 70% at 20% 30%, #ff8a5c 0, transparent 70%),
+      radial-gradient(50% 60% at 70% 80%, #5c7cff 0, transparent 70%),
+      radial-gradient(40% 50% at 85% 15%, #2fd6a3 0, transparent 70%),
+      #7a6cf0;
+  }
+  .window { position: absolute; inset: 0; display: flex; }
+  .sidebar {
+    position: relative; flex: none; width: var(--sidebar-width, 260px); background: var(--st-sidebar);
+    display: flex; flex-direction: column; padding: 0 8px;
+  }
+  [data-theme="glass"] .sidebar {
+    background: var(--st-glass-tint); backdrop-filter: blur(24px) saturate(1.6);
+  }
+  .first-row { height: 40px; display: flex; align-items: center; gap: 6px; padding: 0 2px; }
+  .first-row i { width: 12px; height: 12px; border-radius: 50%; background: var(--st-edge); }
+  .address { height: 28px; border-radius: 8px; background: var(--st-row-hover); margin-bottom: 8px;
+             display: flex; align-items: center; padding: 0 10px; font-size: 12px; opacity: .8; }
+  .tabs { position: relative; overflow: hidden; flex: 1; transition: none; }
+  .tab { height: 36px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border-radius: 8px;
+         white-space: nowrap; overflow: hidden; }
+  .tab.active { background: var(--st-card); box-shadow: var(--st-shadow); }
+  .tab b { flex: none; width: 16px; height: 16px; border-radius: 4px; }
+  .tab span { overflow: hidden; text-overflow: ellipsis; }
+  .foot { height: 40px; flex: none; display: flex; align-items: center; justify-content: center;
+          gap: 6px; padding-bottom: 4px; }
+  .foot i { width: 6px; height: 6px; border-radius: 50%; background: var(--st-fg); opacity: .25; }
+  .foot i:first-child { opacity: .8; }
+  .page { flex: 1; margin: 8px 8px 8px 0; border-radius: 10px; background: var(--st-page);
+          box-shadow: var(--st-shadow); }
+
+  /* The player: as tall as its tallest card with its rows and the gap to the foot, its bottom at
+     the foot's top. */
+  .player { position: absolute; left: 8px; right: 8px; bottom: 40px; height: 228px;
+            overflow: hidden; pointer-events: none; }
+  .card { position: absolute; border-radius: 10px; pointer-events: auto; cursor: default;
+          background: var(--st-card); box-shadow: var(--st-shadow); overflow: hidden; }
+  [data-theme="glass"] .card { background: rgba(255, 255, 255, .16); box-shadow: inset 0 0 0 .5px var(--st-edge); }
+  [data-theme="glass"][data-tone="dark"] .card { background: rgba(255, 255, 255, .08); }
+  /* Over the tabs a card is dense glass (MakeGlassDense(): the sidebar's tint 13-14% heavier,
+     at most 92%), with the wash on top. */
+  [data-theme="glass"] .card.over-tabs {
+    backdrop-filter: blur(24px) saturate(1.6);
+    background: linear-gradient(rgba(255, 255, 255, .16), rgba(255, 255, 255, .16)),
+                color-mix(in srgb, var(--st-sidebar) 84%, transparent);
+  }
+  [data-theme="glass"][data-tone="dark"] .card.over-tabs {
+    background: linear-gradient(rgba(255, 255, 255, .08), rgba(255, 255, 255, .08)),
+                color-mix(in srgb, var(--st-sidebar) 84%, transparent);
+  }
+  /* The artwork, with a hairline inside its edge: the text's colour at 9%. */
+  .art { position: absolute; border-radius: 6px; background-size: cover;
+         box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 9%, transparent); }
+  .title, .artist { position: absolute; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .title { font-size: 13px; line-height: 17px; height: 17px; font-weight: 600; }
+  .back .title { font-weight: 500; }
+  .artist { font-size: 12px; line-height: 15px; height: 15px; opacity: .62; }
+  .btn { all: unset; position: absolute; display: grid; place-items: center; border-radius: 6px;
+         color: inherit; cursor: pointer; }
+  .btn:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+  .btn:active { background: color-mix(in srgb, currentColor 20%, transparent); }
+  /* Faint until the pointer is on them, or they are on. */
+  .btn.dim > svg { opacity: var(--rest, .68); }
+  .btn.dim:hover > svg, .btn.dim.on > svg { opacity: 1; }
+  /* Play/pause: a round plate also at rest, deeper under the pointer. */
+  .btn.hero { border-radius: 50%; background: color-mix(in srgb, currentColor 7%, transparent); }
+  .btn.hero:hover { background: color-mix(in srgb, currentColor 13%, transparent); }
+  .btn.hero:active { background: color-mix(in srgb, currentColor 19%, transparent); }
+  .btn svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .btn svg.filled { fill: currentColor; }
+  /* The bar in a 12 DIP band across the card's inner width, the times on a 13 DIP line 3 DIP
+     under it. */
+  .progress { position: absolute; height: 28px; font-size: 11px; font-weight: 500;
+              font-variant-numeric: tabular-nums; }
+  .band { position: absolute; left: 0; right: 0; top: 0; height: 15px; cursor: pointer; }
+  .bar { position: absolute; left: 0; right: 0; top: 4px; height: 4px; border-radius: 2px;
+         background: color-mix(in srgb, currentColor 14%, transparent); }
+  .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: currentColor; }
+  .knob { position: absolute; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px;
+          border-radius: 50%; background: currentColor; opacity: 0; }
+  .band:hover .knob, .band.dragging .knob { opacity: 1; }
+  .times { position: absolute; left: 0; right: 0; top: 15px; height: 13px; line-height: 13px;
+           display: flex; justify-content: space-between; opacity: .58; }
+  /* The grown card's header, where a click goes to the tab. */
+  .header-hit { position: absolute; left: 0; right: 0; top: 0; }
+  /* Held under a still pointer: the card takes the clicks, its controls none. */
+  .card.held .btn, .card.held .progress { pointer-events: none; }
+  .hidden { display: none !important; }
+  .note { margin: 12px 0 0; font-size: 12px; color: var(--ui-muted); max-width: 760px; }
+</style>
+</head>
+<body data-theme="light" data-tone="light">
+<div class="controls">
+  <div class="group"><span>Theme</span><div class="seg" id="theme">
+    <button data-v="light" aria-pressed="true">Light</button>
+    <button data-v="dark">Dark</button>
+    <button data-v="glass">Glass</button>
+  </div></div>
+  <div class="group"><span>Sidebar</span><div class="seg" id="width">
+    <button data-v="260" aria-pressed="true">260</button>
+    <button data-v="240">240</button>
+    <button data-v="160">160</button>
+  </div></div>
+  <div class="group"><span>Sessions</span><div class="seg" id="count">
+    <button data-v="0">0</button>
+    <button data-v="1">1</button>
+    <button data-v="2">2</button>
+    <button data-v="3" aria-pressed="true">3</button>
+  </div></div>
+  <div class="group"><span>Direction</span><div class="seg" id="dir">
+    <button data-v="ltr" aria-pressed="true">LTR</button>
+    <button data-v="rtl">RTL</button>
+  </div></div>
+  <div class="group"><span>Card</span><div class="seg" id="state">
+    <button data-v="live" aria-pressed="true">On hover</button>
+    <button data-v="grown">Grown</button>
+  </div></div>
+</div>
+
+<div class="stage"><div class="window">
+  <div class="sidebar" id="sidebar">
+    <div class="first-row"><i></i><i></i><i></i></div>
+    <div class="address">example.org</div>
+    <div class="tabs" id="tabs"></div>
+    <div class="foot"><i></i><i></i><i></i></div>
+    <div class="player" id="player"></div>
+  </div>
+  <div class="page"></div>
+</div></div>
+<p class="note">Rest the pointer on the card, but not on play/pause, to grow it; it shrinks back
+160 ms after the pointer leaves. Until the pointer moves, a click on the grown card goes to the tab,
+as it did at rest. Drag the bar to seek: a paused track stays paused. The close button hides a
+session until it plays again.</p>
+
+<script>
+// Lucide glyphs (ISC), 24 × 24.
+const ICONS = {
+  play: '<path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/>',
+  pause: '<rect x="14" y="3" width="5" height="18" rx="1"/><rect x="5" y="3" width="5" height="18" rx="1"/>',
+  prev: '<path d="M17.971 4.285A2 2 0 0 1 21 6v12a2 2 0 0 1-3.029 1.715l-9.997-5.998a2 2 0 0 1-.003-3.432z"/><path d="M3 20V4"/>',
+  next: '<path d="M21 4v16"/><path d="M6.029 4.285A2 2 0 0 0 3 6v12a2 2 0 0 0 3.029 1.715l9.997-5.998a2 2 0 0 0 .003-3.432z"/>',
+  volume: '<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/>',
+  mute: '<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M22 9 16 15"/><path d="m16 9 6 6"/>',
+  pip: '<path d="M21 9V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10c0 1.1.9 2 2 2h4"/><rect width="10" height="7" x="12" y="13" rx="2"/>',
+  x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+};
+const FILLED = new Set(['play', 'pause', 'prev', 'next']);
+const icon = (name, size) =>
+  `<svg class="${FILLED.has(name) ? 'filled' : ''}" width="${size}" height="${size}" viewBox="0 0 24 24">${ICONS[name]}</svg>`;
+
+// The metrics of media_player.cc.
+const REST = 56, PADX = 12, PADY = 10, ART = 36, TEXT_GAP = 10, GAP = 8, FOOT_GAP = 4;
+const TEXT_X = PADX + ART + TEXT_GAP;                                     // 58
+const TITLE_LINE = 17, ARTIST_LINE = 15, TITLE_ARTIST_GAP = 1;
+const HERO = 32, HERO_ICON = 18, BTN = 28, ICON = 16, CLOSE = 24, CLOSE_ICON = 14;
+const TEXT_END_GAP = 8, CLOSE_GAP = 6, TRANSPORT_GAP = 6, MIN_TRANSPORT_GAP = 2, CLEARANCE = 4;
+const UTILITY_INSET = PADX - (BTN - ICON) / 2;                            // 6
+const CLOSE_INSET = PADX - (CLOSE - CLOSE_ICON) / 2;                      // 7
+const CLOSE_Y = PADY + (ART - CLOSE) / 2;                                 // 16
+const HEADER = PADY + ART + PADY / 2;                                     // 51
+const PROGRESS_TOP = PADY + ART + 12, PROGRESS_H = 28;                    // 58
+const TRANSPORT_H = HERO;
+const GROWN = PROGRESS_TOP + PROGRESS_H + 6 + TRANSPORT_H + PADY;         // 134
+const GROWN_SHORT = PADY + ART + 8 + TRANSPORT_H + PADY;                  // 96
+const DETAILS_FROM = 0.85, ROW_DETAILS_FROM = 0.92;
+const PEEK = 6, SCALES = [0.96, 0.92], OPACITIES = [0.72, 0.45];
+const ROW = 40, ROW_GAP = 5, ROW_ART = 24, ROW_BTN = 26, ROW_ICON = 14, ROW_SPACING = 2;
+const EXPAND_DELAY = 120, COLLAPSE_DELAY = 160, SPRING_MS = 200;
+
+// LayOutTransportRow(): the grown card's bottom row in a card W wide, x as drawn. Mute at its start
+// and picture-in-picture at its end, their glyphs on the padding; previous, play/pause and next in
+// that order in either direction, in the middle, with picture-in-picture only where they clear it
+// and mute there. Else picture-in-picture goes and they move only as far as clears mute, closer
+// down to 2 DIP, the last on the padding at most; a card short even of that drops previous, then
+// next.
+function layOutTransport(W, s, mirrored) {
+  const startX = UTILITY_INSET, endX = W - UTILITY_INSET - BTN;
+  const row = {mute: true, muteX: mirrored ? endX : startX, pipX: mirrored ? startX : endX,
+               pip: false, prev: false, next: false, prevX: 0, playX: 0, nextX: 0};
+  const place = (prev, next, pip, centered, gap) => {
+    const cluster = (prev ? BTN + gap : 0) + HERO + (next ? gap + BTN : 0);
+    const left = mirrored ? (pip ? row.pipX + BTN + CLEARANCE : prev ? UTILITY_INSET : PADX)
+                          : row.muteX + BTN + CLEARANCE;
+    const right = mirrored ? row.muteX - CLEARANCE
+                           : pip ? row.pipX - CLEARANCE : W - (next ? UTILITY_INSET : PADX);
+    const middle = Math.floor((W - cluster) / 2);
+    if (centered ? middle < left || middle + cluster > right : cluster > right - left) return false;
+    Object.assign(row, {pip, prev, next});
+    row.prevX = Math.min(Math.max(middle, left), right - cluster);
+    row.playX = row.prevX + (prev ? BTN + gap : 0);
+    row.nextX = row.playX + HERO + gap;
+    return true;
+  };
+  if (s.pip && place(s.prev, s.next, true, true, TRANSPORT_GAP)) return row;
+  for (const prev of [s.prev, false])
+    for (let gap = TRANSPORT_GAP; gap >= MIN_TRANSPORT_GAP; gap--)
+      if (place(prev, s.next, false, false, gap)) return row;
+  if (place(false, false, false, false, TRANSPORT_GAP)) return row;
+  row.mute = false; row.playX = Math.floor((W - HERO) / 2);
+  return row;
+}
+
+const ALL_SESSIONS = [
+  {title: 'Night Drive', artist: 'Neon Harbor', art: 'linear-gradient(135deg,#ff6a88,#ff99ac 45%,#6a5cff)',
+   playing: true, duration: 214, position: 63, prev: true, next: true, pip: true, muted: false},
+  {title: 'Why Stars Twinkle', artist: 'Field Notes', art: 'linear-gradient(160deg,#0f2027,#2c5364 60%,#f7b733)',
+   playing: false, duration: 1328, position: 402, prev: false, next: false, pip: true, muted: false},
+  {title: 'Rain on Tin Roofs', artist: 'Quiet Hours · live', art: 'linear-gradient(200deg,#43cea2,#185a9d)',
+   playing: true, duration: null, position: 0, prev: false, next: false, pip: false, muted: false},
+];
+let sessions = ALL_SESSIONS.map(s => ({...s}));
+let count = 3, theme = 'light', dir = 'ltr';
+
+const tabsEl = document.getElementById('tabs');
+const TAB_COLOURS = ['#f97316', '#3b82f6', '#22c55e', '#a855f7', '#ef4444', '#14b8a6', '#eab308', '#64748b', '#ec4899', '#0ea5e9'];
+tabsEl.innerHTML = TAB_COLOURS.map((c, i) =>
+  `<div class="tab${i === 1 ? ' active' : ''}"><b style="background:${c}"></b><span>${
+    ['Inbox', 'Design review notes', 'Release checklist', 'Docs', 'Pull requests', 'Calendar',
+     'Weather', 'Recipes', 'Field Notes · Why Stars Twinkle', 'Neon Harbor · Night Drive'][i]}</span></div>`).join('');
+
+// A value on the strip's spring: x = 1 - (1 + wt) e^-wt up to wt = 7.5.
+class Spring {
+  constructor(onStep) { this.from = 0; this.to = 0; this.start = 0; this.onStep = onStep; }
+  progress(now) {
+    const t = Math.min(1, (now - this.start) / SPRING_MS);
+    const pos = wt => 1 - (1 + wt) * Math.exp(-wt);
+    return Math.min(1, pos(7.5 * t) / pos(7.5));
+  }
+  value(now = performance.now()) { return this.from + (this.to - this.from) * this.progress(now); }
+  animating(now = performance.now()) { return now - this.start < SPRING_MS; }
+  jump(to) { this.from = this.to = to; this.start = -SPRING_MS; }
+  set(to) {
+    if (to === this.to) return;
+    this.from = this.value(); this.to = to; this.start = performance.now();
+    const step = () => { this.onStep(); if (this.animating()) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  }
+}
+const reserved = new Spring(render);
+const expand = new Spring(render);
+
+const visible = () => sessions.slice(0, count).filter(s => !s.dismissed)
+  .sort((a, b) => (b.playing - a.playing));
+let shown = [];
+function updatePresence(first) {
+  shown = visible();
+  const to = shown.length ? REST + PEEK * (shown.length - 1) + GAP + FOOT_GAP : 0;
+  if (first) reserved.jump(to); else reserved.set(to);
+  if (!shown.length) expand.set(0);
+  render();
+}
+
+// Hover intent. Play/pause at the end of the card at rest doesn't grow it; once grown, it keeps it
+// grown. A pointer that stands still while the card grows under it is held: the card takes its
+// clicks, as at rest, until it moves.
+let hovered = false, hoverTimer = 0, dragging = false, pinned = false;
+let pointer = null, onFront = false, onPlay = false, held = null, frontDetails = false;
+const wants = () => shown.length > 0 && (pinned || (hovered && (expand.to > 0 || !onPlay)));
+function intent() {
+  const want = wants();
+  clearTimeout(hoverTimer);
+  if (want === (expand.to > 0)) return;
+  hoverTimer = setTimeout(function fire() {
+    if (dragging) { hoverTimer = setTimeout(fire, COLLAPSE_DELAY); return; }
+    const grow = wants();
+    if (grow && expand.to === 0 && !pinned && onFront && pointer && expand.value() < DETAILS_FROM)
+      held = {...pointer};
+    if (!grow) held = null;
+    expand.set(grow ? 1 : 0);
+  }, want ? EXPAND_DELAY : COLLAPSE_DELAY);
+}
+const playerEl = document.getElementById('player');
+playerEl.addEventListener('pointerover', () => { hovered = true; intent(); });
+playerEl.addEventListener('pointerout', e => {
+  if (!playerEl.contains(e.relatedTarget) || e.relatedTarget === playerEl) {
+    hovered = false; onPlay = false; onFront = false; pointer = null; held = null; intent(); render();
+  }
+});
+playerEl.addEventListener('pointermove', ev => {
+  pointer = {x: ev.clientX, y: ev.clientY};
+  onFront = !!ev.target.closest('.card.front');
+  if (held && (held.x !== pointer.x || held.y !== pointer.y)) { held = null; render(); }
+  const play = !!ev.target.closest('.front [data-act="play"]');
+  if (play !== onPlay) { onPlay = play; intent(); }
+});
+
+const lerp = (a, b, t) => a + (b - a) * t;
+const fmt = (s, hours) => {
+  s = Math.max(0, Math.floor(s));
+  const m = Math.floor(s / 60) % 60, h = Math.floor(s / 3600), ss = String(s % 60).padStart(2, '0');
+  return hours ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${Math.floor(s / 60)}:${ss}`;
+};
+const seekable = s => s.duration && s.duration > 0 && s.duration < 900000;
+
+function render() {
+  const now = performance.now();
+  const e = Math.max(0, Math.min(1, expand.value(now)));
+  const res = Math.round(reserved.value(now));
+  const H = playerEl.clientHeight, W = playerEl.clientWidth;
+  tabsEl.style.marginBottom = `${res}px`;
+  const list = shown.length ? shown : (render.last || []);
+  if (shown.length) render.last = shown;
+  if (!res && !reserved.animating(now)) { playerEl.innerHTML = ''; render.last = []; return; }
+
+  const front = list[0];
+  if (!front) { playerEl.innerHTML = ''; return; }
+  const grownH = seekable(front) ? GROWN : GROWN_SHORT;
+  const drop = Math.max(0, REST + GAP + FOOT_GAP - res);
+  const bottom = H - FOOT_GAP + drop;
+  const frontAt = t => { const h = lerp(REST, grownH, t); return {x: 0, y: bottom - h, w: W, h}; };
+  const F = frontAt(e), Frest = frontAt(0), Fgrown = frontAt(1);
+  const details = e >= DETAILS_FROM, rowDetails = e >= ROW_DETAILS_FROM;
+  // Mirrors an x in a card W wide in a right-to-left window.
+  const mirrored = dir === 'rtl', mx = (x, w) => mirrored ? W - x - w : x;
+
+  let html = '';
+  for (let d = Math.min(list.length - 1, 2); d >= 1; d--) {
+    const s = list[d];
+    const rise = Math.max(0, Math.min(res - GAP - FOOT_GAP - REST, PEEK * d));
+    const pw = Math.round(W * SCALES[d - 1]);
+    const rest = {x: (W - pw) / 2, y: Frest.y - rise, w: pw, h: REST};
+    const grown = {x: 0, y: Fgrown.y - (ROW_GAP + ROW) * d, w: W, h: ROW};
+    const r = {x: lerp(rest.x, grown.x, e), y: lerp(rest.y, grown.y, e), w: lerp(rest.w, grown.w, e), h: lerp(rest.h, grown.h, e)};
+    const clip = Math.max(0, r.y + r.h - F.y);
+    html += `<div class="card back${e > 0 ? ' over-tabs' : ''}" data-i="${sessions.indexOf(s)}" style="left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px;opacity:${lerp(OPACITIES[d - 1], 1, e)};clip-path:inset(0 0 ${clip}px 0 round 10px)">`;
+    if (rowDetails) {
+      // The close glyph ends on the front card's padding, in a column with the front card's.
+      const closeX = W - PADX - (ROW_BTN + ROW_ICON) / 2, playX = closeX - ROW_SPACING - ROW_BTN;
+      const titleX = PADX + ROW_ART + TEXT_GAP, btnY = (ROW - ROW_BTN) / 2, titleW = Math.max(0, playX - 4 - titleX);
+      html += `<div class="art" style="left:${mx(PADX, ROW_ART)}px;top:${(ROW - ROW_ART) / 2}px;width:${ROW_ART}px;height:${ROW_ART}px;border-radius:5px;background-image:${s.art}"></div>`;
+      html += `<div class="title" style="left:${mx(titleX, titleW)}px;top:${Math.floor((ROW - TITLE_LINE) / 2)}px;width:${titleW}px">${s.title}</div>`;
+      html += `<button class="btn dim" data-act="play" title="${s.playing ? 'Pause' : 'Play'}" style="--rest:.72;left:${mx(playX, ROW_BTN)}px;top:${btnY}px;width:${ROW_BTN}px;height:${ROW_BTN}px">${icon(s.playing ? 'pause' : 'play', ROW_ICON)}</button>`;
+      html += `<button class="btn dim" data-act="dismiss" title="Dismiss" style="--rest:.55;left:${mx(closeX, ROW_BTN)}px;top:${btnY}px;width:${ROW_BTN}px;height:${ROW_BTN}px">${icon('x', ROW_ICON)}</button>`;
+    }
+    html += '</div>';
+  }
+
+  // The front card: the header at its top, rising with it; the bar and the transport row from its
+  // bottom, where they are grown. Play/pause slides from the card's end into the transport row, and
+  // the title gives up close's room, by DETAILS_FROM; the rest shows from there.
+  const s = front;
+  const slide = Math.min(1, e / DETAILS_FROM);
+  const row = layOutTransport(W, s, mirrored);
+  const rowY = F.h - PADY - TRANSPORT_H, btnY = rowY + (TRANSPORT_H - BTN) / 2;
+  const lockup = TITLE_LINE + (s.artist ? TITLE_ARTIST_GAP + ARTIST_LINE : 0);
+  const textY = PADY + Math.floor((ART - lockup) / 2);
+  const closeX = W - CLOSE_INSET - CLOSE;
+  const textW = Math.max(0, Math.round(lerp(W - PADX - HERO - TEXT_END_GAP - TEXT_X, closeX - CLOSE_GAP - TEXT_X, slide)));
+  const textAlign = mirrored ? 'text-align:right;' : '';
+  const playX = Math.round(lerp(mirrored ? PADX : W - PADX - HERO, row.playX, slide));
+  const playY = Math.round(lerp((REST - HERO) / 2, rowY, slide));
+  const toTab = !details || held;
+  frontDetails = details;
+  html += `<div class="card front${e > 0 ? ' over-tabs' : ''}${held ? ' held' : ''}" data-i="${sessions.indexOf(s)}"${toTab ? ' title="Back to tab"' : ''} style="left:0;top:${F.y}px;width:${W}px;height:${F.h}px">`;
+  if (!toTab) html += `<div class="header-hit" title="Back to tab" style="height:${HEADER}px"></div>`;
+  html += `<div class="art" style="left:${mx(PADX, ART)}px;top:${PADY}px;width:${ART}px;height:${ART}px;background-image:${s.art}"></div>`;
+  html += `<div class="title" style="${textAlign}left:${mx(TEXT_X, textW)}px;top:${textY}px;width:${textW}px">${s.title}</div>`;
+  if (s.artist) html += `<div class="artist" style="${textAlign}left:${mx(TEXT_X, textW)}px;top:${textY + TITLE_LINE + TITLE_ARTIST_GAP}px;width:${textW}px">${s.artist}</div>`;
+  html += `<button class="btn hero" data-act="play" title="${s.playing ? 'Pause' : 'Play'}" style="left:${playX}px;top:${playY}px;width:${HERO}px;height:${HERO}px">${icon(s.playing ? 'pause' : 'play', HERO_ICON)}</button>`;
+  if (details) {
+    html += `<button class="btn dim" data-act="dismiss" title="Dismiss" style="--rest:.58;left:${mx(closeX, CLOSE)}px;top:${CLOSE_Y}px;width:${CLOSE}px;height:${CLOSE}px">${icon('x', CLOSE_ICON)}</button>`;
+    if (seekable(s)) {
+      // Left to right in either direction, as media controls are.
+      const hours = s.duration >= 3600, frac = s.position / s.duration;
+      html += `<div class="progress" style="left:${PADX}px;top:${F.h - (GROWN - PROGRESS_TOP)}px;width:${W - 2 * PADX}px">
+        <div class="band${dragging ? ' dragging' : ''}" data-act="seek"><div class="bar"><div class="fill" style="width:${Math.max(frac * 100, 0)}%"></div><div class="knob" style="left:${frac * 100}%"></div></div></div>
+        <div class="times"><span>${fmt(s.position, hours)}</span><span>${fmt(s.duration, hours)}</span></div></div>`;
+    }
+    // x as drawn: the transport row is laid out for the direction already.
+    if (row.mute) html += `<button class="btn dim${s.muted ? ' on' : ''}" data-act="mute" title="${s.muted ? 'Unmute' : 'Mute'}" style="left:${row.muteX}px;top:${btnY}px;width:${BTN}px;height:${BTN}px">${icon(s.muted ? 'mute' : 'volume', ICON)}</button>`;
+    if (row.prev) html += `<button class="btn" data-act="prev" title="Previous track" style="left:${row.prevX}px;top:${btnY}px;width:${BTN}px;height:${BTN}px">${icon('prev', ICON)}</button>`;
+    if (row.next) html += `<button class="btn" data-act="next" title="Next track" style="left:${row.nextX}px;top:${btnY}px;width:${BTN}px;height:${BTN}px">${icon('next', ICON)}</button>`;
+    if (row.pip) html += `<button class="btn dim" data-act="pip" title="Enter picture-in-picture" style="left:${row.pipX}px;top:${btnY}px;width:${BTN}px;height:${BTN}px">${icon('pip', ICON)}</button>`;
+  }
+  html += '</div>';
+  playerEl.innerHTML = html;
+}
+
+// Clicks: a button acts, the card goes to its tab.
+playerEl.addEventListener('click', ev => {
+  const card = ev.target.closest('.card'); if (!card) return;
+  const s = sessions[+card.dataset.i];
+  const act = ev.target.closest('[data-act]')?.dataset.act;
+  if (act === 'play') s.playing = !s.playing;
+  else if (act === 'mute') s.muted = !s.muted;
+  else if (act === 'dismiss') { s.playing = false; s.dismissed = true; }
+  else if (act === 'prev' || act === 'next') s.position = 0;
+  else if (!act) {
+    // The grown front card goes to its tab from its header only, or while it is held.
+    const front = card.classList.contains('front');
+    if (front && frontDetails && !held && ev.clientY - card.getBoundingClientRect().top >= HEADER) return;
+    flash(card);
+  }
+  updatePresence();
+});
+function flash(card) { card.animate([{filter: 'brightness(.92)'}, {filter: 'none'}], {duration: 180}); }
+
+// Seeking moves the position and nothing else.
+playerEl.addEventListener('pointerdown', ev => {
+  const band = ev.target.closest('.band'); if (!band) return;
+  const s = sessions[+band.closest('.card').dataset.i];
+  dragging = true;
+  // The page re-renders the card as it seeks: follow the pointer on the document.
+  const seek = e2 => {
+    const r = playerEl.querySelector('.front .bar').getBoundingClientRect();
+    s.position = Math.max(0, Math.min(1, (e2.clientX - r.left) / r.width)) * s.duration; render();
+  };
+  seek(ev);
+  document.addEventListener('pointermove', seek);
+  document.addEventListener('pointerup', () => { dragging = false; document.removeEventListener('pointermove', seek); render(); }, {once: true});
+  ev.preventDefault();
+});
+
+// Playback runs on; a dismissed session comes back once it plays again.
+setInterval(() => {
+  for (const s of sessions) if (s.playing && seekable(s)) s.position = Math.min(s.duration, s.position + .25);
+  if (expand.to > 0) render();
+}, 250);
+
+function bindSeg(id, apply) {
+  const seg = document.getElementById(id);
+  seg.addEventListener('click', ev => {
+    const b = ev.target.closest('button'); if (!b) return;
+    for (const o of seg.children) o.setAttribute('aria-pressed', String(o === b));
+    apply(b.dataset.v);
+  });
+}
+const dark = matchMedia('(prefers-color-scheme: dark)');
+const applyTone = () => document.body.dataset.tone = theme === 'dark' || (theme === 'glass' && dark.matches) ? 'dark' : 'light';
+dark.addEventListener('change', applyTone);
+bindSeg('theme', v => { theme = v; document.body.dataset.theme = v; applyTone(); render(); });
+bindSeg('dir', v => { dir = v; render(); });
+bindSeg('width', v => { document.getElementById('sidebar').style.setProperty('--sidebar-width', `${v}px`); render(); });
+bindSeg('count', v => {
+  count = +v;
+  sessions = ALL_SESSIONS.map(s => ({...s}));
+  updatePresence();
+  intent();
+});
+bindSeg('state', v => { pinned = v === 'grown'; intent(); });
+updatePresence(true);
+</script>
+</body>
+</html>

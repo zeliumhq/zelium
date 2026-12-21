@@ -12,6 +12,7 @@
 #include "chrome/browser/ui/omnibox/zelium/powerbar_state.h"
 #include "chrome/browser/ui/tabs/zelium/corner_style_prefs.h"
 #include "chrome/browser/ui/tabs/zelium/glass_prefs.h"
+#include "chrome/browser/ui/tabs/zelium/media_player_prefs.h"
 #include "chrome/browser/ui/tabs/zelium/tab_row_prefs.h"
 #include "chrome/browser/ui/tabs/zelium/tree_tabs_prefs.h"
 #include "chrome/browser/ui/tabs/zelium/unloaded_tabs_prefs.h"
@@ -73,6 +74,8 @@ inline void RegisterTabStripPrefs(user_prefs::PrefRegistrySyncable* registry) {
   // See unloaded_tabs_prefs.h.
   registry->RegisterBooleanPref(kDimUnloadedTabsPref, true);
   registry->RegisterBooleanPref(kDimUnloadedEssentialsPref, true);
+  // See docs/media-player.md.
+  registry->RegisterBooleanPref(kMediaPlayerPref, true);
   // See docs/tab-rows.md.
   registry->RegisterIntegerPref(kTabRowStylePref,
                                 static_cast<int>(TabRowStyle::kComfortable));

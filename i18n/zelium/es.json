@@ -46,6 +46,8 @@
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMPACT": "Compacta",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_ESSENTIALS": "Atenuar Esenciales no cargados",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_ESSENTIALS_DESCRIPTION": "Muestra el icono de un Esencial no cargado pálido y en gris.",
+  "IDS_SETTINGS_ZELIUM_MEDIA_PLAYER": "Reproductor multimedia",
+  "IDS_SETTINGS_ZELIUM_MEDIA_PLAYER_DESCRIPTION": "Muestra en la parte inferior de la barra lateral lo que se reproduce en otras pestañas, con controles de reproducción.",
   "IDS_SETTINGS_ZELIUM_LAYOUT_ONLY_SIDEBAR": "Solo barra lateral",
   "IDS_SETTINGS_ZELIUM_LAYOUT_ONLY_SIDEBAR_DESCRIPTION": "Muestra la navegación, el campo de dirección y los botones de la ventana en la barra lateral, y deja a la página toda la altura de la ventana.",
   "IDS_SETTINGS_ZELIUM_COMPACT_MODE_DESCRIPTION": "Ocultar los paneles configurados para ocultarse en el modo compacto hasta que lleves el puntero al borde de la ventana",

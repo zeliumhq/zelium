@@ -31,6 +31,11 @@ class View;
 // documentation.
 namespace zelium {
 
+// media_player.h
+std::unique_ptr<views::View> CreateSidebarMediaPlayer(
+    views::View* region,
+    BrowserView& browser_view);
+
 // sidebar_context_menu.h
 void InstallSidebarContextMenu(TabStripRegionView& region,
                                BrowserView& browser_view);

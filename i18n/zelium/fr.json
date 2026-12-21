@@ -46,6 +46,8 @@
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMPACT": "Compact",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_ESSENTIALS": "Estomper les Essentiels non chargés",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_ESSENTIALS_DESCRIPTION": "Afficher l'icône d'un Essentiel non chargé pâle et grisée.",
+  "IDS_SETTINGS_ZELIUM_MEDIA_PLAYER": "Lecteur multimédia",
+  "IDS_SETTINGS_ZELIUM_MEDIA_PLAYER_DESCRIPTION": "Afficher en bas de la barre latérale ce qui est lu dans d'autres onglets, avec des commandes de lecture.",
   "IDS_SETTINGS_ZELIUM_LAYOUT_ONLY_SIDEBAR": "Barre latérale seule",
   "IDS_SETTINGS_ZELIUM_LAYOUT_ONLY_SIDEBAR_DESCRIPTION": "Placer la navigation, le champ d'adresse et les boutons de la fenêtre dans la barre latérale, et laisser à la page toute la hauteur de la fenêtre.",
   "IDS_SETTINGS_ZELIUM_COMPACT_MODE_DESCRIPTION": "Masquer les barres réglées pour se masquer en mode compact jusqu'à ce que le pointeur atteigne le bord de la fenêtre",

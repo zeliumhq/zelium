@@ -123,7 +123,9 @@ std::optional<bool> IsSidebarToolbarCaption(const views::View& region,
 // GetBarHeight() at the strip's bottom edge, whose buttons are
 // kBarVerticalPadding from that edge and the outermost ones kSidebarEdgeInset
 // from the strip's sides, whichever foot it is, in any density, docked or
-// floating. `pinned_tabs` is the strip's pinned
+// floating. Above the foot, or at the bottom of the tabs' room without one,
+// goes the media player (PlaceSidebarMediaPlayer(), media_player.h), and the
+// tabs end above its card. `pinned_tabs` is the strip's pinned
 // container, which may be an Essentials grid with room of its own around its
 // tiles.
 gfx::Insets LayOutStripAroundToolbar(const views::View& region,
@@ -134,7 +136,8 @@ gfx::Insets LayOutStripAroundToolbar(const views::View& region,
 
 // The height the strip's foot keeps at the bottom of `region`, the
 // toolbar's or the workspaces' own, as LayOutStripAroundToolbar() lays it
-// out; 0 with neither. The tabs end, and are dragged, down to there.
+// out, with the media player's card above it while it shows; 0 with neither.
+// The tabs end, and are dragged, down to there.
 int GetSidebarFootReservedHeight(const views::View& region);
 
 // The interior margin of the toolbar that has `view`, for ToolbarView's
