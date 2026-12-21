@@ -58,17 +58,18 @@ taken for Ctrl+Tab, and its cycle waits for the next key, a click or the focus l
 ## The card
 
 The card is a child of the browser view with a layer, over every other overlay, the find bar
-included (`BrowserOverlayRole::kTabCyclePreview`, see `browser_overlays.h`). The card and its
-shadow are drawn in that layer (`TabCyclePreview::OnPaint()`), and the row of tabs in a layer of
-its own over it (`TabCycleRow`, a child as large as the card's view, which takes no events). A
-step repaints the tabs the selection left and came to, the pointer the tab it left and the one it
-is over, a preview coming in its own tab; the card and its wide shadow are rastered again only
-as the card comes up, gets another size or the theme changes. Until 2026-12-21 the card was drawn in one
-`OnPaint()` with the tabs, and every step, hover and preview drew its shadow again. Both layers
-take the device scale factor as it is (`GetPaintScaleType()`): Views' default stretch, which puts
-a view's edges on whole pixels, depends on where the card's view is in the window and could put
-the tabs a pixel off the card. Where the card's view is a whole number of pixels, as at 1, 1.25,
-1.5, 1.75 and 2, there is no stretch to lose.
+included (`BrowserOverlayRole::kTabCyclePreview`, see `browser_overlays.h`). It is drawn in one
+`OnPaint()`, no child views: the card, its shadow and the tabs over it. A step repaints the tabs
+the selection left and came to, the pointer the tab it left and the one it is over, a preview
+coming in its own tab, each with the part of the card under it; the whole card is drawn again as
+it comes up, gets another size, shows other tabs or the theme changes. A move alone takes the
+layer as it is.
+
+The tabs stay in the card's layer for their titles: they are subpixel antialiased, which blends
+each colour channel with the card under them. On 2026-12-21 the row briefly had a layer of its
+own, so a step wouldn't raster the card's shadow again, and the titles were drawn into its
+transparent pixels as the powerbar's rows were, whose text came out heavier, with coloured
+fringes ([powerbar.md](powerbar.md)).
 
 | | |
 | --- | --- |
