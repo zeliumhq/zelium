@@ -1,7 +1,7 @@
 """The CI code that zelium's platform builds share, in Python's standard library alone.
 
-zelium-linux and zelium-windows check out zelium and run these modules from it, on Linux and on
-Windows alike (Python 3.10 or newer, no other packages):
+zelium-linux, zelium-windows and zelium-macos check out zelium and run these modules from it, on
+Linux, Windows and macOS alike (Python 3.10 or newer, no other packages):
 
     gha        GitHub Actions: step outputs, the step summary, masks, annotations, and the
                environment for a process that runs untrusted code

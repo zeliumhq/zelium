@@ -12,11 +12,11 @@ with use_remoteexec, autoninja takes siso's RBE project from build/config/siso/.
 Chromium's tarball sets to Google's, and refuses to build with it outside Google; without a
 project siso doesn't look for Google credentials either.
 
--reapi_insecure means plain gRPC: only the proxy may be at the address, on loopback (Windows: the
-proxy on the runner) or on a private address (Linux: the proxy on the Docker bridge's gateway, the
-build in a container).
+-reapi_insecure means plain gRPC: only the proxy may be at the address, on loopback (Windows and
+macOS: the proxy on the runner) or on a private address (Linux: the proxy on the Docker bridge's
+gateway, the build in a container).
 
-    python3 ci/zelium_ci siso-flags --platform linux|windows --mode off|read|write
+    python3 ci/zelium_ci siso-flags --platform linux|windows|macos --mode off|read|write
         [--address HOST:PORT] [--instance NAME] [--jobs N] [--args-gn PATH]
 
 prints one flag per line.

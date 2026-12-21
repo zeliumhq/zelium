@@ -1,12 +1,19 @@
 """Smoke test of a packaged zelium: starts the browser headless and checks that it works.
 
-    python3 ci/smoke.py --browser PATH --helium-version 0.23.3.1 \
-        --chromium-version 159.0.8154.58 [--product Zelium] \
+    python3 ci/smoke.py (--browser PATH | --app Zelium.app | --dmg IMAGE.dmg) \
+        --helium-version 0.23.3.1 --chromium-version 159.0.8154.58 [--product Zelium] \
         [--version-flag [--version-product NAME]] [--alive 30] [--attempts 2] [--no-sandbox]
 
-(or `python3 ci/zelium_ci smoke ...`). Runs on Linux and Windows with nothing but Python's
-standard library, for zelium-linux and zelium-windows alike. The checks, in order:
+(or `python3 ci/zelium_ci smoke ...`). Runs on Linux, Windows and macOS with nothing but Python's
+standard library, for zelium-linux, zelium-windows and zelium-macos alike. On macOS it takes the
+app bundle (--app) or the disk image (--dmg) instead of an executable: the image is attached
+read-only and out of Finder's sight (hdiutil attach -nobrowse -readonly), its one app is copied
+out with ditto, as one installs it, and the image is detached again (hdiutil detach, -force when
+that fails) whatever happens; the app's Info.plist names the executable it starts. The checks, in
+order:
 
+0. With --app or --dmg: the Info.plist's CFBundleName (or CFBundleDisplayName) is the product's
+   name, and its CFBundleShortVersionString the Chromium or the Helium version.
 1. With --version-flag (Linux): `browser --version` starts with "<product> <Helium version>
    (Chromium <Chromium version>)".
 2. The browser starts headless with a fresh profile, and its DevTools endpoint answers.
@@ -26,7 +33,10 @@ that crashes every other time doesn't pass on its second try; nor is a wrong ver
 Exits 0 when everything passed, 1 otherwise; the browser's log is printed on a failure.
 
 The browser is the build's output, which the job does not trust: it runs without the job's
-tokens and without the paths of the step's file commands (gha.untrusted_env).
+tokens and without the paths of the step's file commands (gha.untrusted_env). An app bundle gets
+--use-mock-keychain, so that it neither asks for nor touches the runner's keychain, and a home of
+its own in each attempt's directory (HOME and CFFIXED_USER_HOME), where the crash dumps it may
+write outside the profile are looked for too.
 """
 
 import argparse
@@ -34,6 +44,7 @@ import base64
 import http.server
 import json
 import os
+import plistlib
 import secrets
 import shutil
 import signal
@@ -54,6 +65,12 @@ PAGE_TIMEOUT = 60
 CALL_TIMEOUT = 30
 CLOSE_TIMEOUT = 30
 LOG_TAIL_LINES = 80
+TOOL_TIMEOUT = 600
+# macOS' tools for --dmg.
+HDIUTIL = 'hdiutil'
+DITTO = 'ditto'
+# An app bundle's own home, in each attempt's directory (Browser.crash_dumps looks there too).
+HOME = 'home'
 
 
 class SmokeError(Exception):
@@ -283,8 +300,9 @@ class Browser:
 
     def crash_dumps(self):
         dumps = []
-        for root, _, files in os.walk(self.profile):
-            dumps += [os.path.join(root, name) for name in files if name.endswith('.dmp')]
+        for top in (self.profile, os.path.join(os.path.dirname(self.profile), HOME)):
+            for root, _, files in os.walk(top):
+                dumps += [os.path.join(root, name) for name in files if name.endswith('.dmp')]
         return dumps
 
 
@@ -343,6 +361,93 @@ def check_version_flag(path, product, helium, chromium, env):
     if out.returncode != 0 or not first.startswith(want):
         raise SmokeError(f'--version printed {first!r} (status {out.returncode}), '
                          f'not {want!r}{out.stderr.strip()[-500:]}', retry=False)
+
+
+# --- A macOS app bundle, and the disk image it comes in. ---
+
+def run_tool(argv, env, what):
+    """Runs one of the system's tools; SmokeError (no retry) when it fails"""
+    log(' '.join(argv))
+    try:
+        done = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                              env=env, timeout=TOOL_TIMEOUT, check=False)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise SmokeError(f'{what}: {error}', retry=False) from error
+    if done.returncode != 0:
+        raise SmokeError(f'{what} failed with status {done.returncode}: '
+                         f'{(done.stderr or done.stdout).strip()[-500:]}', retry=False)
+    return done
+
+
+def detach(mount, env):
+    """hdiutil detach of the image at mount, -force when that fails; whether it went"""
+    for force in ([], ['-force']):
+        argv = [HDIUTIL, 'detach', *force, mount]
+        try:
+            done = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                                  env=env, timeout=TOOL_TIMEOUT, check=False)
+        except (OSError, subprocess.TimeoutExpired) as error:
+            log(f'{" ".join(argv)}: {error}')
+            continue
+        if done.returncode == 0:
+            log(f'detached {mount}')
+            return True
+        log(f'{" ".join(argv)} failed with status {done.returncode}: '
+            f'{(done.stderr or done.stdout).strip()[-500:]}')
+    print(f'::warning::smoke test: the disk image at {mount} could not be detached', flush=True)
+    return False
+
+
+def app_from_dmg(dmg, work_root, env):
+    """Attaches the disk image read-only, copies its one app bundle into work_root and detaches
+    the image: the copy's path"""
+    mount = os.path.join(work_root, 'image')
+    os.mkdir(mount)
+    run_tool([HDIUTIL, 'attach', '-nobrowse', '-readonly', '-noautoopen', '-mountpoint', mount,
+              os.path.abspath(dmg)], env, 'hdiutil attach')
+    try:
+        apps = sorted(entry.name for entry in os.scandir(mount)
+                      if entry.name.endswith('.app') and entry.is_dir(follow_symlinks=False))
+        if len(apps) != 1:
+            raise SmokeError(f'{dmg} holds {", ".join(apps) or "no app bundle"} at its top, not '
+                             'one app bundle', retry=False)
+        copy = os.path.join(work_root, 'app', apps[0])
+        os.mkdir(os.path.dirname(copy))
+        run_tool([DITTO, os.path.join(mount, apps[0]), copy], env, 'ditto')
+    finally:
+        detach(mount, env)
+    log(f'copied {apps[0]} out of {dmg}')
+    return copy
+
+
+def bundle_executable(app):
+    """The executable an app bundle's Info.plist names, and the Info.plist"""
+    info_path = os.path.join(app, 'Contents', 'Info.plist')
+    try:
+        with open(info_path, 'rb') as file:
+            info = plistlib.load(file)
+    except (OSError, ValueError) as error:
+        raise SmokeError(f'{info_path} is not an Info.plist: {error}', retry=False) from error
+    name = info.get('CFBundleExecutable') if isinstance(info, dict) else None
+    if not isinstance(name, str) or name in ('', '.', '..') or '/' in name:
+        raise SmokeError(f'{info_path} names no executable ({name!r})', retry=False)
+    path = os.path.join(app, 'Contents', 'MacOS', name)
+    if os.path.islink(path) or not os.path.isfile(path) or not os.access(path, os.X_OK):
+        raise SmokeError(f'{path} is not an executable file', retry=False)
+    return path, info
+
+
+def check_bundle(info, product, helium, chromium):
+    """The Info.plist names the product, and the Chromium or Helium version"""
+    names = (info.get('CFBundleName'), info.get('CFBundleDisplayName'))
+    version = info.get('CFBundleShortVersionString')
+    log(f'Info.plist: {names[0]!r} ({info.get("CFBundleIdentifier")!r}), version {version!r}')
+    if product not in names:
+        raise SmokeError(f'the app\'s Info.plist names it {names[0]!r}, not {product!r}',
+                         retry=False)
+    if version not in (chromium, helium):
+        raise SmokeError(f'the app\'s Info.plist gives the version {version!r}, neither '
+                         f'{chromium!r} nor {helium!r}', retry=False)
 
 
 def run_once(args, work, env):
@@ -460,7 +565,10 @@ def run_once(args, work, env):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog='smoke.py', description=__doc__.split('\n\n', 1)[0])
-    parser.add_argument('--browser', required=True, help='the executable to start')
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument('--browser', help='the executable to start')
+    source.add_argument('--app', help='a macOS app bundle: starts what its Info.plist names')
+    source.add_argument('--dmg', help='a macOS disk image with one app bundle at its top')
     parser.add_argument('--helium-version', required=True)
     parser.add_argument('--chromium-version', required=True)
     parser.add_argument('--product', default='Zelium',
@@ -478,11 +586,21 @@ def main(argv=None):
     parser.add_argument('--work-dir', help='where the profiles go (default: a temporary dir)')
     args = parser.parse_args(argv)
 
-    browser = shutil.which(args.browser) or args.browser
-    if not os.path.isfile(browser):
-        print(f'error: no browser at {args.browser}', file=sys.stderr)
-        return 1
-    args.browser = os.path.abspath(browser)
+    bundle = args.browser is None
+    if not bundle:
+        browser = shutil.which(args.browser) or args.browser
+        if not os.path.isfile(browser):
+            print(f'error: no browser at {args.browser}', file=sys.stderr)
+            return 1
+        args.browser = os.path.abspath(browser)
+    else:
+        source = args.app or args.dmg
+        if not (os.path.isdir(source) if args.app else os.path.isfile(source)):
+            print(f'error: no {"app bundle" if args.app else "disk image"} at {source}',
+                  file=sys.stderr)
+            return 1
+        # Not the runner's keychain, which a headless browser can't unlock.
+        args.extra_arg = ['--use-mock-keychain', *args.extra_arg]
     env = gha.untrusted_env()
     # Its own temporary directory: the browser's sockets and AppImage's extraction go there and
     # out with it.
@@ -490,6 +608,10 @@ def main(argv=None):
     env['TMPDIR'] = env['TMP'] = env['TEMP'] = work_root
 
     try:
+        if bundle:
+            app = app_from_dmg(args.dmg, work_root, env) if args.dmg else os.path.abspath(args.app)
+            args.browser, info = bundle_executable(app)
+            check_bundle(info, args.product, args.helium_version, args.chromium_version)
         if args.version_flag:
             check_version_flag(args.browser, args.version_product or args.product,
                                args.helium_version,
@@ -497,8 +619,13 @@ def main(argv=None):
         for attempt in range(1, args.attempts + 1):
             work = tempfile.mkdtemp(prefix=f'attempt-{attempt}-', dir=work_root)
             started = time.monotonic()
+            attempt_env = env
+            if bundle:
+                home = os.path.join(work, HOME)
+                os.mkdir(home)
+                attempt_env = dict(env, HOME=home, CFFIXED_USER_HOME=home)
             try:
-                run_once(args, work, env)
+                run_once(args, work, attempt_env)
             except SmokeError as error:
                 print(f'::error::smoke test, attempt {attempt} of {args.attempts}: {error}',
                       flush=True)

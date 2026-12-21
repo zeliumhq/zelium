@@ -1,11 +1,11 @@
-"""The names of the remote cache's slots, as both platforms build and check them.
+"""The names of the remote cache's slots, as every platform builds and checks them.
 
 A slot holds one manifest of action results (or, SLOT.thinlto, one ThinLTO cache archive).
 reapi-trust-proxy accepts 1 to 64 of [A-Za-z0-9_.-] (manifest.go), and a slot's family is the
 slot and every slot under it: SLOT.<anything>. The names:
 
     <prefix>-<arch>-<profile>[-nopgo][-repro][_e<N>]     a build's slot, e.g. linux-x64-official,
-                                                         win-arm64-official
+                                                         win-arm64-official, mac-arm64-official
     <prefix>-<arch>-repro-<run id in hex>                a repro build's own slot (one run's)
     SLOT.helium-<warm key>.shard-<n>                     a cache warm-up shard's, under SLOT
     SLOT.thinlto                                         the ThinLTO cache of SLOT
@@ -97,7 +97,7 @@ def build_slot(prefix, arch, profile='official', *, pgo=True, repro=False, epoch
     """A build's slot: <prefix>-<arch>-<profile>[-nopgo][-repro][_e<epoch>]
 
     zelium-linux names its slots linux-<arch>-official[-nopgo][-repro], zelium-windows its
-    win-<arch>-<profile>.
+    win-<arch>-<profile>, zelium-macos its mac-<arch>-official[-nopgo][-repro].
     """
     name = f'{_part(prefix, "platform prefix")}-{_part(arch, "arch")}-{_part(profile, "profile")}'
     name += ('' if pgo else '-nopgo') + ('-repro' if repro else '')

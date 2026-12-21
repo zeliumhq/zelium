@@ -1,4 +1,4 @@
-"""The platforms zelium builds on, by name: get('linux'), get('windows').
+"""The platforms zelium builds on, by name: get('linux'), get('windows'), get('macos').
 
 Another platform is a module here with its PlatformAdapter, registered below or with register().
 
@@ -10,6 +10,7 @@ import sys
 
 from .base import PlatformAdapter
 from .linux import LINUX
+from .macos import MACOS
 from .windows import WINDOWS
 
 _ADAPTERS = {}
@@ -48,6 +49,7 @@ def adapters():
 
 register(LINUX)
 register(WINDOWS)
+register(MACOS)
 
 
 def main(argv=None):
@@ -68,4 +70,5 @@ def main(argv=None):
     return 0
 
 
-__all__ = ['PlatformAdapter', 'LINUX', 'WINDOWS', 'register', 'get', 'names', 'adapters']
+__all__ = ['PlatformAdapter', 'LINUX', 'WINDOWS', 'MACOS', 'register', 'get', 'names',
+           'adapters']

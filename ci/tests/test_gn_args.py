@@ -81,6 +81,9 @@ class MergeTest(unittest.TestCase):
                          old_linux(HELIUM, PLATFORM, ZELIUM))
         self.assertEqual(platforms.get('windows').merge_gn_args(HELIUM, PLATFORM, ZELIUM),
                          old_windows(HELIUM, PLATFORM, ZELIUM))
+        # macOS writes args.gn as helium-macos' build does: first order, compact.
+        self.assertEqual(platforms.get('macos').merge_gn_args(HELIUM, PLATFORM, ZELIUM),
+                         old_windows(HELIUM, PLATFORM, ZELIUM))
 
     def test_layers_of_every_kind(self):
         merged = gn_args.merge('a=1\nb=2', {'b': '3', 'c': 4}, [('a', '5')])

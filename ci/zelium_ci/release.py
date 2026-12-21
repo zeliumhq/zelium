@@ -1,12 +1,12 @@
 """Releases of the platform builds: the tag, its anchor, one verification gate, publishing, notes.
 
     tag               the release's tag: zelium's version on Linux (0.23.0.1-z2), the Helium
-                      version and the zelium commit on Windows (0.23.0.1-1a2b3c4d)
+                      version and the zelium commit on Windows and macOS (0.23.0.1-1a2b3c4d)
     anchor create     at the start of a run that may release: refs/zelium-builds/<run id> on the
                       commit, so that the run's token can still tag it after main's workflows
                       changed (below); deletes the refs of runs over 14 days old. Never fails.
     anchor delete     once the release is out
-    verify-packages   the gate that release and release-check alike run, on both platforms:
+    verify-packages   the gate that release and release-check alike run, on every platform:
                       1. the exact set of files the platform makes for the architectures (and
                          nothing else): packages, detached signatures when signed, checksums
                       2. each package's SHA-256 is the one its producer job reported as a job
@@ -29,6 +29,16 @@ HTTP 403), unless a branch or another ref that is not a tag points at that commi
 build runs for hours, and main's workflows may change meanwhile; the anchor is that ref. Checked
 on 2026-12-18: a tag on an old commit of main with other workflows got 403, the same with such a
 ref on that commit went through.
+
+What a release holds, per architecture:
+
+    linux     zelium-<tag>-<arch>.AppImage, .AppImage.zsync and _linux.tar.xz (with
+              _linux.tar.xz.asc when signed, and _symbols.zip on request), and one
+              zelium-bin_<version>_<deb arch>.deb
+    windows   zelium_<tag>_<arch>-installer.exe, -mini-installer.exe and -windows.zip, and
+              SHA256SUMS-<arch>.txt
+    macos     zelium_<tag>_<arch>-macos.dmg, an ad-hoc signed disk image (with .dmg.asc when
+              signed), and SHA256SUMS-<arch>.txt
 
 Calls GitHub through gh (GH_TOKEN). Exit status 0, 1 when the gate or GitHub says no, 2 for a
 usage error.
@@ -58,7 +68,9 @@ SHA = re.compile(r'[0-9a-f]{40}')
 SHA256 = re.compile(r'[0-9a-f]{64}')
 LINUX_VERSION = re.compile(r'[0-9]+(?:\.[0-9]+){3}-z[0-9]+')
 HELIUM_VERSION = re.compile(r'[0-9]+(?:\.[0-9]+){3}')
-ARCHES = {'linux': ('x86_64', 'arm64'), 'windows': ('x64', 'arm64')}
+ARCHES = {'linux': ('x86_64', 'arm64'), 'windows': ('x64', 'arm64'), 'macos': ('arm64', 'x64')}
+# The platforms whose tag is the Helium version and the zelium commit.
+HELIUM_TAGGED = ('windows', 'macos')
 DEB_ARCH = {'x86_64': 'amd64', 'arm64': 'arm64'}
 # gh api prints the body's message and then (HTTP 403), on stderr; the order is not relied on.
 REFUSED_403 = (re.compile(r'\bHTTP 403\b'),
@@ -113,7 +125,7 @@ def release_tag(platform, version, zelium_sha=None):
         if not LINUX_VERSION.fullmatch(version or ''):
             raise ReleaseError(f'{version!r} is not a zelium version such as 0.23.0.1-z2')
         return version
-    if platform == 'windows':
+    if platform in HELIUM_TAGGED:
         if not HELIUM_VERSION.fullmatch(version or ''):
             raise ReleaseError(f'{version!r} is not a Helium version such as 0.23.0.1')
         if not SHA.fullmatch(zelium_sha or ''):
@@ -257,6 +269,10 @@ def expected_files(platform, tag, arches, *, signed=False, with_symbols=False):
             stem = f'zelium_{tag}_{arch}'
             found.append(Expected(arch, (f'{stem}-installer.exe', f'{stem}-mini-installer.exe',
                                          f'{stem}-windows.zip'), sums=f'SHA256SUMS-{arch}.txt'))
+        elif platform == 'macos':
+            dmg = f'zelium_{tag}_{arch}-macos.dmg'
+            found.append(Expected(arch, (dmg,), signatures=(f'{dmg}.asc',) if signed else (),
+                                  sums=f'SHA256SUMS-{arch}.txt'))
         else:
             stem = f'zelium-{tag}-{arch}'
             packages = [f'{stem}.AppImage', f'{stem}.AppImage.zsync', f'{stem}_linux.tar.xz']
@@ -451,7 +467,7 @@ def dev_assets(platform, directory, out_dir):
     """Copies a build's packages to the stable names of the shared development release
 
     Returns the names, the checksums file's last. zelium-dev-<platform>-<arch>-installer.exe and
-    .zip on Windows (no mini installer); .AppImage, .tar.xz and .deb on Linux.
+    .zip on Windows (no mini installer); .AppImage, .tar.xz and .deb on Linux; .dmg on macOS.
     """
     directory, out_dir = Path(directory), Path(out_dir)
     prefix = f'zelium-dev-{platform}-'
@@ -462,6 +478,8 @@ def dev_assets(platform, directory, out_dir):
         rules = [(re.compile(r'zelium-[^-]+-z[0-9]+-([a-z0-9_]+)\.AppImage'), '{}.AppImage'),
                  (re.compile(r'zelium-[^-]+-z[0-9]+-([a-z0-9_]+)_linux\.tar\.xz'), '{}.tar.xz'),
                  (re.compile(r'zelium-bin_[0-9A-Za-z.+~-]+_([a-z0-9]+)\.deb'), '{}.deb')]
+    elif platform == 'macos':
+        rules = [(re.compile(r'zelium_[^_]+_([a-z0-9]+)-macos\.dmg'), '{}.dmg')]
     else:
         raise ReleaseError(f'no development release files for {platform!r}')
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -527,7 +545,8 @@ def _parser():
     p.add_argument('--dir', required=True)
     p.add_argument('--tag', required=True)
     p.add_argument('--arch', action='append', required=True)
-    p.add_argument('--signed', action='store_true', help='Linux: the tarballs carry .asc')
+    p.add_argument('--signed', action='store_true',
+                   help='Linux: the tarballs carry .asc; macOS: the disk images')
     p.add_argument('--with-symbols', action='store_true', help='Linux: the symbols too')
     p.add_argument('--producer-sums', action='append', default=[],
                    help='a file of the producer jobs\' sha256sum lines (repeatable)')

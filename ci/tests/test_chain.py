@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import itertools
 import json
 import os
@@ -348,7 +349,10 @@ class ChainTest(unittest.TestCase):
                       workflow['env']['ZELIUM_CACHE_SLOT'])
         # The smoke test after the packages, not after the ThinLTO cache's publishing.
         smoke = all_jobs['smoke']
-        self.assertEqual(smoke['uses'], './.github/workflows/smoke.yml')
+        if platform == 'macos':
+            self.assertEqual(smoke['steps'][-1]['uses'], './.github/actions/smoke')
+        else:
+            self.assertEqual(smoke['uses'], './.github/workflows/smoke.yml')
         self.assertNotIn('thinlto', needs_of(smoke))
         self.assertIn('inputs.smoke', smoke['if'])
         names = [step.get('name') for step in thinlto['steps']]
@@ -356,7 +360,7 @@ class ChainTest(unittest.TestCase):
         self.assertIn(policy.VERDICT_DIFFER, names)
         self.assertIn(f'thinlto check --platform {platform}', text)
         self.assertEqual(workflow['on']['workflow_call']['outputs']['packages-sha256']['value']
-                         .count('packages-sha256'), 1 if platform == 'linux' else 14)
+                         .count('packages-sha256'), 14 if platform == 'windows' else 1)
 
     def test_linux(self):
         workflow = load(generated('linux'))
@@ -530,6 +534,162 @@ class ChainTest(unittest.TestCase):
         self.assertEqual(workflow['on']['workflow_call']['outputs']['thinlto-ok']['value'],
                          '${{ jobs.gate.outputs.ok }}')
 
+    def test_macos(self):
+        workflow = load(generated('macos'))
+        parts = [f'build_part_{n}' for n in range(1, 9)]
+        signs = [f'cache_part_{n}' for n in range(1, 9)]
+        self.check_common('macos', workflow, ['setup', *parts, *signs, 'thinlto_check',
+                                              'package', 'smoke', 'gate', 'gpg_sign', 'attest',
+                                              'thinlto', 'cleanup'],
+                          parts, signs + ['thinlto', 'attest'], 'ZELIUM_PART',
+                          sign_needs=lambda build: ['setup', build])
+        text = generated('macos')
+        jobs = workflow['jobs']
+        # Part 1 prepares the tree where it builds it, on the runner: no sources or builder-image
+        # action, no container and no image handed on. It runs only on one of GitHub's macOS
+        # labels; every build job runs on the one the caller chose.
+        first = jobs['build_part_1']
+        self.assertEqual(needs_of(first), ['setup'])
+        self.assertEqual(' '.join(first['if'].split()),
+                         "!cancelled() && needs.setup.result == 'success' && contains(fromJSON("
+                         "'[\"macos-26-intel\",\"macos-26\"]'), inputs.runs-on)")
+        self.assertEqual(chain.MACOS_RUNNERS, ('macos-26-intel', 'macos-26'))
+        steps = first['steps']
+        self.assertEqual([step['uses'].split('@')[0] for step in steps],
+                         ['actions/checkout', './.github/actions/build'])
+        for word in ('docker', 'builder-image', './.github/actions/sources', 'container'):
+            self.assertNotIn(word, text)
+        build = steps[1]['with']
+        self.assertNotIn('step', build)
+        self.assertEqual(build['zelium-ref'], '${{ inputs.zelium-ref }}')
+        self.assertEqual(build['pgo'], '${{ inputs.pgo }}')
+        self.assertEqual(build['final'], "${{ env.ZELIUM_PART == '8' }}")
+        self.assertEqual(build['in-part-check'], 'true')
+        self.assertEqual(build['tree-sha256'], "${{ join(needs.*.outputs.tree-sha256, '') }}")
+        self.assertEqual(build['cache-warm-key'], "${{ !inputs.repro && 'auto' || '' }}")
+        for repro, release, check in itertools.product((False, True), repeat=3):
+            context = {'inputs.repro': repro, 'inputs.release-build': release,
+                       'inputs.release-check': check, 'inputs.zelium-ref': ''}
+            context['env.RELEASE_BUILD'] = evaluate(workflow['env']['RELEASE_BUILD'], context)
+            with self.subTest(repro=repro, release=release, check=check):
+                self.assertEqual(context['env.RELEASE_BUILD'],
+                                 'true' if (release or check) and not repro else 'false')
+                self.assertEqual(evaluate(build['cache-warm-key'], context),
+                                 '' if repro else 'auto')
+        for part in parts[1:]:
+            self.assertIs(jobs[part]['steps'], steps)
+        for job_id in (*parts, 'thinlto_check', 'package'):
+            self.assertEqual(jobs[job_id]['runs-on'], '${{ inputs.runs-on }}', job_id)
+        # The slot is the platform's, and differs from every other platform's.
+        self.assertTrue(workflow['env']['ZELIUM_CACHE_SLOT'].startswith(
+            f"${{{{ format('{platforms.get('macos').slot_prefix}-{{0}}-official"))
+        for other in ('linux', 'windows'):
+            self.assertNotEqual(platforms.get(other).slot_prefix,
+                                platforms.get('macos').slot_prefix)
+        # The trust check of Linux, before the CI package of the pinned zelium loads; every
+        # job that writes the cache or signs only for a zelium on main. Both architectures
+        # may publish a ThinLTO cache, each to its own slot.
+        setup = jobs['setup']['steps']
+        linux_setup = load(generated('linux'))['jobs']['setup']['steps']
+        self.assertEqual(setup[1], linux_setup[1])
+        self.assertEqual(setup[2]['uses'], './.github/actions/zelium-ci')
+        self.assertNotIn('--legacy-job', setup[3]['run'])
+        self.assertNotIn('inputs.arch', setup[3]['env']['ELIGIBLE'])
+        trusted = "needs.setup.outputs.trusted-zelium == 'true'"
+        self.assertIn(trusted, build['cache'])
+        self.assertIn(trusted, build['cache-client-key'])
+        for job_id in (*signs, 'thinlto', 'gpg_sign', 'attest'):
+            self.assertIn(trusted, ' '.join(jobs[job_id]['if'].split()), job_id)
+        self.assertNotIn('package', needs_of(jobs['thinlto']))
+        self.assertIn("join(needs.*.outputs.thinlto-verdict, '') == ''",
+                      jobs['thinlto_check']['if'])
+        self.assertIn('"build-cache-$ARCH"', jobs['cleanup']['steps'][-1]['run'])
+        # The smoke test: on a runner of the disk image's architecture, of the image the package
+        # job reported, checked before it runs; no secret, nothing it may write.
+        smoke = jobs['smoke']
+        self.assertEqual(needs_of(smoke), ['package'])
+        for arch, runner in (('arm64', 'macos-26'), ('x64', 'macos-26-intel')):
+            self.assertEqual(evaluate(smoke['runs-on'], {'inputs.arch': arch}), runner)
+        self.assertEqual([step.get('uses', step.get('name')).split('@')[0]
+                          for step in smoke['steps']],
+                         ['actions/checkout', './.github/actions/zelium-ci',
+                          'actions/download-artifact', 'Check the disk image',
+                          './.github/actions/smoke'])
+        self.assertEqual(smoke['steps'][2]['with'], {'name': 'zelium-macos-${{ inputs.arch }}',
+                                                     'path': 'dmg'})
+        self.assertEqual(smoke['steps'][-1]['with'], {'arch': '${{ inputs.arch }}',
+                                                      'dir': 'dmg'})
+        self.assertNotIn('permissions', smoke)
+        self.assertNotIn('secrets.', json.dumps(smoke))
+        # The GPG key: only in gpg_sign, in the environment release, which runs no build code
+        # and signs the disk image it checked against the package job's checksums.
+        self.assertEqual(set(jobs['package']['steps'][1]['with']), {'tree-sha256'})
+        for job_id, job in jobs.items():
+            if job_id != 'gpg_sign':
+                self.assertNotIn('GPG_', json.dumps(job), job_id)
+        sign = jobs['gpg_sign']
+        self.assertEqual(sign['environment'], 'release')
+        self.assertEqual(sign['runs-on'], 'ubuntu-latest')
+        self.assertEqual(sign['permissions'], {'contents': 'read'})
+        self.assertEqual(needs_of(sign), ['setup', 'package', 'gate'])
+        self.assertIn('!inputs.release-check', sign['if'])
+        self.assertIn("github.ref == 'refs/heads/main'", sign['if'])
+        self.assertIn("needs.gate.outputs.ok == 'true'", sign['if'])
+        self.assertFalse([step['uses'] for step in sign['steps'] if step.get('uses', '')
+                          .startswith('./') and step['uses'] != './.github/actions/zelium-ci'])
+        names = [step.get('name') for step in sign['steps']]
+        self.assertLess(names.index('Check the disk image'), names.index('Sign the disk image'))
+        self.assertEqual(needs_of(jobs['attest']), ['setup', 'package', 'gate'])
+        self.assertEqual(workflow['on']['workflow_call']['outputs']['signatures-sha256']['value'],
+                         '${{ jobs.gpg_sign.outputs.signatures-sha256 }}')
+
+    @unittest.skipIf(os.name == 'nt' or not shutil.which('bash'), 'needs bash')
+    def test_macos_checks_the_disk_image(self):
+        """The steps that check the package job's disk image before the smoke test, the
+        signature and the attestation, run as a job runs them, on the name release.py expects"""
+        from zelium_ci import release  # pylint: disable=import-outside-toplevel
+        jobs = load(generated('macos'))['jobs']
+        checks = {'smoke': [s for s in jobs['smoke']['steps']
+                            if s.get('name') == 'Check the disk image'][0],
+                  'gpg_sign': [s for s in jobs['gpg_sign']['steps']
+                               if s.get('name') == 'Check the disk image'][0],
+                  'attest': [s for s in jobs['attest']['steps']
+                             if s.get('name') == 'Check the checksums'][0]}
+        tag = release.release_tag('macos', '0.23.4.1', '6e9b17a' + '0' * 33)
+        dmg = release.expected_files('macos', tag, ['arm64'])[0].packages[0]
+        self.assertEqual(dmg, f'zelium_{tag}_arm64-macos.dmg')
+
+        def run(job_id, files, checksums):
+            with support.temporary_dir() as d:
+                (d / 'dmg').mkdir()
+                (d / 'temp').mkdir()
+                for name, data in files.items():
+                    (d / 'dmg' / name).write_bytes(data)
+                env = {'PATH': os.environ['PATH'], 'RUNNER_TEMP': str(d / 'temp'),
+                       'ZELIUM_CI': str(support.CI_DIR), 'CHECKSUMS': checksums}
+                done = subprocess.run(['bash', '-e', '-c', checks[job_id]['run']], cwd=d,
+                                      env=env, capture_output=True, text=True, check=False,
+                                      timeout=60)
+                return done.returncode, done.stdout + done.stderr
+
+        data = b'a disk image'
+        line = f'{hashlib.sha256(data).hexdigest()}  {dmg}'
+        for job_id in checks:
+            with self.subTest(job=job_id):
+                code, log = run(job_id, {dmg: data}, line + '\n')
+                self.assertEqual(code, 0, log)
+                # A second line, no line or another name fails it; and where the job has the
+                # image (attest never sees it), another image or one more file.
+                bad = [({dmg: data}, line + '\n' + line.replace('arm64', 'x64')),
+                       ({dmg: data}, ''),
+                       ({dmg: data}, line.replace('-macos.dmg', '-macos.zip'))]
+                if job_id != 'attest':
+                    bad += [({dmg: b'another image'}, line),
+                            ({dmg: data, 'extra.dmg': data}, line)]
+                for files, checksums in bad:
+                    code, log = run(job_id, files, checksums)
+                    self.assertNotEqual(code, 0, (job_id, checksums, log))
+
     def test_signers_are_the_platforms(self):
         for platform, name in chain.FILES.items():
             self.assertEqual(platforms.get(platform).build_signer, name)
@@ -593,6 +753,8 @@ EXPRESSION_VALUES = (
      ['linux-x86_64-official', 'linux-arm64-official-nopgo-repro', 'linux-x86_64-official_e3']),
     (r"^format\('win-\{0\}-\{1\}\{2\}', inputs\.arch, inputs\.profile,",
      ['win-x64-official', 'win-arm64-fast_e3']),
+    (r"^format\('mac-\{0\}-official\{1\}\{2\}\{3\}', inputs\.arch,",
+     ['mac-arm64-official', 'mac-x64-official-nopgo-repro', 'mac-arm64-official_e3']),
 )
 # The step outputs that the commands write, which later steps read as steps.ID.outputs.NAME.
 FIXED_OUTPUTS = {
@@ -960,17 +1122,18 @@ class CliTest(unittest.TestCase):
                          'no actionlint')
     def test_actionlint(self):
         actionlint = os.environ.get('ACTIONLINT') or shutil.which('actionlint')
-        with support.temporary_dir() as d:
-            workflows = d / '.github' / 'workflows'
-            workflows.mkdir(parents=True)
-            for platform, name in chain.FILES.items():
+        # Each platform in a repository of its own: Linux's and macOS' are both build-parts.yml.
+        for platform, name in chain.FILES.items():
+            with self.subTest(platform=platform), support.temporary_dir() as d:
+                workflows = d / '.github' / 'workflows'
+                workflows.mkdir(parents=True)
                 (workflows / name).write_text(generated(platform))
-            # The platforms' smoke test, as far as the chains call it.
-            (workflows / 'smoke.yml').write_text(SMOKE_STUB)
-            done = subprocess.run([actionlint, '-no-color', *sorted(map(str,
-                                                                        workflows.iterdir()))],
-                                  cwd=d, capture_output=True, text=True, check=False)
-            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                # The platforms' smoke test, as far as the chains call it.
+                (workflows / 'smoke.yml').write_text(SMOKE_STUB)
+                done = subprocess.run([actionlint, '-no-color',
+                                       *sorted(map(str, workflows.iterdir()))],
+                                      cwd=d, capture_output=True, text=True, check=False)
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
 
 if __name__ == '__main__':

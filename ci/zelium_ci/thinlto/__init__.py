@@ -1,4 +1,4 @@
-"""The linker's ThinLTO cache from one build to the next, on Linux and on Windows.
+"""The linker's ThinLTO cache from one build to the next, on Linux, Windows and macOS.
 
 lld keeps the native object it generated for each ThinLTO module in out/Default/thinlto-cache, as
 llvmcache-<KEY>. A link whose modules mostly did not change reads most of them from there instead
@@ -26,7 +26,8 @@ unpacked into a fresh directory with O_EXCL and O_NOFOLLOW (archive.py).
     aside OUT_DIR CHECK_DIR          sets the cache and the linked binaries aside (check.py);
                                      --from-release-file adds what a release list ships,
                                      --require-all fails for any binary the tree lacks
-    targets CHECK_DIR                the binaries set aside, which the link without cache builds
+    targets CHECK_DIR                the binaries set aside, which the link without cache builds,
+                                     one a line
     put-back CHECK_DIR OUT_DIR       puts them back after a link that did not finish
     verdict CHECK_DIR OUT_DIR        identical, differ or incomplete
     plan                             whether this build checks the cache (policy.py)
@@ -37,10 +38,13 @@ unpacked into a fresh directory with O_EXCL and O_NOFOLLOW (archive.py).
     gate                             whether a release may ship this link (ok=true|false;
                                      fails a release that may not)
 
-Each takes --platform (linux or windows) where the format matters: zelium-thinlto-1 on Linux,
-zelium-thinlto-win-1 on Windows, whose salts are those the platforms always computed. Results go
-to the step outputs (and stdout) as name=value; an error is a warning titled "ThinLTO cache" and
-exit status 1, except for gate, which fails the step with an error.
+Each takes --platform (linux, windows or macos) where the format matters: zelium-thinlto-1 on
+Linux, zelium-thinlto-win-1 on Windows, whose salts are those the platforms always computed, and
+zelium-thinlto-mac-1 on macOS. targets, put-back and verdict take it too, and need it on macOS,
+whose binaries are paths under obj/ with spaces in their names (check.py); there aside's output
+binaries holds them one a line, not separated by spaces. Results go to the step outputs (and
+stdout) as name=value; an error is a warning titled "ThinLTO cache" and exit status 1, except
+for gate, which fails the step with an error.
 """
 
 from __future__ import annotations
@@ -182,7 +186,9 @@ def _parser():
     def command(name, help_, *, platform=False):
         p = commands.add_parser(name, help=help_)
         if platform:
-            p.add_argument('--platform', type=_adapter, required=True)
+            p.add_argument('--platform', type=_adapter, required=platform != 'optional',
+                           help=None if platform is True else
+                           'the platform that set them aside: macos for paths under obj/')
         return p
 
     p = command('salt', 'the digest of the link configuration', platform=True)
@@ -230,12 +236,12 @@ def _parser():
     p = command('reset-marker', "write a slot's reset marker, to attest")
     p.add_argument('--out', required=True)
     p.add_argument('--slot', type=_slot, required=True)
-    p = command('targets', 'the binaries set aside, one a line')
+    p = command('targets', 'the binaries set aside, one a line', platform='optional')
     p.add_argument('check_dir')
-    p = command('put-back', 'put the cache and binaries back')
+    p = command('put-back', 'put the cache and binaries back', platform='optional')
     p.add_argument('check_dir')
     p.add_argument('out_dir')
-    p = command('verdict', 'compare the links with and without the cache')
+    p = command('verdict', 'compare the links with and without the cache', platform='optional')
     p.add_argument('check_dir')
     p.add_argument('out_dir')
     p = command('plan', 'whether this build checks the ThinLTO cache')
@@ -332,8 +338,10 @@ def _run(args):  # pylint: disable=too-many-branches,too-many-return-statements
         present = check.aside(args.out_dir, args.check_dir, binaries,
                               check.ADVISORY.get(args.platform.name, ()),
                               require_all=args.require_all,
-                              alternatives=check.ALTERNATIVES.get(args.platform.name, ()))
-        output(binaries=' '.join(present))
+                              alternatives=check.ALTERNATIVES.get(args.platform.name, ()),
+                              nested_names=check.nested(args.platform))
+        # Names with spaces (macOS) one a line, so that no reader splits one.
+        output(binaries=('\n' if check.nested(args.platform) else ' ').join(present))
     elif args.command == 'reset-marker':
         data = archive.reset_marker(args.slot)
         directory = os.path.dirname(os.path.abspath(args.out))
@@ -343,11 +351,13 @@ def _run(args):  # pylint: disable=too-many-branches,too-many-return-statements
         print(f'{args.out}: the reset marker of {args.slot}')
         output(path=args.out, sha256=attest.file_digest(args.out))
     elif args.command == 'targets':
-        print('\n'.join(check.read_aside(args.check_dir)[0]))
+        print('\n'.join(check.read_aside(args.check_dir,
+                                         nested_names=check.nested(args.platform))[0]))
     elif args.command == 'put-back':
-        check.put_back(args.check_dir, args.out_dir)
+        check.put_back(args.check_dir, args.out_dir, nested_names=check.nested(args.platform))
     elif args.command == 'verdict':
-        found = check.verdict(args.check_dir, args.out_dir)
+        found = check.verdict(args.check_dir, args.out_dir,
+                              nested_names=check.nested(args.platform))
         output(result=found['result'], binary=found['binary'], identical=found['identical'],
                differ=found['differ'], missing=found['missing'],
                **{'advisory-differ': found['advisory-differ']})

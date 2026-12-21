@@ -1,10 +1,11 @@
 # Shared CI code
 
-`ci/zelium_ci` is the code that the Linux and Windows builds
+`ci/zelium_ci` is the code that the Linux, Windows and macOS builds
 ([zelium-linux](https://github.com/zeliumhq/zelium-linux),
-[zelium-windows](https://github.com/zeliumhq/zelium-windows)) share. Both check out zelium, so
-both run it from here instead of keeping copies in step. It needs Python 3.10 or newer and nothing
-outside Python's standard library, and it behaves the same on Linux and Windows.
+[zelium-windows](https://github.com/zeliumhq/zelium-windows), zelium-macos) share. Each checks out
+zelium, so each runs it from here instead of keeping copies in step. It needs Python 3.10 or newer
+and nothing outside Python's standard library, and it behaves the same on Linux, Windows and
+macOS.
 
 ```sh
 python3 ci/zelium_ci COMMAND ...       # from a checkout of zelium
@@ -27,7 +28,7 @@ python3 ci/smoke.py ...                # the smoke test, with the flags it alway
 | `gn-args` | `gn_args.py` | Merges GN args files; a later file's value wins. |
 | `smoke` | `smoke.py` | Starts a packaged browser headless and checks that it works. |
 | `release` | `release.py` | A release's `tag` and its `anchor` ref, `verify-packages` (the exact file set, signatures, checksums bound to the producing job, provenance attestations by the exact signer), `publish` with tag reuse and prefix-scoped pruning, `dev-assets` and `notes`. |
-| `chain` | `chain.py` | Writes the build-chain workflow of a platform (`--platform linux`: zelium-linux's `build-parts.yml`, `windows`: zelium-windows' `build-steps.yml`), with the action pins taken from the caller's own workflows (`--pins`); `--check` exits 1 with a diff when the file is not what it writes. |
+| `chain` | `chain.py` | Writes the build-chain workflow of a platform (`--platform linux`: zelium-linux's `build-parts.yml`, `windows`: zelium-windows' `build-steps.yml`, `macos`: zelium-macos' `build-parts.yml`), with the action pins taken from the caller's own workflows (`--pins`); `--check` exits 1 with a diff when the file is not what it writes. |
 | `platform` | `platforms/` | A platform's data (slot prefix, siso instance, release targets) as JSON. |
 
 `gha.py` has no command: it writes step outputs, the step summary and masks for the others, and
@@ -69,8 +70,8 @@ down after the fact:
   revoked file is never loaded again, and a ThinLTO slot that holds one
   counts as empty: the next cold link replaces it. A line that is not a digest fails those jobs, so
   a typo cannot let a file back in.
-- **Everything:** raise the repository variable `ZELIUM_CACHE_MIN_EPOCH` of zelium-linux and
-  zelium-windows. Empty or `0` changes nothing; a number N above 0 gives every slot name the suffix
+- **Everything:** raise the repository variable `ZELIUM_CACHE_MIN_EPOCH` of zelium-linux,
+  zelium-windows and zelium-macos. Empty or `0` changes nothing; a number N above 0 gives every slot name the suffix
   `_e<N>`, so the builds start from empty slots, and `cache run --min-epoch N` turns down every
   file of an older epoch. Every workflow that names a slot, the warm-ups included, adds the same
   suffix.

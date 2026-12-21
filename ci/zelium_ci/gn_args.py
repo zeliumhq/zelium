@@ -8,12 +8,13 @@ end. A line that is not an assignment is an error, as GN would make it later.
 Where an overridden arg ends up and how a line is spelled differ by caller, and both are kept so
 that an unchanged args.gn stays byte for byte the same (gn gen runs again on any change):
 
-    order   first: an arg stays where it was first set (zelium-windows, scripts/build)
+    order   first: an arg stays where it was first set (zelium-windows, zelium-macos,
+                   scripts/build)
             last:  it moves to where its final value came from (zelium-linux)
-    style   compact: name=value (zelium-windows, scripts/build)
+    style   compact: name=value (zelium-windows, zelium-macos, scripts/build)
             spaced:  name = value (zelium-linux)
 
-    python3 ci/zelium_ci gn-args [--platform linux|windows | --order first|last
+    python3 ci/zelium_ci gn-args [--platform linux|windows|macos | --order first|last
         --style compact|spaced] [--set NAME=VALUE]... [-o OUT [--if-changed]] FILE...
 """
 

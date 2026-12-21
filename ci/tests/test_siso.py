@@ -39,6 +39,15 @@ class FlagsTest(unittest.TestCase):
         self.assertEqual(platforms.get('windows').siso_flags('read', LOOPBACK, instance='other')[2],
                          '-reapi_instance=other')
 
+    def test_macos(self):
+        # The proxy on the runner, as on Windows; the instance helium-macos' configure_siso
+        # exports when a REAPI address is set.
+        macos = platforms.get('macos')
+        self.assertEqual(macos.siso_flags('read', LOOPBACK, jobs=8), WINDOWS_READ)
+        self.assertEqual(macos.siso_flags('write', LOOPBACK)[-1], '-re_cache_enable_write')
+        with self.assertRaises(SisoError):
+            macos.siso_flags('read', BRIDGE)
+
     def test_offline(self):
         self.assertEqual(siso.flags('off'), ['-project=', '--offline'])
         self.assertEqual(siso.flags('off', jobs=4), ['-project=', '--offline', '-local_jobs=4'])
@@ -103,6 +112,11 @@ class GnArgsTest(unittest.TestCase):
             siso.check_gn_args({'cc_wrapper': '"sccache"'})
         with self.assertRaisesRegex(SisoError, 'use_siso is false'):
             siso.check_gn_args({**good, 'use_siso': 'false'}, windows)
+        # macOS: clang modules off too; dSYMs and symbols are Helium's business.
+        macos = platforms.get('macos').cache_gn_args
+        siso.check_gn_args({**good, 'enable_dsyms': 'false', 'symbol_level': '0'}, macos)
+        with self.assertRaisesRegex(SisoError, 'use_clang_modules is not false'):
+            siso.check_gn_args({'use_remoteexec': 'true', 'enable_dsyms': 'false'}, macos)
 
 
 class MainTest(unittest.TestCase):
@@ -117,6 +131,9 @@ class MainTest(unittest.TestCase):
         self.assertEqual((status, lines), (0, LINUX_WRITE))
         status, lines, _ = self.run_main('--platform', 'windows', '--mode', 'off')
         self.assertEqual((status, lines), (0, ['-project=', '--offline']))
+        status, lines, _ = self.run_main('--platform', 'macos', '--mode', 'read', '--address',
+                                         LOOPBACK, '--jobs', '8')
+        self.assertEqual((status, lines), (0, WINDOWS_READ))
 
     def test_wrong_address(self):
         status, lines, err = self.run_main('--platform', 'windows', '--mode', 'read',

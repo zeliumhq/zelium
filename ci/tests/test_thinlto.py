@@ -18,6 +18,7 @@ from zelium_ci.thinlto.files import Refused
 KEY = '0.23.0.1-0123456789ab'
 LINUX = 'zelium-thinlto-1'
 WINDOWS = 'zelium-thinlto-win-1'
+MACOS = 'zelium-thinlto-mac-1'
 SLOT = 'linux-x86_64-official.thinlto'
 HAS_ZSTD = shutil.which('zstd') is not None
 
@@ -32,6 +33,12 @@ GOLDEN = {
     ('windows', 1): 'cb7eaed9f67951446be8b6cced868e2820c778ad4ba727e3826109df50b49a36',
     ('windows', 2): '1d129dc7d287816db0a5e63d687db2cacba168c8fcbc31b14386d1f26f9ecdf2',
     ('windows', 3): 'f764ed9c0d8ab981a2beb6a94ccef263e347eff5c8b3ae07f09e892bc734095c',
+    # The macOS format's own, from its first version on: 1 is 0 in another checkout.
+    ('macos', 0): 'a844d0c8d0b097df314fbc824cfe6bb3492d25b79f98fdeb1fb16d717f997489',
+    ('macos', 1): 'a844d0c8d0b097df314fbc824cfe6bb3492d25b79f98fdeb1fb16d717f997489',
+    ('macos', 2): '75b6f81582f001d4f3cf56e018294cb1c06bcaa94b86ce90a2ba5de9d11642ca',
+    ('macos', 3): '05d8e8baba475dc29faa5a79070a67f5cb4c9fb572802c61d4eff5750d348ca9',
+    ('macos', 4): 'ff18b8f460f52224fbcc24e2d3b8596e6930d1edcb4ef5cdfaa93b739b5d717f',
 }
 
 
@@ -134,7 +141,71 @@ def windows_tree(root, variant=0):
     return out
 
 
-TREES = {'linux': (linux_tree, LINUX), 'windows': (windows_tree, WINDOWS)}
+# What toolchain.ninja's Info.plist steps pass of the SDK and Xcode, as Chromium 159 on the
+# macos-26 images writes it.
+MAC_PLIST_VALUES = (b'-s=MAC_SDK_BUILD=25F70 -s=MAC_SDK_NAME=macosx26.5 -s=XCODE_BUILD=17F42 '
+                    b'-s=XCODE_VERSION=2650')
+
+
+def macos_tree(root, variant=0):
+    """src/out/Default of a macOS build: binaries under obj/ with spaces in their names"""
+    src = Path(root) / 'src'
+    out = src / 'out' / 'Default'
+    write(src / 'third_party/llvm-build/Release+Asserts/cr_build_revision',
+          b'llvmorg-22-init-9012-g345678-1\n')
+    # 1: another checkout, with a space in its path, a while later.
+    stamp = b'1766000000' if variant != 1 else b'1766999999'
+    build_dir = (b'/opt/work/zelium-macos/build/src/out/Default'
+                 if variant != 1 else b'/opt/work/other\\$ dir/build/src/out/Default')
+    values = MAC_PLIST_VALUES if variant != 2 else MAC_PLIST_VALUES.replace(b'25F70', b'25F71')
+    driver = (b'TOOL_VERSION=' + stamp + b' "python3" ../../build/toolchain/apple/'
+              b'linker_driver.py -Wcrl,driver,../../third_party/llvm-build/Release+Asserts/bin/'
+              b'clang++ ')
+    write(out / 'toolchain.ninja',
+          b'rule cxx\n  command = ../../third_party/llvm-build/Release+Asserts/bin/clang++ -c '
+          b'$in\n  description = CXX $out\n'
+          b'rule link\n  command = ' + driver + b'$ldflags -o "$output" "@$rspfile" $solibs '
+          b'$libs $frameworks $swiftmodules\n  description = LINK $output\n'
+          b'  rspfile = $output.rsp\n  pool = link_pool\n'
+          b'rule solink\n  command = ' + driver + b'-shared $ldflags -o "$output" "@$rspfile" '
+          b'$solibs $libs $frameworks\n  description = SOLINK $output\n  restat = 1\n'
+          b'rule copy_bundle_data\n  command = ln -f $in $out\n'
+          b'rule chrome_app_plist\n  command = python3 ../../build/apple/plist_util.py merge '
+          + values + b' -s=CHROMIUM_SHORT_NAME=Zelium -o $out $in\n'
+          b'rule chrome_helper_plist\n  command = python3 ../../build/apple/plist_util.py merge '
+          + values + b' -s=EXECUTABLE_NAME=Zelium\\$ Helper -o $out $in\n')
+    ldflags = (b'  ldflags = -Wcrl,unstripped,' + build_dir + b' -isysroot '
+               b'sdk/xcode_links/MacOSX26.5.sdk -Wl,-cache_path_lto,thinlto-cache -flto=thin\n')
+    write(out / 'obj/chrome/chrome_framework_shared_library.ninja',
+          b'build obj/chrome/chrome_framework_shared_library/Zelium$ Framework '
+          b'obj/chrome/chrome_framework_shared_library/Zelium$ Framework.TOC '
+          b'./Zelium$ Framework.unstripped: solink obj/chrome/a.o | ../../tools/x\n'
+          + ldflags +
+          b'  libs = -lbsm -lcups\n'
+          b'  frameworks = -framework AppKit'
+          + (b' -framework Metal' if variant == 4 else b'') + b'\n'
+          b'  swiftmodules =\n  output_extension =\n')
+    write(out / 'obj/chrome/chrome_app_executable.ninja',
+          b'build obj/chrome/chrome_app_executable/Zelium | '
+          b'obj/chrome/chrome_app_executable/Zelium.unstripped: link obj/chrome/main.o\n'
+          + ldflags + b'  frameworks =\n')
+    write(out / 'obj/chrome/chrome_helper_app_gpu_executable.ninja',
+          b'build obj/chrome/chrome_helper_app_gpu_executable/Zelium$ Helper$ (GPU): '
+          b'link obj/chrome/helper.o\n'
+          + (ldflags if variant != 3 else ldflags.replace(b'-flto=thin', b'-flto=thin -Wl,-x'))
+          + b'  libs =\n')
+    write(out / 'obj/third_party/vulkan-loader/libvulkan.ninja',
+          b'build libvulkan.dylib libvulkan.dylib.TOC: solink obj/v.o\n' + ldflags)
+    # Not shipped, so not in the salt: ui/gl's link-time stub, and the updater.
+    write(out / 'obj/ui/gl/egl.ninja',
+          b'build libEGL.dylib libEGL.dylib.TOC: solink obj/e.o\n  ldflags = -Wl,-x\n')
+    write(out / 'obj/chrome/updater/updater.ninja',
+          b'build obj/chrome/updater/mac/Zelium$ Updater: link obj/u.o\n  ldflags = -Wl,-y\n')
+    return out
+
+
+TREES = {'linux': (linux_tree, LINUX), 'windows': (windows_tree, WINDOWS),
+         'macos': (macos_tree, MACOS)}
 
 
 def entry(n):
@@ -152,7 +223,7 @@ def outputs(text):
 
 class SaltTest(unittest.TestCase):
 
-    def test_golden_salts_of_both_platforms(self):
+    def test_golden_salts_of_every_platform(self):
         for (platform, variant), digest in GOLDEN.items():
             make, fmt = TREES[platform]
             with self.subTest(platform=platform, variant=variant), support.temporary_dir() as d:
@@ -160,13 +231,54 @@ class SaltTest(unittest.TestCase):
                 self.assertEqual(quiet(salt.salt, out, fmt, KEY), digest)
 
     def test_formats_are_the_adapters(self):
-        for name in ('linux', 'windows'):
+        for name in ('linux', 'windows', 'macos'):
             adapter = platforms.get(name)
             scheme = salt.scheme_of(adapter.thinlto_format)
             self.assertEqual(scheme.link_edge.pattern, adapter.link_edge.pattern)
             self.assertEqual(thinlto.format_of(name), adapter.thinlto_format)
         with self.assertRaises(Refused):
             salt.scheme_of('zelium-thinlto-0')
+
+    def test_macos(self):
+        with support.temporary_dir() as d:
+            out = macos_tree(d)
+            edges = quiet(salt.link_edges, out, salt.MACOS)
+            # Ninja's escapes undone; the shipped binaries only.
+            self.assertEqual(sorted(edges), [
+                'libvulkan.dylib', 'obj/chrome/chrome_app_executable/Zelium',
+                'obj/chrome/chrome_framework_shared_library/Zelium Framework',
+                'obj/chrome/chrome_helper_app_gpu_executable/Zelium Helper (GPU)'])
+            self.assertEqual(
+                edges['obj/chrome/chrome_framework_shared_library/Zelium Framework'][b'frameworks'],
+                b'-framework AppKit')
+            for name in ('obj/chrome/chrome_app_executable/Zelium', 'libvulkan.dylib'):
+                self.assertIn(name, check.default_binaries(platforms.get('macos')))
+        # The variants differ from one another.
+        self.assertEqual(len({GOLDEN[('macos', n)] for n in (0, 2, 3, 4)}), 4)
+        # An SDK or Xcode value that toolchain.ninja does not pass, or passes twice over.
+        for change in ((b'-s=MAC_SDK_BUILD=25F70 ', b''),
+                       (b'-s=EXECUTABLE_NAME=', b'-s=XCODE_BUILD=17A1 -s=EXECUTABLE_NAME=')):
+            with self.subTest(change=change), support.temporary_dir() as d:
+                out = macos_tree(d)
+                toolchain = (out / 'toolchain.ninja').read_bytes()
+                self.assertIn(change[0], toolchain)
+                write(out / 'toolchain.ninja', toolchain.replace(change[0], change[1]))
+                with self.assertRaisesRegex(Refused, 'values of'):
+                    quiet(salt.salt, out, MACOS, KEY)
+        with support.temporary_dir() as d:
+            out = macos_tree(d)
+            (out / 'obj/chrome/chrome_framework_shared_library.ninja').unlink()
+            with self.assertRaisesRegex(Refused, 'no link edge'):
+                quiet(salt.salt, out, MACOS, KEY)
+        # Without clang's stamp: lld itself.
+        with support.temporary_dir() as d:
+            out = macos_tree(d)
+            llvm = Path(d) / 'src/third_party/llvm-build/Release+Asserts'
+            (llvm / 'cr_build_revision').unlink()
+            with self.assertRaises(Refused):
+                quiet(salt.salt, out, MACOS, KEY)
+            write(llvm / 'bin/lld', b'\xcf\xfa\xed\xfe not really lld\n')
+            self.assertNotEqual(quiet(salt.salt, out, MACOS, KEY), GOLDEN[('macos', 0)])
 
     def test_key_from_the_environment_and_refused_when_bad(self):
         with support.temporary_dir() as d:
@@ -676,6 +788,117 @@ class CheckTest(unittest.TestCase):
         (self.check / check.ASIDE).write_text('{"binaries": ["../evil"]}')
         with self.assertRaises(Refused):
             check.read_aside(self.check)
+
+
+class NestedCheckTest(unittest.TestCase):
+    """The check on macOS, whose binaries are paths under obj/ with spaces in their names"""
+
+    def setUp(self):
+        self.dir = Path(enter(self, support.temporary_dir()))
+        self.out = self.dir / 'out'
+        (self.out / cache.CACHE_DIR).mkdir(parents=True)
+        for n in range(3):
+            (self.out / cache.CACHE_DIR / entry(n)).write_bytes(b'%d' % n)
+        self.binaries = check.default_binaries(platforms.get('macos'))
+        self.write_binaries()
+        self.check = self.dir / 'check'
+
+    def write_binaries(self, changed=(), skip=()):
+        for name in self.binaries:
+            if name not in skip:
+                write(self.out / name, name.encode() + (b'!' if name in changed else b''))
+
+    def test_binaries(self):
+        self.assertEqual(self.binaries[:2], platforms.get('macos').linked)
+        self.assertEqual(len(self.binaries), 15)
+        self.assertIn('obj/chrome/chrome_helper_app_aperitif_renderer_executable/'
+                      'Zelium Helper (Aperitif Renderer)', self.binaries)
+        for name in ('libEGL.dylib', 'libGLESv2.dylib', 'libVkICD_mock_icd.dylib',
+                     'chromedriver', 'crashpad_handler'):
+            self.assertNotIn(name, self.binaries)
+        self.assertTrue(check.nested(platforms.get('macos')))
+        self.assertFalse(check.nested(platforms.get('linux')))
+        self.assertFalse(check.nested(None))
+
+    def test_aside_verdict_and_put_back(self):
+        present = quiet(check.aside, self.out, self.check, self.binaries, require_all=True,
+                        nested_names=True)
+        self.assertEqual(present, list(self.binaries))
+        for name in self.binaries:
+            self.assertFalse(os.path.lexists(self.out / name), name)
+            self.assertEqual((self.check / name).read_bytes(), name.encode())
+        self.assertEqual(check.read_aside(self.check, nested_names=True)[0], list(self.binaries))
+        # The names are no file names: only with nested_names.
+        with self.assertRaises(Refused):
+            check.read_aside(self.check)
+        # The link without the cache.
+        (self.out / cache.CACHE_DIR).mkdir()
+        for n in range(3):
+            (self.out / cache.CACHE_DIR / entry(n)).write_bytes(b'%d' % n)
+        self.write_binaries()
+        found = quiet(check.verdict, self.check, self.out, nested_names=True)
+        self.assertEqual((found['result'], found['binary']), ('identical', 'identical'))
+        helper = 'obj/chrome/chrome_helper_app_gpu_executable/Zelium Helper (GPU)'
+        self.write_binaries(changed=(helper,))
+        found = quiet(check.verdict, self.check, self.out, nested_names=True)
+        self.assertEqual(found['result'], 'differ')
+        self.assertEqual(found['binaries'][helper], 'differ')
+        os.remove(self.out / helper)
+        found = quiet(check.verdict, self.check, self.out, nested_names=True)
+        self.assertEqual((found['result'], found['binaries'][helper]), ('incomplete', 'missing'))
+        # A link that did not finish: everything back where it was, directories and all.
+        shutil.rmtree(self.out / 'obj')
+        quiet(check.put_back, self.check, self.out, nested_names=True)
+        for name in self.binaries:
+            self.assertEqual((self.out / name).read_bytes(), name.encode(), name)
+        self.assertEqual(len(os.listdir(self.out / cache.CACHE_DIR)), 3)
+
+    def test_refuses_odd_paths(self):
+        for name in ('', '/obj/x', 'obj//x', 'obj/./x', 'obj/../x', 'obj/x/', 'obj\\x',
+                     'obj/C:x', 'obj/a\nb', 'obj/a\x7f', 'warm/x', check.WARM, check.ASIDE,
+                     f'{check.ASIDE}/x', None, 7):
+            with self.subTest(name=name), self.assertRaises(Refused):
+                check.aside(self.out, self.dir / 'again', [name], nested_names=True)
+        self.assertFalse((self.dir / 'again').exists())
+        # Without nested_names, as on Linux and Windows, a path is no name.
+        with self.assertRaises(Refused):
+            check.aside(self.out, self.dir / 'again', [self.binaries[0]])
+
+    def test_refuses_links_on_the_way(self):
+        # A directory on the way that is a link: the build could point it anywhere.
+        elsewhere = self.dir / 'elsewhere'
+        shutil.move(self.out / 'obj/chrome/chrome_app_executable', elsewhere)
+        os.symlink(elsewhere, self.out / 'obj/chrome/chrome_app_executable')
+        with self.assertRaisesRegex(Refused, 'is not a directory'):
+            check.aside(self.out, self.check, self.binaries, nested_names=True)
+        self.assertTrue((self.out / cache.CACHE_DIR).is_dir())
+        self.assertFalse(self.check.exists())
+        os.remove(self.out / 'obj/chrome/chrome_app_executable')
+        shutil.move(elsewhere, self.out / 'obj/chrome/chrome_app_executable')
+        quiet(check.aside, self.out, self.check, self.binaries, nested_names=True)
+        # Nor does put_back follow one in the build directory.
+        shutil.rmtree(self.out / 'obj')
+        elsewhere.mkdir()
+        os.symlink(elsewhere, self.out / 'obj', target_is_directory=True)
+        with self.assertRaisesRegex(Refused, 'is not a directory'):
+            quiet(check.put_back, self.check, self.out, nested_names=True)
+        self.assertEqual(os.listdir(elsewhere), [])
+
+    def test_cli(self):
+        cli = CliTest()
+        code, found, text = cli.run_cli('aside', '--platform', 'mac', self.out, self.check,
+                                        '--require-all')
+        self.assertEqual(code, 0, text)
+        # One a line, so that no one splits a name at its spaces.
+        self.assertIn('binaries=' + '\n'.join(self.binaries) + '\n', text)
+        code, _, text = cli.run_cli('targets', '--platform', 'macos', self.check)
+        self.assertEqual((code, text.splitlines()), (0, list(self.binaries)))
+        code, _, text = cli.run_cli('targets', self.check)
+        self.assertEqual(code, 1)
+        self.assertIn('is not the name of a binary', text)
+        code, _, text = cli.run_cli('put-back', '--platform', 'macos', self.check, self.out)
+        self.assertEqual(code, 0, text)
+        self.assertTrue((self.out / self.binaries[0]).is_file())
 
 
 def job(name, steps=(), conclusion='success', completed='2026-12-18T10:00:00Z'):

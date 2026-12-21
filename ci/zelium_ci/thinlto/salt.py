@@ -11,6 +11,13 @@ every cache that the builds published away. So the schemes below hold their own 
 edge patterns (test_thinlto checks them against the platforms' adapters) and keep the quirks they
 always had, such as the Windows scheme's PYTHON pattern, which leaves `pythonexe` of
 `python.exe`. A different digest is a new format: a new scheme, never an edit of one of these.
+
+The macOS scheme also covers the frameworks a link names, and the SDK's and Xcode's versions and
+builds that the tree's toolchain.ninja passes to its Info.plist steps (the links take the SDK's
+stubs through -isysroot, whose path names only its version). It leaves out what changes with no
+change to the link: TOOL_VERSION in the link rules (the mtime of linker_driver.py, new with every
+checkout) and the absolute build directory of -Wcrl,unstripped. Its link targets are Ninja's paths
+unescaped (`Zelium Helper (GPU)`, not `Zelium$ Helper$ (GPU)`).
 """
 
 from __future__ import annotations
@@ -29,6 +36,8 @@ from .files import Refused, read_regular, regular, sha256_file
 # The Helium a tree is of: <version>-<12 hex digits of its helium-chromium commit>.
 HELIUM_KEY = re.compile(r'[0-9]{1,4}(?:\.[0-9]{1,4}){3}-[0-9a-f]{12}')
 LINK_VARS = re.compile(rb'^  (ldflags|libs) = (.*)$')
+# A Ninja path's escapes: `$ `, `$:` and `$$`.
+NINJA_ESCAPE = re.compile(rb'\$([ :$])')
 MAX_NINJA = 256 << 20
 MAX_TOOLCHAIN = 1 << 30
 
@@ -52,6 +61,22 @@ class Scheme:
     value_timestamp: re.Pattern | None = None
     # Line ends: True takes \r out of the rule and of each indented line of an edge.
     strip_cr: bool = False
+    # The edge variables the digest covers, in order (LINK_VARS' when these two).
+    link_vars: tuple = (b'ldflags', b'libs')
+    # Taken out of each link rule, and out of each value (after value_timestamp).
+    rule_drop: re.Pattern | None = None
+    value_drop: re.Pattern | None = None
+    # NAME of `-s=NAME=VALUE` in toolchain.ninja: each must have one value there, which the
+    # digest covers after the rules.
+    toolchain_values: tuple = ()
+    # Whether a target is Ninja's path unescaped.
+    unescape: bool = False
+
+    @property
+    def link_var(self):
+        if self.link_vars == (b'ldflags', b'libs'):
+            return LINK_VARS
+        return re.compile(rb'^  (' + b'|'.join(map(re.escape, self.link_vars)) + rb') = (.*)$')
 
 
 LINUX = Scheme(
@@ -84,7 +109,27 @@ WINDOWS = Scheme(
     strip_cr=True,
 )
 
-SCHEMES = {scheme.format: scheme for scheme in (LINUX, WINDOWS)}
+MACOS = Scheme(
+    format='zelium-thinlto-mac-1',
+    prefix=b'zelium-thinlto-mac-salt-1\0',
+    link_edge=re.compile(
+        rb'^build (?:\./)?((?:obj/chrome/chrome_(?:framework_shared_library|app_executable|'
+        rb'helper_app_[a-z_]+_executable)/(?:[^\s$:|]|\$[ $:])+|chrome_crashpad_handler|'
+        rb'app_mode_loader|web_app_shortcut_copier|libaperitif\.dylib|libvulkan\.dylib))'
+        rb'(?=[ :|])[^\n]*?: (?:link|solink) ', re.M),
+    rules=(b'link', b'solink'),
+    named_rules=True,
+    required=('obj/chrome/chrome_framework_shared_library/',),
+    # ld64.lld is a link to lld, which files.py does not follow.
+    linker_fallback='lld',
+    link_vars=(b'ldflags', b'libs', b'frameworks'),
+    rule_drop=re.compile(rb'TOOL_VERSION=[0-9]+ '),
+    value_drop=re.compile(rb'(?<=-Wcrl,unstripped,)(?:\\\$ |\S)+'),
+    toolchain_values=(b'MAC_SDK_NAME', b'MAC_SDK_BUILD', b'XCODE_VERSION', b'XCODE_BUILD'),
+    unescape=True,
+)
+
+SCHEMES = {scheme.format: scheme for scheme in (LINUX, WINDOWS, MACOS)}
 
 
 def scheme_of(format_name):
@@ -106,6 +151,7 @@ def helium_key(key=None, environ=None):
 def edge_values(data, scheme):
     """(target, {b'ldflags': ..., b'libs': ...}) for each link edge of a .ninja file's bytes"""
     found = []
+    link_var = scheme.link_var
     for edge in scheme.link_edge.finditer(data):
         values = {}
         pos = data.find(b'\n', edge.end()) + 1
@@ -114,11 +160,14 @@ def edge_values(data, scheme):
             line = data[pos:end if end >= 0 else None]
             if scheme.strip_cr:
                 line = line.removesuffix(b'\r')
-            match = LINK_VARS.match(line)
+            match = link_var.match(line)
             if match:
                 values[match.group(1)] = match.group(2)
             pos = end + 1
-        found.append((edge.group(1).decode(), values))
+        target = edge.group(1)
+        if scheme.unescape:
+            target = NINJA_ESCAPE.sub(rb'\1', target)
+        found.append((target.decode(), values))
     return found
 
 
@@ -178,9 +227,17 @@ def salt(out_dir, format_name, key=None, environ=None):
         body = rule.group(1)
         if scheme.rule_python is not None:
             body = scheme.rule_python.sub(b'python', body)
+        if scheme.rule_drop is not None:
+            body = scheme.rule_drop.sub(b'', body)
         if scheme.strip_cr:
             body = body.replace(b'\r', b'')
         digest.update(name + b'\0' + body if scheme.named_rules else body)
+    for name in scheme.toolchain_values:
+        values = set(re.findall(rb'(?<=\s)-s=' + name + rb'=([^\s"\'\\]+)', toolchain))
+        if len(values) != 1:
+            raise Refused(f'toolchain.ninja passes {len(values)} values of {name.decode()}, '
+                          'not one')
+        digest.update(name + b'=' + values.pop() + b'\0')
 
     edges = link_edges(out_dir, scheme)
     if not any(target.startswith(scheme.required) for target in edges):
@@ -188,9 +245,11 @@ def salt(out_dir, format_name, key=None, environ=None):
                       f'{out_dir.name}/obj')
     for target in sorted(edges):
         digest.update(target.encode() + b'\0')
-        for var in (b'ldflags', b'libs'):
+        for var in scheme.link_vars:
             value = edges[target].get(var, b'')
             if scheme.value_timestamp is not None:
                 value = scheme.value_timestamp.sub(b'', value)
+            if scheme.value_drop is not None:
+                value = scheme.value_drop.sub(b'', value)
             digest.update(var + b'=' + value + b'\0')
     return digest.hexdigest()

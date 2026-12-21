@@ -57,6 +57,10 @@ class TagTest(Quiet):
         self.assertEqual(release.release_tag('linux', TAG), TAG)
         self.assertEqual(release.release_tag('windows', '0.23.0.1', 'abcdef12' + '0' * 32),
                          '0.23.0.1-abcdef12')
+        self.assertEqual(release.release_tag('macos', '0.23.0.1', 'abcdef12' + '0' * 32),
+                         '0.23.0.1-abcdef12')
+        with self.assertRaises(release.ReleaseError):
+            release.release_tag('macos', TAG, SHA)
         for args in (('linux', '0.23.0.1'), ('linux', '0.23.0.1-z2\n'),
                      ('windows', '0.23.0.1', 'abc'), ('windows', 'v1', SHA), ('solaris', TAG)):
             with self.assertRaises(release.ReleaseError):
@@ -238,6 +242,72 @@ class VerifyPackagesTest(Quiet):
             with self.assertRaisesRegex(release.ReleaseError, 'regular file'):
                 release.verify_packages(d, expected, echo=lambda *_: None)
 
+    def macos_dir(self, d, tag='0.23.0.1-abcdef12', arches=('arm64', 'x64'), signed=False):
+        digests = {}
+        for arch in arches:
+            name = f'zelium_{tag}_{arch}-macos.dmg'
+            (d / name).write_bytes(name.encode())
+            digests[name] = sha256(name.encode())
+            (d / f'SHA256SUMS-{arch}.txt').write_text(release.format_sums({name: digests[name]}))
+            if signed:
+                (d / f'{name}.asc').write_text('-----BEGIN PGP SIGNATURE-----\n')
+        return digests
+
+    def test_macos_one_disk_image_per_arch(self):
+        tag = '0.23.0.1-abcdef12'
+        self.assertEqual(release.ARCHES['macos'], ('arm64', 'x64'))
+        expected = release.expected_files('macos', tag, ['arm64', 'x64'], signed=True)
+        self.assertEqual([(e.arch, e.packages, e.signatures, e.sums) for e in expected], [
+            ('arm64', (f'zelium_{tag}_arm64-macos.dmg',),
+             (f'zelium_{tag}_arm64-macos.dmg.asc',), 'SHA256SUMS-arm64.txt'),
+            ('x64', (f'zelium_{tag}_x64-macos.dmg',), (f'zelium_{tag}_x64-macos.dmg.asc',),
+             'SHA256SUMS-x64.txt')])
+        with self.assertRaises(release.ReleaseError):
+            release.expected_files('macos', tag, ['x86_64'])
+        with support.temporary_dir() as d:
+            digests = self.macos_dir(d, signed=True)
+            result = release.verify_packages(d, expected, producer_sums=digests,
+                                             echo=lambda *_: None)
+            self.assertEqual(result.packages, digests)
+            # Unsigned: the .asc files are unexpected; a second image of an arch, too.
+            with self.assertRaisesRegex(release.ReleaseError, 'unexpected'):
+                release.verify_packages(d, release.expected_files('macos', tag, ['arm64', 'x64']),
+                                        echo=lambda *_: None)
+            # A swapped image fails even with its checksums rewritten.
+            (d / f'zelium_{tag}_arm64-macos.dmg').write_bytes(b'swapped')
+            (d / 'SHA256SUMS-arm64.txt').write_text(release.format_sums(
+                {f'zelium_{tag}_arm64-macos.dmg': sha256(b'swapped')}))
+            with self.assertRaisesRegex(release.ReleaseError, 'not the file its producer'):
+                release.verify_packages(d, expected, producer_sums=digests, echo=lambda *_: None)
+        with support.temporary_dir() as d:
+            self.macos_dir(d, arches=('arm64',))
+            (d / f'zelium_{tag}_arm64-macos.zip').write_bytes(b'x')
+            with self.assertRaisesRegex(release.ReleaseError, 'unexpected'):
+                release.verify_packages(d, release.expected_files('macos', tag, ['arm64']),
+                                        echo=lambda *_: None)
+
+    def test_macos_cli(self):
+        with support.temporary_dir() as d:
+            digests = self.macos_dir(d, arches=('x64',))
+            sums = d.parent / f'{d.name}-producer.txt'
+            sums.write_text(release.format_sums(digests))
+            seen = []
+
+            def verify(path, policy, **kwargs):
+                seen.append(policy)
+                return Result(Verdict.VERIFIED, 'ok')
+
+            argv = ['verify-packages', '--platform', 'macos', '--dir', str(d), '--tag',
+                    '0.23.0.1-abcdef12', '--arch', 'x64', '--producer-sums', str(sums),
+                    '--repo', 'zeliumhq/zelium-macos', '--signer-workflow', 'build-parts.yml',
+                    '--ref', 'refs/heads/main', '--source-digest', SHA, '--run-id', '123',
+                    '--run-attempt', '1']
+            with support.captured() as (out, _), support.environment(GITHUB_OUTPUT=None):
+                self.assertEqual(release.main(argv, verify=verify), 0)
+            self.assertEqual(seen[0].cert_identity, 'https://github.com/zeliumhq/zelium-macos/'
+                             '.github/workflows/build-parts.yml@refs/heads/main')
+            self.assertEqual(release.parse_sums(out.getvalue()), digests)
+
     def test_parse_sums(self):
         digest = 'a' * 64
         self.assertEqual(release.parse_sums(f'{digest}  x.zip\r\n{digest} *y.zip\n\n'),
@@ -367,6 +437,22 @@ class DevAssetsAndNotesTest(Quiet):
             self.assertEqual(sorted(sums), names[:2])
             with self.assertRaises(release.ReleaseError):
                 release.dev_assets('windows', d / 'out', d / 'again')
+
+    def test_macos_dev_assets(self):
+        with support.temporary_dir() as d:
+            src, out = d / 'in', d / 'out'
+            src.mkdir()
+            for name in ('zelium_0.23.0.1-abcdef12_arm64-macos.dmg',
+                         'zelium_0.23.0.1-abcdef12_x64-macos.dmg', 'SHA256SUMS-x64.txt',
+                         'zelium_0.23.0.1-abcdef12_x64-macos.dmg.asc'):
+                (src / name).write_bytes(name.encode())
+            names = release.dev_assets('macos', src, out)
+            self.assertEqual(names, ['zelium-dev-macos-arm64.dmg', 'zelium-dev-macos-x64.dmg',
+                                     'zelium-dev-macos-SHA256SUMS.txt'])
+            self.assertEqual((out / names[0]).read_bytes(),
+                             b'zelium_0.23.0.1-abcdef12_arm64-macos.dmg')
+            self.assertEqual(sorted(release.parse_sums((out / names[-1]).read_text())),
+                             names[:2])
 
     def test_notes_name_the_exact_signer(self):
         text = release.notes(repo=REPO, ref='refs/tags/' + TAG, sha=SHA, signer='build-parts.yml',

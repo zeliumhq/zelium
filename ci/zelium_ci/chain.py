@@ -6,8 +6,9 @@ next one as an artifact; a build that finishes early skips the rest. This writes
 
     linux     .github/workflows/build-parts.yml of zelium-linux: 4 parts
     windows   .github/workflows/build-steps.yml of zelium-windows: 12 stages
+    macos     .github/workflows/build-parts.yml of zelium-macos: 8 parts
 
-    python3 ci/zelium_ci chain --platform linux|windows --output FILE --pins FILE...
+    python3 ci/zelium_ci chain --platform linux|windows|macos --output FILE --pins FILE...
         [--jobs N] [--check]
 
 --pins names files that pin the actions (`uses: owner/name@<commit> # v<tag>`), such as the
@@ -18,24 +19,25 @@ The jobs of a chain differ only in their number, which each has in its env (ZELI
 ZELIUM_STAGE), and in the job before them: the first of them holds the steps and outputs as
 YAML anchors, the others alias them.
 
-Who may do what, in both chains:
+Who may do what, in every chain:
 
 - The build jobs (parts, stages, the package, comparison and repack jobs) run the build's code
   with contents: read and attestations: read (to verify what they load). They sign nothing, get
   the cache's credentials only when the build uses the cache, and never a signing key: no job
   that touches the source or build tree has GPG_*, AZURE_*, WINDOWS_PFX_* or EVS_* in its
   reach. No job gets a token that writes to another repository.
-- The jobs that sign (cache_part_N or cache-N, thinlto, and on Linux attest) run no build code,
-  on GitHub-hosted runners, with the CI package of a trusted zelium: on Linux the submodule the
-  repository pins, which the setup job checks is on zelium's main (trusted-zelium) before
-  anything loads it; on Windows the zelium commit, which write mode requires to be on zelium's
-  main. Only they have id-token: write and attestations: write, and their workflow file on main
-  is the certificate identity that builds verify, so its name never changes. Those that write
-  the cache run in the environment cache-write.
+- The jobs that sign (cache_part_N or cache-N, thinlto, and on Linux and macOS attest) run no
+  build code, on GitHub-hosted runners, with the CI package of a trusted zelium: on Linux and
+  macOS the submodule the repository pins, which the setup job checks is on zelium's main
+  (trusted-zelium) before anything loads it; on Windows the zelium commit, which write mode
+  requires to be on zelium's main. Only they have id-token: write and attestations: write, and
+  their workflow file on main is the certificate identity that builds verify, so its name never
+  changes. Those that write the cache run in the environment cache-write.
 - The release's signing keys reach only jobs in the environment release that run no build code
   and see only the files they sign, each checked against the digest the job before reported: on
-  Linux gpg_sign (the tarball's detached signature), on Windows sign (the binaries) and
-  sign-installers (the installers repack assembled from them).
+  Linux gpg_sign (the tarball's detached signature), on macOS gpg_sign (the disk image's), on
+  Windows sign (the binaries) and sign-installers (the installers repack assembled from them).
+  The macOS app is signed ad hoc only (no identity, no key), in the package job.
 - Every hand-over is bound to a SHA-256 that the producing job reported as a job output, which
   no other job can set: the tree (tree-sha256, from the first part or stage on, which prepares
   it), each cache manifest (manifest-sha256, in an artifact of its own per job,
@@ -110,6 +112,33 @@ name in brackets is new in this version of the chains:
              [./.github/actions/repack]: arch, signed-pe (a checked directory), tree-sha256 ->
                repacked-sha256, uploading zelium-repacked-<arch> (installers not signed yet)
              ./.github/workflows/smoke.yml: arch
+    macos    every one new; the scripts run in the images' bash 3.2 as well as a later one
+             ./.github/actions/zelium-ci: -> dir, root, sha, setting ZELIUM_CI and
+               ZELIUM_CI_ROOT, as zelium-linux's: ci/ and tools/reapi-trust-proxy/ of the zelium
+               commit the repository pins as its submodule zelium (HEAD:zelium); python3 on PATH
+               is 3.10 or newer (the package's floor) on the macOS runners too
+             ./.github/actions/build: part, final, zelium-ref, pgo, tree-sha256 ('' for part
+               1), thinlto-check, in-part-check, manifest-artifact, cache, cache-slot,
+               cache-min-epoch, cache-warm-key, thinlto-base-in, cache-endpoint, cache-ca-cert,
+               cache-client-cert, cache-client-key -> Linux's outputs
+               It takes no step input. Part 1 fetches the sources (of zelium-ref, when given)
+               and prepares the tree in place on the runner, with the image's Xcode: no
+               container and no image to hand on; every part hands the tree on as
+               build-cache-<arch>, which a later part checks against tree-sha256. It sets up Go
+               for reapi-trust-proxy, which the images lack. With the cache, gn gen follows
+               Helium's configure_siso.py with --reapi_backend_config_path=nativelink.star, and
+               siso gets `siso-flags --platform macos` (instance main, the proxy on loopback).
+               `cache run` and in-part-check as on Linux, with --platform macos. The binaries'
+               names are paths that hold spaces: the relink targets are the lines of `thinlto
+               targets --platform macos`, one a line, never a list split at blanks, and aside,
+               put-back and verdict get --platform macos too
+             ./.github/actions/thinlto-check: tree-sha256 -> verdict
+             ./.github/actions/package: tree-sha256 -> version, checksums (one sha256sum line:
+               zelium_<version>_<arch>-macos.dmg); it signs the app ad hoc (codesign --sign -)
+               and nothing else, and uploads zelium-macos-<arch>, which holds the disk image
+               alone
+             ./.github/actions/smoke: arch, dir (a directory that holds the checked disk image
+               alone) -> runs `smoke --dmg` on it
 
 An empty output means none: no tree handed on, no manifest, no archive, no packages. The job that
 finishes the build reports thinlto-base (cold, or the SHA-256 of the archive restored) and
@@ -117,15 +146,28 @@ uploads its archive as zelium-thinlto-<arch> (thinlto-<arch>.tar.zst); the job t
 the link with one without the cache reports thinlto-verdict (identical, differ or incomplete).
 The finishing job decides with `thinlto stage-plan` whether it compares (and on Windows packages)
 itself; the package job of Windows compares when the stage did not, and the thinlto_check job of
-Linux when the part did not. With the input smoke, the chain runs smoke.yml as soon as the
-packages are there, without waiting for the ThinLTO cache's publishing (on Linux, nor for the
-tarball's signature); a failed smoke test fails the chain's workflow, and so the job that calls
-it.
+Linux and macOS when the part did not. With the input smoke, the chain runs smoke.yml (on macOS
+its job smoke, with the smoke action, on a runner of the disk image's architecture: macos-26 for
+arm64, macos-26-intel for x64) as soon as the packages are there, without waiting for the
+ThinLTO cache's publishing (on Linux and macOS, nor for the signature); a failed smoke test fails
+the chain's workflow, and so the job that calls it.
 
 The callers: they call the chain with smoke: true in place of a smoke job of their own. Linux's
 passes GPG_PRIVATE_KEY and GPG_PASSPHRASE for gpg_sign and reads signatures-sha256 (the set of
-zelium-signatures-<arch>: <tarball>.asc) next to packages-sha256; Windows' gets packages-sha256
-of sign-installers for a signed release (the workflow output names the last job that set it).
+zelium-signatures-<arch>: <tarball>.asc) next to packages-sha256; macOS' likewise (<disk
+image>.asc); Windows' gets packages-sha256 of sign-installers for a signed release (the workflow
+output names the last job that set it).
+
+No chain publishes a release: a release holds every architecture, and a chain builds one. The
+callers' publish job, after the chain of each architecture, runs no build code, downloads the
+packages (and signatures) of each, checks each set against the chain's packages-sha256 (and
+signatures-sha256), writes SHA256SUMS-<arch>.txt from packages-sha256 and runs `release
+verify-packages` before `release publish`. On macOS that is ./.github/actions/publish: arches,
+packages-sha256 and signatures-sha256 of each, signed, release-to (zelium-macos or zelium-dev)
+and prerelease; GitHub's token for zelium-macos's own release, and for zelium-dev (`release
+dev-assets --platform macos`, then `release publish` to zeliumhq/zelium's tag dev with
+--prune-prefix zelium-dev-macos-) ZELIUM_REPO_TOKEN, in the environment release and only in
+that step, whose `if` is release-to == 'zelium-dev'.
 The environments cache-write (the cache's jobs), release (the signing jobs) and, for
 notify-builds.yml of zelium, watcher hold the secrets of those jobs, and allow main only.
 
@@ -170,9 +212,10 @@ PROXY_BUILD = (f'{CI} proxy build --zelium-root "$ZELIUM_CI_ROOT"\n'
 PROXY_ENV = ('          PROXY: ${{ steps.proxy.outputs.path }}\n'
              '          PROXY_SHA256: ${{ steps.proxy.outputs.sha256 }}\n')
 PROXY_ARGS = '--proxy "$PROXY" --proxy-sha256 "$PROXY_SHA256"'
-DEFAULT_JOBS = {'linux': 4, 'windows': 12}
+DEFAULT_JOBS = {'linux': 4, 'windows': 12, 'macos': 8}
 MAX_JOBS = 40
-FILES = {'linux': 'build-parts.yml', 'windows': 'build-steps.yml'}
+FILES = {'linux': 'build-parts.yml', 'windows': 'build-steps.yml',
+         'macos': 'build-parts.yml'}
 WIDTH = 100
 
 # `uses: owner/name@PIN` in the templates below; `uses: owner/name@<commit> # v<tag>` in a pin
@@ -1521,7 +1564,383 @@ def windows(stages):
     return ''.join(text)
 
 
-GENERATORS = {'linux': linux, 'windows': windows}
+# --- macOS: build-parts.yml. ---
+
+MACOS_HEADER = '''\
+# Generated by `python3 ci/zelium_ci chain --platform macos` of zeliumhq/zelium; change
+# ci/zelium_ci/chain.py there and write this again, not this file.
+name: Build (chained jobs)
+
+# The build in %JOBS% parts of up to 6 hours that hand the tree on as an artifact; chain.py says
+# who may do what. build_part_N, thinlto_check, package and smoke run the build's code; setup,
+# cache_part_N, thinlto, gate, gpg_sign and attest run zelium's CI package, of the pinned
+# submodule, which setup checks is on zelium's main. Every job runs on a GitHub-hosted runner:
+# the build jobs' runs-on is one of GitHub's macOS labels, which build_part_1 checks before
+# anything is built, and the jobs that run no build code run on ubuntu-latest.
+
+defaults:
+  run:
+    shell: bash
+
+on:
+  workflow_call:
+    inputs:
+      arch:
+        description: arm64 or x64 (GN's target_cpu)
+        required: true
+        type: string
+      runs-on:
+        description: >-
+          The build jobs' runner: macos-26-intel (4 cores, 14 GiB) or macos-26. The smoke test
+          runs on the image's own architecture: macos-26 for arm64, macos-26-intel for x64
+        required: true
+        type: string
+      zelium-ref:
+        required: false
+        type: string
+        default: ""
+      pgo:
+        required: false
+        type: boolean
+        default: true
+      use-cache:
+        required: false
+        type: boolean
+        default: true
+      thinlto-check:
+        description: auto, always or never (README.md, "ThinLTO cache")
+        required: false
+        type: string
+        default: auto
+      repro:
+        description: >-
+          A build from nothing, to compare with a cached one: a slot of its own that holds no
+          manifest, warm-up or ThinLTO cache, read-only
+        required: false
+        type: boolean
+        default: false
+      release-build:
+        description: Request signing only for a publishable build
+        type: boolean
+        default: false
+      release-check:
+        description: Exercise the release path without access to GPG signing keys
+        type: boolean
+        default: false
+      cold-link:
+        description: Skip restoring ThinLTO objects, even when the compile cache is enabled
+        required: true
+        type: boolean
+      smoke:
+        description: >-
+          Run the smoke test on the disk image as soon as it is there; its failure fails the build
+        required: false
+        type: boolean
+        default: false
+    secrets:
+%SECRETS%    outputs:
+      packages-sha256:
+        description: The package job's sha256sum line of the disk image
+        value: ${{ jobs.package.outputs.packages-sha256 }}
+      signatures-sha256:
+        description: >-
+          The digest of the set of the artifact zelium-signatures-<arch> (the disk image's .asc),
+          for a signed release
+        value: ${{ jobs.gpg_sign.outputs.signatures-sha256 }}
+
+# The build jobs'; the jobs that need more ask for it.
+permissions:
+  contents: read
+  attestations: read
+
+env:
+  ARCH: ${{ inputs.arch }}
+  THINLTO_CHECK: ${{ inputs.thinlto-check }}
+  RELEASE_BUILD: >-
+    ${{ (inputs.release-build || inputs.release-check) && !inputs.repro && inputs.zelium-ref == ''
+    && 'true' || 'false' }}
+  COLD_LINK: ${{ (inputs.cold-link || inputs.repro) && 'true' || 'false' }}
+  # Only a build of main and of the pinned zelium, on zelium's main, writes the cache; one of a
+  # zelium-ref (anyone's code) or without use-cache gets none of its credentials.
+  ZELIUM_CACHE: >-
+    ${{ (!inputs.use-cache || inputs.zelium-ref != '') && 'off'
+    || (github.ref == 'refs/heads/main' && !inputs.repro) && 'write' || 'read' }}
+  ZELIUM_CACHE_MIN_EPOCH: %MIN_EPOCH%
+  ZELIUM_CACHE_SLOT: >-
+    ${{ format('mac-{0}-official{1}{2}{3}', inputs.arch, !inputs.pgo && '-nopgo' || '',
+    inputs.repro && '-repro' || '',
+    %EPOCH_SUFFIX%) }}
+
+jobs:
+'''
+
+# The macOS runners that build: GitHub's standard labels, which part 1 checks.
+MACOS_RUNNERS = ('macos-26-intel', 'macos-26')
+
+# Part 1 prepares the tree where it builds, as Linux's does, on the runner itself: no container,
+# and no builder image. It runs only on one of GitHub's macOS labels, which it checks before
+# anything is built.
+MACOS_FIRST_PART = '''\
+  build_part_1:
+    name: Build, part 1
+    needs: [setup]
+    if: >-
+      !cancelled() && needs.setup.result == 'success' &&
+      contains(fromJSON('%RUNNERS%'), inputs.runs-on)
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 360
+    env:
+      ZELIUM_PART: "1"
+    outputs: &part-outputs
+      status: ${{ steps.build.outputs.status }}
+      tree-sha256: ${{ steps.build.outputs.tree-sha256 }}
+      manifest-sha256: ${{ steps.build.outputs.manifest-sha256 }}
+      thinlto-sha256: ${{ steps.build.outputs.thinlto-sha256 }}
+      thinlto-base: ${{ steps.build.outputs.thinlto-base }}
+      thinlto-base-out: ${{ steps.build.outputs.thinlto-base-out }}
+      thinlto-verdict: ${{ steps.build.outputs.thinlto-verdict }}
+    # The tree (and what the link starts from) of the part before: the only job of needs with
+    # that output, so '' for part 1, which prepares the tree (of zelium-ref, when given). The part
+    # that completes the build compares its link itself when it has the time (in-part-check);
+    # thinlto_check does it otherwise.
+    steps: &part-steps
+%CHECKOUT%      - uses: ./.github/actions/build
+        id: build
+        with:
+          part: ${{ env.ZELIUM_PART }}
+          final: ${{ env.ZELIUM_PART == '%LAST%' }}
+          zelium-ref: ${{ inputs.zelium-ref }}
+          pgo: ${{ inputs.pgo }}
+          tree-sha256: ${{ join(needs.*.outputs.tree-sha256, '') }}
+          thinlto-check: ${{ needs.setup.outputs.check }}
+          in-part-check: true
+          manifest-artifact: zelium-cache-manifest-${{ inputs.arch }}-${{ env.ZELIUM_PART }}
+          cache: ${{ %TRUSTED_ZELIUM% && env.ZELIUM_CACHE || 'off' }}
+          cache-slot: ${{ env.ZELIUM_CACHE_SLOT }}
+          cache-min-epoch: ${{ env.ZELIUM_CACHE_MIN_EPOCH }}
+          cache-warm-key: ${{ !inputs.repro && 'auto' || '' }}
+          thinlto-base-in: ${{ join(needs.*.outputs.thinlto-base-out, '') }}
+%CACHE%'''
+
+MACOS_TAIL = '''\
+  # Only when the part that linked had no time to compare: a fresh runner links the app's
+  # binaries again without the ThinLTO cache, when the build linked with a restored one and the
+  # plan wants it checked.
+  thinlto_check:
+    name: Link without the ThinLTO cache
+    needs: %SETUP_PARTS%
+    if: >-
+      !cancelled() && !contains(needs.*.result, 'failure') &&
+      contains(needs.*.outputs.status, 'completed') && needs.setup.outputs.check == 'true' &&
+      %VERDICT% == '' && %BASE% != 'cold' && %BASE% != ''
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 240
+    outputs:
+      thinlto-verdict: ${{ steps.check.outputs.verdict }}
+    steps:
+%CHECKOUT%      - uses: ./.github/actions/thinlto-check
+        id: check
+        with:
+          tree-sha256: >-
+            ${{ %TREE% }}
+
+  # The part that completed the build succeeded, and none failed. It signs the app ad hoc (no
+  # identity, no key) and nothing else: gpg_sign signs the disk image, from the artifact this
+  # uploads.
+  package:
+    name: Package
+    needs: %PARTS%
+    if: >-
+      !cancelled() && !contains(needs.*.result, 'failure') &&
+      contains(needs.*.outputs.status, 'completed')
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 120
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+      packages-sha256: ${{ steps.package.outputs.checksums }}
+    steps:
+%CHECKOUT%      - uses: ./.github/actions/package
+        id: package
+        with:
+          tree-sha256: >-
+            ${{ %TREE% }}
+
+  # The smoke test of the disk image (it runs the build's code), as soon as it is there, on a
+  # runner of the image's architecture: it does not wait for the ThinLTO cache's publishing nor
+  # for the image's signature. Its failure fails the chain.
+  smoke:
+    name: Smoke test
+    needs: [package]
+    if: >-
+      !cancelled() && inputs.smoke && needs.package.result == 'success'
+    runs-on: ${{ inputs.arch == 'arm64' && 'macos-26' || 'macos-26-intel' }}
+    timeout-minutes: 30
+    steps:
+%TRUSTED%      - uses: actions/download-artifact@PIN
+        with:
+          name: zelium-macos-${{ inputs.arch }}
+          path: dmg
+      - name: Check the disk image
+        env:
+          CHECKSUMS: ${{ needs.package.outputs.packages-sha256 }}
+        run: |
+          printf '%s\\n' "$CHECKSUMS" | sed '/^$/d' > "$RUNNER_TEMP/dmg.sha256"
+          %CI% artifact verify-set --dir dmg \\
+            --manifest "$RUNNER_TEMP/dmg.sha256"
+      - uses: ./.github/actions/smoke
+        with:
+          arch: ${{ inputs.arch }}
+          dir: dmg
+
+%GATE%
+  # The disk image's detached signature, in the environment release (which holds the GPG key):
+  # no build code, and only the image, checked against the package job's checksums. Only for a
+  # release of main, of a zelium on zelium's main, whose link passed the gate.
+  gpg_sign:
+    name: Sign the disk image
+    needs: [setup, package, gate]
+    if: >-
+      !cancelled() && needs.package.result == 'success' && needs.gate.outputs.ok == 'true' &&
+      %TRUSTED_ZELIUM% &&
+      %SIGN%
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: read
+    outputs:
+      signatures-sha256: ${{ steps.hash.outputs.signatures-sha256 }}
+    steps:
+%TRUSTED%      - uses: actions/download-artifact@PIN
+        with:
+          name: zelium-macos-${{ inputs.arch }}
+          path: dmg
+      - name: Check the disk image
+        env:
+          CHECKSUMS: ${{ needs.package.outputs.packages-sha256 }}
+        run: |
+          printf '%s\\n' "$CHECKSUMS" \\
+            | grep -E '^[0-9a-f]{64}  %DMG%$' \\
+            > "$RUNNER_TEMP/dmg.sha256" || true
+          if [ "$(wc -l < "$RUNNER_TEMP/dmg.sha256")" -ne 1 ]; then
+            echo "::error::the package job's checksums name no single disk image"
+            exit 1
+          fi
+          %CI% artifact verify-set --dir dmg \\
+            --manifest "$RUNNER_TEMP/dmg.sha256"
+      - name: Sign the disk image
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          dmg="$(cut -d ' ' -f 3- "$RUNNER_TEMP/dmg.sha256")"
+          export GNUPGHOME="$RUNNER_TEMP/zelium-gnupg"
+          rm -rf "$GNUPGHOME"
+          install -d -m 700 "$GNUPGHOME"
+          trap 'rm -rf "$GNUPGHOME"' EXIT
+          printf '%s\\n' "$GPG_PRIVATE_KEY" | gpg --batch --quiet --import
+          mkdir -p signatures
+          printf '%s' "$GPG_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback \\
+            --passphrase-fd 0 --armor --detach-sign \\
+            --output "signatures/${dmg}.asc" "dmg/${dmg}"
+          gpg --batch --verify "signatures/${dmg}.asc" "dmg/${dmg}"
+      - name: Hash the signatures
+        id: hash
+        run: %CI% artifact hash signatures --output signatures-sha256
+      - uses: actions/upload-artifact@PIN
+        with:
+          name: zelium-signatures-${{ inputs.arch }}
+          path: signatures/
+          if-no-files-found: error
+          overwrite: true
+
+  # SLSA build provenance of the disk image, signed with this job's identity (build-parts.yml on
+  # its ref, GitHub-hosted), of the digest the package job reported: it never sees the tree or
+  # the image. Only for a build of the pinned zelium, on zelium's main, whose link passed the
+  # gate.
+  attest:
+    name: Attest the disk image
+    needs: [setup, package, gate]
+    if: >-
+      !cancelled() && needs.package.result == 'success' && inputs.zelium-ref == '' &&
+      needs.gate.outputs.ok == 'true' && %TRUSTED_ZELIUM%
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - name: Check the checksums
+        env:
+          CHECKSUMS: ${{ needs.package.outputs.packages-sha256 }}
+        run: |
+          printf '%s\\n' "$CHECKSUMS" | sed '/^$/d' > "$RUNNER_TEMP/checksums.txt"
+          cat "$RUNNER_TEMP/checksums.txt"
+          if grep -qvE '^[0-9a-f]{64}  %DMG%$' \\
+                "$RUNNER_TEMP/checksums.txt" \\
+              || [ "$(wc -l < "$RUNNER_TEMP/checksums.txt")" -ne 1 ]; then
+            echo "::error::the package job's checksums are not those of its one disk image"
+            exit 1
+          fi
+      - uses: actions/attest-build-provenance@PIN
+        with:
+          subject-checksums: ${{ runner.temp }}/checksums.txt
+
+%THINLTO%
+%DELETE%'''
+
+# The disk image's name, as release.py expects it: zelium_<tag>_<arch>-macos.dmg.
+MACOS_DMG = r'zelium_[A-Za-z0-9._+-]+-macos\.dmg'
+
+
+def macos(parts):
+    ids = [f'build_part_{n}' for n in range(1, parts + 1)]
+    text = [fill(MACOS_HEADER, jobs=parts, min_epoch=MIN_EPOCH, epoch_suffix=EPOCH_SUFFIX,
+                 secrets=secret_declarations(('GPG_PRIVATE_KEY', 'GPG_PASSPHRASE',
+                                              *CACHE_SECRETS)))]
+    # Both architectures publish ThinLTO caches, each to its own slot.
+    text.append(setup(
+        '${{ env.RELEASE_BUILD }}',
+        "inputs.use-cache && inputs.zelium-ref == '' && !inputs.repro && !inputs.cold-link &&\n"
+        "            github.ref == 'refs/heads/main' && steps.zelium.outputs.trusted == 'true'",
+        'only builds of main that write the cache publish a ThinLTO cache', trust=True))
+    runners = '[' + ','.join(f'"{label}"' for label in MACOS_RUNNERS) + ']'
+    parts_text = [fill(MACOS_FIRST_PART, checkout=LINUX_CHECKOUT, last=parts, runners=runners,
+                       trusted_zelium=LINUX_TRUSTED,
+                       cache=cache_inputs(f"{LINUX_TRUSTED} && env.ZELIUM_CACHE != 'off'"))]
+    for n in range(2, parts + 1):
+        comment = ('  # After the part before and its cache job, so that this part starts from '
+                   'the manifest\n  # it published; that job failing (or skipped) does not stop '
+                   'the chain.\n') if n == 2 else ''
+        parts_text.append(fill(LINUX_NEXT_PART, n=n, p=n - 1, comment=comment))
+    signs = sign_jobs('cache_part_', 'ZELIUM_PART', ids, 'Publish the cache manifest, part {n}',
+                      lambda n, build: f"!cancelled() && needs.{build}.outputs.manifest-sha256 "
+                                       f"!= '' &&\n      {LINUX_WRITE}",
+                      "The only jobs that sign the cache's manifests, of a write build (main and "
+                      "the pinned zelium, on zelium's main). The build goes on when one fails.",
+                      LINUX_MODE, continue_on_error=True, needs=lambda build: ['setup', build])
+    for part, sign in zip(parts_text, signs):
+        text += ['\n' + part, sign]
+    after = [*ids, 'thinlto_check', 'package']
+    text.append('\n' + fill(
+        MACOS_TAIL, setup_parts=flow(['setup', *ids]), parts=flow(ids), checkout=LINUX_CHECKOUT,
+        verdict=joined('thinlto-verdict'), base=joined('thinlto-base'),
+        tree=folded(last_set(ids, 'tree-sha256'), '||', 12), sign=LINUX_SIGN,
+        trusted=TRUSTED, trusted_zelium=LINUX_TRUSTED, ci=CI, dmg=MACOS_DMG,
+        gate=gate(after, "!cancelled() && needs.package.result == 'success'",
+                  '${{ env.RELEASE_BUILD }}'),
+        # Not after the package job: the archive is published while the image is made.
+        thinlto=thinlto(['setup', *ids, 'thinlto_check'], LINUX_WRITE, 'macos', LINUX_MODE,
+                        continue_on_error=True),
+        delete=delete_tree('cleanup', ['package', 'thinlto_check'],
+                           "!cancelled() && needs.package.result == 'success' &&\n"
+                           "      needs.thinlto_check.result != 'failure'",
+                           '"build-cache-$ARCH"')))
+    return ''.join(text)
+
+
+GENERATORS = {'linux': linux, 'windows': windows, 'macos': macos}
 
 
 def generate(platform, jobs=None, pins=None):

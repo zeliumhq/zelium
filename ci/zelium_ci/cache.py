@@ -7,9 +7,9 @@ action results only from this build and from manifests that gh attestation verif
 platform's own workflows on main signed (attest.py, with an exact --cert-identity, on a
 GitHub-hosted runner, with min_epoch and revoked digests when given). A build step runs
 
-    python3 ci/zelium_ci cache run --platform linux|windows --mode off|read|write --slot SLOT
-        [--signer-workflow FILE] [--warm-key KEY] [--thinlto-out PATH] [--thinlto-archive PATH]
-        [--thinlto-base-in cold|SHA256] [--repo OWNER/REPO] [--min-epoch N]
+    python3 ci/zelium_ci cache run --platform linux|windows|macos --mode off|read|write
+        --slot SLOT [--signer-workflow FILE] [--warm-key KEY] [--thinlto-out PATH]
+        [--thinlto-archive PATH] [--thinlto-base-in cold|SHA256] [--repo OWNER/REPO] [--min-epoch N]
         [--revoked-digest SHA256]... [--revoked-file PATH]... [--revoked-file-optional]
         [--proxy PATH --proxy-sha256 HEX | --zelium-root DIR] [--go PROGRAM] [--go-cache DIR]
         [--listen-host IP] [--mem-budget-mib N] [--state-dir DIR] [--manifest-out PATH]
@@ -132,8 +132,9 @@ ENDPOINT = re.compile(r'grpcs://(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9._-]+):[0-9]{1,5}'
 # <Helium version>-<first 12 hex digits of its commit> (slots.warm_key).
 WARM_KEY = re.compile(r'[0-9]{1,4}(\.[0-9]{1,4}){3}-[0-9a-f]{12}')
 # The proxy's memory for blobs in flight, where a platform needs less than its default: the Linux
-# build's container wants the runner's memory.
-MEM_BUDGET_MIB = {'linux': 512}
+# build's container wants the runner's memory, and so does the macOS build on the 14 GiB of
+# macos-26-intel, whose ThinLTO link of the framework takes most of it.
+MEM_BUDGET_MIB = {'linux': 512, 'macos': 512}
 MAIN = attest.MAIN
 CHILD_OUTPUT_ENV = 'ZELIUM_CHILD_OUTPUT'
 _CHILD_VALUE = re.compile(r'[\w .,:;/\\@+=~-]{0,512}')

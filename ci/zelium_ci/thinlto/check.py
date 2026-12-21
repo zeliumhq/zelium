@@ -32,6 +32,15 @@ embeds an archive of the files it installs, with their times, which no relink ke
 A binary the tree does not have is skipped, unless --require-all: then any one missing fails the
 check (a binary of ALTERNATIVES counts when the tree has one of its names), so a check never
 passes for want of what it should have compared.
+
+A binary's name is a file name in the build directory, except on the platforms of NESTED
+(macOS), whose app, framework and helper executables are under obj/: there it is a path from the
+build directory, / between its parts, which may hold spaces and parentheses (`obj/chrome/
+chrome_helper_app_gpu_executable/Zelium Helper (GPU)`) but no line break, and none of whose parts
+is empty, `.`, `..` or has a \\ or a colon. Every directory on the way is a real one, never a
+link, in the build directory and in CHECK_DIR alike, which keeps the binaries in the same
+directories. `targets` prints one name a line, which is how a job reads them where names hold
+spaces (the `binaries` output of `aside` joins them with spaces, for the log).
 """
 
 from __future__ import annotations
@@ -59,7 +68,27 @@ EXTRA_BINARIES = {
     'windows': ('chrome_elf.dll', 'chrome_proxy.exe', 'chrome_pwa_launcher.exe',
                 'elevation_service.exe', 'notification_helper.exe', 'libEGL.dll',
                 'libGLESv2.dll', 'vulkan-1.dll', 'chrome_wer.dll'),
+    # Every binary of chrome's graph that the app bundle ships and that links with
+    # -cache_path_lto (Chromium 159, arm64): the helpers (Helpers/*.app), the framework's helper
+    # tools (Helpers/) and libraries (Libraries/; libvulkan.dylib through
+    # vulkan_intermediates/). chrome also links libEGL.dylib and libGLESv2.dylib (link-time stubs
+    # of ui/gl, ANGLE being in the framework) and libVkICD_mock_icd.dylib, none of which it ships.
+    'macos': ('obj/chrome/chrome_helper_app_default_executable/Zelium Helper',
+              'obj/chrome/chrome_helper_app_gpu_executable/Zelium Helper (GPU)',
+              'obj/chrome/chrome_helper_app_renderer_executable/Zelium Helper (Renderer)',
+              'obj/chrome/chrome_helper_app_alerts_executable/Zelium Helper (Alerts)',
+              'obj/chrome/chrome_helper_app_aperitif_executable/Zelium Helper (Aperitif)',
+              'obj/chrome/chrome_helper_app_aperitif_gpu_executable/'
+              'Zelium Helper (Aperitif GPU)',
+              'obj/chrome/chrome_helper_app_aperitif_renderer_executable/'
+              'Zelium Helper (Aperitif Renderer)',
+              'obj/chrome/chrome_helper_app_aperitif_alerts_executable/'
+              'Zelium Helper (Aperitif Alerts)',
+              'chrome_crashpad_handler', 'app_mode_loader', 'web_app_shortcut_copier',
+              'libaperitif.dylib', 'libvulkan.dylib'),
 }
+# The platforms whose binaries' names are paths under the build directory.
+NESTED = frozenset({'macos'})
 ADVISORY = {
     'windows': ('mini_installer.exe',),
 }
@@ -81,10 +110,62 @@ def default_binaries(adapter):
     return tuple(names)
 
 
+def nested(adapter):
+    """Whether the names of adapter's binaries are paths under the build directory"""
+    return adapter is not None and adapter.name in NESTED
+
+
 def _plain_name(name):
     if not name or name in ('.', '..') or '/' in name or '\\' in name or ':' in name:
         raise Refused(f'{name!r} is not the name of a binary in the build directory')
     return name
+
+
+def _binary_name(name, nested_names=False):
+    """name, when it names a binary: a file name, or with nested_names a path of them"""
+    if not nested_names:
+        return _plain_name(name)
+    # A line break would split it in `targets`; warm/ and aside.json are CHECK_DIR's own.
+    parts = name.split('/') if isinstance(name, str) and name else ['']
+    if (parts[0] in ('', WARM, ASIDE) or any(ord(char) < 0x20 or char == '\x7f' for char in name)
+            or any(part in ('', '.', '..') or '\\' in part or ':' in part for part in parts)):
+        raise Refused(f'{name!r} is not the path of a binary in the build directory')
+    return name
+
+
+def _parents(root, name):
+    """The directories of name under root, outermost first"""
+    parts = name.split('/')[:-1]
+    return [Path(root, *parts[:n]) for n in range(1, len(parts) + 1)]
+
+
+def _parents_real(root, name):
+    """Whether every directory on the way to name under root is there, as a real directory;
+    Refused for one that is something else (a link)"""
+    for path in _parents(root, name):
+        if not real_dir(path):
+            if os.path.lexists(path):
+                raise Refused(f'{path} is not a directory')
+            return False
+    return True
+
+
+def _exists(root, name):
+    return _parents_real(root, name) and os.path.lexists(Path(root) / name)
+
+
+def _is_regular(root, name):
+    return _parents_real(root, name) and regular(Path(root) / name)
+
+
+def _make_parents(root, name):
+    """The directories on the way to name under root, made where they are not there"""
+    for path in _parents(root, name):
+        if not real_dir(path):
+            try:
+                path.mkdir()
+            except FileExistsError:
+                raise Refused(f'{path} is not a directory') from None
 
 
 def _release_ini(text, path):
@@ -153,36 +234,38 @@ def release_binaries(path, arch=None):
     return tuple(found)
 
 
-def missing_binaries(out_dir, binaries, alternatives=()):
+def missing_binaries(out_dir, binaries, alternatives=(), *, nested_names=False):
     """Which binaries out_dir does not have: names, or 'a or b' for an alternative of none"""
     out_dir = Path(out_dir)
-    names = [_plain_name(name) for name in binaries]
+    names = [_binary_name(name, nested_names) for name in binaries]
     grouped = {name for group in alternatives for name in group}
     missing = [name for name in names
-               if name not in grouped and not os.path.lexists(out_dir / name)]
+               if name not in grouped and not _exists(out_dir, name)]
     for group in alternatives:
         members = [name for name in group if name in names]
-        if members and not any(os.path.lexists(out_dir / name) for name in members):
+        if members and not any(_exists(out_dir, name) for name in members):
             missing.append(' or '.join(members))
     return missing
 
 
-def aside(out_dir, check_dir, binaries, advisory=(), *, require_all=False, alternatives=()):
+def aside(out_dir, check_dir, binaries, advisory=(), *, require_all=False, alternatives=(),
+          nested_names=False):
     """Sets the cache and the binaries of binaries that out_dir has aside; returns their names
 
     require_all: Refused when out_dir lacks any of them (see missing_binaries), before anything
-    is moved.
+    is moved. nested_names: the names are paths under out_dir (NESTED).
     """
     out_dir, check_dir = Path(out_dir), Path(check_dir)
     cache_dir = out_dir / CACHE_DIR
     if not real_dir(cache_dir):
         raise Refused(f'{cache_dir} is not a directory')
     if require_all:
-        missing = missing_binaries(out_dir, binaries, alternatives)
+        missing = missing_binaries(out_dir, binaries, alternatives, nested_names=nested_names)
         if missing:
             raise Refused(f'{out_dir} lacks {", ".join(missing)}: the check compares every '
                           'binary it is given')
-    present = [name for name in map(_plain_name, binaries) if os.path.lexists(out_dir / name)]
+    present = [name for name in (_binary_name(name, nested_names) for name in binaries)
+               if _exists(out_dir, name)]
     for name in present:
         if not regular(out_dir / name):
             raise Refused(f'{out_dir / name} is not a regular file')
@@ -195,36 +278,38 @@ def aside(out_dir, check_dir, binaries, advisory=(), *, require_all=False, alter
     }, indent=1) + '\n')
     cache_dir.rename(check_dir / WARM)
     for name in present:
+        _make_parents(check_dir, name)
         (out_dir / name).rename(check_dir / name)
     print(f'Set aside {len(cache_entries(check_dir / WARM))} entries and '
           f'{", ".join(present)} in {check_dir}')
     return present
 
 
-def read_aside(check_dir):
+def read_aside(check_dir, *, nested_names=False):
     """The binaries aside() set aside, and which of them are advisory"""
     try:
         data = json.loads(read_regular(Path(check_dir) / ASIDE, 1 << 20))
-        binaries = [_plain_name(name) for name in data['binaries']]
+        binaries = [_binary_name(name, nested_names) for name in data['binaries']]
         advisory = {name for name in data.get('advisory', []) if name in binaries}
-    except (OSError, ValueError, KeyError, TypeError) as error:
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         raise Refused(f'{Path(check_dir) / ASIDE} is not what aside wrote: {error}') from error
     if not binaries:
         raise Refused(f'{Path(check_dir) / ASIDE} names no binary')
     return binaries, advisory
 
 
-def put_back(check_dir, out_dir):
+def put_back(check_dir, out_dir, *, nested_names=False):
     """After a check that could not link: the cache and the binaries as they were"""
     check_dir, out_dir = Path(check_dir), Path(out_dir)
-    binaries, _ = read_aside(check_dir)
+    binaries, _ = read_aside(check_dir, nested_names=nested_names)
     cache_dir = out_dir / CACHE_DIR
     if real_dir(check_dir / WARM):
         if real_dir(cache_dir):
             shutil.rmtree(cache_dir)
         (check_dir / WARM).rename(cache_dir)
     for name in binaries:
-        if regular(check_dir / name):
+        if _is_regular(check_dir, name):
+            _make_parents(out_dir, name)
             os.replace(check_dir / name, out_dir / name)
     print(f'Put the ThinLTO cache and {", ".join(binaries)} back in {out_dir}')
     return binaries
@@ -249,7 +334,7 @@ def compare_entries(warm_dir, cold_dir):
     return same, differ, missing, len(cold)
 
 
-def verdict(check_dir, out_dir):
+def verdict(check_dir, out_dir, *, nested_names=False):
     """Compares what aside() set aside with what the link without the cache wrote
 
     Returns a dict: result (identical, differ or incomplete), binary (the first binary's
@@ -257,13 +342,13 @@ def verdict(check_dir, out_dir):
     differ or missing}, identical, differ and missing (entry counts), advisory-differ.
     """
     check_dir, out_dir = Path(check_dir), Path(out_dir)
-    binaries, advisory = read_aside(check_dir)
+    binaries, advisory = read_aside(check_dir, nested_names=nested_names)
     same, differ, missing, cold = compare_entries(check_dir / WARM, out_dir / CACHE_DIR)
     states = {}
     for name in binaries:
-        if not regular(out_dir / name):
+        if not _is_regular(out_dir, name):
             states[name] = 'missing'
-        elif not regular(check_dir / name):
+        elif not _is_regular(check_dir, name):
             raise Refused(f'{check_dir / name} is not a regular file')
         else:
             states[name] = 'identical' if same_file(check_dir / name, out_dir / name) else 'differ'
