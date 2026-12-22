@@ -395,6 +395,22 @@ class RunTest(unittest.TestCase):
                          ('loaded', '1', 'false'))
         self.assertIn('Warm-up manifests | 1 verified', self.summary())
 
+    def test_isolated_warm_transfer_failure_keeps_later_shards(self):
+        first, second = [f'{SLOT}.helium-{WARM_KEY}.shard-{n}' for n in (1, 2)]
+        self.fake.configure({'pulls': {first: {'result': 'fail'},
+                                       second: {'result': 'pulled', 'content': 'good warm'}}})
+        self.assertEqual(self.run_cache(self.options(warm_key=WARM_KEY, mode='read')), 0)
+        self.assertEqual(self.pulls()[-2:], [first, first])
+        self.assertEqual(self.outputs()['warm-manifests'], '1')
+        self.assertIn(f'{second}={self.state / "warm-2.zst"}', self.serve_args()[0])
+
+    def test_warm_outage_bounds_scan(self):
+        first, second = [f'{SLOT}.helium-{WARM_KEY}.shard-{n}' for n in (1, 2)]
+        self.fake.configure({'pulls': {first: {'result': 'fail'}, second: {'result': 'fail'}}})
+        self.assertEqual(self.run_cache(self.options(warm_key=WARM_KEY, mode='read')), 0)
+        self.assertEqual(self.pulls(), [SLOT, first, first, second, second])
+        self.assertEqual(self.outputs()['warm-manifests'], '0')
+
     def test_refused_manifests_start_without_them(self):
         self.fake.configure({'pulls': {
             SLOT: {'result': 'pulled', 'content': 'good base'},

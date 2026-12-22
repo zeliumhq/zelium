@@ -26,28 +26,32 @@ type stats struct {
 	uploadedBlobs   atomic.Int64
 	uploadedBytes   atomic.Int64
 	upstreamErrors  atomic.Int64
+	readRetries     atomic.Int64
+	readRecovered   atomic.Int64
 	// CAS uploads refused because serve runs without -allow-write.
 	casWritesRejected atomic.Int64
 }
 
 func (s *stats) values() map[string]int64 {
 	return map[string]int64{
-		"ac_hits":              s.acHits.Load(),
-		"ac_misses":            s.acMisses.Load(),
-		"ac_hits_evicted":      s.acEvicted.Load(),
-		"ac_writes":            s.acWrites.Load(),
-		"ac_writes_rejected":   s.acRejected.Load(),
-		"cas_mismatch_count":   s.casMismatch.Load(),
-		"cas_prefetch_batches": s.prefetchBatches.Load(),
-		"cas_prefetch_hits":    s.prefetchHits.Load(),
-		"cas_batch_reads":      s.batchReads.Load(),
-		"cas_stream_reads":     s.streamReads.Load(),
-		"cas_verified_blobs":   s.verifiedBlobs.Load(),
-		"cas_verified_bytes":   s.verifiedBytes.Load(),
-		"cas_uploaded_blobs":   s.uploadedBlobs.Load(),
-		"cas_uploaded_bytes":   s.uploadedBytes.Load(),
-		"cas_writes_rejected":  s.casWritesRejected.Load(),
-		"upstream_errors":      s.upstreamErrors.Load(),
+		"ac_hits":                 s.acHits.Load(),
+		"ac_misses":               s.acMisses.Load(),
+		"ac_hits_evicted":         s.acEvicted.Load(),
+		"ac_writes":               s.acWrites.Load(),
+		"ac_writes_rejected":      s.acRejected.Load(),
+		"cas_mismatch_count":      s.casMismatch.Load(),
+		"cas_prefetch_batches":    s.prefetchBatches.Load(),
+		"cas_prefetch_hits":       s.prefetchHits.Load(),
+		"cas_batch_reads":         s.batchReads.Load(),
+		"cas_stream_reads":        s.streamReads.Load(),
+		"cas_verified_blobs":      s.verifiedBlobs.Load(),
+		"cas_verified_bytes":      s.verifiedBytes.Load(),
+		"cas_uploaded_blobs":      s.uploadedBlobs.Load(),
+		"cas_uploaded_bytes":      s.uploadedBytes.Load(),
+		"cas_writes_rejected":     s.casWritesRejected.Load(),
+		"upstream_errors":         s.upstreamErrors.Load(),
+		"upstream_read_retries":   s.readRetries.Load(),
+		"upstream_read_recovered": s.readRecovered.Load(),
 	}
 }
 
@@ -109,6 +113,7 @@ func renderSummary(slot string, loaded []loadedManifest, saved *savedManifest, s
 		mismatch = "**" + mismatch + "**"
 	}
 	row("CAS digest mismatches", mismatch)
+	row("Read RPCs recovered / retried", num(st.readRecovered.Load())+" / "+num(st.readRetries.Load()))
 	row("Upstream errors", num(st.upstreamErrors.Load()))
 	row("Uptime", uptime.Round(time.Second).String())
 	b.WriteString("\n")

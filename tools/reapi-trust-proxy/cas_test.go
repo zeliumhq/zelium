@@ -339,3 +339,45 @@ func TestUpstreamCAIsPinned(t *testing.T) {
 		t.Errorf("read via upstream with a foreign CA: %d bytes, %v; want Unavailable", len(got), err)
 	}
 }
+
+func TestRetryPartialStreamFromScratch(t *testing.T) {
+	forEachUpstream(t, func(t *testing.T, f *fakeUpstream, p *testPKI) {
+		up, err := dialUpstream(t.Context(), upstreamFor(f, p))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer up.close()
+		st := &stats{}
+		data := bytes.Repeat([]byte("sample object"), 512)
+		b := newBlobStore(up, st, int64(len(data)), t.TempDir())
+		f.interruptRead.Store(true)
+		sp, err := b.fetch(t.Context(), "main", f.put(data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := io.ReadAll(sp.reader(0, int64(len(data))))
+		sp.Close()
+		if err != nil || !bytes.Equal(got, data) || b.budget.used.Load() != 0 {
+			t.Fatal("did not discard partial read")
+		}
+		if st.readRetries.Load() != 1 || st.readRecovered.Load() != 1 || st.casMismatch.Load() != 0 || st.upstreamErrors.Load() != 0 || f.casCalls.Load() != 2 {
+			t.Fatalf("unexpected retry statistics: %v, calls %d", st.values(), f.casCalls.Load())
+		}
+	})
+}
+
+func TestReadRetryPolicy(t *testing.T) {
+	for _, code := range []codes.Code{codes.DataLoss, codes.NotFound, codes.PermissionDenied, codes.DeadlineExceeded, codes.Canceled, codes.Unavailable} {
+		calls, want := 0, 1
+		if code == codes.Unavailable {
+			want = 2
+		}
+		_, err := retryRead(t.Context(), &stats{}, func() (int, error) {
+			calls++
+			return 0, status.Error(code, "read failed")
+		})
+		if status.Code(err) != code || calls != want {
+			t.Errorf("%v: %v after %d calls", code, err, calls)
+		}
+	}
+}

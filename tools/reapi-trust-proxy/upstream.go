@@ -20,6 +20,7 @@ import (
 	rpb "github.com/bazelbuild/remote-apis/build/bazel/remote/execution/v2"
 	bpb "google.golang.org/genproto/googleapis/bytestream"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/connectivity"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/keepalive"
 	"google.golang.org/grpc/metadata"
@@ -146,7 +147,19 @@ func (u *upstream) probe(ctx context.Context) {
 }
 
 func (u *upstream) conn() *grpc.ClientConn {
-	return u.conns[u.next.Add(1)%uint64(len(u.conns))]
+	// Keep opening idle connections, but avoid sending every nth request
+	// to a connection that is backing off while another is ready.
+	i := int(u.next.Add(1) % uint64(len(u.conns)))
+	cc := u.conns[i]
+	if cc.GetState() == connectivity.TransientFailure {
+		for j := 1; j < len(u.conns); j++ {
+			candidate := u.conns[(i+j)%len(u.conns)]
+			if candidate.GetState() == connectivity.Ready {
+				return candidate
+			}
+		}
+	}
+	return cc
 }
 
 func (u *upstream) cas() rpb.ContentAddressableStorageClient {

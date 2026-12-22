@@ -588,7 +588,8 @@ class CacheJob:
     def pull_warm(self, loads):
         """With a warm-up key, the manifests a warm-up of that Helium left in the slots under this
         one, each signed by the warm-up's workflow: -load-ac-slot arguments. A missing or
-        unverified one means fewer hits; once the server or GitHub cannot be asked, it stops."""
+        unverified one means fewer hits. Give an isolated transfer failure another chance
+        after checking the other shards, but stop on a sustained outage."""
         if not self.warm_key:
             return
         if not WARM_KEY.fullmatch(self.warm_key):
@@ -596,7 +597,10 @@ class CacheJob:
                        'digits>; no warm-up manifests')
             return
         workflow = self.platform.warm_signer
-        for shard in range(1, slots.MAX_SHARDS + 1):
+        pending = list(range(1, slots.MAX_SHARDS + 1))
+        consecutive_failures = 0
+        # A second pass only for transfers that exhausted their normal retries.
+        for index, shard in enumerate(pending):
             try:
                 slot = slots.warm_slot(self.slot, self.warm_key, shard)
             except slots.SlotError as error:
@@ -605,9 +609,17 @@ class CacheJob:
             path = self._file(f'warm-{shard}.zst')
             result = self.pull('manifest', slot, path)
             if result == 'failed':
-                self._warn(f'the warm-up manifest of {slot} could not be fetched; not looking '
-                           'for more')
-                break
+                consecutive_failures += 1
+                if consecutive_failures >= 2:
+                    self._warn('two consecutive warm-up transfers failed; stopping the scan')
+                    break
+                if index < slots.MAX_SHARDS:
+                    self._warn(f'could not fetch {slot}; retrying after the other shards')
+                    pending.append(shard)
+                else:
+                    self._warn(f'could not fetch {slot} on retry; skipping it')
+                continue
+            consecutive_failures = 0
             if result == 'missing':
                 continue
             verdict = self.verify(path, workflow, slot)

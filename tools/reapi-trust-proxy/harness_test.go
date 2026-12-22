@@ -136,6 +136,7 @@ type fakeUpstream struct {
 	casWriteCalls   atomic.Int64 // BatchUpdateBlobs and ByteStream Write
 	compressedReads atomic.Int64
 	compressedPuts  atomic.Int64
+	interruptRead   atomic.Bool
 }
 
 func startFakeUpstream(t *testing.T, p *testPKI, useZstd bool) *fakeUpstream {
@@ -294,6 +295,12 @@ func (f *fakeUpstream) Read(req *bpb.ReadRequest, stream bpb.ByteStream_ReadServ
 	if compressed {
 		f.compressedReads.Add(1)
 		data = zstdBatch.EncodeAll(data, nil)
+	}
+	if f.interruptRead.Swap(false) {
+		if err := stream.Send(&bpb.ReadResponse{Data: data[:len(data)/2]}); err != nil {
+			return err
+		}
+		return status.Error(codes.Unavailable, "connection lost")
 	}
 	data = data[req.ReadOffset:]
 	if req.ReadLimit > 0 && req.ReadLimit < int64(len(data)) {

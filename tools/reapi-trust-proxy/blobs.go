@@ -16,6 +16,7 @@ import (
 	"path"
 	"strconv"
 	"sync/atomic"
+	"time"
 
 	rpb "github.com/bazelbuild/remote-apis/build/bazel/remote/execution/v2"
 	"github.com/klauspost/compress/zstd"
@@ -158,9 +159,45 @@ func (b *blobStore) reject(instance string, d *rpb.Digest, err error) error {
 	return status.Errorf(codes.Internal, "%v", err)
 }
 
+// A dropped connection can fail many concurrent reads. Retry once through
+// the pool, within the original deadline. Never replay a write or retry
+// missing data, a verification failure, or a request the caller canceled.
+func retryRead[T any](ctx context.Context, st *stats, read func() (T, error)) (T, error) {
+	value, err := read()
+	if status.Code(err) != codes.Unavailable || ctx.Err() != nil {
+		return value, err
+	}
+	select {
+	case <-ctx.Done():
+		return value, status.FromContextError(ctx.Err()).Err()
+	case <-time.After(250 * time.Millisecond):
+	}
+	st.readRetries.Add(1)
+	value, err = read()
+	if err == nil {
+		st.readRecovered.Add(1)
+	}
+	return value, err
+}
+
 // fetch reads a whole blob via ByteStream and returns it only after its
 // SHA-256 and size matched d. The caller must Close the spool.
 func (b *blobStore) fetch(ctx context.Context, instance string, d *rpb.Digest) (*spool, error) {
+	ctx, cancel := withTransferDeadline(ctx, d.SizeBytes)
+	defer cancel()
+	sp, err := retryRead(ctx, b.stats, func() (*spool, error) {
+		return b.fetchOnce(ctx, instance, d)
+	})
+	if err != nil {
+		return nil, b.reject(instance, d, err)
+	}
+	return sp, nil
+}
+
+// Each attempt gets its own spool, verifier and stream, even after a partial read.
+func (b *blobStore) fetchOnce(ctx context.Context, instance string, d *rpb.Digest) (*spool, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	sp, err := b.newSpool(d.SizeBytes)
 	if err != nil {
 		return nil, err
@@ -172,8 +209,6 @@ func (b *blobStore) fetch(ctx context.Context, instance string, d *rpb.Digest) (
 		}
 		return sp, nil
 	}
-	ctx, cancel := withTransferDeadline(ctx, d.SizeBytes)
-	defer cancel()
 	c := rpb.Compressor_IDENTITY
 	if b.up.zstd {
 		c = rpb.Compressor_ZSTD
@@ -184,7 +219,7 @@ func (b *blobStore) fetch(ctx context.Context, instance string, d *rpb.Digest) (
 	}
 	if err != nil {
 		sp.Close()
-		return nil, b.reject(instance, d, err)
+		return nil, err
 	}
 	b.stats.verifiedBlobs.Add(1)
 	b.stats.verifiedBytes.Add(d.SizeBytes)
@@ -224,7 +259,9 @@ func (b *blobStore) batchRead(ctx context.Context, instance string, digests []*r
 	if b.up.zstd {
 		req.AcceptableCompressors = []rpb.Compressor_Value{rpb.Compressor_ZSTD}
 	}
-	resp, err := b.up.cas().BatchReadBlobs(ctx, req)
+	resp, err := retryRead(ctx, b.stats, func() (*rpb.BatchReadBlobsResponse, error) {
+		return b.up.cas().BatchReadBlobs(ctx, req)
+	})
 	if err != nil {
 		return nil, b.reject(instance, nil, err)
 	}
@@ -320,8 +357,10 @@ func (b *blobStore) findMissing(ctx context.Context, instance string, digests []
 	if len(ask) == 0 {
 		return nil, nil
 	}
-	resp, err := b.up.cas().FindMissingBlobs(ctx, &rpb.FindMissingBlobsRequest{
-		InstanceName: instance, BlobDigests: ask, DigestFunction: rpb.DigestFunction_SHA256,
+	resp, err := retryRead(ctx, b.stats, func() (*rpb.FindMissingBlobsResponse, error) {
+		return b.up.cas().FindMissingBlobs(ctx, &rpb.FindMissingBlobsRequest{
+			InstanceName: instance, BlobDigests: ask, DigestFunction: rpb.DigestFunction_SHA256,
+		})
 	})
 	if err != nil {
 		return nil, b.reject(instance, nil, err)
