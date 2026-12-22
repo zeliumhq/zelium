@@ -10,6 +10,7 @@
 
 #include "chrome/browser/ui/layout_constants.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
+#include "chrome/browser/ui/views/frame/zelium/media_player.h"
 #include "chrome/browser/ui/views/frame/zelium/sidebar_metrics.h"
 #include "chrome/browser/ui/views/frame/zelium/sidebar_surface.h"
 #include "chrome/browser/ui/views/frame/zelium/sidebar_toolbar.h"
@@ -200,6 +201,9 @@ gfx::Insets LayOutStripAroundToolbar(const views::View& region,
         std::max(0, toolbar_insets.bottom() -
                         (layout.host_size.height() - available.bottom())),
         0));
+    // The media player is right above the toolbar's foot, and the tabs end
+    // above it.
+    PlaceSidebarMediaPlayer(region, layout, available);
     return edge_insets;
   }
   if (essentials_grid_inset > 0) {
@@ -224,15 +228,28 @@ gfx::Insets LayOutStripAroundToolbar(const views::View& region,
     available.set_height(
         std::max(0, std::min(available.bottom(), foot_y) - available.y()));
   }
+  // The media player is right above that foot, or at the bottom of the
+  // tabs' room without one, and the tabs end above it.
+  PlaceSidebarMediaPlayer(region, layout, available);
   return edge_insets;
 }
 
 int GetSidebarFootReservedHeight(const views::View& region) {
+  int foot = 0;
   if (const views::View* const toolbar = FindSidebarToolbar(region)) {
-    return GetSidebarToolbarInsets(*toolbar).bottom();
+    foot = GetSidebarToolbarInsets(*toolbar).bottom();
+  } else if (const views::View* const workspace_foot =
+                 FindWorkspaceFoot(region);
+             workspace_foot && workspace_foot->GetVisible()) {
+    foot = GetBarHeight();
   }
-  const views::View* const foot = FindWorkspaceFoot(region);
-  return foot && foot->GetVisible() ? GetBarHeight() : 0;
+  const int player = GetSidebarMediaPlayerReservedHeight(region);
+  if (player > 0 && foot == 0) {
+    // Without a foot the player is above the region's bottom padding.
+    foot = GetLayoutConstant(
+        LayoutConstant::kVerticalTabStripUncollapsedVerticalPadding);
+  }
+  return foot + player;
 }
 
 int GetBarHeight() {

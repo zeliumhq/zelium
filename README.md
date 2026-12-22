@@ -42,6 +42,8 @@ own **native** UI.
   previews while Ctrl is held. A link opened with a middle click is the next one.
 - **Compact mode**: Ctrl+S hides the sidebar, and it slides over the page when the pointer reaches
   the window's edge.
+- **Media player** at the foot of the sidebar: what plays in another tab, with play/pause at hand
+  and a progress bar, track skipping, mute and picture-in-picture under the pointer.
 - **Redesigned pages**: settings, history, downloads and extensions in Zelium's own design.
 
 Underneath it is Helium, with its privacy defaults and uBlock Origin built in.

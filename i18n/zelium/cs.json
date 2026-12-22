@@ -46,6 +46,8 @@
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMPACT": "Kompaktní",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_ESSENTIALS": "Ztlumit nenačtené Oblíbené",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_ESSENTIALS_DESCRIPTION": "Zobrazovat ikonu oblíbené karty, která není načtená, vybledlou a šedou.",
+  "IDS_SETTINGS_ZELIUM_MEDIA_PLAYER": "Přehrávač médií",
+  "IDS_SETTINGS_ZELIUM_MEDIA_PLAYER_DESCRIPTION": "Zobrazovat dole v postranním panelu, co hraje v jiných kartách, s ovládáním přehrávání.",
   "IDS_SETTINGS_ZELIUM_LAYOUT_ONLY_SIDEBAR": "Jen postranní panel",
   "IDS_SETTINGS_ZELIUM_LAYOUT_ONLY_SIDEBAR_DESCRIPTION": "Navigace, pole adresy a tlačítka okna jsou v postranním panelu a stránka dostane celou výšku okna.",
   "IDS_SETTINGS_ZELIUM_COMPACT_MODE_DESCRIPTION": "Skrýt panely nastavené ke skrytí v kompaktním režimu, dokud ukazatel nenajede k okraji okna",

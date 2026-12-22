@@ -42,6 +42,7 @@ zelium_frame_headers = [
   "zelium/hooks/vertical_new_tab_button_hooks.h",
   "zelium/hooks/vertical_tab_strip_region_view_hooks.h",
   "zelium/hooks/vertical_tab_style_views_hooks.h",
+  "zelium/media_player.h",
   "zelium/powerbar.h",
   "zelium/sidebar_context_menu.h",
   "zelium/sidebar_hide.h",
@@ -73,6 +74,13 @@ zelium_frame_sources = [
   "zelium/fullscreen.cc",
   "zelium/fullscreen.h",
   "zelium/glass_material.cc",
+  "zelium/media_player.cc",
+  "zelium/media_player_icons.cc",
+  "zelium/media_player_icons.h",
+  "zelium/media_session_policy.cc",
+  "zelium/media_session_policy.h",
+  "zelium/media_sessions.cc",
+  "zelium/media_sessions.h",
   "zelium/page_pacer.cc",
   "zelium/page_pacer.h",
   "zelium/powerbar.cc",
@@ -116,6 +124,7 @@ zelium_frame_sources = [
 
 # Sources of :unit_tests.
 zelium_frame_unit_tests = [
+  "zelium/media_session_policy_unittest.cc",
   "zelium/powerbar_row_host_unittest.cc",
   "zelium/sidebar_toolbar_drop_unittest.cc",
   "zelium/top_edge_reveal_policy_unittest.cc",

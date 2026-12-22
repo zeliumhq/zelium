@@ -46,6 +46,8 @@
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMPACT": "Kompakt",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_ESSENTIALS": "Nicht geladene Favoriten abblenden",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_ESSENTIALS_DESCRIPTION": "Das Symbol eines nicht geladenen Favoriten blass und grau anzeigen.",
+  "IDS_SETTINGS_ZELIUM_MEDIA_PLAYER": "Mediaplayer",
+  "IDS_SETTINGS_ZELIUM_MEDIA_PLAYER_DESCRIPTION": "Unten in der Seitenleiste anzeigen, was in anderen Tabs abgespielt wird, mit Steuerelementen für die Wiedergabe.",
   "IDS_SETTINGS_ZELIUM_LAYOUT_ONLY_SIDEBAR": "Nur Seitenleiste",
   "IDS_SETTINGS_ZELIUM_LAYOUT_ONLY_SIDEBAR_DESCRIPTION": "Navigation, Adressfeld und Fensterschaltflächen in der Seitenleiste, die Seite nutzt die volle Fensterhöhe.",
   "IDS_SETTINGS_ZELIUM_COMPACT_MODE_DESCRIPTION": "Blendet die für den Kompaktmodus gewählten Leisten aus, bis der Mauszeiger den Fensterrand erreicht",

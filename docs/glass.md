@@ -21,6 +21,7 @@ whether the toggle is on or not.
   expand-on-hover card attached to the window's edge (`FloatingStyle` other than `kNone`).
 - The powerbar's panel (powerbar.md).
 - The Ctrl+Tab preview (tab-cycling.md).
+- The media player's cards while they grow over the tabs of a sidebar of glass (media-player.md).
 
 - With a translucent window background on Wayland, whether "Frosted glass" is on or not: the window
   itself, the docked sidebar, the toolbar and the room around the page (below, "The window as

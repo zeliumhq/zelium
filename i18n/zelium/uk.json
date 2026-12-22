@@ -46,6 +46,8 @@
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMPACT": "Компактно",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_ESSENTIALS": "Приглушувати незавантажене обране",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_ESSENTIALS_DESCRIPTION": "Показувати значок незавантаженого сайту з обраного блідим і сірим.",
+  "IDS_SETTINGS_ZELIUM_MEDIA_PLAYER": "Медіаплеєр",
+  "IDS_SETTINGS_ZELIUM_MEDIA_PLAYER_DESCRIPTION": "Показувати внизу бічної панелі те, що грає в інших вкладках, із кнопками керування відтворенням.",
   "IDS_SETTINGS_ZELIUM_LAYOUT_ONLY_SIDEBAR": "Лише бічна панель",
   "IDS_SETTINGS_ZELIUM_LAYOUT_ONLY_SIDEBAR_DESCRIPTION": "Навігація, адресний рядок і кнопки вікна розташовані в бічній панелі, а сторінка займає вікно на всю висоту.",
   "IDS_SETTINGS_ZELIUM_COMPACT_MODE_DESCRIPTION": "Приховувати панелі, налаштовані на приховування в компактному режимі, доки не наведете вказівник на край вікна",

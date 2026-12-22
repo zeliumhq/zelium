@@ -46,6 +46,8 @@
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMPACT": "Compact",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_ESSENTIALS": "Niet-geladen Favorieten dimmen",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_ESSENTIALS_DESCRIPTION": "Het pictogram van een favoriet die niet geladen is vervaagd en grijs tonen.",
+  "IDS_SETTINGS_ZELIUM_MEDIA_PLAYER": "Mediaspeler",
+  "IDS_SETTINGS_ZELIUM_MEDIA_PLAYER_DESCRIPTION": "Onderaan de zijbalk tonen wat er in andere tabbladen speelt, met knoppen om het afspelen te bedienen.",
   "IDS_SETTINGS_ZELIUM_LAYOUT_ONLY_SIDEBAR": "Alleen zijbalk",
   "IDS_SETTINGS_ZELIUM_LAYOUT_ONLY_SIDEBAR_DESCRIPTION": "Navigatie, het adresveld en de vensterknoppen staan in de zijbalk, en de pagina krijgt de volle hoogte van het venster.",
   "IDS_SETTINGS_ZELIUM_COMPACT_MODE_DESCRIPTION": "Balken die in de compacte modus verborgen worden, verbergen tot je de aanwijzer naar de rand van het venster beweegt",
