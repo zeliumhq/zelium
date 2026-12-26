@@ -246,7 +246,11 @@ spring (`TabStripCollectionController::ShouldAnimateLayout()`). When the slide e
 `WorkspaceModel::CarryDraggedTabs()` moves the tabs and their splits to the new workspace,
 unpinned, and a step of the drag at the pointer puts them there, on the strip's spring like any
 dragged tab. A switch during the slide only sends them further: they change their workspace once,
-after the last slide. Until 2026-12-13 a switch that cut a slide short moved them into that
+after the last slide. The columns lay out at rest before the tabs move, while the strip still
+carries them and its layout doesn't spring (`WorkspaceStrip::AnimationEnded()`). Until 2026-12-26
+the tabs moved first. Since 2026-12-21 the layout then still had the column coming in a whole
+width beside the strip, as only the layers slide, and the spring brought it in from there a second
+time. Until 2026-12-13 a switch that cut a slide short moved them into that
 slide's workspace from inside the model's notice of the new switch, which told the observers of
 the move while they were still being told of the switch. `base::ObserverList` forbids that, and
 switching fast over the dots with a few tabs crashed the browser. The tabs never move while the
