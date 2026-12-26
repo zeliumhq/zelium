@@ -321,9 +321,10 @@ void WorkspaceStrip::AnimationEnded(const gfx::Animation* animation) {
     return;
   }
   if (!finishing_) {
-    // The dragged tabs take their place before the columns lay out at
-    // rest, so their row never shows in a column of its own.
-    FinishSlide(/*relayout=*/false);
+    // The columns lay out at rest while the strip still carries the dragged
+    // tabs, which snaps them there. The spring that takes the tabs in starts
+    // from that layout, not from the one that has the column beside the strip.
+    FinishSlide();
     base::WeakPtr<WorkspaceStrip> self = weak_factory_.GetWeakPtr();
     FlushCarry();
     if (!self) {
@@ -491,7 +492,8 @@ void WorkspaceStrip::Settle() {
     return;
   }
   base::WeakPtr<WorkspaceStrip> self = weak_factory_.GetWeakPtr();
-  FinishSlide(/*relayout=*/false);
+  // At rest first, as when the slide ends by itself (AnimationEnded()).
+  FinishSlide();
   FlushCarry();
   if (self) {
     Relayout();
