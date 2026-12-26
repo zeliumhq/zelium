@@ -39,6 +39,17 @@ COMPOSITOR_EXPORT void SetLayerBackdropOpaque(Layer* layer, bool opaque);
 // What SetLayerBackdropOpaque() gave `layer`, false without.
 COMPOSITOR_EXPORT bool IsLayerBackdropOpaque(const Layer* layer);
 
+// Moves what `layer` blurs `shift` DIP to the right before it is blurred, to
+// the left if negative. The blur repeats the outermost column of pixels past
+// the layer's edge, so a few dark pixels at that edge darken a wide band
+// inside it. Shifted by their width, the blur starts from the column beside
+// them. Only seen together with a background blur. A clone of the layer has it
+// too.
+COMPOSITOR_EXPORT void SetLayerBackdropShift(Layer* layer, int shift);
+
+// What SetLayerBackdropShift() gave `layer`, 0 without.
+COMPOSITOR_EXPORT int GetLayerBackdropShift(const Layer* layer);
+
 }  // namespace ui
 
 #endif  // UI_COMPOSITOR_ZELIUM_BACKDROP_H_

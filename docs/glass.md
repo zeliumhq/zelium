@@ -61,6 +61,18 @@ Two parts, one in the compositor and one painted:
    the bounds, or their removal, rebuild the trees, damage the layer and ask for a commit, as
    `SetBackdropFilters()` does, so the blur takes the card's shape in the frame it changes.
 
+   The blur repeats the outermost column of pixels past the layer's edge. While the floating card
+   slides, its outer end lies over the dark room between the page and the window's edge, so that
+   column was the room's: over a white page the card darkened by up to a third over its last
+   70 px, like a shadow inside it, and the dark went in one frame as the card came to rest on the
+   page (seen 2026-12-26). `GetBackdropShiftOntoPage()` measures the part of the room under the
+   card, and `SetLayerBackdropShift()` (below) moves the backdrop by it and 1 DIP more, so the
+   blur starts from the page's edge all the way. A card at rest on the page's edge keeps the 1 DIP:
+   at 1.25 the page's last column of pixels can be part room, which darkened the card's end by 4
+   levels. Beside a side panel, and while the card docks, nothing is shifted. A split's panes have
+   room of their own around the page, which is not measured, so over one the card's end stays
+   darker, sliding and at rest alike.
+
    The blurred backdrop is dithered too. viz draws a render pass with a backdrop filter into a
    layer of its own: the filtered backdrop first, then the card over it, and the layer goes back
    onto the frame when it is restored. In an 8-bit layer each of the blur's downscaled passes
@@ -242,6 +254,11 @@ translucent, the blurred result is partly transparent and the sharp content unde
 through it: over black and white stripes, steps of about 9 levels under the top bar. Opaque, the
 translucent part keeps the colour it had, averaged in by the blur. Only the top bar's backdrop is
 opaque. The others lie over the page alone.
+
+`SetLayerBackdropShift()` and `GetLayerBackdropShift()` keep a number of DIP in a map the same way.
+`Layer::SetLayerBackgroundFilters()` puts an offset filter by it before the blur. viz crops a
+backdrop filter's input to the backdrop's bounds and mirrors it there, so the few columns the
+shift needs from past the card's other edge come from inside the card.
 
 So the patch touches `layer.cc` and `ui/compositor/BUILD.gn` and no header of Chromium's:
 `layer.cc` and the files that include `zelium_backdrop.h` build again, nothing else.

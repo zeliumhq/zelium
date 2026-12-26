@@ -31,6 +31,7 @@
 #include "chrome/browser/ui/views/frame/custom_corners_background.h"
 #include "chrome/browser/ui/views/frame/multi_contents_view.h"
 #include "chrome/browser/ui/views/frame/zelium/sidebar_hide.h"
+#include "chrome/browser/ui/views/frame/zelium/sidebar_metrics.h"
 #include "chrome/browser/ui/views/frame/zelium/sidebar_surface.h"
 #include "chrome/browser/ui/views/frame/zelium/window_glass.h"
 #include "chrome/browser/ui/views/location_bar/location_bar_view.h"
@@ -50,6 +51,7 @@
 #include "ui/compositor/zelium_backdrop.h"
 #include "ui/gfx/canvas.h"
 #include "ui/gfx/color_utils.h"
+#include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/rect_f.h"
 #include "ui/gfx/geometry/rounded_corners_f.h"
 #include "ui/gfx/geometry/skia_conversions.h"
@@ -384,6 +386,47 @@ gfx::Vector2dF GetPaintScaleOverLayerScale(const views::View& view) {
                         height / (bounds.height() * scale));
 }
 
+// How far the backdrop of the floating sidebar card `strip` is shifted
+// (ui::SetLayerBackdropShift()) so its blur starts from the page's edge while
+// the card lies over the room between the page and the window's edge, as it
+// does until the end of its slide, or ends where the page does, as at rest. 0
+// beside a side panel, where what the card covers past the page is no empty
+// room.
+int GetBackdropShiftOntoPage(const views::View& strip) {
+  BrowserView* const browser_view = FindBrowserView(strip);
+  const MultiContentsView* const contents =
+      browser_view ? browser_view->multi_contents_view() : nullptr;
+  if (!contents || !contents->IsDrawn()) {
+    return 0;
+  }
+  gfx::Rect pages;
+  for (const ContentsContainerView* const page :
+       contents->contents_container_views()) {
+    if (page && page->IsDrawn()) {
+      pages.Union(views::View::ConvertRectToTarget(page, &strip,
+                                                   page->GetLocalBounds()));
+    }
+  }
+  gfx::Rect card = strip.GetLocalBounds();
+  card.Intersect(views::View::ConvertRectToTarget(
+      browser_view, &strip, browser_view->GetLocalBounds()));
+  if (pages.IsEmpty() || card.IsEmpty()) {
+    return 0;
+  }
+  const auto is_room = [](int width) {
+    return width >= 0 && width <= kSidebarEdgeInset;
+  };
+  // 1 DIP more than the room: at a fractional scale the page's last column of
+  // pixels may be part room.
+  if (const int right = card.right() - pages.right(); is_room(right)) {
+    return right + 1;
+  }
+  if (const int left = pages.x() - card.x(); is_room(left)) {
+    return -(left + 1);
+  }
+  return 0;
+}
+
 }  // namespace
 
 // Owned by the browser view, so it goes before the profile does.
@@ -493,6 +536,7 @@ class FloatingStripGlass : public views::ViewObserver {
     strip->ClearProperty(kGlassSurfaceKey);
     if (strip->layer()) {
       ApplyFrostedGlassToLayer(*strip->layer(), SkPath(), std::nullopt);
+      ui::SetLayerBackdropShift(strip->layer(), 0);
     }
     if (was_glass) {
       RefreshOnGlassInSoon(*strip);
@@ -542,6 +586,7 @@ class FloatingStripGlass : public views::ViewObserver {
       glass_ = glass;
       RepaintCornersInStrip(*strip);
     }
+    UpdateBackdropShift();
   }
 
   // views::ViewObserver:
@@ -555,6 +600,8 @@ class FloatingStripGlass : public views::ViewObserver {
           GetPaintScaleOverLayerScale(*observed_view) != paint_scale_)) ||
         docking_ || GetDockingCardGlass(*strip_, SkPath())) {
       Update();
+    } else {
+      UpdateBackdropShift();
     }
   }
   void OnViewThemeChanged(views::View* observed_view) override {
@@ -571,6 +618,16 @@ class FloatingStripGlass : public views::ViewObserver {
   }
 
  private:
+  // The card's place over the page's edge changes as it slides. A docking
+  // card blurs only its part over the pages, which has no room to skip.
+  void UpdateBackdropShift() {
+    if (strip_ && strip_->layer()) {
+      ui::SetLayerBackdropShift(
+          strip_->layer(),
+          glass_ && !docking_ ? GetBackdropShiftOntoPage(*strip_) : 0);
+    }
+  }
+
   raw_ptr<views::View> strip_;
   gfx::Size size_;
   // GetPaintScaleOverLayerScale() of the strip at the last Update().
