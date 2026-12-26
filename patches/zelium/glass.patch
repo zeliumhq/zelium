@@ -392,7 +392,7 @@ diff --git a/ui/compositor/layer.cc b/ui/compositor/layer.cc
  #include "ui/gfx/animation/animation.h"
  #include "ui/gfx/canvas.h"
  #include "ui/gfx/geometry/dip_util.h"
-@@ -67,6 +71,20 @@ const Layer* GetRoot(const Layer* layer) {
+@@ -67,6 +71,27 @@ const Layer* GetRoot(const Layer* layer) {
    return layer;
  }
  
@@ -410,30 +410,49 @@ diff --git a/ui/compositor/layer.cc b/ui/compositor/layer.cc
 +  return *layers;
 +}
 +
++// zelium: how far the backdrop of the layers that have a shift is moved
++// before the blur, see zelium_backdrop.h.
++base::flat_map<const Layer*, int>& GetBackdropShifts() {
++  static base::NoDestructor<base::flat_map<const Layer*, int>> shifts;
++  return *shifts;
++}
++
  #if DCHECK_IS_ON()
  void CheckSnapped(float snapped_position) {
    // The acceptable error epsilon should be small enough to detect visible
-@@ -233,6 +251,9 @@ Layer::Layer(LayerType type)
+@@ -233,6 +258,10 @@ Layer::Layer(LayerType type)
  
  Layer::~Layer() {
    CHECK(!cc_layer_);
 +  // zelium: see zelium_backdrop.h.
 +  GetBackdropSaturations().erase(this);
 +  GetOpaqueBackdrops().erase(this);
++  GetBackdropShifts().erase(this);
  }
  
  void Layer::Destroy() {
-@@ -267,6 +288,9 @@ std::unique_ptr<Layer> Layer::Clone() const {
+@@ -267,6 +296,10 @@ std::unique_ptr<Layer> Layer::Clone() const {
    clone->SetBackgroundInverted(background_inverted_);
    clone->SetBackgroundZoom(zoom_, zoom_inset_);
    clone->SetBackdropFilterQuality(backdrop_filter_quality_);
 +  // zelium: see zelium_backdrop.h.
 +  SetLayerBackdropSaturation(clone.get(), GetLayerBackdropSaturation(this));
 +  SetLayerBackdropOpaque(clone.get(), IsLayerBackdropOpaque(this));
++  SetLayerBackdropShift(clone.get(), GetLayerBackdropShift(this));
    if (has_explicit_backdrop_filter_bounds_) {
      auto backdrop_filter_bounds = cc_layer_->backdrop_filter_bounds();
      if (backdrop_filter_bounds) {
-@@ -777,6 +801,27 @@ void Layer::SetLayerBackgroundFilters() {
+@@ -773,10 +806,37 @@ void Layer::SetLayerBackgroundFilters() {
+   }
+ 
+   if (background_blur_sigma_) {
++    // zelium: moved before the blur, which then repeats another column of
++    // pixels past the layer's edge, see zelium_backdrop.h.
++    if (const int shift = GetLayerBackdropShift(this)) {
++      filters.Append(
++          cc::FilterOperation::CreateOffsetFilter(gfx::Point(shift, 0)));
++    }
+     filters.Append(cc::FilterOperation::CreateBlurFilter(background_blur_sigma_,
                                                           SkTileMode::kClamp));
    }
  
@@ -461,7 +480,7 @@ diff --git a/ui/compositor/layer.cc b/ui/compositor/layer.cc
    // The background zoom is applied after the background offset to support
    // positioning of the background *before* magnifying it. Offsetting after
    // magnifying is almost equivalent except it can lead to surprising clipping
-@@ -796,7 +841,11 @@ void Layer::RecomputeBackdropFilterBounds() {
+@@ -796,7 +856,11 @@ void Layer::RecomputeBackdropFilterBounds() {
    }
  
    // Only set bounds when backdrop filters are active.
@@ -474,7 +493,7 @@ diff --git a/ui/compositor/layer.cc b/ui/compositor/layer.cc
      cc_layer_->ClearBackdropFilterBounds();
      return;
    }
-@@ -1649,4 +1698,44 @@ bool Layer::GetTransformRelativeToImpl(const Layer* ancestor,
+@@ -1649,4 +1713,63 @@ bool Layer::GetTransformRelativeToImpl(const Layer* ancestor,
    return p == ancestor;
  }
  
@@ -516,6 +535,25 @@ diff --git a/ui/compositor/layer.cc b/ui/compositor/layer.cc
 +
 +bool IsLayerBackdropOpaque(const Layer* layer) {
 +  return GetOpaqueBackdrops().contains(layer);
++}
++
++void SetLayerBackdropShift(Layer* layer, int shift) {
++  if (shift == GetLayerBackdropShift(layer)) {
++    return;
++  }
++  if (shift == 0) {
++    GetBackdropShifts().erase(layer);
++  } else {
++    GetBackdropShifts().insert_or_assign(layer, shift);
++  }
++  // As SetLayerBackdropSaturation() does.
++  layer->SetBackgroundBlur(layer->background_blur());
++}
++
++int GetLayerBackdropShift(const Layer* layer) {
++  const base::flat_map<const Layer*, int>& shifts = GetBackdropShifts();
++  const auto it = shifts.find(layer);
++  return it == shifts.end() ? 0 : it->second;
 +}
 +
  }  // namespace ui
