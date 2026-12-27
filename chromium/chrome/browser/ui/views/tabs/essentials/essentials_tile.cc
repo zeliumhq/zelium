@@ -698,8 +698,12 @@ void LayOutEssentialTile(const TabView& tab_view,
 }
 
 bool PaintEssentialTile(TabView& tab_view, gfx::Canvas* canvas) {
+  // Every row paints through here, and its colors take several prefs to find.
+  if (!IsEssentialTile(tab_view)) {
+    return false;
+  }
   const ui::ColorProvider* const color_provider = tab_view.GetColorProvider();
-  if (!IsEssentialTile(tab_view) || !color_provider) {
+  if (!color_provider) {
     return false;
   }
   EssentialTileController& controller = *GetTileController(tab_view);
@@ -775,8 +779,11 @@ bool PaintEssentialTile(TabView& tab_view, gfx::Canvas* canvas) {
 }
 
 void PaintEssentialTileBadges(TabView& tab_view, gfx::Canvas* canvas) {
+  if (!IsEssentialTile(tab_view)) {
+    return;
+  }
   const ui::ColorProvider* const color_provider = tab_view.GetColorProvider();
-  if (!IsEssentialTile(tab_view) || !color_provider) {
+  if (!color_provider) {
     return;
   }
   const EssentialTileController& controller = *GetTileController(tab_view);
