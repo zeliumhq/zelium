@@ -1,0 +1,44 @@
+diff --git a/ui/views/BUILD.gn b/ui/views/BUILD.gn
+index acf6c63..78542da 100644
+--- a/ui/views/BUILD.gn
++++ b/ui/views/BUILD.gn
+@@ -384,6 +384,7 @@ component("views") {
+     "window/window_resources.h",
+     "window/window_shape.h",
+     "word_lookup_client.h",
++    "zelium_layer_reorder.h",
+     "zelium_squircle.h",
+     "zelium_squircle_mask.h",
+   ]
+@@ -621,6 +622,7 @@ component("views") {
+     "window/non_client_view.cc",
+     "window/window_button_order_provider.cc",
+     "window/window_shape.cc",
++    "zelium_layer_reorder.cc",
+     "zelium_squircle.cc",
+     "zelium_squircle_mask.cc",
+   ]
+diff --git a/ui/views/view.cc b/ui/views/view.cc
+index 6dd2f70..75b2267 100644
+--- a/ui/views/view.cc
++++ b/ui/views/view.cc
+@@ -104,6 +104,7 @@
+ #include "ui/views/views_switches.h"
+ #include "ui/views/widget/tooltip_manager.h"
+ #include "ui/views/widget/widget.h"
++#include "ui/views/zelium_layer_reorder.h"
+ 
+ #if BUILDFLAG(IS_WIN)
+ #include "base/win/scoped_gdi_object.h"
+@@ -2738,6 +2739,11 @@ void View::ReorderLayers() {
+     v = v->parent();
+   }
+ 
++  // zelium: a batch of layer changes orders them once, at its end.
++  if (v && ScopedLayerReorder::Defer(v, &View::ReorderLayers)) {
++    return;
++  }
++
+   Widget* widget = GetWidget();
+   if (!v) {
+     if (widget) {

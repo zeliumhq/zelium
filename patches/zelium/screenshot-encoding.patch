@@ -1,0 +1,64 @@
+diff --git a/content/browser/devtools/protocol/page_handler.cc b/content/browser/devtools/protocol/page_handler.cc
+index 5a2a450..aa2ab2e 100644
+--- a/content/browser/devtools/protocol/page_handler.cc
++++ b/content/browser/devtools/protocol/page_handler.cc
+@@ -2148,27 +2148,40 @@ void PageHandler::ScreenshotCaptured(
+     return;
+   }
+ 
+-  std::optional<std::vector<uint8_t>> encoded_bitmap;
+-  const SkBitmap& bitmap = *image.ToSkBitmap();
+-
++  // zelium: encoded off the UI thread, as the screencast's frames are. A PNG
++  // of a large window took 60 ms and more, and the window froze for it each
++  // time an extension that drives pages took a screenshot.
++  gfx::Size crop;
+   if (!request->requested_image_size.IsEmpty() &&
+-      (image.Width() != request->requested_image_size.width() ||
+-       image.Height() != request->requested_image_size.height())) {
+-    SkBitmap cropped = SkBitmapOperations::CreateTiledBitmap(
+-        bitmap, 0, 0, request->requested_image_size.width(),
+-        request->requested_image_size.height());
+-    encoded_bitmap = request->encoder.Run(cropped);
+-  } else {
+-    encoded_bitmap = request->encoder.Run(bitmap);
+-  }
+-
+-  if (encoded_bitmap) {
+-    request->callback->sendSuccess(
+-        Binary::fromVector(std::move(encoded_bitmap).value()));
+-    return;
++      image.Size() != request->requested_image_size) {
++    crop = request->requested_image_size;
+   }
+-  request->callback->sendFailure(
+-      Response::ServerError("Unable to encode screenshot"));
++  base::ThreadPool::PostTaskAndReplyWithResult(
++      FROM_HERE,
++      {base::TaskPriority::USER_VISIBLE,
++       base::TaskShutdownBehavior::CONTINUE_ON_SHUTDOWN},
++      base::BindOnce(
++          [](const SkBitmap& bitmap, const gfx::Size& crop,
++             BitmapEncoder encoder) -> std::optional<std::vector<uint8_t>> {
++            return encoder.Run(crop.IsEmpty()
++                                   ? bitmap
++                                   : SkBitmapOperations::CreateTiledBitmap(
++                                         bitmap, 0, 0, crop.width(),
++                                         crop.height()));
++          },
++          *image.ToSkBitmap(), crop, request->encoder),
++      base::BindOnce(
++          [](std::unique_ptr<CaptureScreenshotCallback> callback,
++             std::optional<std::vector<uint8_t>> encoded_bitmap) {
++            if (encoded_bitmap) {
++              callback->sendSuccess(
++                  Binary::fromVector(std::move(encoded_bitmap).value()));
++              return;
++            }
++            callback->sendFailure(
++                Response::ServerError("Unable to encode screenshot"));
++          },
++          std::move(request->callback)));
+ }
+ 
+ Response PageHandler::StopLoading() {

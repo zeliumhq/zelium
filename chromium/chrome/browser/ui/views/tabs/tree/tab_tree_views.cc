@@ -929,12 +929,12 @@ bool PlaceTabTreeRow(views::View* row,
 void PaintTabTreeDecorations(TabView& tab_view,
                              const gfx::Rect& icon_bounds,
                              gfx::Canvas* canvas) {
-  if (icon_bounds.IsEmpty() || !tab_view.GetColorProvider()) {
+  if (icon_bounds.IsEmpty()) {
     return;
   }
   const tabs::TabInterface* const tab = GetRowTab(&tab_view);
   const TabTreeModel* const tree = TabTreeModel::ForTab(tab);
-  if (!tree || !tree->HasChildren(tab)) {
+  if (!tree || !tree->HasChildren(tab) || !tab_view.GetColorProvider()) {
     return;
   }
 

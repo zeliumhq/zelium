@@ -1,0 +1,94 @@
+diff --git a/chrome/browser/ui/views/tabs/common/tab_collection_animating_layout_manager.cc b/chrome/browser/ui/views/tabs/common/tab_collection_animating_layout_manager.cc
+index 288de08..5ce79db 100644
+--- a/chrome/browser/ui/views/tabs/common/tab_collection_animating_layout_manager.cc
++++ b/chrome/browser/ui/views/tabs/common/tab_collection_animating_layout_manager.cc
+@@ -369,8 +369,20 @@ gfx::Size TabCollectionAnimatingLayoutManager::GetPreferredSize(
+   // scroll view - and to ensure adjacent children in parent views sit flush
+   // with this view while animating if they do not employ their own animating
+   // layout manager.
++  // zelium: the target layout has the answer, worked out as the layout was last
++  // invalidated. The strip and its scroll view ask several times a frame, and
++  // LayoutManagerBase would lay every row out again each time. The available
++  // height only counts while a drag keeps its rows within it. A nested
++  // manager's target follows its parent's and may be a step behind.
++  const bool has_target =
++      IsVerticalOrWrappingVertically() && !delegate_->IsDragging() &&
++      available_size.width().is_bounded() &&
++      available_size.width() == last_target_size_bounds_.width() &&
++      !GetParentAnimatingLayoutManager(host_view());
+   gfx::Size target_preferred_size =
+-      target_layout_manager_->GetPreferredSize(host, available_size);
++      has_target
++          ? target_layout_.host_size
++          : target_layout_manager_->GetPreferredSize(host, available_size);
+   if (animate_host_size_ && is_animating_ && !delegate_->IsDragging()) {
+     if (IsVerticalOrWrappingVertically()) {
+       target_preferred_size.set_height(current_layout_content_size_);
+diff --git a/chrome/browser/ui/views/tabs/common/tab_view_vertical_layout.cc b/chrome/browser/ui/views/tabs/common/tab_view_vertical_layout.cc
+index 58796f2..307d780 100644
+--- a/chrome/browser/ui/views/tabs/common/tab_view_vertical_layout.cc
++++ b/chrome/browser/ui/views/tabs/common/tab_view_vertical_layout.cc
+@@ -49,17 +49,28 @@ void TabViewVerticalLayout::OnInstalled(views::View* host) {
+   zelium::StyleTabRowTitle(*TabView().title_);
+ }
+ 
+-views::ProposedLayout TabViewVerticalLayout::CalculateProposedLayout(
++gfx::Size TabViewVerticalLayout::GetPreferredSize(
++    const views::View* host,
++    const views::SizeBounds& available_size) const {
++  return GetRowSize(available_size);
++}
++
++gfx::Size TabViewVerticalLayout::GetRowSize(
+     const views::SizeBounds& size_bounds) const {
+-  const int width =
+-      size_bounds.width().value_or(tabs::kVerticalTabStripUncollapsedMaxWidth);
+   // zelium: pinned rows are Essentials tiles, see essentials_tile.h.
+-  const int height =
++  return gfx::Size(
++      size_bounds.width().value_or(tabs::kVerticalTabStripUncollapsedMaxWidth),
+       TabView().pinned_
+           ? zelium::GetEssentialTileHeight(TabView().collapsed_)
+-          : GetLayoutConstant(LayoutConstant::kVerticalTabHeight);
++          : GetLayoutConstant(LayoutConstant::kVerticalTabHeight));
++}
++
++views::ProposedLayout TabViewVerticalLayout::CalculateProposedLayout(
++    const views::SizeBounds& size_bounds) const {
+   views::ProposedLayout layouts;
+-  layouts.host_size = gfx::Size(width, height);
++  layouts.host_size = GetRowSize(size_bounds);
++  const int width = layouts.host_size.width();
++  const int height = layouts.host_size.height();
+ 
+   gfx::Rect bounds_remaining = gfx::Rect(layouts.host_size);
+   bounds_remaining.Inset(TabView().tab_styling()->GetContentsInsets());
+diff --git a/chrome/browser/ui/views/tabs/common/tab_view_vertical_layout.h b/chrome/browser/ui/views/tabs/common/tab_view_vertical_layout.h
+index 2d721ef..55db699 100644
+--- a/chrome/browser/ui/views/tabs/common/tab_view_vertical_layout.h
++++ b/chrome/browser/ui/views/tabs/common/tab_view_vertical_layout.h
+@@ -20,6 +20,14 @@ class TabViewVerticalLayout : public TabView::LayoutManager {
+   TabViewVerticalLayout& operator=(const TabViewVerticalLayout&) = delete;
+   ~TabViewVerticalLayout() override;
+ 
++  // zelium: a row is as large as GetRowSize() says whatever is in it, so its
++  // size is known without laying out its children. The strip asks every row,
++  // of the workspaces out of sight too, each time it is invalidated.
++  using TabView::LayoutManager::GetPreferredSize;
++  gfx::Size GetPreferredSize(const views::View* host,
++                             const views::SizeBounds& available_size) const
++      override;
++
+  protected:
+   // views::LayoutManagerBase:
+   void OnInstalled(views::View* host) override;
+@@ -39,6 +47,9 @@ class TabViewVerticalLayout : public TabView::LayoutManager {
+     bool decorate_on_collapse = false;
+   };
+ 
++  // zelium: the size of the row in `size_bounds`.
++  gfx::Size GetRowSize(const views::SizeBounds& size_bounds) const;
++
+   gfx::Rect GetChildBounds(const gfx::Rect& container,
+                            const TabChildConfig& config,
+                            const bool center) const;

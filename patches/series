@@ -33,4 +33,7 @@ zelium/wayland-blur.patch
 zelium/window-glass.patch
 zelium/menu-glass.patch
 zelium/compositor-priority.patch
+zelium/strip-layout.patch
+zelium/layer-reorder.patch
+zelium/screenshot-encoding.patch
 zelium/siso-generators.patch

@@ -56,6 +56,7 @@
 #include "ui/views/view.h"
 #include "ui/views/view_tracker.h"
 #include "ui/views/view_utils.h"
+#include "ui/views/zelium_layer_reorder.h"
 
 namespace zelium {
 
@@ -187,6 +188,8 @@ void WorkspaceStrip::UpdateSlideTransforms() {
     return container && row.parent() == container && !is_dragged(row) &&
            !IsLiftedRow(&row);
   };
+  // The rows of two workspaces take or lose their layers together.
+  views::ScopedLayerReorder reorder(container);
   const gfx::Transform previous = GetSlideTransform(slide_x_);
   std::erase_if(sliding_rows_, [&](const auto& tracker) {
     views::View* const row = tracker->view();
@@ -233,6 +236,7 @@ void WorkspaceStrip::UpdateSlideTransforms() {
 }
 
 void WorkspaceStrip::ReleaseSlidingRows() {
+  views::ScopedLayerReorder reorder(GetContainer());
   const gfx::Transform slide = GetSlideTransform(slide_x_);
   for (const auto& tracker : sliding_rows_) {
     if (views::View* const row = tracker->view()) {
