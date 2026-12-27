@@ -36,4 +36,5 @@ zelium/compositor-priority.patch
 zelium/strip-layout.patch
 zelium/layer-reorder.patch
 zelium/screenshot-encoding.patch
+zelium/autoscroll-speed.patch
 zelium/siso-generators.patch

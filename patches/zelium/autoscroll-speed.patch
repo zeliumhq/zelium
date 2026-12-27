@@ -1,0 +1,53 @@
+diff --git a/components/input/fling_controller.cc b/components/input/fling_controller.cc
+--- a/components/input/fling_controller.cc
++++ b/components/input/fling_controller.cc
+@@ -158,9 +158,26 @@ void FlingController::ProcessGestureFlingStart(
+     return;
+   }
+ 
++  // zelium: an autoscroll that changes speed goes on from its last frame. A
++  // start at the event's time would drop what the page has scrolled since then,
++  // on every move of the pointer.
++  const bool continues_autoscroll =
++      fling_curve_ && !last_autoscroll_tick_.is_null() &&
++      gesture_event.event.SourceDevice() ==
++          blink::WebGestureDevice::kSyntheticAutoscroll &&
++      current_fling_parameters_.source_device ==
++          blink::WebGestureDevice::kSyntheticAutoscroll;
++
+   if (!UpdateCurrentFlingState(gesture_event.event))
+     return;
+ 
++  if (continues_autoscroll) {
++    current_fling_parameters_.start_time = last_autoscroll_tick_;
++    ScheduleFlingProgress();
++    return;
++  }
++  last_autoscroll_tick_ = base::TimeTicks();
++
+   TRACE_EVENT_BEGIN("input", perfetto::StaticString(kFlingTraceName),
+                     perfetto::NamedTrack::FromPointer(
+                         perfetto::StaticString(kFlingTraceName), this),
+@@ -236,6 +253,8 @@ void FlingController::ProgressFling(
+     return;
+   }
+ 
++  last_autoscroll_tick_ = current_time;
++
+   gfx::Vector2dF delta_to_scroll;
+   bool fling_is_active = fling_curve_->Advance(
+       (current_time - current_fling_parameters_.start_time).InSecondsF(),
+diff --git a/components/input/fling_controller.h b/components/input/fling_controller.h
+--- a/components/input/fling_controller.h
++++ b/components/input/fling_controller.h
+@@ -204,6 +204,10 @@ class COMPONENT_EXPORT(INPUT) FlingController {
+   // The last time fling progress events were sent.
+   base::TimeTicks last_progress_time_;
+ 
++  // zelium: how far the autoscroll in progress has been advanced, null before
++  // its first frame.
++  base::TimeTicks last_autoscroll_tick_;
++
+   // The clock used; overridable for tests.
+   raw_ptr<const base::TickClock> clock_;
+ 

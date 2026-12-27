@@ -24,6 +24,10 @@ How it is done (`chromium/third_party/blink/renderer/core/page/zelium_autoscroll
 - Blink's `AutoscrollController` still runs it, and the browser still scrolls with a fling of
   fixed velocity (`ui::FixedVelocityCurve`, 5000 DIPs a second per unit). `AutoscrollVelocity()`
   converts Firefox's steps into that velocity.
+- A new speed takes over at the last frame (patch `autoscroll-speed`, in
+  `FlingController::ProcessGestureFlingStart()`). Chromium starts a new fling at the time of the
+  event that changed the speed and drops what was left of the old one, so the page crept for as long
+  as the pointer moved.
 - The marker is a `FrameOverlay` on the local root of the frame the autoscroll started in, painted
   by `LocalFrameView` after the validation bubble. It sits in the root property tree state, so the
   page scrolls under it.
@@ -37,3 +41,9 @@ How it is done (`chromium/third_party/blink/renderer/core/page/zelium_autoscroll
 What differs from Firefox: a wheel turn does not end it (Chromium only ignores the wheel for
 scrolling while autoscroll runs), and the marker is clipped by the page's edge instead of floating
 over the browser window.
+
+Verified on 2026-12-27 on a desktop at 60 Hz, with the pointer moving by one DIP every 8 ms around
+60 DIPs from the start for two seconds, ten runs on each of two pages. Firefox's speed there makes
+about 1050 px. A plain page of product cards scrolled 257 to 361 px before the change and 1040 to
+1053 px after it, a recorded shop's results page 324 to 547 px before and 1037 to 1053 px after. A
+pointer that rests was right before too.
