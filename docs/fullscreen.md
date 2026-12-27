@@ -38,7 +38,7 @@ window that keeps its toolbar doesn't need.
 - `BrowserViewLayoutDelegateImpl::GetBrowserWindowState()` reports a fullscreen window that keeps
   its top UI as maximized, so the tabbed layout makes no fullscreen case of it (separators, the
   strip's top corner, a split's top inset, the top container's background). Mac's own state for
-  its toolbar comes first.
+  its toolbar comes first with the toolbar on top.
 - `MultiContentsView::ShouldUseRoundedFrame()` drops the frame in fullscreen only when
   `zelium::DropsRoundedFrameInFullscreen()` says so: with the top UI hidden, and in compact mode
   (`zelium::IsSidebarHidden()`), which turns the frame off and on as the sidebar is hidden and put
@@ -58,12 +58,17 @@ window that keeps its toolbar doesn't need.
   time it looked (`strip_drawn_`), so the one coming back from the page's fullscreen is hidden at
   once.
 
-What stays fullscreen's: no window buttons (`FrameDrawsTitleBar()` in `window_controls.cc`), and
-the toolbar's outermost buttons reach the screen's edges as in a maximized window. The cards keep
+What stays fullscreen's: no window buttons (`FrameDrawsTitleBar()` in `window_controls.cc`; macOS
+is below), and the toolbar's outermost buttons reach the screen's edges as in a maximized window. The cards keep
 the radius the Corner Radius setting gives them in a window (`window_corners.h`): until 2026-12-14
 a fullscreen window, like a maximized one, held them at Helium's 10 DIP at most, so F11 changed
 their corners. The page keeps its 8 DIP card room from the screen's
 edges, as from a maximized window's.
+
+On macOS Helium puts window buttons of its own into the toolbar of a fullscreen window. They are in
+the first row of a docked sidebar on their side, or in the toolbar on top, level with its buttons.
+With the sidebar hidden or on the other side there is no place for them, and AppKit shows the
+window's own with the menu bar (`ShowsFrameButtonsInFullscreen()`).
 
 ## Not done
 

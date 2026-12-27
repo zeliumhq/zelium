@@ -7,6 +7,7 @@
 
 #include <optional>
 
+#include "build/build_config.h"
 #include "chrome/browser/ui/views/frame/zelium/window_controls_bar_layout.h"
 
 class BrowserView;
@@ -49,6 +50,11 @@ namespace zelium {
 // in the room the toolbar leaves at its end, where the frame's were; they
 // slide with the toolbar, in its top container. The frame shows its own only
 // while the top bar keeps its room.
+//
+// On macOS AppKit draws the buttons, in a title bar of its own over all views,
+// and none are drawn here. The strip's first row and the bars leave them their
+// room instead, and what is said of the buttons above holds for AppKit's, which
+// the frame hides and shows (GetFrameButtonsOpacity()).
 //
 // None shows when the frame has no window buttons of its own: with the
 // system title bar or in fullscreen; nor when the user turned them off
@@ -126,6 +132,27 @@ bool IsOverWindowControlsBar(const BrowserView& browser_view,
 // and not on a button: there the window is moved.
 bool IsWindowControlsBarCaption(const BrowserView& browser_view,
                                 const gfx::Point& point);
+
+#if BUILDFLAG(IS_MAC)
+// Whether the layout keeps the top row of the window clear of AppKit's
+// buttons. Not with the toolbar in the strip, whose first row leaves them
+// their room itself, nor while the user has them off.
+bool FrameButtonsTakeRoom(const BrowserView& browser_view);
+
+// The height of the title bar AppKit centers its buttons in, for them to be
+// level with the toolbar's in the strip's first row. 0 with the toolbar on
+// top, which has a height of its own.
+int GetTitleBarHeightInStrip(const BrowserView& browser_view);
+
+// How much of AppKit's buttons shows, from 0, where they must not take the
+// pointer either, to 1: all with the toolbar on top or with them in a docked
+// strip, else as far as the bar with them is open.
+float GetFrameButtonsOpacity(const BrowserView& browser_view);
+
+// Whether the toolbar has the window buttons in fullscreen. Otherwise AppKit
+// brings them with the menu bar.
+bool ShowsFrameButtonsInFullscreen(const BrowserView& browser_view);
+#endif  // BUILDFLAG(IS_MAC)
 
 }  // namespace zelium
 

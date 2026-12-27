@@ -303,7 +303,10 @@ its other layouts are gone. The browser is always the vertical layout (`sidebar-
   borders" (`browser.custom_chrome_frame`, `inverted` on the chip, which lights it while the pref is
   off), moved up from a row at the foot of the Window group on 2026-12-13 for convenient settings;
   it shows on Linux only, and the layout pictures draw it as a band in the desktop's tone above the
-  window. "Window controls" is grey while the system title bar is on, and "Centered bar" and "Hide
+  window. Its string and its pref exist on Linux only too, so the chip and what reads the pref are
+  inside `<if expr="is_linux">`. A condition in the script is not enough: every `$i18n{}` of a
+  module is filled in before the script runs, and one without a string crashes the tab, which kept
+  the settings from opening on macOS until 2026-12-27. "Window controls" is grey while the system title bar is on, and "Centered bar" and "Hide
   the top bar" without the top toolbar, "Compact mode" while nothing is set to hide in it: a setting
   that does nothing in the state the others make says so instead of going away. The chip opens its
   tooltip itself (`manual-mode`): under the pointer, or for a focus the keyboard gave it, and hides

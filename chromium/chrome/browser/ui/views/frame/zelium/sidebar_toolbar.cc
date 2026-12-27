@@ -14,6 +14,7 @@
 #include "base/functional/bind.h"
 #include "base/memory/raw_ref.h"
 #include "base/no_destructor.h"
+#include "build/build_config.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/view_ids.h"
 #include "chrome/browser/ui/views/frame/browser_frame_view.h"
@@ -468,6 +469,17 @@ class ToolbarPlaceWatcher {
       UpdateSidebarToolbar(*browser_view_,
                            static_cast<VerticalTabStripRegionView*>(region));
     }
+#if BUILDFLAG(IS_MAC)
+    // AppKit centers the window buttons in a title bar as tall as the
+    // toolbar's row, and asks for that height again only when it lays the
+    // title bar out anew. It does by itself after fullscreen.
+    const BrowserWidget* const widget = browser_view_->browser_widget();
+    if (BrowserFrameView* const frame_view =
+            widget ? widget->GetFrameView() : nullptr;
+        frame_view && !browser_view_->IsFullscreen()) {
+      frame_view->OnTabStripStateChanged();
+    }
+#endif
   }
 
   // The user turned the window buttons on or off: zelium's come or go with

@@ -1,19 +1,43 @@
+diff --git a/content/browser/browser_main_loop.cc b/content/browser/browser_main_loop.cc
+--- a/content/browser/browser_main_loop.cc
++++ b/content/browser/browser_main_loop.cc
+@@ -876,11 +876,20 @@ int BrowserMainLoop::PreCreateThreads() {
+   //
+   // If `kPrioritizeResizeTaskRunnerOnStartup` is enabled, we route the helper's
+   // target task runner to the higher-priority `kStartup` queue.
+-  ui::WindowResizeHelperMac::Get()->Init(
++  //
++  // zelium: to the input queue for good, as every window's compositor posts
++  // its tasks to the helper (RecyclableCompositorMac) and a loading page
++  // floods the default queue, see kZeliumCompositorPriority.
++  scoped_refptr<base::SingleThreadTaskRunner> resize_helper_target =
+       base::FeatureList::IsEnabled(
+           features::kPrioritizeResizeTaskRunnerOnStartup)
+           ? content::GetUIThreadTaskRunner({BrowserTaskType::kStartup})
+-          : base::SingleThreadTaskRunner::GetCurrentDefault());
++          : base::SingleThreadTaskRunner::GetCurrentDefault();
++  if (base::FeatureList::IsEnabled(kZeliumCompositorPriority)) {
++    resize_helper_target =
++        content::GetUIThreadTaskRunner({BrowserTaskType::kUserInput});
++  }
++  ui::WindowResizeHelperMac::Get()->Init(resize_helper_target);
+ #endif
+ 
+   // GpuDataManager should be initialized in parts_->PreCreateThreads through
 diff --git a/content/browser/compositor/viz_process_transport_factory.cc b/content/browser/compositor/viz_process_transport_factory.cc
-index 60ccb97..47da25d 100644
 --- a/content/browser/compositor/viz_process_transport_factory.cc
 +++ b/content/browser/compositor/viz_process_transport_factory.cc
-@@ -75,6 +75,10 @@ namespace {
- // child process client id.
- constexpr uint32_t kBrowserClientId = 0u;
+@@ -144,6 +144,9 @@ class HostDisplayClient : public viz::HostDisplayClient {
  
-+// zelium: puts every compositor of the browser on the UI thread's input queue.
-+// --disable-features=ZeliumCompositorPriority gives Chromium's default back.
+ }  // namespace
+ 
++// zelium: see the header.
 +BASE_FEATURE(kZeliumCompositorPriority, base::FEATURE_ENABLED_BY_DEFAULT);
 +
- #if BUILDFLAG(IS_OZONE)
- // TODO(b/581771255): Kill switch, remove once M159 hits Stable.
- BASE_FEATURE(kSkipWaitForRootCompositorFrameSinkDestruction,
-@@ -278,6 +282,13 @@ VizProcessTransportFactory::GetHostFrameSinkManager() {
+ VizProcessTransportFactory::VizProcessTransportFactory(
+     gpu::GpuChannelEstablishFactory* gpu_channel_establish_factory,
+     scoped_refptr<base::SingleThreadTaskRunner> resize_task_runner,
+@@ -278,6 +281,13 @@ VizProcessTransportFactory::GetHostFrameSinkManager() {
  
  scoped_refptr<base::SingleThreadTaskRunner>
  VizProcessTransportFactory::GetCompositorTaskRunner() {
@@ -27,3 +51,28 @@ index 60ccb97..47da25d 100644
    if (!base::FeatureList::IsEnabled(
            features::kPrioritizeCompositorTaskRunnerOnStartup) ||
        GetContentClient()->browser()->IsBrowserStartupComplete()) {
+diff --git a/content/browser/compositor/viz_process_transport_factory.h b/content/browser/compositor/viz_process_transport_factory.h
+--- a/content/browser/compositor/viz_process_transport_factory.h
++++ b/content/browser/compositor/viz_process_transport_factory.h
+@@ -7,6 +7,7 @@
+ 
+ #include <memory>
+ 
++#include "base/feature.h"
+ #include "base/memory/raw_ptr.h"
+ #include "base/memory/scoped_refptr.h"
+ #include "build/build_config.h"
+@@ -44,6 +45,13 @@ class DisplayLinkMacMojo;
+ 
+ namespace content {
+ 
++// zelium: puts every compositor of the browser on the UI thread's input queue,
++// ahead of its default queue. GetCompositorTaskRunner() does it for aura's
++// windows, and BrowserMainLoop::PreCreateThreads() for the Mac's, whose
++// compositors take WindowResizeHelperMac's task runner instead.
++// --disable-features=ZeliumCompositorPriority gives Chromium's queues back.
++BASE_DECLARE_FEATURE(kZeliumCompositorPriority);
++
+ // Interface implementations to interact with the display compositor in the viz
+ // process.
+ class VizProcessTransportFactory : public ui::ContextFactory,

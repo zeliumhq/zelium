@@ -105,7 +105,9 @@ export class SettingsLayoutMiniatureElement extends
       'zelium.centered_address_bar': 'centeredAddressBarPref_',
       'helium.browser.rounded_frame': 'roundedFramePref_',
       'zelium.tab_depth': 'tabDepthPref_',
+      // <if expr="is_linux">
       'browser.custom_chrome_frame': 'customFramePref_',
+      // </if>
     });
   }
 

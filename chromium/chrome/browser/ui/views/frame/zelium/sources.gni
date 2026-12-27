@@ -19,6 +19,7 @@ zelium_frame_headers = [
   "zelium/hooks/browser_desktop_window_tree_host_linux_hooks.h",
   "zelium/hooks/browser_frame_view_hooks.h",
   "zelium/hooks/browser_frame_view_linux_hooks.h",
+  "zelium/hooks/browser_frame_view_mac_hooks.h",
   "zelium/hooks/browser_navigator_hooks.h",
   "zelium/hooks/browser_view_hooks.h",
   "zelium/hooks/browser_view_tabbed_layout_impl_hooks.h",

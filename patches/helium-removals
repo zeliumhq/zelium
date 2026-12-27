@@ -146,6 +146,9 @@ zelium/frame.patch chrome/browser/ui/navigator/browser_navigator.cc
 zelium/frame.patch chrome/browser/ui/tabs/vertical_tab_strip_state_controller_impl.cc
     pref_service_->GetInteger(prefs::kHeliumLayout) ==
     std::to_underlying(HeliumLayoutType::kVertical);
+zelium/frame.patch chrome/browser/ui/views/frame/browser_frame_view_mac.mm
+    browser_view->zen_mode().GetTopChromeRevealRatio();
+    if (fullscreen_utils::IsInContentFullscreen(browser_view->browser())) {
 zelium/frame.patch chrome/browser/ui/views/frame/browser_frame_view_win.cc
     !GetBrowserView()->zen_mode().IsEnabled() ||
 zelium/frame.patch chrome/browser/ui/views/frame/contents_container_view.cc

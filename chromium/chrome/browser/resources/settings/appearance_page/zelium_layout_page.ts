@@ -42,9 +42,12 @@ type PrefObject<T> = chrome.settingsPrivate.PrefObject<T>;
 // bar across the top of the window.
 const TOOLBAR_ON_TOP_PREF = 'zelium.toolbar_on_top';
 
+// <if expr="is_linux">
 // Chromium's "Use system title bar and borders", the other way round: on is
-// the browser's own frame. Linux only.
+// the browser's own frame. The pref and the strings of its setting exist on
+// Linux only, and reading them anywhere else breaks the page.
 const CUSTOM_FRAME_PREF = 'browser.custom_chrome_frame';
+// </if>
 
 // The radii offered for the window's corners. Any other up to 40 is set in
 // the pref itself.
@@ -104,10 +107,11 @@ export class ZeliumLayoutPageElement extends
   private accessor topBarHidePref_: PrefObject<number>|undefined = undefined;
   private accessor customFramePref_: PrefObject<boolean>|undefined = undefined;
 
-  /** Whether the platform has the system title bar setting. */
+  // <if expr="is_linux">
+  /** Whether the desktop can draw the window's title bar and borders. */
   protected readonly showSystemTitleBar_: boolean =
-      loadTimeData.valueExists('showCustomChromeFrame') &&
       loadTimeData.getBoolean('showCustomChromeFrame');
+  // </if>
   protected accessor centeredLocationBarPref_: PrefObject<boolean>|undefined =
       undefined;
   protected accessor minimalLocationBarPref_: PrefObject<boolean>|undefined =
@@ -216,7 +220,9 @@ export class ZeliumLayoutPageElement extends
       'zelium.sidebar_hidden': 'compactModePref_',
       'zelium.sidebar_hide': 'sidebarHidePref_',
       'zelium.top_bar_hide': 'topBarHidePref_',
+      // <if expr="is_linux">
       [CUSTOM_FRAME_PREF]: 'customFramePref_',
+      // </if>
       'helium.browser.centered_location_bar': 'centeredLocationBarPref_',
       'helium.browser.minimal_location_bar': 'minimalLocationBarPref_',
       'helium.browser.show_progress_bar': 'showProgressBarPref_',
