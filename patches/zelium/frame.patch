@@ -365,6 +365,127 @@ index 46dea46..366356a 100644
  }
  
  bool BrowserFrameView::ShouldShowWebAppFrameToolbar() const {
+diff --git a/chrome/browser/ui/views/frame/browser_frame_view_mac.h b/chrome/browser/ui/views/frame/browser_frame_view_mac.h
+--- a/chrome/browser/ui/views/frame/browser_frame_view_mac.h
++++ b/chrome/browser/ui/views/frame/browser_frame_view_mac.h
+@@ -136,6 +136,10 @@ class BrowserFrameViewMac : public BrowserFrameView,
+   raw_ptr<views::NativeViewHost> helium_fullscreen_controls_host_ = nullptr;
+   HeliumFullscreenWindowControls* __strong helium_fullscreen_controls_ = nil;
+ 
++  // zelium: whether SetCaptionButtonsOpacity() left the window's own buttons
++  // less than opaque.
++  bool caption_buttons_faded_ = false;
++
+   // Mark the start of a fullscreen session. Applies to both immersive and
+   // standard fullscreen.
+   std::optional<base::TimeTicks> fullscreen_session_start_;
+diff --git a/chrome/browser/ui/views/frame/browser_frame_view_mac.mm b/chrome/browser/ui/views/frame/browser_frame_view_mac.mm
+--- a/chrome/browser/ui/views/frame/browser_frame_view_mac.mm
++++ b/chrome/browser/ui/views/frame/browser_frame_view_mac.mm
+@@ -24,6 +24,7 @@
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+ #include "chrome/browser/ui/cocoa/fullscreen/fullscreen_menubar_tracker.h"
+ #include "chrome/browser/ui/cocoa/fullscreen/fullscreen_toolbar_controller.h"
++#include "chrome/browser/ui/color/chrome_color_id.h"
+ #include "chrome/browser/ui/exclusive_access/exclusive_access_manager.h"
+ #include "chrome/browser/ui/exclusive_access/fullscreen_controller.h"
+ #include "chrome/browser/ui/fullscreen_util_mac.h"
+@@ -38,6 +39,7 @@
+ #include "chrome/browser/ui/views/frame/browser_widget.h"
+ #include "chrome/browser/ui/views/frame/caption_button_placeholder_container.h"
+ #include "chrome/browser/ui/views/frame/tab_strip_region_view.h"
++#include "chrome/browser/ui/views/frame/zelium/hooks/browser_frame_view_mac_hooks.h"
+ #import "chrome/browser/ui/views/helium/fullscreen_window_controls_mac.h"
+ #include "chrome/browser/ui/views/helium/native_frame_materials.h"
+ #include "chrome/browser/ui/views/tabs/tab_strip.h"
+@@ -376,7 +378,20 @@ int BrowserFrameViewMac::GetRestoredWindowCornerRadius() const {
+ }
+ 
+ void BrowserFrameViewMac::SetCaptionButtonsOpacity(float opacity) {
++  // zelium: how much of them shows depends on where the sidebar is, which the
++  // callers that pass zen mode's ratio don't know (zelium/window_controls.h).
++  if (GetBrowserView()->GetIsNormalType()) {
++    opacity = zelium::GetFrameButtonsOpacity(*GetBrowserView());
++  }
+   helium_fullscreen_controls_.alphaValue = opacity;
++  // zelium: in fullscreen the window's own buttons are AppKit's to show, with
++  // the menu bar. It gets them back as it had them.
++  if (GetBrowserView()->IsFullscreen()) {
++    opacity = 1.0f;
++  }
++  if (opacity >= 1.0f && !caption_buttons_faded_) {
++    return;
++  }
+   NSWindow* window = GetWidget()->GetNativeWindow().GetNativeNSWindow();
+   if (!window) {
+     return;
+@@ -385,7 +400,10 @@ void BrowserFrameViewMac::SetCaptionButtonsOpacity(float opacity) {
+        {NSWindowCloseButton, NSWindowMiniaturizeButton, NSWindowZoomButton}) {
+     NSButton* button_view = [window standardWindowButton:button];
+     [button_view setAlphaValue:opacity];
++    // zelium: a transparent button still takes clicks, a hidden one doesn't.
++    [button_view setHidden:opacity <= 0.0f];
+   }
++  caption_buttons_faded_ = opacity < 1.0f;
+ }
+ 
+ bool BrowserFrameViewMac::ShouldUseHeliumFullscreenWindowControls() const {
+@@ -402,8 +420,12 @@ void BrowserFrameViewMac::UpdateHeliumFullscreenWindowControls() {
+       [helium_fullscreen_controls_ restoreTitlebarButtons];
+       helium_fullscreen_controls_ = nil;
+     }
++    // zelium: every layout brings them in line with the sidebar.
++    SetCaptionButtonsOpacity(1.0f);
+     return;
+   }
++  // zelium: AppKit's own come back before the hosted ones note how they were.
++  SetCaptionButtonsOpacity(1.0f);
+ 
+   NSWindow* window = GetWidget()->GetNativeWindow().GetNativeNSWindow();
+   if (!window) {
+@@ -411,7 +433,10 @@ void BrowserFrameViewMac::UpdateHeliumFullscreenWindowControls() {
+   }
+   // Content fullscreen uses AppKit's titlebar. Keep the hosted controls for
+   // returning to browser fullscreen, but restore the native titlebar and input.
+-  if (fullscreen_utils::IsInContentFullscreen(browser_view->browser())) {
++  // zelium: so does a window whose sidebar is hidden or on the other side,
++  // which has no place for the hosted controls.
++  if (fullscreen_utils::IsInContentFullscreen(browser_view->browser()) ||
++      !zelium::ShowsFrameButtonsInFullscreen(*browser_view)) {
+     if (helium_fullscreen_controls_host_) {
+       helium_fullscreen_controls_host_->SetVisible(false);
+       [helium_fullscreen_controls_ restoreTitlebarButtons];
+@@ -450,9 +475,16 @@ void BrowserFrameViewMac::UpdateHeliumFullscreenWindowControls() {
+   // logical bounds, moving only vertically with that row's reveal animation.
+   gfx::Rect bounds = caption;
+   bounds.Offset(0, row_bounds.y());
++  // zelium: level with the toolbar's buttons, as AppKit has them in a window
++  // (BrowserNativeWidgetMac::GetWindowFrameTitlebarHeight()).
++  if (zelium::UsesSidebarSurface(browser_view)) {
++    const int strip_row = zelium::GetTitleBarHeightInStrip(*browser_view);
++    const int row_height = strip_row > 0 ? strip_row : row_bounds.height();
++    bounds.set_y(row_bounds.y() + (row_height - bounds.height()) / 2);
++  }
+   helium_fullscreen_controls_host_->SetBoundsRect(bounds);
+   helium_fullscreen_controls_.alphaValue =
+-      browser_view->zen_mode().GetTopChromeRevealRatio();
++      zelium::GetFrameButtonsOpacity(*browser_view);
+   helium_fullscreen_controls_host_->SetVisible(
+       (in_tab_strip ? browser_view->GetTabStripVisible()
+                     : browser_view->IsToolbarVisible()) &&
+@@ -613,6 +645,12 @@ void BrowserFrameViewMac::OnPaint(gfx::Canvas* canvas) {
+     return;
+   }
+ 
++  // zelium: what shows of the frame around the sidebar surface is part of it.
++  if (zelium::UsesSidebarSurface(GetBrowserView())) {
++    canvas->DrawColor(GetColorProvider()->GetColor(kColorZeliumSidebar));
++    return;
++  }
++
+   const SkColor frame_color =
+       GetFrameColor(BrowserFrameActiveState::kUseCurrent);
+   canvas->DrawColor(frame_color);
 diff --git a/chrome/browser/ui/views/frame/browser_frame_view_win.cc b/chrome/browser/ui/views/frame/browser_frame_view_win.cc
 index cc44c95..4b60376 100644
 --- a/chrome/browser/ui/views/frame/browser_frame_view_win.cc
@@ -379,6 +500,32 @@ index cc44c95..4b60376 100644
        GetBrowserView()->zen_mode().GetTopChromeRevealRatio() > 0.0f);
  }
  
+diff --git a/chrome/browser/ui/views/frame/browser_native_widget_mac.mm b/chrome/browser/ui/views/frame/browser_native_widget_mac.mm
+--- a/chrome/browser/ui/views/frame/browser_native_widget_mac.mm
++++ b/chrome/browser/ui/views/frame/browser_native_widget_mac.mm
+@@ -43,6 +43,7 @@
+ #include "chrome/browser/ui/views/frame/browser_view.h"
+ #include "chrome/browser/ui/views/frame/browser_widget.h"
+ #include "chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h"
++#include "chrome/browser/ui/views/frame/zelium/hooks/browser_frame_view_mac_hooks.h"
+ #include "chrome/browser/ui/views/web_apps/frame_toolbar/web_app_frame_toolbar_utils.h"
+ #include "chrome/browser/ui/web_applications/app_browser_controller.h"
+ #include "chrome/browser/profiles/profile.h"
+@@ -239,6 +240,14 @@ void BrowserNativeWidgetMac::GetWindowFrameTitlebarHeight(
+     if (!browser_view_->ShouldDrawTabStrip()) {
+       *titlebar_height += kWebAppMenuMargin * 2;
+     }
++    // zelium: with the toolbar in the tab strip nothing above has a height,
++    // and a title bar of none has no place for AppKit's window buttons. This
++    // one has them level with the strip's first row (zelium/window_controls.h).
++    if (const int strip_row =
++            zelium::GetTitleBarHeightInStrip(*browser_view_);
++        strip_row > 0) {
++      *titlebar_height = strip_row;
++    }
+   } else {
+     *override_titlebar_height = false;
+     *titlebar_height = 0;
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
 index 90f6fe2..6b11624 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
@@ -479,10 +626,46 @@ index 4196dc2..cb29366 100644
    const int lower_left_radius =
        round_bottom_left_window_corner_ ? frame_radius : generic_radius;
 diff --git a/chrome/browser/ui/views/frame/layout/browser_view_layout_delegate_impl.cc b/chrome/browser/ui/views/frame/layout/browser_view_layout_delegate_impl.cc
-index 7236c33..0317411 100644
 --- a/chrome/browser/ui/views/frame/layout/browser_view_layout_delegate_impl.cc
 +++ b/chrome/browser/ui/views/frame/layout/browser_view_layout_delegate_impl.cc
-@@ -138,6 +138,13 @@ BrowserViewLayoutDelegateImpl::GetBrowserWindowState() const {
+@@ -31,6 +31,7 @@
+ 
+ #if BUILDFLAG(IS_MAC)
+ #include "chrome/browser/ui/fullscreen_util_mac.h"
++#include "chrome/browser/ui/views/frame/zelium/hooks/browser_frame_view_mac_hooks.h"
+ #include "chrome/browser/ui/window_feature_controller/window_feature_controller.h"
+ #endif
+ 
+@@ -103,11 +104,20 @@ bool BrowserViewLayoutDelegateImpl::GetUnframedModeEnabled() const {
+ BrowserLayoutParams BrowserViewLayoutDelegateImpl::GetBrowserLayoutParams(
+     bool use_browser_bounds) const {
+   if (auto* const frame = GetFrameView()) {
+-    const auto params = frame->GetBrowserLayoutParams();
++    auto params = frame->GetBrowserLayoutParams();
+     if (params.IsEmpty()) {
+       // This can happen sometimes right after a browser is created.
+       return params;
+     }
++#if BUILDFLAG(IS_MAC)
++    // zelium: the toolbar in the tab strip leaves AppKit's window buttons
++    // their room in its own first row. The strip starts at the window's top
++    // and not below them.
++    if (!zelium::FrameButtonsTakeRoom(*browser_view_)) {
++      params.leading_exclusion = BrowserLayoutExclusionArea();
++      params.trailing_exclusion = BrowserLayoutExclusionArea();
++    }
++#endif
+     const gfx::Rect browser_bounds = browser_view_->bounds();
+ #if BUILDFLAG(IS_CHROMEOS)
+     // Sometimes in kiosk mode the browser bounds briefly fail to line up with
+@@ -135,9 +145,20 @@ BrowserViewLayoutDelegateImpl::GetBrowserWindowState() const {
+     if (fullscreen_utils::IsAlwaysShowToolbarEnabled(
+             browser_view_->browser()) &&
+         !fullscreen_utils::IsInContentFullscreen(browser_view_->browser())) {
++      // zelium: no toolbar on top to separate the page from, see below.
++      if (zelium::IsToolbarInSidebar(&browser_view_.get())) {
++        return WindowState::kMaximized;
++      }
        return WindowState::kFullscreenWithToolbar;
      }
  #endif

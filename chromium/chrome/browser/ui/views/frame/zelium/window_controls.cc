@@ -22,12 +22,14 @@
 #include "base/task/sequenced_task_runner.h"
 #include "base/time/time.h"
 #include "base/timer/timer.h"
+#include "build/build_config.h"
 #include "cc/paint/paint_flags.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/color/chrome_color_id.h"
 #include "chrome/browser/ui/layout_constants.h"
 #include "chrome/browser/ui/tabs/vertical_tab_strip_state_controller.h"
+#include "chrome/browser/ui/views/frame/browser_frame_view.h"
 #include "chrome/browser/ui/views/frame/browser_native_widget.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/frame/browser_widget.h"
@@ -39,6 +41,7 @@
 #include "chrome/browser/ui/views/frame/zelium/sidebar_hide.h"
 #include "chrome/browser/ui/views/frame/zelium/sidebar_metrics.h"
 #include "chrome/browser/ui/views/frame/zelium/sidebar_surface.h"
+#include "chrome/browser/ui/views/frame/zelium/sidebar_toolbar.h"
 #include "chrome/browser/ui/views/frame/zelium/toolbar_place.h"
 #include "chrome/browser/ui/views/frame/zelium/top_bar_over_page.h"
 #include "chrome/browser/ui/views/frame/zelium/top_edge_reveal_policy.h"
@@ -106,6 +109,81 @@ constexpr int kMinimizeIconDrop = 5;
 static_assert(TopEdgeRevealPolicy::kArrivalReach == kButtonWidth);
 constexpr base::TimeDelta kSlideDuration = base::Milliseconds(180);
 
+#if BUILDFLAG(IS_MAC)
+
+// The room between AppKit's last button and the toolbar's first one.
+constexpr int kNativeButtonsGap = 6;
+
+// AppKit's close, minimize and zoom buttons in the window's title bar, which
+// lies over all views.
+struct NativeButtons {
+  // The side they are on in the layout's coordinates.
+  bool on_right = false;
+  // From the window's edge to where the toolbar's buttons may begin, or 0 for
+  // a window without them. A page's own fullscreen has none.
+  int width = 0;
+};
+
+NativeButtons GetNativeButtons(const BrowserView& browser_view) {
+  const BrowserWidget* const widget = browser_view.browser_widget();
+  const BrowserFrameView* const frame =
+      widget ? widget->GetFrameView() : nullptr;
+  if (!frame) {
+    return {};
+  }
+  const bool on_right = !frame->CaptionButtonsOnLeadingEdge();
+  const BrowserLayoutParams params = frame->GetBrowserLayoutParams();
+  const BrowserLayoutExclusionArea& buttons =
+      on_right ? params.trailing_exclusion : params.leading_exclusion;
+  return {.on_right = on_right,
+          .width = buttons.content.IsEmpty()
+                       ? 0
+                       : base::ClampCeil(buttons.content.width()) +
+                             kNativeButtonsGap};
+}
+
+NativeButtons GetNativeButtonsOf(const views::View& view) {
+  const views::Widget* const widget = view.GetWidget();
+  const BrowserView* const browser_view =
+      widget ? BrowserView::GetBrowserViewForNativeWindow(
+                   widget->GetNativeWindow())
+             : nullptr;
+  return browser_view ? GetNativeButtons(*browser_view) : NativeButtons();
+}
+
+// The bar draws none. It leaves AppKit's their room and paints the row under
+// them.
+std::vector<views::FrameButton> GetWindowButtons() {
+  return {};
+}
+
+// Whether the buttons of the window of `view` are on the right in the
+// layout's coordinates, which are mirrored in a right-to-left window.
+bool AreButtonsOnRightInLayout(const views::View& view) {
+  return GetNativeButtonsOf(view).on_right;
+}
+
+// The same on the screen.
+bool AreButtonsOnLeft(const views::View& view) {
+  return AreButtonsOnRightInLayout(view) == base::i18n::IsRTL();
+}
+
+// Whether the strip and the top bar leave the buttons their room. AppKit's
+// are in the toolbar in fullscreen too, see ShowsFrameButtonsInFullscreen().
+bool HasButtonsInToolbar(const BrowserView& browser_view) {
+  return GetNativeButtons(browser_view).width > 0;
+}
+
+// Whether the bar over the page may open for the buttons. In fullscreen AppKit
+// brings them with the menu bar.
+bool FrameDrawsTitleBar(const BrowserView& browser_view) {
+  const BrowserWidget* const widget = browser_view.browser_widget();
+  return widget && !widget->IsFullscreen() && !widget->IsMinimized() &&
+         HasButtonsInToolbar(browser_view);
+}
+
+#else
+
 // Minimize, maximize and close in the order the desktop asks for; empty on
 // desktops that show no window buttons (tiling window managers).
 std::vector<views::FrameButton> GetWindowButtons() {
@@ -122,8 +200,9 @@ bool HasWindowButtons() {
          !order->trailing_buttons().empty();
 }
 
-// The buttons go to the side the desktop puts the close button on.
-bool AreButtonsOnLeft() {
+// The buttons go to the side the desktop puts the close button on, the same in
+// every window.
+bool AreButtonsOnLeft(const views::View&) {
   const auto* const order = views::WindowButtonOrderProvider::GetInstance();
   if (std::ranges::contains(order->trailing_buttons(),
                             views::FrameButton::kClose)) {
@@ -136,8 +215,8 @@ bool AreButtonsOnLeft() {
 
 // Whether the buttons are on the right in the layout's coordinates, which are
 // mirrored in a right-to-left window; AreButtonsOnLeft() is the screen's side.
-bool AreButtonsOnRightInLayout() {
-  return AreButtonsOnLeft() == base::i18n::IsRTL();
+bool AreButtonsOnRightInLayout(const views::View& view) {
+  return AreButtonsOnLeft(view) == base::i18n::IsRTL();
 }
 
 // Whether the frame draws its own title bar, that is, has window buttons to
@@ -155,6 +234,14 @@ bool FrameDrawsTitleBar(const BrowserView& browser_view) {
              widget->IsMaximized()) &&
          HasWindowButtons();
 }
+
+// Whether the strip and the top bar have the buttons and leave them their
+// room: as the frame has them.
+bool HasButtonsInToolbar(const BrowserView& browser_view) {
+  return FrameDrawsTitleBar(browser_view);
+}
+
+#endif  // BUILDFLAG(IS_MAC)
 
 // The bar: the surface's colour above the page, and minimize, maximize and
 // close in the order the desktop asks for. It opens for the pointer and
@@ -252,14 +339,22 @@ class WindowControlsBar : public views::View,
   }
 
   int GetWidthInStrip() const {
+#if BUILDFLAG(IS_MAC)
+    return GetNativeButtonsOf(*this).width;
+#else
     return kStripButtonWidth * static_cast<int>(children().size()) +
            edge_room_;
+#endif
   }
 
   // How wide the buttons are together, the room at the window's edge
   // included.
   int GetButtonsWidth() const {
+#if BUILDFLAG(IS_MAC)
+    return GetNativeButtonsOf(*this).width;
+#else
     return button_width() * static_cast<int>(children().size()) + edge_room_;
+#endif
   }
 
   // On the top bar that slides over the page, a child of its top container:
@@ -308,8 +403,9 @@ class WindowControlsBar : public views::View,
         ReachesWindowEdge(*top_container)) {
       // The corners are the bar's own, which mirror in a right-to-left
       // window; the buttons' side is the desktop's.
-      corners[AreButtonsOnRightInLayout() ? CornerOrientation::kTopTrailing
-                                          : CornerOrientation::kTopLeading] =
+      corners[AreButtonsOnRightInLayout(*this)
+                  ? CornerOrientation::kTopTrailing
+                  : CornerOrientation::kTopLeading] =
           top_bar_background_->GetWindowCorner(/*upper=*/true);
     }
     top_bar_background_->SetCorners(corners);
@@ -409,7 +505,7 @@ class WindowControlsBar : public views::View,
     const int buttons_width = GetButtonsWidth();
     // The desktop's side and order are those on the screen, also in a
     // right-to-left window, where bounds are mirrored: `x` is the screen's.
-    int x = AreButtonsOnLeft() ? 0 : width() - buttons_width;
+    int x = AreButtonsOnLeft(*this) ? 0 : width() - buttons_width;
     // Over the page the buttons slide in with the bar.
     const int y = IsOverPage() ? GetSlide() : 0;
     for (views::View* const child : children()) {
@@ -582,7 +678,7 @@ class WindowControlsBar : public views::View,
     if (!browser_view) {
       return false;
     }
-    return AreButtonsOnRightInLayout()
+    return AreButtonsOnRightInLayout(view)
                ? view.bounds().right() >= browser_view->width()
                : view.x() <= 0;
   }
@@ -597,7 +693,7 @@ class WindowControlsBar : public views::View,
   // a right-to-left window, between it and the next one, and put the close
   // icon out in the window's corner.
   gfx::Insets GetEdgeRoomFor(const views::View* button) const {
-    const bool on_left = AreButtonsOnLeft();
+    const bool on_left = AreButtonsOnLeft(*this);
     if (edge_room_ == 0 || children().empty() ||
         button != (on_left ? children().front() : children().back())) {
       return gfx::Insets();
@@ -840,7 +936,7 @@ class WindowControls : public ui::EventObserver,
     // for its own buttons. The side is the one on the screen, and the
     // layout's coordinates are mirrored in a right-to-left window.
     const gfx::Rect room =
-        AreButtonsOnRightInLayout()
+        AreButtonsOnRightInLayout(*browser_view_)
             ? gfx::Rect(toolbar.right(), toolbar.y(),
                         std::max(0, area.right() - toolbar.right()),
                         toolbar.height())
@@ -867,6 +963,22 @@ class WindowControls : public ui::EventObserver,
     const WindowControlsBar* const bar = this->bar();
     return bar && strip_state_.shown ? bar->GetWidthInStrip() : 0;
   }
+
+#if BUILDFLAG(IS_MAC)
+  // See GetFrameButtonsOpacity().
+  float GetNativeButtonsOpacity() const {
+    if (strip_state_.on_top_bar) {
+      return browser_view_->zen_mode().GetTopChromeRevealRatio();
+    }
+    if (strip_state_.in_strip) {
+      float strip = 1.0f;
+      float page = 1.0f;
+      GetSidebarDockMotion(&browser_view_.get(), strip, page);
+      return strip;
+    }
+    return static_cast<float>(animation_.GetCurrentValue());
+  }
+#endif
 
   // `point` is in the browser view's coordinates.
   bool IsOverButtonsInStrip(const gfx::Point& point) const {
@@ -1047,7 +1159,7 @@ class WindowControls : public ui::EventObserver,
     StripState state;
     if (IsTopBarOverPage(&browser_view_.get())) {
       state.on_top_bar = true;
-      state.shown = FrameDrawsTitleBar(*browser_view_);
+      state.shown = HasButtonsInToolbar(*browser_view_);
       return state;
     }
     // The strip's side is the layout's, whose coordinates are mirrored in a
@@ -1056,9 +1168,9 @@ class WindowControls : public ui::EventObserver,
     // buttons stay in the bar.
     state.in_strip =
         !IsStripFloating() && browser_view_->IsVerticalTabStripRightAligned() ==
-                                  AreButtonsOnRightInLayout();
+                                  AreButtonsOnRightInLayout(*browser_view_);
     if (state.in_strip) {
-      state.shown = FrameDrawsTitleBar(*browser_view_);
+      state.shown = HasButtonsInToolbar(*browser_view_);
       state.edge_room =
           GetStripRoomAtWindowEdge(browser_view_.get()) +
           GetLayoutConstant(LayoutConstant::kVerticalTabStripHorizontalPadding);
@@ -1174,7 +1286,15 @@ class WindowControls : public ui::EventObserver,
     // pointer again until it is back. The bar closes in its time unless it
     // comes back onto the row.
     if (IsPointerOverWidgetOrOwned(*widget)) {
+#if BUILDFLAG(IS_MAC)
+      // AppKit sends a leave for every part of the window that tracks the
+      // pointer, its window buttons among them, and the pointer may rest on
+      // the bar's row after it.
+      ApplyVerdict(reveal_policy_.Update(GetCursor(), pressed,
+                                         GetRevealWindow()));
+#else
       StartHideTimer();
+#endif
       return;
     }
     // Over the top edge near the buttons, on its way to one most likely: the
@@ -1193,15 +1313,24 @@ class WindowControls : public ui::EventObserver,
   // The window as TopEdgeRevealPolicy sees it now.
   TopEdgeRevealPolicy::Window GetRevealWindow() const {
     const WindowControlsBar* const bar = this->bar();
-    const bool buttons_on_right = AreButtonsOnRightInLayout();
+    const bool buttons_on_right = AreButtonsOnRightInLayout(*browser_view_);
+    const bool strip_on_buttons_side =
+        browser_view_->IsVerticalTabStripRightAligned() == buttons_on_right;
+    gfx::Rect floating_strip = floating_strip_;
+#if BUILDFLAG(IS_MAC)
+    // The sidebar is on the buttons' side by default, and its card would keep
+    // the bar with them from opening right above where they are.
+    if (strip_on_buttons_side) {
+      floating_strip = gfx::Rect();
+    }
+#endif
     return {
         .bounds = browser_view_->GetLocalBounds(),
         .area = area_,
-        .floating_strip = floating_strip_,
+        .floating_strip = floating_strip,
         .buttons_on_right = buttons_on_right,
         .buttons_width = bar ? bar->GetButtonsWidth() : 0,
-        .strip_on_buttons_side =
-            browser_view_->IsVerticalTabStripRightAligned() == buttons_on_right,
+        .strip_on_buttons_side = strip_on_buttons_side,
         .bar_height = GetBarHeight(),
         .can_open = !strip_state_.in_strip && !strip_state_.on_top_bar &&
                     FrameDrawsTitleBar(*browser_view_),
@@ -1422,5 +1551,34 @@ bool IsWindowControlsBarCaption(const BrowserView& browser_view,
       browser_view.GetProperty(kWindowControlsKey);
   return controls && controls->IsCaption(point);
 }
+
+#if BUILDFLAG(IS_MAC)
+bool FrameButtonsTakeRoom(const BrowserView& browser_view) {
+  return !IsToolbarInSidebar(&browser_view) &&
+         AreWindowControlsShown(&browser_view);
+}
+
+int GetTitleBarHeightInStrip(const BrowserView& browser_view) {
+  return IsToolbarInSidebar(&browser_view)
+             ? 2 * kSidebarEdgeInset +
+                   GetLayoutConstant(LayoutConstant::kToolbarButtonHeight)
+             : 0;
+}
+
+float GetFrameButtonsOpacity(const BrowserView& browser_view) {
+  if (!AreWindowControlsShown(&browser_view)) {
+    return 0.0f;
+  }
+  const WindowControls* const controls =
+      browser_view.GetProperty(kWindowControlsKey);
+  return controls ? controls->GetNativeButtonsOpacity() : 1.0f;
+}
+
+bool ShowsFrameButtonsInFullscreen(const BrowserView& browser_view) {
+  return AreWindowControlsShown(&browser_view) &&
+         (!IsToolbarInSidebar(&browser_view) ||
+          GetWindowControlsWidthInStrip(browser_view) > 0);
+}
+#endif  // BUILDFLAG(IS_MAC)
 
 }  // namespace zelium

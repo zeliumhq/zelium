@@ -20,6 +20,7 @@ export function getHtml(this: ZeliumLayoutPageElement) {
         pref-key="helium.browser.rounded_frame" icon="frame"
         label="$i18n{zeliumRoundedFrame}" name="$i18n{roundedFrame}">
     </settings-pref-chip>
+<if expr="is_linux">
     ${this.showSystemTitleBar_ ? html`
       <settings-pref-chip id="systemTitleBar"
           pref-key="browser.custom_chrome_frame" inverted icon="panel-top"
@@ -28,6 +29,7 @@ export function getHtml(this: ZeliumLayoutPageElement) {
           description="$i18n{zeliumSystemTitleBarDescription}">
       </settings-pref-chip>
     ` : ''}
+</if>
     <settings-pref-chip id="windowControls"
         pref-key="zelium.window_controls" icon="window-controls"
         label="$i18n{zeliumWindowControls}"

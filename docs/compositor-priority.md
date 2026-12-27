@@ -5,7 +5,8 @@ Switching to a workspace whose tab isn't loaded still stalled the window after
 was seen again on 2026-12-18: after a restart every tab is unloaded, and switching workspaces lagged
 badly.
 
-Patch `compositor-priority`, in `content/browser/compositor/viz_process_transport_factory.cc`.
+Patch `compositor-priority`, in `content/browser/compositor/viz_process_transport_factory.{h,cc}`
+and, for macOS, `content/browser/browser_main_loop.cc`.
 
 ## What happened
 
@@ -42,8 +43,22 @@ Android's compositor has run on that queue all along (`CompositorImpl::Initializ
 Chromium tries the same on the desktop only during startup, behind
 `kPrioritizeCompositorTaskRunnerOnStartup`, off by default.
 
-`--disable-features=ZeliumCompositorPriority` gives Chromium's queue back. The feature is defined
-in the patched file itself, so no header changes.
+`--disable-features=ZeliumCompositorPriority` gives Chromium's queue back. The feature is declared
+in `viz_process_transport_factory.h`, which only two files include.
+
+### macOS
+
+Until 2026-12-27 the change did nothing on macOS. A window there has a `ui::RecyclableCompositorMac`,
+which asks `WindowResizeHelperMac` for its task runner and never calls `GetCompositorTaskRunner()`.
+The helper wraps a runner of the UI thread, so that a window being resized can run the
+compositor's tasks from inside AppKit, and Chromium gives it the default queue. So every window's
+frames went through the queue that a loading page floods.
+
+`BrowserMainLoop::PreCreateThreads()` now gives the helper the input queue, behind the same feature.
+Viz's messages to the browser (`VizProcessTransportFactory`'s resize runner) and the metadata of the
+pages' frames (`RenderFrameMetadataProvider`) take the helper's runner too and move with it. Chromium
+has the frame metadata on the input queue on the other platforms already, and moves the whole helper
+to another queue during startup with `kPrioritizeResizeTaskRunnerOnStartup`, off by default.
 
 ## What it costs
 
@@ -77,4 +92,5 @@ middle with the feature off and run through with it on.
 At 60 Hz and without the glass the stall was shorter (the longest gap 33 ms), as each frame of the
 shell costs less and fewer of them are due.
 
-Not checked: Windows, X11, a profile without extensions that use `webRequest`.
+Not checked: Windows, X11, a profile without extensions that use `webRequest`. The macOS part
+compiles, but its effect has not been measured.

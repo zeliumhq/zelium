@@ -353,6 +353,35 @@ top; toggled from the settings page it applies at once. Not verified: a popup wi
 (sway tiles it, and a tiled popup has no buttons with the chip on either), the slide caught
 mid-way, KDE's own corners, and a bookmarks bar under the open bar.
 
+### On macOS
+
+AppKit draws close, minimize and zoom itself, in a title bar over all views, so zelium draws no
+buttons there. It leaves AppKit's their room and moves, hides and shows them. The code is in the
+`IS_MAC` parts of `window_controls.{h,cc}` and in the `frame` patch.
+
+- **Height.** AppKit centers its buttons in a title bar whose height it asks the browser for
+  (`BrowserNativeWidgetMac::GetWindowFrameTitlebarHeight()`). With the toolbar on top that is the
+  toolbar's height, 38 DIP. With the toolbar in the strip it is 44 (48 with spacious density),
+  `GetTitleBarHeightInStrip()`, twice the distance from the window's top to the middle of the
+  first row's buttons. Without it the height was 0, as there is neither a tab strip nor a toolbar
+  on top, and the buttons were off the window's top edge. AppKit asks again when it lays the title
+  bar out, so moving the toolbar between the strip and the top makes it do that.
+- **Room.** The first row's near zone starts at 76 DIP (69 before macOS 26), 6 past AppKit's last
+  button, where the frame reports it (`GetNativeButtons()`). In a sidebar of the default 260 DIP
+  this leaves forward no room, so the row has back and reload until the sidebar is about 280 wide.
+- **The strip's top.** Chromium's layout starts a vertical strip below the window buttons when no
+  toolbar is above it. That is 30 DIP, with nothing but the frame's own colour over it. With the
+  toolbar in the strip the layout gets no room to keep clear
+  (`BrowserViewLayoutDelegateImpl::GetBrowserLayoutParams()`), and the strip starts at the
+  window's top.
+- **Out of the strip.** With the sidebar on the other side, or hidden, AppKit's buttons are hidden
+  too, and come and go with the bar over the page (`GetFrameButtonsOpacity()`). They fade in at
+  their place rather than slide. The bar also opens from above a hidden sidebar that is out:
+  the buttons and the sidebar are on the same side by default, and the card would keep it closed.
+- "Window controls" off hides them everywhere but in fullscreen's menu bar.
+
+Not verified on a Mac yet.
+
 ## The sidebar surface
 
 In a normal window (the strip docked, hidden or floating in compact mode) the chrome is one
