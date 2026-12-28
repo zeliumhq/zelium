@@ -59,7 +59,6 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          if (Get-Command patch -ErrorAction SilentlyContinue) { patch --version }
           $bin = Join-Path $env:ProgramFiles 'Git/usr/bin'
           $patch = Join-Path $bin 'patch.exe'
           if (!(Test-Path $patch)) { throw 'Git for Windows patch is missing' }

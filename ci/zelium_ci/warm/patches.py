@@ -113,8 +113,9 @@ def find_patch(patch_bin=None):
 
 
 def run_patch(patch_bin, tree, text, dry_run):
-    command = [patch_bin, '-p1', '--forward', '--fuzz=0', '--no-backup-if-mismatch', '--batch',
-               '-s', '-r', '-', '-d', str(tree)]
+    # MSYS patch otherwise strips CR from hunks even when the source has CRLF.
+    command = [patch_bin, '-p1', '--binary', '--forward', '--fuzz=0', '--no-backup-if-mismatch',
+               '--batch', '-s', '-r', '-', '-d', str(tree)]
     if dry_run:
         command.append('--dry-run')
     return subprocess.run(command, input=text, capture_output=True, check=False).returncode == 0
