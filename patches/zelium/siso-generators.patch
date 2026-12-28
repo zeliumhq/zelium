@@ -1,3 +1,4 @@
+diff --git a/build/config/siso/config.star b/build/config/siso/config.star
 --- a/build/config/siso/config.star
 +++ b/build/config/siso/config.star
 @@ -12,2 +12,4 @@
@@ -5,6 +6,7 @@
 +    # Use generator cache keys without selecting cross-compilation wrappers.
 +    "zelium-generators",
      # Indicates that it is for Google Chromium/Chrome build using Google RBE
+diff --git a/build/config/siso/mojo.star b/build/config/siso/mojo.star
 --- a/build/config/siso/mojo.star
 +++ b/build/config/siso/mojo.star
 @@ -13,2 +13,3 @@
@@ -22,6 +24,7 @@
              "timeout": "2m",
              "output_local": True,
              "platform_ref": platform_ref,
+diff --git a/build/config/siso/proto_linux.star b/build/config/siso/proto_linux.star
 --- a/build/config/siso/proto_linux.star
 +++ b/build/config/siso/proto_linux.star
 @@ -13,6 +13,7 @@ def __filegroups(ctx):
@@ -32,6 +35,7 @@
      step_config["rules"].extend([
          {
              "name": "proto/protoc_wrapper",
+diff --git a/build/config/siso/rust.star b/build/config/siso/rust.star
 --- a/build/config/siso/rust.star
 +++ b/build/config/siso/rust.star
 @@ -161,6 +161,10 @@ def __step_config(ctx, step_config):
@@ -45,6 +49,7 @@
      clang_inputs = [
          "third_party/llvm-build/Release+Asserts:rustlink",
      ]
+diff --git a/build/config/siso/v8.star b/build/config/siso/v8.star
 --- a/build/config/siso/v8.star
 +++ b/build/config/siso/v8.star
 @@ -11,7 +11,7 @@ load("./config.star", "config")
@@ -56,18 +61,21 @@
      if "args.gn" in ctx.metadata:
          gn_args = gn.args(ctx)
          if gn_args.get("target_cpu", "").strip('"') == "x86":
+diff --git a/build/config/siso/typescript_all.star b/build/config/siso/typescript_all.star
 --- a/build/config/siso/typescript_all.star
 +++ b/build/config/siso/typescript_all.star
 @@ -24,2 +24,3 @@
      remote_run = config.get(ctx, "googlechrome") or config.get(ctx, "remote-generators")
 +    remote_run = remote_run or config.get(ctx, "zelium-generators")
      step_config["input_deps"].update(typescript_all.input_deps)
+diff --git a/build/config/siso/blink_all.star b/build/config/siso/blink_all.star
 --- a/build/config/siso/blink_all.star
 +++ b/build/config/siso/blink_all.star
 @@ -20,2 +20,3 @@
      remote_run = config.get(ctx, "googlechrome") or config.get(ctx, "remote-generators")
 +    remote_run = remote_run or config.get(ctx, "zelium-generators")
 
+diff --git a/build/config/siso/main.star b/build/config/siso/main.star
 --- a/build/config/siso/main.star
 +++ b/build/config/siso/main.star
 @@ -30,2 +30,6 @@

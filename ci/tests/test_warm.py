@@ -54,6 +54,18 @@ class SeriesTest(unittest.TestCase):
         self.assertEqual(found, [('a.cc', True), ('gone.cc', True),
                                  ('(unsupported) a/x b/y', False)])
 
+    def test_shared_series_exposes_every_file_to_warm_up(self):
+        patches = support.ROOT / 'patches'
+        for name in warm.read_series(patches):
+            with self.subTest(patch=name):
+                data = (patches / name).read_bytes()
+                # A plain unified diff applies in a build, but without diff --git
+                # the warm-up cannot split the patch into individual files.
+                targets = [line[6:].split(b'\t')[0].decode() for line in data.splitlines()
+                           if line.startswith(b'+++ b/')]
+                parsed = [path for path, _, plain in warm.sections(data) if plain]
+                self.assertEqual(parsed, targets)
+
     def test_safe_path(self):
         for path in ('a.cc', 'third_party/x/BUILD.gn', 'a..b/c'):
             self.assertTrue(warm.safe_path(path), path)
@@ -127,6 +139,34 @@ class LinuxApplyTest(unittest.TestCase):
         self.assertEqual(self.cli('revert', self.tree, self.state)[0], 0)
         self.assertEqual(self.snapshot(), self.pristine)
         self.assertFalse(self.state.exists())
+
+    def test_v8_consumers_wait_for_header_verification(self):
+        name = 'zelium/v8-generated-headers.patch'
+        patches = support.ROOT / 'patches'
+        self.assertIn(name, warm.read_series(patches))
+        local = self.zelium / 'patches'
+        (local / 'series').write_text(name + '\n')
+        (local / name).parent.mkdir()
+        shutil.copyfile(patches / name, local / name)
+        build = self.tree / 'v8/BUILD.gn'
+        build.parent.mkdir()
+        headers = """group("generated_headers") {
+  if (v8_use_checked_in_generated_headers) {
+    public_deps = [ ":checked_in_generated_headers" ]
+  } else {
+    public_deps = [
+      ":generate_bytecode_builtins_list",
+      ":run_torque",
+    ]
+  }
+}
+"""
+        build.write_text(headers, newline='\n')
+        self.assertEqual(self.apply()['skipped'], [])
+        checked, fallback = build.read_text().split('  } else {')
+        self.assertIn('public_deps = [ ":checked_in_generated_headers" ]', checked)
+        self.assertIn('    deps = [ ":verify_checked_in_generated_headers" ]', checked)
+        self.assertEqual(fallback, headers.split('  } else {')[1])
 
     def test_no_build_files_leaves_them_as_helium_has_them(self):
         report = self.apply('--no-build-files')
