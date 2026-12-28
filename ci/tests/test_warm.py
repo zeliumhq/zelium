@@ -151,7 +151,11 @@ class LinuxApplyTest(unittest.TestCase):
         shutil.copyfile(patches / name, local / name)
         build = self.tree / 'v8/BUILD.gn'
         build.parent.mkdir()
-        headers = """group("generated_headers") {
+        # Match V8's line numbers so this tests ordering without relying on
+        # patch finding a hunk thousands of lines outside the fixture.
+        headers = '\n' * 2993 + """group("generated_headers") {
+  visibility = [ ":*" ]
+
   if (v8_use_checked_in_generated_headers) {
     public_deps = [ ":checked_in_generated_headers" ]
   } else {
