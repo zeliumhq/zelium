@@ -59,6 +59,7 @@ class SeriesTest(unittest.TestCase):
         for name in warm.read_series(patches):
             with self.subTest(patch=name):
                 data = (patches / name).read_bytes()
+                self.assertNotIn(b'\r\n', data, 'patches must retain LF on Windows')
                 # A plain unified diff applies in a build, but without diff --git
                 # the warm-up cannot split the patch into individual files.
                 targets = [line[6:].split(b'\t')[0].decode() for line in data.splitlines()
