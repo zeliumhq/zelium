@@ -53,6 +53,19 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
 
+      # The Windows build uses Git for Windows' GNU patch. Other programs
+      # named patch on the image can handle unified diffs differently.
+      - name: Use Git for Windows patch for warm-up tests
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (Get-Command patch -ErrorAction SilentlyContinue) { patch --version }
+          $bin = Join-Path $env:ProgramFiles 'Git/usr/bin'
+          $patch = Join-Path $bin 'patch.exe'
+          if (!(Test-Path $patch)) { throw 'Git for Windows patch is missing' }
+          & $patch --version
+          $bin >> $env:GITHUB_PATH
+
       # `python`, not `python3`: setup-python's interpreter has only that name on Windows.
       - name: Unit tests
         run: python -m unittest discover -s ci/tests -v
