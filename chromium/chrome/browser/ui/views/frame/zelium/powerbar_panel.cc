@@ -353,7 +353,13 @@ void PowerbarPanel::SetBoundsInWindow(const gfx::Rect& window,
   // asks for itself (ui::Layer::SetBounds()). A move alone takes the layer
   // elsewhere as it was drawn (View::SchedulePaintBoundsChanged()).
   if (panel_bounds != bounds()) {
+    const bool resizing = panel_bounds.size() != size();
     SetBoundsRect(panel_bounds);
+    // A resize synchronously calls Layout(), which already placed both
+    // children. Repeating SetBoundsRect can lay out the field again.
+    if (resizing) {
+      return;
+    }
   }
   PlaceField();
 }
@@ -381,10 +387,14 @@ void PowerbarPanel::PlaceField() {
   }
   // Under the field, as wide as the card, with the room under the last one.
   if (rows) {
-    gfx::Rect rows_bounds = GetPanelBounds();
-    rows_bounds.Inset(gfx::Insets::TLBR(GetRowsTop(), 0, 0, 0));
-    rows->SetBoundsRect(rows_bounds);
+    rows->SetBoundsRect(GetRowsBounds());
   }
+}
+
+gfx::Rect PowerbarPanel::GetRowsBounds() const {
+  gfx::Rect rows_bounds = GetPanelBounds();
+  rows_bounds.Inset(gfx::Insets::TLBR(GetRowsTop(), 0, 0, 0));
+  return rows_bounds;
 }
 
 void PowerbarPanel::AddRows(views::View& rows) {
@@ -488,8 +498,14 @@ void PowerbarPanel::FadeOutCopy() {
 }
 
 void PowerbarPanel::OnViewBoundsChanged(views::View* observed_view) {
-  if (observed_view == rows_.view() && observed_view->parent() == this) {
-    PlaceField();
+  if (observed_view != rows_.view() || observed_view->parent() != this) {
+    return;
+  }
+  // An old popup can still move the rows while fading out. Ignore the
+  // notification from our own placement instead of re-entering PlaceField.
+  const gfx::Rect expected = GetRowsBounds();
+  if (observed_view->bounds() != expected) {
+    observed_view->SetBoundsRect(expected);
   }
 }
 

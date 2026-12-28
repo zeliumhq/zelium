@@ -128,13 +128,16 @@ Session IDs change on restore, so each tab gets a stable `base::Token`. Per-tab 
 
 | Key | Value |
 | --- | --- |
-| `zelium_tree_id` | this tab's token |
-| `zelium_tree_parent` | parent's token, empty for a root |
-| `zelium_tree_collapsed` | `"1"` or empty |
+| `zelium.tree_id` | this tab's token |
+| `zelium.tree_parent` | parent's token, empty for a root |
+| `zelium.tree_collapsed` | `"1"` or empty |
 
 Mirrors Helium's persistent pins (`helium/core/pins/pin-state.patch`):
 
 - Write-through with `SessionService::AddTabExtraData` when a parent or collapsed state changes.
+  Compare the parent's token and the fold state before formatting the strings. A restored
+  child keeps its pending parent token until the parent arrives. Resolving the same token
+  to a live tab does not require another write.
 - `SessionServiceBase::BuildCommandsForTab` re-emits extra data only for pinned tabs (Helium's hook,
   "Tab extra data is otherwise lost when commands are rebuilt"). Re-emit the tree keys for every tab
   there, or the tree disappears after the first rebuild of the session file. Argon's generic

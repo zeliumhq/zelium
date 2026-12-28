@@ -150,4 +150,9 @@ bool IsInClassicPowerbarCard(const views::View& view) {
   return panel && panel->classic();
 }
 
+bool HasPowerbarRowLook(const views::View& view) {
+  const PowerbarPanel* const panel = GetCard(view);
+  return panel && !panel->classic();
+}
+
 }  // namespace zelium

@@ -164,6 +164,8 @@ class PowerbarPanel : public views::View, public views::ViewObserver {
   void OnThemeChanged() override;
 
  private:
+  gfx::Rect GetRowsBounds() const;
+
   // The card is frosted glass while the window's material is, with the
   // backdrop in its shape alone and not in the room its shadow takes
   // (glass_material.h).

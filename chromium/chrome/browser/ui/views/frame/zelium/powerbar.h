@@ -163,18 +163,15 @@ int GetPowerbarRowsTop(const LocationBarView& location_bar);
 // Whether `view`, a row or a view in it, is in a card of the default look.
 bool HasPowerbarRowLook(const views::View& view);
 
-// For OmniboxMatchCellView::OnMatchUpdate(), after it set the texts of
-// `match` in `cell`: a site's row shows the page's title, then the site's
-// host, dimmed, at the row's far end (LayoutPowerbarRow()); a row of another
-// kind keeps its texts. Neither bolds what matches what was typed, and the
-// title, the row's first text, is medium weight (StylePowerbarRowText()).
-void SetPowerbarRowTexts(OmniboxMatchCellView& cell,
+// Returns true if the card set both texts for OnMatchUpdate(). A site's row
+// shows the page's title and a dimmed host. Other rows keep the match's
+// texts. Neither bolds the typed part. On false, Chromium sets both texts.
+bool SetPowerbarRowTexts(OmniboxMatchCellView& cell,
                          const AutocompleteMatch& match);
 
-// For OmniboxMatchCellView::Layout(), after it laid out the texts: a site's
-// row has its host at its far end and the title before it, which gives way
-// first.
-void LayoutPowerbarRow(OmniboxMatchCellView& cell);
+// Returns true if the card placed both texts in the space after the icon.
+// A site's host goes at the far end. The title before it gives way first.
+bool LayoutPowerbarRow(OmniboxMatchCellView& cell, const gfx::Rect& bounds);
 
 // For OmniboxTextView::ReapplyStyling(), as it styles `render_text`, the
 // text of `text_view`: in the default look the weight of a row's title, and

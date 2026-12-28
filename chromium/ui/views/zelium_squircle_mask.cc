@@ -28,15 +28,22 @@ namespace views {
 
 namespace {
 
+// The mask covers the target size while the corners follow its clip.
+struct MaskBounds {
+  gfx::Size size;
+  gfx::RectF shape;
+};
+
 // Where `layer`'s corners are: on its bounds, or on what its clip rect leaves
 // of them, as cc puts circular corners (cc::Layer::EffectiveClipRect()). A
 // page laid out wider than its room is cut so while side chrome slides beside
 // it (ContentsContainerView::SetTargetContentBounds()).
-gfx::RectF GetCornersBounds(const ui::Layer& layer) {
+MaskBounds GetMaskBounds(const ui::Layer& layer) {
   const gfx::Rect bounds(layer.GetTargetBounds().size());
   const gfx::Rect clip = layer.GetTargetClipRect();
-  return gfx::RectF(clip.IsEmpty() ? bounds
-                                   : gfx::IntersectRects(bounds, clip));
+  const gfx::Rect shape =
+      clip.IsEmpty() ? bounds : gfx::IntersectRects(bounds, clip);
+  return {bounds.size(), gfx::RectF(shape)};
 }
 
 }  // namespace
@@ -57,23 +64,27 @@ class SquircleMask : public ui::LayerDelegate, public ViewObserver {
     layer_.set_delegate(nullptr);
   }
 
-  void Apply(ui::Layer& target, const gfx::RoundedCornersF& radii) {
+  void Apply(ui::Layer& target,
+             const MaskBounds& bounds,
+             const gfx::RoundedCornersF& radii) {
     if (target.layer_mask_layer() != &layer_) {
       target.SetMaskLayer(&layer_);
     }
-    // The size the layer is going to, should its bounds animate.
-    const gfx::Size size = target.GetTargetBounds().size();
-    const gfx::RectF shape = GetCornersBounds(target);
     const bool squircles = SquircleRect::UsesSquircles();
-    if (layer_.size() == size && shape_ == shape && radii_ == radii &&
+    const bool resized = layer_.size() != bounds.size;
+    if (!resized && shape_ == bounds.shape && radii_ == radii &&
         squircles_ == squircles) {
       return;
     }
-    shape_ = shape;
+    shape_ = bounds.shape;
     radii_ = radii;
     squircles_ = squircles;
-    layer_.SetBounds(gfx::Rect(size));
-    layer_.SchedulePaint(gfx::Rect(size));
+    if (resized) {
+      // Layer::SetBoundsFromAnimation schedules a full paint on resize.
+      layer_.SetBounds(gfx::Rect(bounds.size));
+    } else {
+      layer_.SchedulePaint(gfx::Rect(bounds.size));
+    }
   }
 
   // Gives `owner`'s own layer its corners, through the mask when they are
@@ -94,15 +105,15 @@ class SquircleMask : public ui::LayerDelegate, public ViewObserver {
     if (!layer) {
       return;
     }
-    const bool masked =
-        !SquircleRect(GetCornersBounds(*layer), own_radii_).IsRoundedRect();
+    const MaskBounds bounds = GetMaskBounds(*layer);
+    const bool masked = !SquircleRect(bounds.shape, own_radii_).IsRoundedRect();
     const gfx::RoundedCornersF own_radii =
         masked ? gfx::RoundedCornersF() : own_radii_;
     if (layer->GetTargetRoundedCornerRadius() != own_radii) {
       layer->SetRoundedCornerRadius(own_radii);
     }
     if (masked) {
-      Apply(*layer, own_radii_);
+      Apply(*layer, bounds, own_radii_);
     } else if (layer->layer_mask_layer() == &layer_) {
       layer->SetMaskLayer(nullptr);
     }
@@ -129,7 +140,7 @@ class SquircleMask : public ui::LayerDelegate, public ViewObserver {
                                   float new_device_scale_factor) override {}
 
   ui::LayerTextured layer_;
-  // Where the shape is in the layer, GetCornersBounds().
+  // Where the shape is in the layer, GetMaskBounds().
   gfx::RectF shape_;
   gfx::RoundedCornersF radii_;
   bool squircles_ = false;
@@ -152,18 +163,21 @@ DEFINE_OWNED_UI_CLASS_PROPERTY_KEY(SquircleMask, kSquircleMaskKey)
 gfx::RoundedCornersF ApplySquircleMask(View& owner,
                                        ui::Layer& layer,
                                        const gfx::RoundedCornersF& radii) {
-  const gfx::Size size = layer.size();
-  if (radii.IsEmpty() || size.IsEmpty() ||
-      SquircleRect(GetCornersBounds(layer), radii).IsRoundedRect()) {
+  if (radii.IsEmpty() || layer.size().IsEmpty()) {
+    ClearSquircleMask(owner);
+    return radii;
+  }
+  const MaskBounds bounds = GetMaskBounds(layer);
+  if (SquircleRect(bounds.shape, radii).IsRoundedRect()) {
     ClearSquircleMask(owner);
     return radii;
   }
   SquircleMask* mask = owner.GetProperty(kSquircleMaskKey);
   if (!mask) {
-    mask = owner.SetProperty(kSquircleMaskKey,
-                             std::make_unique<SquircleMask>());
+    mask =
+        owner.SetProperty(kSquircleMaskKey, std::make_unique<SquircleMask>());
   }
-  mask->Apply(layer, radii);
+  mask->Apply(layer, bounds, radii);
   return gfx::RoundedCornersF();
 }
 

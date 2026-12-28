@@ -350,17 +350,17 @@ class WindowGlass : public views::ViewObserver {
     if (clip != last_clip_) {
       // The frame paints the glass in the clip (PaintWindowGlass()).
       last_clip_ = clip;
+      inside_ = GetPixelsIn(clip);
       frame->SchedulePaint();
     }
-    const SkRegion inside = GetPixelsIn(clip);
     SkRegion opaque = GetOpaquePages(*browser_view_);
-    opaque.op(inside, SkRegion::kIntersect_Op);
+    opaque.op(inside_, SkRegion::kIntersect_Op);
     opaque_region = ToPixels(opaque, scale_, /*enclosing=*/false);
     const WindowBlur mode = GetWindowBlur(*browser_view_);
     if (mode == WindowBlur::kOff) {
       return;
     }
-    SkRegion blur = inside;
+    SkRegion blur = inside_;
     blur.op(opaque, SkRegion::kDifference_Op);
     if (showing_frame_ && IsKWin()) {
       // The region goes from the visible frame's origin, inside the client
@@ -509,6 +509,9 @@ class WindowGlass : public views::ViewObserver {
   bool observing_pages_ = false;
   raw_ptr<views::View> observed_frame_ = nullptr;
   SkRRect last_clip_;
+  // The pages move while the frame stays put. Keep its rounded scanlines
+  // in DIP so a scale change only affects conversion to platform pixels.
+  SkRegion inside_;
   PrefChangeRegistrar pref_registrar_;
   base::ScopedMultiSourceObservation<views::View, views::ViewObserver>
       observations_{this};

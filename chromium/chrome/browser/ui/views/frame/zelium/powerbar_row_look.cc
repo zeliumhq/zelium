@@ -188,10 +188,10 @@ void RestoreButtonRow(views::View& button_row) {
 // change looks without one: a row that leaves the card for a toolbar's
 // popup in the same window's theme, or a card that is classic at its next
 // opening. Nothing for a button in the look already.
-void SyncRowButtons(views::View& button_row) {
+void SyncRowButtons(views::View& button_row, bool powerbar_look) {
   for (views::View* const child : button_row.children()) {
     if (child->GetProperty(kRowButtonKey) &&
-        !!child->GetProperty(kChromiumLookKey) != HasPowerbarRowLook(*child)) {
+        !!child->GetProperty(kChromiumLookKey) != powerbar_look) {
       StylePowerbarRowButton(*views::AsViewClass<views::MdTextButton>(child));
     }
   }
@@ -199,41 +199,34 @@ void SyncRowButtons(views::View& button_row) {
 
 }  // namespace
 
-bool HasPowerbarRowLook(const views::View& view) {
-  return IsInPowerbarCard(view) && !IsInClassicPowerbarCard(view);
-}
-
-void SetPowerbarRowTexts(OmniboxMatchCellView& cell,
+bool SetPowerbarRowTexts(OmniboxMatchCellView& cell,
                          const AutocompleteMatch& match) {
   OmniboxTextView& content = *cell.content();
   OmniboxTextView& description = *cell.description();
-  const bool was_title = content.GetProperty(kRowTitleKey);
+  // Set the role before either setter styles the text. Installing Chromium's
+  // text first would shape and measure it only to replace it, and defeat
+  // OmniboxTextView's cache even when this row has not changed.
+  const bool styled =
+      HasPowerbarRowLook(cell) && !match.IsIphSuggestion() &&
+      !match.IsToolbelt() &&
+      match.type != omnibox::AutocompleteMatchType::kHistoryEmbeddingsAnswer;
+  const bool site = styled && IsSiteMatch(match);
   cell.ClearProperty(kButtonsShownKey);
-  cell.ClearProperty(kSiteRowKey);
-  content.ClearProperty(kRowTitleKey);
-  if (!HasPowerbarRowLook(cell) || match.IsIphSuggestion() ||
-      match.IsToolbelt() ||
-      match.type == omnibox::AutocompleteMatchType::kHistoryEmbeddingsAnswer) {
-    // Chromium styled its text just now as the title of the row's last
-    // match still (StylePowerbarRowText()): again, as its own.
-    if (was_title && HasPowerbarRowLook(cell)) {
-      content.ReapplyStyling();
-    }
-    return;
+  cell.SetProperty(kSiteRowKey, site);
+  content.SetProperty(kRowTitleKey, styled);
+  if (!styled) {
+    return false;
   }
-  // Before the texts are set, which styles them.
-  content.SetProperty(kRowTitleKey, true);
-  if (!IsSiteMatch(match)) {
+  if (!site) {
     content.SetTextWithStyling(
         match.contents,
         WithoutMatchStyle(match.contents, match.contents_class));
     description.SetTextWithStyling(
         match.description,
         WithoutMatchStyle(match.description, match.description_class));
-    return;
+    return true;
   }
 
-  cell.SetProperty(kSiteRowKey, true);
   // The address is the text in the URL style; the other one is the title.
   // The match may have swapped them
   // (GetMatchWithContentsAndDescriptionPossiblySwapped()).
@@ -254,7 +247,7 @@ void SetPowerbarRowTexts(OmniboxMatchCellView& cell,
       title = url_text;
     }
     host.clear();
-  } else if (base::ToLowerASCII(title) == base::ToLowerASCII(host)) {
+  } else if (base::EqualsCaseInsensitiveASCII(title, host)) {
     host.clear();
   }
   content.SetTextWithStyling(title,
@@ -265,20 +258,19 @@ void SetPowerbarRowTexts(OmniboxMatchCellView& cell,
   // host takes no room (LayoutPowerbarRow()).
   description.SetTextWithStyling(host,
                                  StyleAll(host, ACMatchClassification::DIM));
+  return true;
 }
 
-void LayoutPowerbarRow(OmniboxMatchCellView& cell) {
+bool LayoutPowerbarRow(OmniboxMatchCellView& cell, const gfx::Rect& bounds) {
   if (!IsSiteRow(cell)) {
-    return;
+    return false;
   }
   OmniboxTextView& title = *cell.content();
   OmniboxTextView& host = *cell.description();
   // Nothing between them: the far end is the host's alone.
   cell.separator()->SetSize(gfx::Size());
 
-  const int start = title.x();
-  const int end = cell.GetContentsBounds().right();
-  const int available = std::max(0, end - start);
+  const int available = bounds.width();
   const int title_width = title.GetPreferredSize().width();
   const int host_width = host.GetVisible() &&
                                  !cell.GetProperty(kButtonsShownKey) &&
@@ -286,19 +278,21 @@ void LayoutPowerbarRow(OmniboxMatchCellView& cell) {
                              ? host.GetPreferredSize().width()
                              : 0;
   if (!host_width) {
-    title.SetBounds(start, title.y(), std::min(title_width, available),
-                    title.height());
+    title.SetBounds(bounds.x(), bounds.y(), std::min(title_width, available),
+                    bounds.height());
     host.SetSize(gfx::Size());
-    return;
+    return true;
   }
   // The title gives way first, down to half of the row; then the host does
   // too.
   const int host_room = std::min(
       host_width, std::max(available / 2, available - kHostGap - title_width));
   const int title_room = std::max(0, available - kHostGap - host_room);
-  title.SetBounds(start, title.y(), std::min(title_width, title_room),
-                  title.height());
-  host.SetBounds(end - host_room, title.y(), host_room, title.height());
+  title.SetBounds(bounds.x(), bounds.y(), std::min(title_width, title_room),
+                  bounds.height());
+  host.SetBounds(bounds.right() - host_room, bounds.y(), host_room,
+                 bounds.height());
+  return true;
 }
 
 void StylePowerbarRowText(const OmniboxTextView& text_view,
@@ -349,8 +343,9 @@ void UpdatePowerbarRowEnd(OmniboxMatchCellView& cell,
                           views::View& button_row,
                           const views::View& remove_button,
                           bool active) {
-  SyncRowButtons(button_row);
-  if (!HasPowerbarRowLook(button_row)) {
+  const bool powerbar_look = HasPowerbarRowLook(button_row);
+  SyncRowButtons(button_row, powerbar_look);
+  if (!powerbar_look) {
     cell.ClearProperty(kButtonsShownKey);
     RestoreButtonRow(button_row);
     button_row.SetProperty(

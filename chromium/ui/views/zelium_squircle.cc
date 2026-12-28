@@ -67,12 +67,6 @@ void SetRadius(gfx::RoundedCornersF& radii, size_t corner, float radius) {
   }
 }
 
-// The superellipse's exponent for CSS's parameter, as Blink's
-// Superellipse::Exponent() computes it and ContouredRect keeps it, a float.
-float GetCurvature(float parameter) {
-  return static_cast<float>(std::pow(2, parameter));
-}
-
 // Blink's ApproximateSuperellipseHalfCornerAsBezierCurve()
 // (third_party/blink/renderer/platform/geometry/path_builder.cc), with the
 // same constants and float steps: the two control points and the end of a
@@ -80,7 +74,9 @@ float GetCurvature(float parameter) {
 // degrees, which follows the superellipse of the exponent `curvature`, in
 // the frame of Corner::MapPoint(). The second half is the same curve
 // transposed.
-std::array<gfx::Vector2dF, 3> GetHalfCornerBezier(float curvature) {
+std::array<gfx::Vector2dF, 3> ComputeHalfCornerBezier(float parameter) {
+  // Blink's Superellipse::Exponent(), kept as a float by ContouredRect.
+  const float curvature = static_cast<float>(std::pow(2, parameter));
   static constexpr std::array<double, 7> p = {
       1.2430920942724248, 2.010479023614843,  0.32922901179443753,
       0.2823023142212073, 1.3473704261055421, 2.9149468637949814,
@@ -100,6 +96,17 @@ std::array<gfx::Vector2dF, 3> GetHalfCornerBezier(float curvature) {
           gfx::Vector2dF(half_corner, half_corner)};
 }
 
+// The unit curve is shared by every full-strength corner, regardless of
+// radius, position and display scale. Short rows can have a different curve.
+std::array<gfx::Vector2dF, 3> GetHalfCornerBezier(float parameter) {
+  if (parameter == SquircleRect::kSuperellipseParameter) {
+    static const auto bezier =
+        ComputeHalfCornerBezier(SquircleRect::kSuperellipseParameter);
+    return bezier;
+  }
+  return ComputeHalfCornerBezier(parameter);
+}
+
 gfx::Vector2dF Transpose(const gfx::Vector2dF& vector) {
   return gfx::Vector2dF(vector.y(), vector.x());
 }
@@ -111,7 +118,7 @@ gfx::Vector2dF Transpose(const gfx::Vector2dF& vector) {
 // circle is outside the curve where it is smaller than that for every point
 // of it. The second Bézier mirrors the first, so measuring one is enough.
 float GetEnclosingCircleScale(float parameter) {
-  const auto bezier = GetHalfCornerBezier(GetCurvature(parameter));
+  const auto bezier = GetHalfCornerBezier(parameter);
   const std::array<gfx::Vector2dF, 4> points = {gfx::Vector2dF(0, 1),
                                                 bezier[0], bezier[1],
                                                 bezier[2]};
@@ -178,7 +185,7 @@ void AddCorner(SkPathBuilder& path, const Corner& corner, float parameter) {
                  gfx::PointFToSkPoint(corner.end), SK_ScalarRoot2Over2);
     return;
   }
-  const auto bezier = GetHalfCornerBezier(GetCurvature(parameter));
+  const auto bezier = GetHalfCornerBezier(parameter);
   path.cubicTo(corner.MapPoint(bezier[0]), corner.MapPoint(bezier[1]),
                corner.MapPoint(bezier[2]));
   path.cubicTo(corner.MapPoint(Transpose(bezier[1])),
@@ -432,6 +439,10 @@ float SquircleRect::GetEnclosingCircularRadius(float radius,
   const SquircleRect shape(rect, radius);
   const float parameter = shape.parameters_[kUpperLeft];
   const float drawn = shape.radii_.upper_left();
+  if (parameter == kSuperellipseParameter) {
+    static const float scale = GetEnclosingCircleScale(kSuperellipseParameter);
+    return drawn * scale;
+  }
   return parameter > 1.0f ? drawn * GetEnclosingCircleScale(parameter) : drawn;
 }
 

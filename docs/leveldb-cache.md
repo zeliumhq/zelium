@@ -31,11 +31,13 @@ evicts nothing that a cache within its capacity would keep, is freed when the ca
 and replaces an older entry with the same key (including a pinned entry left by `SetCapacity(0)`).
 Blocks up to the shard's size are cached as before.
 
-The cost: an oversized block that is read again comes from the file (the kernel's page cache) and
-is decompressed again. uBO reads its blocks once per start. When Chromium shrinks the caches under
-memory pressure (`SharedBlockCaches::OnReleaseMemory()` and `OnUpdateMemoryLimit()` call
-`SetCapacity()`), blocks larger than the smaller shards stop being cached as well, which is what
-the pressure asks for.
+Reading an oversized block again requires another file read and decompression.
+Looking up absent settings during startup made uBO read the same large block
+many times. [Deferring quota accounting](extension-storage.md) avoids a full
+scan on the first write but leaves those lookups unchanged. Under memory
+pressure, `SharedBlockCaches::OnReleaseMemory()` and `OnUpdateMemoryLimit()`
+call `SetCapacity()`. The smaller shards then stop caching blocks that
+exceed their new capacity.
 
 The patch also adds `CacheTest.OversizedEntryIsNotCached` to `cache_test.cc`: an oversized entry
 evicts none of 200 small ones, is not found by `Lookup()`, is freed on `Release()`, and replaces a

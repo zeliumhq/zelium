@@ -36,7 +36,12 @@ namespace {
 class EmptyTabMarker : public content::WebContentsUserData<EmptyTabMarker>,
                        public content::WebContentsObserver {
  public:
-  ~EmptyTabMarker() override = default;
+  ~EmptyTabMarker() override { --live_count_; }
+
+  // The strip checks every row on each layout. Avoid searching each
+  // WebContents' user data when no window has an empty tab. Like the
+  // WebContents themselves, the markers live on the UI thread.
+  static bool MayExist() { return live_count_ != 0; }
 
   void UpdateBackground() {
     web_contents()->SetPageBaseBackgroundColor(
@@ -52,7 +57,11 @@ class EmptyTabMarker : public content::WebContentsUserData<EmptyTabMarker>,
 
   explicit EmptyTabMarker(content::WebContents* contents)
       : content::WebContentsUserData<EmptyTabMarker>(*contents),
-        content::WebContentsObserver(contents) {}
+        content::WebContentsObserver(contents) {
+    ++live_count_;
+  }
+
+  static inline int live_count_ = 0;
 
   WEB_CONTENTS_USER_DATA_KEY_DECL();
 };
@@ -78,11 +87,12 @@ bool UsesEmptyTab(const TabStripModel& model) {
 }
 
 bool IsEmptyTab(const content::WebContents* contents) {
-  return contents && EmptyTabMarker::FromWebContents(contents);
+  return contents && EmptyTabMarker::MayExist() &&
+         EmptyTabMarker::FromWebContents(contents);
 }
 
 bool IsEmptyTab(const tabs::TabInterface* tab) {
-  return tab && IsEmptyTab(tab->GetContents());
+  return tab && EmptyTabMarker::MayExist() && IsEmptyTab(tab->GetContents());
 }
 
 bool ShowEmptyTab(TabStripModel& model) {

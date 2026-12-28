@@ -21,9 +21,12 @@
 #include "chrome/browser/ui/tabs/tab_model.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/tabs/test_tab_strip_model_delegate.h"
+#include "chrome/browser/ui/tabs/workspaces/empty_tab.h"
+#include "chrome/browser/ui/tabs/workspaces/workspace_model.h"
 #include "chrome/test/base/testing_profile.h"
 #include "components/split_tabs/split_tab_id.h"
 #include "components/split_tabs/split_tab_visual_data.h"
+#include "components/tabs/public/mock_tab_interface.h"
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/test/browser_task_environment.h"
@@ -32,6 +35,7 @@
 #include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "ui/color/color_id.h"
+#include "ui/gfx/range/range.h"
 #include "ui/menus/simple_menu_model.h"
 #include "url/gurl.h"
 
@@ -276,6 +280,68 @@ TEST_F(EssentialsTabStripTest, MruCycleKeepsTheActiveTab) {
   std::vector<int> indices = {0, 1, 2};
   EraseSkippedTabs(model(), indices);
   EXPECT_EQ((std::vector<int>{0, 2}), indices);
+}
+
+TEST_F(EssentialsTabStripTest, EmptyTabMarkerFollowsContentsLifetime) {
+  AddTabs(1);
+  EXPECT_FALSE(IsEmptyTab(tab(0)));
+  ASSERT_TRUE(ShowEmptyTab(model()));
+  ASSERT_EQ(2, model().count());
+  EXPECT_TRUE(IsEmptyTab(tab(1)));
+  auto detached = model().DetachWebContentsAtForInsertion(1);
+  EXPECT_TRUE(IsEmptyTab(detached.get()));
+
+  // Two empty tabs can coexist. Destroying one must leave the other hidden.
+  ASSERT_TRUE(ShowEmptyTab(model()));
+  ASSERT_EQ(2, model().count());
+  detached.reset();
+  EXPECT_TRUE(IsEmptyTab(tab(1)));
+  EXPECT_FALSE(IsEmptyTab(tab(0)));
+  model().DetachAndDeleteWebContentsAt(1);
+  // With the last marker gone, layout skips even the WebContents lookup.
+  tabs::MockTabInterface ordinary;
+  EXPECT_CALL(ordinary, GetContents()).Times(0);
+  EXPECT_FALSE(IsEmptyTab(&ordinary));
+  ASSERT_TRUE(ShowEmptyTab(model()));
+  EXPECT_TRUE(IsEmptyTab(model().GetActiveTab()));
+}
+
+TEST_F(EssentialsTabStripTest, WorkspaceFollowsSplitAttachment) {
+  AddTabs(4);
+  WorkspaceModel workspaces(&model());
+  const auto split = Split(1);
+  auto* const first = tab(1);
+  auto* const second = tab(2);
+  EXPECT_EQ(&workspaces, WorkspaceModel::ForTab(first));
+  EXPECT_EQ(&workspaces, WorkspaceModel::ForTab(second));
+
+  auto detached = model().DetachSplitTabForInsertion(split);
+  EXPECT_EQ(nullptr, WorkspaceModel::ForTab(first));
+  EXPECT_EQ(nullptr, WorkspaceModel::ForTab(second));
+  model().InsertDetachedSplitTabAt(std::move(detached), 1, /*pinned=*/false);
+  EXPECT_EQ(&workspaces, WorkspaceModel::ForTab(first));
+  EXPECT_EQ(&workspaces, WorkspaceModel::ForTab(second));
+}
+
+TEST_F(EssentialsTabStripTest, WorkspaceSessionClearsHomeOnUnpin) {
+  AddTabs(2);
+  WorkspaceModel workspaces(&model());
+  auto* const pinned = tab(0);
+  auto* const contents = pinned->GetContents();
+  content::WebContentsTester::For(contents)->NavigateAndCommit(GetPinUrl("0"));
+  workspaces.SetCustomTitle(pinned, u"\u2605 Home");
+  workspaces.SetPinned(pinned, true);
+  auto data = WorkspaceModel::GetSessionExtraData(contents);
+  EXPECT_EQ(workspaces.active_id(), data.at("zelium.workspace"));
+  EXPECT_EQ("1", data.at("zelium.workspace_pinned"));
+  EXPECT_EQ(GetPinUrl("0").spec(), data.at("zelium.workspace_home"));
+  EXPECT_EQ("\xe2\x98\x85 Home", data.at("zelium.workspace_title"));
+
+  workspaces.SetPinned(pinned, false);
+  data = WorkspaceModel::GetSessionExtraData(contents);
+  EXPECT_TRUE(data.at("zelium.workspace_pinned").empty());
+  EXPECT_TRUE(data.at("zelium.workspace_home").empty());
+  EXPECT_EQ("\xe2\x98\x85 Home", data.at("zelium.workspace_title"));
 }
 
 TEST_F(EssentialsTabStripTest, DuplicatesEssentialsAsNormalTabs) {

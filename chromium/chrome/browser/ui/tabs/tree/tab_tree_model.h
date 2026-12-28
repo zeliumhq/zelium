@@ -230,7 +230,7 @@ class TabTreeModel : public TabStripModelObserver {
 
     // What was last written to the session.
     bool saved = false;
-    std::string saved_parent;
+    std::optional<base::Token> saved_parent;
     bool saved_collapsed = false;
   };
 
@@ -324,6 +324,8 @@ class TabTreeModel : public TabStripModelObserver {
   // Follows kTreeTabsPref. Neither way changes the kept tree, except that
   // turned on, the branches holding the selected tabs unfold.
   void OnEnabledChanged();
+
+  std::optional<base::Token> SessionParent(const Node& node) const;
 
   // `for_history` adds the closing marks, see GetHistoryExtraData(). The
   // session gets empty ones, so that marks saved before are cleared. The same

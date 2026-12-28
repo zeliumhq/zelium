@@ -345,16 +345,24 @@ struct DockingCardGlass {
   float edges = 1.0f;
 };
 
-// The glass of the sidebar card `strip`, of `shape`, while it docks
-// (GetSidebarCardMorph()) into a window of glass. Beside the page the
-// window's own glass shows, which the card's backdrop would tint a second
-// time. None while the card floats at rest or the window is not glass.
-std::optional<DockingCardGlass> GetDockingCardGlass(const views::View& strip,
-                                                    const SkPath& shape) {
+// A bounds notification only needs to know if the card is docking over
+// glass. Leave the path intersection to the backdrop update and paint.
+const BrowserView* GetGlassWindowForDocking(const views::View& strip) {
   const BrowserView* const browser_view = FindBrowserView(strip);
   gfx::Rect card_bounds;
   if (!GetSidebarCardMorph(browser_view, card_bounds) ||
       !IsWindowGlass(browser_view)) {
+    return nullptr;
+  }
+  return browser_view;
+}
+
+// Beside the page the window's own glass shows, which the card's backdrop
+// would tint a second time.
+std::optional<DockingCardGlass> GetDockingCardGlass(const views::View& strip,
+                                                    const SkPath& shape) {
+  const BrowserView* const browser_view = GetGlassWindowForDocking(strip);
+  if (!browser_view) {
     return std::nullopt;
   }
   DockingCardGlass glass;
@@ -560,13 +568,13 @@ class FloatingStripGlass : public views::ViewObserver {
     }
     size_ = strip->size();
     paint_scale_ = GetPaintScaleOverLayerScale(*strip);
-    strip->SetProperty(kGlassSurfaceKey, true);
-    SkPath shape = background->GetBackgroundPath();
+    SkPath shape;
     std::optional<GlassLook> look =
         GetGlassLook(*strip, color_provider->GetColor(kColorZeliumSidebar));
     const bool glass = look.has_value();
     docking_ = false;
     if (look) {
+      shape = background->GetBackgroundPath();
       if (std::optional<DockingCardGlass> docking =
               GetDockingCardGlass(*strip, shape)) {
         docking_ = true;
@@ -577,10 +585,10 @@ class FloatingStripGlass : public views::ViewObserver {
         }
         strip->SchedulePaint();
       }
+      // The blur ends where the painted tint does, or the blurred page shows
+      // past the card's edge as a light line (docs/glass.md).
+      shape = shape.makeScale(paint_scale_.x(), paint_scale_.y());
     }
-    // The blur ends where the painted tint does, or the blurred page shows
-    // past the card's edge as a light line (docs/glass.md).
-    shape = shape.makeScale(paint_scale_.x(), paint_scale_.y());
     ApplyFrostedGlassToLayer(*strip->layer(), shape, look);
     if (glass != glass_) {
       glass_ = glass;
@@ -598,7 +606,7 @@ class FloatingStripGlass : public views::ViewObserver {
     if ((observed_view == strip_.get() &&
          (observed_view->size() != size_ ||
           GetPaintScaleOverLayerScale(*observed_view) != paint_scale_)) ||
-        docking_ || GetDockingCardGlass(*strip_, SkPath())) {
+        docking_ || GetGlassWindowForDocking(*strip_)) {
       Update();
     } else {
       UpdateBackdropShift();
@@ -842,9 +850,9 @@ void PaintFrostedSurface(gfx::Canvas& canvas,
                          const views::SquircleRect& shape,
                          SkColor surface,
                          const GlassLook& look,
-                         const views::SquircleRect* outer) {
+                         const SkPath& outer) {
   PaintGlass(
-      canvas, (outer ? *outer : shape).GetPath(),
+      canvas, outer,
       [&shape](float inset) -> std::optional<SkPath> {
         views::SquircleRect inner = shape;
         inner.Inset(inset);
@@ -947,16 +955,22 @@ void PaintFloatingCard(gfx::Canvas& canvas,
   // through fractional coverage at the edge of the inverse clip. Shadows
   // override the source alpha (kOverrideAlphaFlag), so draw them alone.
   flags.setColor(SK_ColorTRANSPARENT);
-  if (look->outlined) {
+  const SkPath path = shape.GetPath();
+  {
     // The powerbar's tint replaces the shadow inside the panel.
-    shape.Draw(canvas, flags);
-  } else {
-    gfx::ScopedCanvas scoped_canvas(&canvas);
-    canvas.ClipPath(shape.GetPath(), /*do_anti_alias=*/true,
-                    SkClipOp::kDifference);
-    shape.Draw(canvas, flags);
+    std::optional<gfx::ScopedCanvas> clip;
+    if (!look->outlined) {
+      clip.emplace(&canvas);
+      canvas.ClipPath(path, /*do_anti_alias=*/true, SkClipOp::kDifference);
+    }
+    // Keep Skia's rounded rect fast path for circular corners.
+    if (shape.IsRoundedRect()) {
+      shape.Draw(canvas, flags);
+    } else {
+      canvas.DrawPath(path, flags);
+    }
   }
-  PaintFrostedSurface(canvas, shape, surface, *look);
+  PaintFrostedSurface(canvas, shape, surface, *look, path);
 }
 
 std::optional<views::SquircleRect> GetFloatingCardShape(
@@ -1025,11 +1039,11 @@ bool PaintFrostedBackground(gfx::Canvas& canvas,
   if (!look) {
     return false;
   }
-  // Keep the glass edge on the floating card's own contour.
+  // CustomCornersBackground already built this card's path in `shape`.
   if (const std::optional<views::SquircleRect> card = GetFloatingCardShape(
           view, gfx::RectF(view.GetLocalBounds()), radii)) {
     if (const std::optional<DockingCardGlass> docking =
-            GetDockingCardGlass(view, card->GetPath())) {
+            GetDockingCardGlass(view, shape)) {
       // The tint where the layer blurs the page, and the edges fading out
       // as the card becomes the docked strip.
       cc::PaintFlags tint;
@@ -1041,10 +1055,10 @@ bool PaintFrostedBackground(gfx::Canvas& canvas,
       edges.sheen_alpha *= docking->edges;
       edges.rim_alpha *= docking->edges;
       edges.hairline_alpha *= docking->edges;
-      PaintFrostedSurface(canvas, *card, surface, edges);
+      PaintFrostedSurface(canvas, *card, surface, edges, shape);
       return true;
     }
-    PaintFrostedSurface(canvas, *card, surface, *look);
+    PaintFrostedSurface(canvas, *card, surface, *look, shape);
   } else {
     PaintFrostedSurface(canvas, shape, surface, *look);
   }

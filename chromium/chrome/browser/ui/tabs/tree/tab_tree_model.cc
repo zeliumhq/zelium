@@ -883,8 +883,7 @@ void TabTreeModel::OnTabInserted(tabs::TabInterface* tab, int index) {
     if (restored->id && !by_id_.contains(*restored->id)) {
       node.id = *restored->id;
       node.saved = true;
-      node.saved_parent =
-          restored->parent ? restored->parent->ToString() : std::string();
+      node.saved_parent = restored->parent;
       node.saved_collapsed = restored->collapsed;
     }
     node.parent = tabs::TabHandle::Null();
@@ -1461,9 +1460,9 @@ void TabTreeModel::SaveToSession() {
     if (!node) {
       continue;
     }
-    std::map<std::string, std::string> extra_data =
-        GetExtraData(tab, /*for_history=*/false);
-    const std::string& parent = extra_data[kParentKey];
+    // Most nodes survive a normalization unchanged. Only format tokens
+    // and allocate the session map for nodes we will actually write.
+    const std::optional<base::Token> parent = SessionParent(*node);
     if (node->saved && node->saved_parent == parent &&
         node->saved_collapsed == node->collapsed) {
       continue;
@@ -1476,7 +1475,7 @@ void TabTreeModel::SaveToSession() {
     if (!window_id.is_valid() || !tab_id.is_valid()) {
       continue;
     }
-    for (const auto& [key, value] : extra_data) {
+    for (const auto& [key, value] : GetExtraData(tab, /*for_history=*/false)) {
       session_service->AddTabExtraData(window_id, tab_id, key.c_str(), value);
     }
     node->saved = true;
@@ -1522,6 +1521,13 @@ void TabTreeModel::NotifyChanged() {
   }
 }
 
+std::optional<base::Token> TabTreeModel::SessionParent(const Node& node) const {
+  if (const Node* const parent = base::FindOrNull(nodes_, node.parent)) {
+    return parent->id;
+  }
+  return node.pending_parent;
+}
+
 std::map<std::string, std::string> TabTreeModel::GetExtraData(
     const tabs::TabInterface* tab,
     bool for_history) const {
@@ -1532,11 +1538,8 @@ std::map<std::string, std::string> TabTreeModel::GetExtraData(
   std::string parent;
   if (for_history && node->closing_parent) {
     parent = node->closing_parent->ToString();
-  } else if (const Node* const parent_node =
-                 base::FindOrNull(nodes_, node->parent)) {
-    parent = parent_node->id.ToString();
-  } else if (node->pending_parent) {
-    parent = node->pending_parent->ToString();
+  } else if (const auto id = SessionParent(*node)) {
+    parent = id->ToString();
   }
   std::map<std::string, std::string> extra_data = {
       {kIdKey, node->id.ToString()},

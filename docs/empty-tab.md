@@ -18,6 +18,9 @@ the strip.
   workspace and stays last in the strip, and tab cycling, Alt+number and the choice of the tab
   after a close skip it (`IsHiddenByWorkspace()`).
 - It exists only while it shows. Once another tab becomes active the window's workspaces close it.
+- The strip checks every row on each layout. A count of live markers lets it skip looking up
+  the contents when no window has an empty tab. As long as any marker exists, even on detached
+  contents, the strip checks the individual tab as usual.
 - Its blank document takes the theme's page colour (`kColorWebContentsBackground`), not white,
   and the address field shows its placeholder instead of `about:blank`.
 - Shortcuts work while it has the keyboard focus, which took two changes, both keyed to a page

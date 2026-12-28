@@ -94,16 +94,18 @@ DEFINE_UI_CLASS_PROPERTY_KEY(bool, kWorkspaceRowFoldingKey, false)
 // The rows of collapsed pinned tabs.
 
 bool WorkspaceStrip::IsRowFolded(const views::View* row) const {
-  const tabs::TabInterface* const tab = model_ ? GetRowTab(row) : nullptr;
+  // A single workspace has no header to unfold its pins. Its layout never
+  // needs to search a row or group for the tab to check for a fold.
+  if (!model_ || model_->workspaces().size() < 2) {
+    return false;
+  }
+  const tabs::TabInterface* const tab = GetRowTab(row);
   if (!tab || !model_->IsPinned(tab)) {
     return false;
   }
   const std::string id = model_->GetWorkspaceOf(tab);
   const Workspace* const workspace = model_->Find(id);
-  // Nor while there is one workspace, whose header, which unfolds them, is
-  // hidden then.
-  if (!workspace || !workspace->pins_collapsed ||
-      model_->workspaces().size() < 2) {
+  if (!workspace || !workspace->pins_collapsed) {
     return false;
   }
   const tabs::TabInterface* const shown = model_->GetLastActiveTab(id);
@@ -340,9 +342,12 @@ bool WorkspaceColumns::IsRowFolded(const views::View* child) const {
 
 int WorkspaceColumns::NextRowY(int index, const views::View* child) {
   Column& column = columns_[index];
-  const tabs::TabInterface* const tab = GetRowTab(child);
-  skip_room_ = tab && strip_->IsLiftedRow(child) &&
-               strip_->model()->GetWorkspaceOf(tab) != column.id;
+  // Below the separator only a row carried between workspaces needs its tab.
+  const bool lifted = strip_->IsLiftedRow(child);
+  const tabs::TabInterface* const tab =
+      lifted || !column.line_done ? GetRowTab(child) : nullptr;
+  skip_room_ =
+      tab && lifted && strip_->model()->GetWorkspaceOf(tab) != column.id;
   if (skip_room_) {
     return column.y;
   }

@@ -278,6 +278,17 @@ class WorkspaceModel : public TabStripModelObserver {
   void OnTabStripModelDestroyed(TabStripModel* tab_strip_model) override;
 
  private:
+  // Compare the values before building the session service's map of keys.
+  struct SessionData {
+    std::string workspace;
+    bool pinned;
+    std::string title;
+    std::string home;
+
+    bool operator==(const SessionData&) const = default;
+    std::map<std::string, std::string> ToMap() const;
+  };
+
   struct Record {
     Record();
     Record(const Record&);
@@ -293,12 +304,13 @@ class WorkspaceModel : public TabStripModelObserver {
     GURL home;
 
     // What was last written to the session.
-    bool saved = false;
-    std::map<std::string, std::string> saved_data;
+    std::optional<SessionData> saved_data;
+    SessionData GetSessionData() const;
   };
 
   Record* FindRecord(const tabs::TabInterface* tab);
   const Record* FindRecord(const tabs::TabInterface* tab) const;
+  const Record* FirstInWorkspace(const std::string& id) const;
 
   void OnTabInserted(tabs::TabInterface* tab);
   void OnActiveTabChanged(tabs::TabInterface* tab);
@@ -326,9 +338,6 @@ class WorkspaceModel : public TabStripModelObserver {
   void SaveToSession();
   void SaveWindowToSession();
   void NotifyTabsChanged();
-
-  std::map<std::string, std::string> GetExtraData(
-      const tabs::TabInterface* tab) const;
 
   raw_ptr<TabStripModel> model_;
   PrefChangeRegistrar pref_registrar_;

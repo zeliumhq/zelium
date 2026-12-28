@@ -439,7 +439,11 @@ void WorkspaceHeader::ShowContextMenuForViewImpl(
 void WorkspaceHeader::AnimationProgressed(const gfx::Animation* animation) {
   if (animation == &reveal_) {
     UpdateColors();
-    InvalidateLayout();
+    // The chevron fades over the icon in its existing slot. Only a header
+    // without an icon moves the name to make room for it.
+    if (!icon_->GetVisible()) {
+      InvalidateLayout();
+    }
   }
   SchedulePaint();
 }

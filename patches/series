@@ -17,6 +17,7 @@ zelium/bubbles.patch
 zelium/theme.patch
 zelium/tab-cycling.patch
 zelium/leveldb-cache-oversized.patch
+zelium/extension-storage-quota.patch
 zelium/extension-memory-reducer.patch
 zelium/surface-sync.patch
 zelium/frozen-websockets.patch
@@ -28,6 +29,7 @@ zelium/import-lock-dialog.patch
 zelium/crash-reports.patch
 zelium/update-toggle.patch
 zelium/squircles.patch
+zelium/window-reorder.patch
 zelium/glass.patch
 zelium/wayland-blur.patch
 zelium/window-glass.patch
@@ -35,6 +37,7 @@ zelium/menu-glass.patch
 zelium/compositor-priority.patch
 zelium/strip-layout.patch
 zelium/layer-reorder.patch
+zelium/reorder-damage.patch
 zelium/screenshot-encoding.patch
 zelium/autoscroll-speed.patch
 zelium/siso-generators.patch

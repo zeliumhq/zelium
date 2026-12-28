@@ -1,0 +1,19 @@
+diff --git a/ui/views/widget/window_reorderer.cc b/ui/views/widget/window_reorderer.cc
+--- a/ui/views/widget/window_reorderer.cc
++++ b/ui/views/widget/window_reorderer.cc
+@@ -74,8 +74,14 @@
+     return;
+   }
+
+-  aura::WindowOcclusionTracker::ScopedPause pause_occlusion;
+   aura::Window* parent_window = parent_window_observation_.GetSource();
++  // zelium: A single native child is already at the bottom. Avoid walking
++  // the widget's entire view and layer tree for a hover or a tab update.
++  if (parent_window->children().size() < 2) {
++    return;
++  }
++
++  aura::WindowOcclusionTracker::ScopedPause pause_occlusion;
+   View* root_view = view_observation_.GetSource();
+
+   // Block deletion of all child windows during reordering.

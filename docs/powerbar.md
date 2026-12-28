@@ -179,8 +179,8 @@ whether it is in a card at all, so a toolbar's suggestions are Chromium's in bot
   glass the background is transparent, and those labels draw greyscale instead (glass.md). A
   keyword's chip keeps the toolbar's font; the text follows it as in a toolbar. The placeholder
   is "Search with <engine>", dimmed (`kColorOmniboxForegroundDisabled`), in both looks.
-- A row's texts (`SetPowerbarRowTexts()`, after `OmniboxMatchCellView::OnMatchUpdate()` set
-  Chromium's): a site's row (not a search, a calculation, an answer, a tip, the toolbelt, a
+- A row's texts come from `SetPowerbarRowTexts()` in `OmniboxMatchCellView::OnMatchUpdate()`.
+  A site's row (not a search, a calculation, an answer, a tip, the toolbelt, a
   keyword's mode, a pedal or a history cluster) shows the title, then the site at the far end,
   dimmed, not in the URL's blue: the host without "www.", with the port, and with the scheme if it
   isn't http's (`chrome://settings`), nothing for an address without a host (`file:///x`). The
@@ -197,6 +197,10 @@ whether it is in a card at all, so a toolbar's suggestions are Chromium's in bot
   the text and classifications are those it has, and this way the next text Chromium sets, in a
   toolbar too, is never taken for the powerbar's. The title's weight is set as the text is styled
   (`StylePowerbarRowText()`), which a row that stops being a site's, or a title, goes back from.
+  The card sets both texts directly so an unchanged match can reuse its measured text. Setting
+  Chromium's texts first used to replace both cached styles on every update. Tips, the toolbelt,
+  history answers and rows outside the default card keep Chromium's setters. A site also lays
+  out its two texts directly in the space after the icon, avoiding a second move of the host.
 - A site's row keeps its far end for the host while it is at rest: the buttons (switch to tab)
   show only while it is hovered or selected, and the host hides then (`UpdatePowerbarRowEnd()`).
   Enter on the row still opens the site in a new tab; a click on the button, or Tab to it and

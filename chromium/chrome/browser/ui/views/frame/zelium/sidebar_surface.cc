@@ -163,22 +163,29 @@ void PaintDepthCard(gfx::Canvas* canvas,
                     const views::SquircleRect* outer) {
   const bool dark = color_utils::IsDark(fill);
   if (on_glass) {
+    const SkPath path = (outer ? *outer : shape).GetPath();
     if (!dark) {
       gfx::ScopedCanvas scoped_canvas(canvas);
-      canvas->ClipPath(shape.GetPath(), true, SkClipOp::kDifference);
+      // Where a mask clips the fill, the shadow still follows all corners.
+      const SkPath shadow = outer ? shape.GetPath() : path;
+      canvas->ClipPath(shadow, true, SkClipOp::kDifference);
       cc::PaintFlags shadow_flags;
       shadow_flags.setAntiAlias(true);
       shadow_flags.setColor(SK_ColorTRANSPARENT);
       shadow_flags.setLooper(gfx::CreateShadowDrawLooper(
           {gfx::ShadowValue(gfx::Vector2d(0, 1), 2, kDepthShadowLight)}));
-      shape.Draw(*canvas, shadow_flags);
+      if (shape.IsRoundedRect()) {
+        shape.Draw(*canvas, shadow_flags);
+      } else {
+        canvas->DrawPath(shadow, shadow_flags);
+      }
     }
     const SkColor tint =
         dark ? color_utils::AlphaBlend(SK_ColorWHITE, fill,
                                        kGlassDepthCardLiftDark)
              : fill;
     PaintFrostedSurface(*canvas, shape, tint, GetGlassDepthCardLook(dark),
-                        outer);
+                        path);
     return;
   }
   cc::PaintFlags fill_flags;

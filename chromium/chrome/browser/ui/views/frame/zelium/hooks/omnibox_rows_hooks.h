@@ -12,6 +12,7 @@ class OmniboxTextView;
 struct AutocompleteMatch;
 
 namespace gfx {
+class Rect;
 class RenderText;
 }  // namespace gfx
 
@@ -28,9 +29,9 @@ class View;
 namespace zelium {
 
 // powerbar.h
-void SetPowerbarRowTexts(OmniboxMatchCellView& cell,
+bool SetPowerbarRowTexts(OmniboxMatchCellView& cell,
                          const AutocompleteMatch& match);
-void LayoutPowerbarRow(OmniboxMatchCellView& cell);
+bool LayoutPowerbarRow(OmniboxMatchCellView& cell, const gfx::Rect& bounds);
 void StylePowerbarRowText(const OmniboxTextView& text_view,
                           gfx::RenderText& render_text);
 int GetPowerbarRowImageIndent(const views::View& cell, int value);

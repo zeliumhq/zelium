@@ -48,7 +48,9 @@ Zen's behaviour and sizes come from its source at `8236fd1` (2026-12-12): `ZenSp
   (`zelium.workspace`, `zelium.workspace_pinned`, `zelium.workspace_home`,
   `zelium.workspace_title`), the workspace a window shows is window extra data
   (`zelium.active_workspace`). Both are rebuilt with the session file and come back with
-  Ctrl+Shift+T.
+  Ctrl+Shift+T. An incremental save compares the four values with the last successful
+  write before building the map of session keys. A full rebuild still emits every key.
+  Unpinning writes an empty home URL so the old one cannot return on restore.
 
 ## The strip
 

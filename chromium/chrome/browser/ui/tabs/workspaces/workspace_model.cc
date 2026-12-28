@@ -35,6 +35,7 @@
 #include "components/prefs/scoped_user_pref_update.h"
 #include "components/sessions/content/session_tab_helper.h"
 #include "components/split_tabs/split_tab_id.h"
+#include "components/tabs/public/tab_collection.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/navigation_entry.h"
 #include "content/public/browser/web_contents.h"
@@ -321,11 +322,20 @@ WorkspaceModel* WorkspaceModel::ForModel(const TabStripModel* model) {
 
 // static
 WorkspaceModel* WorkspaceModel::ForTab(const tabs::TabInterface* tab) {
-  if (!tab) {
+  if (!tab || Registry().empty()) {
     return nullptr;
   }
+  // The reset buttons ask once per row. Walk up from the tab, including
+  // through splits and groups, instead of searching each strip for its index.
+  const tabs::TabCollection* root = tab->GetParentCollection();
+  if (!root) {
+    return nullptr;
+  }
+  while (const auto* parent = root->GetParentCollection()) {
+    root = parent;
+  }
   for (const auto& [model, workspaces] : Registry()) {
-    if (model->GetIndexOfTab(tab) != TabStripModel::kNoTab) {
+    if (model->Root() == root) {
       return workspaces;
     }
   }
@@ -378,8 +388,9 @@ std::map<std::string, std::string> WorkspaceModel::GetSessionExtraData(
   tabs::TabInterface* const tab =
       contents ? tabs::TabInterface::MaybeGetFromContents(contents) : nullptr;
   const WorkspaceModel* const workspaces = ForTab(tab);
-  return workspaces ? workspaces->GetExtraData(tab)
-                    : std::map<std::string, std::string>();
+  const Record* const record = workspaces ? workspaces->FindRecord(tab) : nullptr;
+  return record ? record->GetSessionData().ToMap()
+                : std::map<std::string, std::string>();
 }
 
 // static
@@ -394,16 +405,16 @@ std::map<std::string, std::string> WorkspaceModel::GetWindowExtraData(
            IsEmptyTab(model->GetActiveTab()) ? "1" : std::string()}};
 }
 
-std::map<std::string, std::string> WorkspaceModel::GetExtraData(
-    const tabs::TabInterface* tab) const {
-  const Record* const record = FindRecord(tab);
-  if (!record) {
-    return {};
-  }
-  return {{kWorkspaceKey, record->workspace},
-          {kPinnedKey, record->pinned ? "1" : ""},
-          {kTitleKey, base::UTF16ToUTF8(record->title)},
-          {kHomeKey, record->pinned ? record->home.spec() : std::string()}};
+WorkspaceModel::SessionData WorkspaceModel::Record::GetSessionData() const {
+  return {workspace, pinned, base::UTF16ToUTF8(title),
+          pinned ? home.spec() : std::string()};
+}
+
+std::map<std::string, std::string> WorkspaceModel::SessionData::ToMap() const {
+  return {{kWorkspaceKey, workspace},
+          {kPinnedKey, pinned ? "1" : ""},
+          {kTitleKey, title},
+          {kHomeKey, home}};
 }
 
 void WorkspaceModel::PlaceNewTab(const tabs::TabInterface* tab,
@@ -487,8 +498,36 @@ bool WorkspaceModel::IsPinned(const tabs::TabInterface* tab) const {
 }
 
 bool WorkspaceModel::HasPinnedTabs(const std::string& id) const {
-  const Range range = GetRange(id);
-  return range.pinned_end > range.first;
+  // GetRange() counts only the pinned prefix. Its first record answers
+  // this question even while a rearrangement is pending. Layout asks on
+  // every pass, including hover changes in a single workspace.
+  const Record* const head = FirstInWorkspace(id);
+  return head && head->pinned;
+}
+
+const WorkspaceModel::Record* WorkspaceModel::FirstInWorkspace(
+    const std::string& id) const {
+  // The iterator allocates a traversal stack. Avoid it when the first tab
+  // already answers the question, as it usually does in one workspace.
+  const int first = model_->IndexOfFirstNonPinnedTab();
+  if (first >= model_->count()) {
+    return nullptr;
+  }
+  const Record* const head = FindRecord(model_->GetTabAtIndex(first));
+  if (head && head->workspace == id) {
+    return head;
+  }
+  int next = 0;
+  for (const auto* tab : *model_) {
+    if (next++ <= first) {
+      continue;
+    }
+    const Record* const record = FindRecord(tab);
+    if (record && record->workspace == id) {
+      return record;
+    }
+  }
+  return nullptr;
 }
 
 tabs::TabInterface* WorkspaceModel::GetLastActiveTab(
@@ -699,30 +738,42 @@ void WorkspaceModel::Activate(std::string id, bool open_tab) {
   // first of its pinned tabs that is loaded, as Zen picks. An unloaded pinned
   // tab is never woken for this, not even the one shown last: a pinned tab
   // closed while it showed is unloaded and stays the last one.
-  tabs::TabInterface* target = nullptr;
+  int target = TabStripModel::kNoTab;
   if (const tabs::TabHandle* const last = base::FindOrNull(last_active_, id)) {
     tabs::TabInterface* const tab = last->Get();
-    if (tab && model_->GetIndexOfTab(tab) != TabStripModel::kNoTab &&
-        GetWorkspaceOf(tab) == id &&
+    const int index = tab ? model_->GetIndexOfTab(tab) : TabStripModel::kNoTab;
+    if (index != TabStripModel::kNoTab && GetWorkspaceOf(tab) == id &&
         !(IsPinned(tab) && tab->GetContents() &&
           IsUnloaded(tab->GetContents()))) {
-      target = tab;
+      target = index;
     }
   }
-  const Range range = GetRange(id);
-  if (!target && range.pinned_end < range.end) {
-    target = model_->GetTabAtIndex(range.pinned_end);
-  }
-  for (int i = range.first; !target && i < range.pinned_end; ++i) {
-    content::WebContents* const contents = model_->GetWebContentsAt(i);
-    if (contents && !IsUnloaded(contents)) {
-      target = model_->GetTabAtIndex(i);
+  if (target == TabStripModel::kNoTab) {
+    const Range range = GetRange(id);
+    if (range.pinned_end < range.end) {
+      target = range.pinned_end;
+    } else if (range.first < range.pinned_end) {
+      int next = 0;
+      for (auto* tab : *model_) {
+        const int i = next++;
+        if (i < range.first) {
+          continue;
+        }
+        if (i >= range.pinned_end) {
+          break;
+        }
+        content::WebContents* const contents = tab->GetContents();
+        if (contents && !IsUnloaded(contents)) {
+          target = i;
+          break;
+        }
+      }
     }
   }
 
   base::AutoReset<bool> activating(&activating_, true);
-  if (target) {
-    model_->ActivateTabAt(model_->GetIndexOfTab(target));
+  if (target != TabStripModel::kNoTab) {
+    model_->ActivateTabAt(target);
   } else if (open_tab && (!active || !active->IsPinned()) &&
              !IsEmptyTab(active) && !ShowEmptyTab(*model_)) {
     // A workspace with nothing to show shows the empty tab, unless an
@@ -1005,11 +1056,10 @@ void WorkspaceModel::OnTabStripModelChanged(
   }
   if (selection.active_tab_changed() && !tab_strip_model->empty()) {
     tabs::TabInterface* const tab = selection.new_tab;
-    const Range range = GetRange(active_id_);
     if (change.type() == TabStripModelChange::kRemoved && tab &&
         !tab->IsPinned() && !IsEmptyTab(tab) &&
-        GetWorkspaceOf(tab) != active_id_ &&
-        range.first == range.end && !activating_) {
+        !activating_ && GetWorkspaceOf(tab) != active_id_ &&
+        !FirstInWorkspace(active_id_)) {
       // The workspace's last tab closed: it shows the empty tab instead of
       // the window switching away, or a new tab without one.
       last_active_[GetWorkspaceOf(tab)] = tab->GetHandle();
@@ -1187,8 +1237,15 @@ void WorkspaceModel::SetActive(const std::string& id) {
 WorkspaceModel::Range WorkspaceModel::GetRange(const std::string& id) const {
   Range range;
   range.first = -1;
-  for (int i = model_->IndexOfFirstNonPinnedTab(); i < model_->count(); ++i) {
-    const Record* const record = FindRecord(model_->GetTabAtIndex(i));
+  // Indexed lookups start over at the root of the collection for each tab.
+  const int first = model_->IndexOfFirstNonPinnedTab();
+  int next = 0;
+  for (const auto* tab : *model_) {
+    const int i = next++;
+    if (i < first) {
+      continue;
+    }
+    const Record* const record = FindRecord(tab);
     if (!record || record->workspace != id) {
       if (range.first >= 0) {
         break;
@@ -1339,8 +1396,8 @@ void WorkspaceModel::SaveToSession() {
     if (!record) {
       continue;
     }
-    std::map<std::string, std::string> data = GetExtraData(tab);
-    if (record->saved && record->saved_data == data) {
+    SessionData data = record->GetSessionData();
+    if (record->saved_data == data) {
       continue;
     }
     content::WebContents* const contents = tab->GetContents();
@@ -1350,10 +1407,9 @@ void WorkspaceModel::SaveToSession() {
     if (!window_id.is_valid() || !tab_id.is_valid()) {
       continue;
     }
-    for (const auto& [key, value] : data) {
+    for (const auto& [key, value] : data.ToMap()) {
       session_service->AddTabExtraData(window_id, tab_id, key.c_str(), value);
     }
-    record->saved = true;
     record->saved_data = std::move(data);
   }
 }

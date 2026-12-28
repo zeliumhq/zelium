@@ -1,0 +1,88 @@
+diff --git a/cc/layers/layer.cc b/cc/layers/layer.cc
+--- a/cc/layers/layer.cc
++++ b/cc/layers/layer.cc
+@@ -378,11 +378,12 @@
+ #endif
+   inputs.children = std::move(*new_children_order);
+
+-  // We do not need to call SetSubtreePropertyChanged for each child here
+-  // since SetSubtreePropertyChanged includes SetNeedsPushProperties, but this
+-  // change is not included in properties pushing.
+-  for (const auto& child : inputs.children)
+-    child->subtree_property_changed_.Write(*child) = true;
++  // zelium: PushDirtyPropertiesTo clears the subtree flag when general
++  // properties are pushed. Marking it directly can leave an unchanged
++  // ancestor dirty and damage all its children on every subsequent commit.
++  for (const auto& child : inputs.children) {
++    child->SetSubtreePropertyChanged();
++  }
+
+   SetNeedsFullTreeSync();
+ }
+diff --git a/cc/layers/layer_unittest.cc b/cc/layers/layer_unittest.cc
+--- a/cc/layers/layer_unittest.cc
++++ b/cc/layers/layer_unittest.cc
+@@ -692,7 +692,12 @@
+   EXPECT_EQ(child2, parent->children()[1]);
+   EXPECT_EQ(child3, parent->children()[2]);
+
+-  // This is normally done by TreeSynchronizer::PushLayerProperties().
++  // Start with a clean subtree so the flags set by AddChild cannot mask
++  // a missing property push after reordering.
++  for (const auto& child : parent->children()) {
++    SimulateCommitForLayer(child.get());
++    ASSERT_FALSE(child->subtree_property_changed());
++  }
+   layer_tree_host_->ClearPendingLayerCommitStates();
+
+   LayerList new_children_order;
+@@ -705,11 +710,48 @@
+   EXPECT_EQ(child2, parent->children()[2]);
+
+   for (const auto& child : parent->children()) {
+-    EXPECT_FALSE(
++    EXPECT_TRUE(
+         layer_tree_host_->GetPendingCommitState()
+             ->layer_ids_that_should_push_properties.contains(child->id()));
+     EXPECT_TRUE(child->subtree_property_changed());
++    SimulateCommitForLayer(child.get());
++    EXPECT_FALSE(child->subtree_property_changed());
++  }
++}
++
++TEST_F(LayerTest, ReorderReinsertedChildAboveBackdrop) {
++  EXPECT_CALL_MOCK_DELEGATE(*layer_tree_host_, SetNeedsFullTreeSync())
++      .Times(AtLeast(1));
++  auto parent = Layer::Create();
++  auto button = Layer::Create();
++  auto glass = Layer::Create();
++  auto overlay = Layer::Create();
++  FilterOperations filters;
++  filters.Append(FilterOperation::CreateBlurFilter(8.f));
++  glass->SetBackdropFilters(filters);
++
++  layer_tree_host_->SetRootLayer(parent);
++  parent->AddChild(button);
++  parent->AddChild(glass);
++  parent->AddChild(overlay);
++  for (const auto& child : parent->children()) {
++    SimulateCommitForLayer(child.get());
+   }
++  layer_tree_host_->ClearPendingLayerCommitStates();
++
++  // An already dirty child may have contributed to the previous backdrop.
++  // Removing and re-adding it changed the order since the last frame.
++  button->RemoveFromParent();
++  parent->AddChild(button);
++  ASSERT_TRUE(button->subtree_property_changed());
++  ASSERT_FALSE(glass->subtree_property_changed());
++  LayerList order = {glass, button, overlay};
++  parent->ReorderChildren(&order);
++
++  EXPECT_TRUE(glass->subtree_property_changed());
++  EXPECT_TRUE(
++      layer_tree_host_->GetPendingCommitState()
++          ->layer_ids_that_should_push_properties.contains(glass->id()));
+ }
+
+ TEST_F(LayerTest, InsertChild) {

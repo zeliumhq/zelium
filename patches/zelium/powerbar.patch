@@ -447,7 +447,7 @@ index db7124d..ae2e70c 100644
  
  void LocationIconView::OnIconFetched(const gfx::Image& image) {
 diff --git a/chrome/browser/ui/views/omnibox/omnibox_match_cell_view.cc b/chrome/browser/ui/views/omnibox/omnibox_match_cell_view.cc
-index 82e9a73..b8b7c4a 100644
+index 82e9a73..7275556 100644
 --- a/chrome/browser/ui/views/omnibox/omnibox_match_cell_view.cc
 +++ b/chrome/browser/ui/views/omnibox/omnibox_match_cell_view.cc
 @@ -10,7 +10,9 @@
@@ -460,16 +460,18 @@ index 82e9a73..b8b7c4a 100644
  #include "chrome/browser/ui/views/omnibox/omnibox_popup_view_views.h"
  #include "chrome/browser/ui/views/omnibox/omnibox_text_view.h"
  #include "chrome/grit/generated_resources.h"
-@@ -336,6 +338,8 @@ void OmniboxMatchCellView::OnMatchUpdate(const OmniboxResultView* result_view,
-     description_view_->SetTextWithStyling(match.description,
-                                           match.description_class);
-   }
-+  // zelium: see SetPowerbarRowTexts().
-+  zelium::SetPowerbarRowTexts(*this, match);
- }
+@@ -326,6 +328,10 @@ void OmniboxMatchCellView::OnMatchUpdate(const OmniboxResultView* result_view,
+           ? match.tail_suggest_common_prefix  // Used for indent calculation.
+           : std::u16string());
  
- void OmniboxMatchCellView::OnSecondaryTextVisibilityChanged() {
-@@ -408,7 +412,8 @@ gfx::Insets OmniboxMatchCellView::GetInsets() const {
++  // zelium: let the powerbar set its final texts before measuring either.
++  if (zelium::SetPowerbarRowTexts(*this, match)) {
++    return;
++  }
+   // Set content & description texts.
+   if (layout_style_ == LayoutStyle::HISTORY_EMBEDDING_ANSWER) {
+     content_view_->SetMultilineText(match.contents);
+@@ -408,7 +414,8 @@ gfx::Insets OmniboxMatchCellView::GetInsets() const {
            ? kToolbeltTextInsetRight
        : layout_style_ == LayoutStyle::IPH_SUGGESTION
            ? OmniboxMatchCellView::kMarginLeft + kIphTextIndent
@@ -479,16 +481,19 @@ index 82e9a73..b8b7c4a 100644
    return gfx::Insets::TLBR(vertical_margin, OmniboxMatchCellView::kMarginLeft,
                             vertical_margin, right_margin);
  }
-@@ -494,6 +499,8 @@ void OmniboxMatchCellView::Layout(PassKey) {
-     description_view_->SetSize(gfx::Size());
+@@ -461,6 +468,11 @@ void OmniboxMatchCellView::Layout(PassKey) {
+     return;
    }
-   iph_link_view_->SetBounds(x, y, iph_link_width, row_height);
-+  // zelium: see LayoutPowerbarRow().
-+  zelium::LayoutPowerbarRow(*this);
- }
  
- gfx::Size OmniboxMatchCellView::CalculatePreferredSize(
-@@ -552,6 +559,12 @@ gfx::Size OmniboxMatchCellView::CalculatePreferredSize(
++  // zelium: a site in the powerbar uses the full space after its icon.
++  if (zelium::LayoutPowerbarRow(*this,
++                                gfx::Rect(x, y, text_width, row_height))) {
++    return;
++  }
+   int content_width = content_view_->GetPreferredSize().width();
+   int description_width = description_view_->GetVisible()
+                               ? description_view_->GetPreferredSize().width()
+@@ -552,6 +564,12 @@ gfx::Size OmniboxMatchCellView::CalculatePreferredSize(
      // The height for traditional 1-line matches.
      height = GetRowHeight();
    }
@@ -501,7 +506,7 @@ index 82e9a73..b8b7c4a 100644
  
    return gfx::Size(width, height);
  }
-@@ -579,12 +592,15 @@ int OmniboxMatchCellView::GetImageIndent() const {
+@@ -579,12 +597,15 @@ int OmniboxMatchCellView::GetImageIndent() const {
    // b) Entities, answers, and icons continue to be center-aligned.
    // c) Regardless of the state of those other features and their widths.
    // This applies to both touch-UI and non-touch-UI.

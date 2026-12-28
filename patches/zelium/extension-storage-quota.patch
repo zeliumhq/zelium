@@ -1,0 +1,104 @@
+diff --git a/extensions/browser/api/storage/settings_storage_quota_enforcer.cc b/extensions/browser/api/storage/settings_storage_quota_enforcer.cc
+--- a/extensions/browser/api/storage/settings_storage_quota_enforcer.cc
++++ b/extensions/browser/api/storage/settings_storage_quota_enforcer.cc
+@@ -114,6 +114,10 @@ ValueStore::ReadResult SettingsStorageQuotaEnforcer::Get() {
+
+ ValueStore::WriteResult SettingsStorageQuotaEnforcer::Set(
+     WriteOptions options, const std::string& key, const base::Value& value) {
++  // zelium: see ShouldSkipUsage().
++  if (ShouldSkipUsage(options)) {
++    return HandleResult(delegate_->Set(options, key, value));
++  }
+   LazyCalculateUsage();
+   size_t new_used_total = used_total_;
+   std::map<std::string, size_t> new_used_per_setting = used_per_setting_;
+@@ -142,6 +146,10 @@ ValueStore::WriteResult SettingsStorageQuotaEnforcer::Set(
+ ValueStore::WriteResult SettingsStorageQuotaEnforcer::Set(
+     WriteOptions options,
+     const base::DictValue& values) {
++  // zelium: see ShouldSkipUsage().
++  if (ShouldSkipUsage(options)) {
++    return HandleResult(delegate_->Set(options, values));
++  }
+   LazyCalculateUsage();
+   size_t new_used_total = used_total_;
+   std::map<std::string, size_t> new_used_per_setting = used_per_setting_;
+@@ -221,6 +229,14 @@ T SettingsStorageQuotaEnforcer::HandleResult(T result) {
+   return result;
+ }
+
++// zelium: a write that ignores the quota doesn't need the usage, and counting
++// it reads and parses the whole database. Until something asks for the usage,
++// leave it uncounted: LazyCalculateUsage() then counts what the database holds,
++// this write included. See docs/extension-storage.md.
++bool SettingsStorageQuotaEnforcer::ShouldSkipUsage(WriteOptions options) const {
++  return (options & IGNORE_QUOTA) && !usage_calculated_;
++}
++
+ void SettingsStorageQuotaEnforcer::LazyCalculateUsage() {
+   if (usage_calculated_)
+     return;
+diff --git a/extensions/browser/api/storage/settings_storage_quota_enforcer.h b/extensions/browser/api/storage/settings_storage_quota_enforcer.h
+--- a/extensions/browser/api/storage/settings_storage_quota_enforcer.h
++++ b/extensions/browser/api/storage/settings_storage_quota_enforcer.h
+@@ -64,6 +64,10 @@ class SettingsStorageQuotaEnforcer : public value_store::ValueStore {
+   template <class T>
+   T HandleResult(T result);
+
++  // zelium: whether a write with `options` can go to `delegate_` without the
++  // usage being calculated.
++  bool ShouldSkipUsage(WriteOptions options) const;
++
+   // Calculate the current usage for the database if not already calculated.
+   void LazyCalculateUsage();
+
+diff --git a/extensions/browser/api/storage/settings_quota_unittest.cc b/extensions/browser/api/storage/settings_quota_unittest.cc
+--- a/extensions/browser/api/storage/settings_quota_unittest.cc
++++ b/extensions/browser/api/storage/settings_quota_unittest.cc
+@@ -404,6 +404,46 @@ TEST_F(ExtensionSettingsQuotaTest, WithInitialDataAndByteQuota) {
+   EXPECT_TRUE(SettingsEqual(settings));
+ }
+
++// zelium: a write that ignores the quota must not count the usage, which reads
++// the whole database. See docs/extension-storage.md.
++TEST_F(ExtensionSettingsQuotaTest, IgnoringQuotaDoesNotReadTheDatabase) {
++  delegate_->Set(DEFAULTS, "a", byte_value_256_);
++  CreateStorage(300, UINT_MAX, UINT_MAX);
++
++  const int reads = delegate_->read_count();
++  EXPECT_TRUE(storage_->Set(IGNORE_QUOTA, "b", byte_value_16_).status().ok());
++  base::DictValue to_set;
++  to_set.Set("c", byte_value_16_.Clone());
++  to_set.Set("d", byte_value_1_.Clone());
++  EXPECT_TRUE(storage_->Set(IGNORE_QUOTA, to_set).status().ok());
++  EXPECT_TRUE(
++      storage_->Remove(std::vector<std::string>(1, "d")).status().ok());
++  EXPECT_EQ(reads, delegate_->read_count());
++
++  // The first question about the usage counts all of it, once.
++  EXPECT_EQ(257u + 17u + 17u, storage_->GetBytesInUse());
++  EXPECT_EQ(17u, storage_->GetBytesInUse("b"));
++  EXPECT_EQ(0u, storage_->GetBytesInUse("d"));
++  EXPECT_EQ(reads + 1, delegate_->read_count());
++
++  // From then on every write keeps it up to date, and the quota holds.
++  EXPECT_TRUE(storage_->Set(IGNORE_QUOTA, "b", byte_value_1_).status().ok());
++  EXPECT_EQ(257u + 2u + 17u, storage_->GetBytesInUse());
++  EXPECT_FALSE(storage_->Set(DEFAULTS, "e", byte_value_256_).status().ok());
++  EXPECT_EQ(reads + 1, delegate_->read_count());
++}
++
++// zelium: a write under the quota still counts what earlier writes that
++// ignored it have stored.
++TEST_F(ExtensionSettingsQuotaTest, QuotaCountsWritesThatIgnoredIt) {
++  CreateStorage(40, UINT_MAX, UINT_MAX);
++  EXPECT_TRUE(storage_->Set(IGNORE_QUOTA, "a", byte_value_256_).status().ok());
++  EXPECT_FALSE(storage_->Set(DEFAULTS, "b", byte_value_1_).status().ok());
++  EXPECT_TRUE(storage_->Remove("a").status().ok());
++  EXPECT_TRUE(storage_->Set(DEFAULTS, "b", byte_value_1_).status().ok());
++  EXPECT_EQ(2u, storage_->GetBytesInUse());
++}
++
+ TEST_F(ExtensionSettingsQuotaTest, WithInitialDataAndMaxKeys) {
+   base::DictValue settings;
+   delegate_->Set(DEFAULTS, "a", byte_value_1_);
