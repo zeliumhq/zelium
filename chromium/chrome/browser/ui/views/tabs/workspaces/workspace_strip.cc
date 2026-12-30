@@ -34,6 +34,7 @@
 #include "chrome/browser/ui/tabs/workspaces/workspace_model.h"
 #include "chrome/browser/ui/tabs/zelium/workspace_prefs.h"
 #include "chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h"
+#include "chrome/browser/ui/views/frame/zelium/media_player.h"
 #include "chrome/browser/ui/views/frame/zelium/sidebar_toolbar.h"
 #include "chrome/browser/ui/views/frame/zelium/tab_rows.h"
 #include "chrome/browser/ui/views/frame/zelium/workspace_switcher.h"
@@ -474,6 +475,8 @@ int WorkspaceStrip::GetViewportHeight() const {
     bottom = region_->height() - kFormFootGap -
              (toolbar ? GetSidebarToolbarInsets(*toolbar).bottom() : 0);
   }
+  // The tabs end above the media player's card.
+  *bottom -= GetSidebarMediaPlayerReservedHeight(*region_);
   return std::max(0, *bottom - origin.y());
 }
 

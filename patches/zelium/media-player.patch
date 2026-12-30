@@ -1,0 +1,45 @@
+diff --git a/chrome/browser/ui/views/frame/BUILD.gn b/chrome/browser/ui/views/frame/BUILD.gn
+index 07f84ea..138d27e 100644
+--- a/chrome/browser/ui/views/frame/BUILD.gn
++++ b/chrome/browser/ui/views/frame/BUILD.gn
+@@ -830,6 +830,7 @@ source_set("browser_view") {
+     "//chrome/browser/ui:layout_constants",
+     "//chrome/browser/ui:recently_audible_helper",
+     "//chrome/browser/ui:sad_tab",
++    "//chrome/browser/ui:tab_ui_helper",
+     "//chrome/browser/ui:ui_features",
+     "//chrome/browser/ui:unload_controller",
+     "//chrome/browser/ui:view_ids",
+@@ -867,6 +868,7 @@ source_set("browser_view") {
+     "//chrome/browser/ui/tabs:tab_strip",
+     "//chrome/browser/ui/tabs:tab_strip_model_observer",
+     "//chrome/browser/ui/tabs:tabs_public",
++    "//chrome/browser/ui/tabs:utils",
+     "//chrome/browser/ui/tabs/alert:tab_alert",
+     "//chrome/browser/ui/tabs/organizer",
+     "//chrome/browser/ui/tabs/saved_tab_groups",
+@@ -970,6 +972,8 @@ source_set("browser_view") {
+     "//content/public/common",
+     "//extensions/common",
+     "//media/capture:capture_switches",
++    "//services/media_session/public/cpp:base_cpp",
++    "//services/media_session/public/mojom",
+     "//third_party/blink/public/common:headers",
+     "//ui/accessibility",
+     "//ui/accessibility:ax_base",
+diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
+index c5a7157..a10e9b1 100644
+--- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
++++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
+@@ -193,6 +193,11 @@ VerticalTabStripRegionView::VerticalTabStripRegionView(
+   // it at the strip's edge.
+   if (browser_view->browser()->GetType() ==
+       BrowserWindowInterface::TYPE_NORMAL) {
++    // zelium: the media player above the foot, see docs/media-player.md. A
++    // child of the region too, which LayOutStripAroundToolbar() puts above
++    // the foot: after the content area, so its cards lie over the tabs, and
++    // before the foot, so the focus goes from the tabs to it to the foot.
++    AddChildView(zelium::CreateSidebarMediaPlayer(this, *browser_view));
+     AddChildView(zelium::CreateWorkspaceFoot(
+         this, browser_view->browser()->GetTabStripModel()));
+   }

@@ -46,6 +46,8 @@
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMPACT": "Kompaktowa",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_ESSENTIALS": "Przyciemniaj niezaładowane Ulubione",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_ESSENTIALS_DESCRIPTION": "Pokazuj ikonę niezaładowanej karty z Ulubionych jako wyblakłą i szarą.",
+  "IDS_SETTINGS_ZELIUM_MEDIA_PLAYER": "Odtwarzacz multimediów",
+  "IDS_SETTINGS_ZELIUM_MEDIA_PLAYER_DESCRIPTION": "Pokazuj na dole paska bocznego to, co gra w innych kartach, wraz z przyciskami sterowania odtwarzaniem.",
   "IDS_SETTINGS_ZELIUM_LAYOUT_ONLY_SIDEBAR": "Tylko pasek boczny",
   "IDS_SETTINGS_ZELIUM_LAYOUT_ONLY_SIDEBAR_DESCRIPTION": "Nawigacja, pole adresu i przyciski okna są na pasku bocznym, a strona zajmuje całą wysokość okna.",
   "IDS_SETTINGS_ZELIUM_COMPACT_MODE_DESCRIPTION": "Ukrywaj panele ustawione do ukrywania w trybie kompaktowym, dopóki wskaźnik nie dotrze do krawędzi okna",

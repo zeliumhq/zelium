@@ -10,6 +10,7 @@
 #include "chrome/browser/ui/omnibox/zelium/powerbar_state.h"
 #include "chrome/browser/ui/tabs/zelium/corner_style_prefs.h"
 #include "chrome/browser/ui/tabs/zelium/glass_prefs.h"
+#include "chrome/browser/ui/tabs/zelium/media_player_prefs.h"
 #include "chrome/browser/ui/tabs/zelium/tab_row_prefs.h"
 #include "chrome/browser/ui/tabs/zelium/tree_tabs_prefs.h"
 #include "chrome/browser/ui/tabs/zelium/unloaded_tabs_prefs.h"
@@ -43,6 +44,7 @@ inline void AllowlistSettingsPrefs(
   allowlist[kPowerbarClassicPref] = PrefType::kBoolean;
   allowlist[kDimUnloadedTabsPref] = PrefType::kBoolean;
   allowlist[kDimUnloadedEssentialsPref] = PrefType::kBoolean;
+  allowlist[kMediaPlayerPref] = PrefType::kBoolean;
   allowlist[kTabRowStylePref] = PrefType::kNumber;
   allowlist[kTabDepthPref] = PrefType::kBoolean;
   allowlist[kTreeTabsPref] = PrefType::kBoolean;

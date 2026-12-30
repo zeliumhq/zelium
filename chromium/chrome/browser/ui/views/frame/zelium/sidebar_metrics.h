@@ -52,6 +52,15 @@ inline constexpr int kTopBarVerticalPadding = 5;
 inline constexpr int kSidebarInnerGap = 4;
 static_assert(kSidebarEdgeInset + kSidebarInnerGap == 2 * kBarVerticalPadding);
 
+// The media player's card at rest, above the strip's foot (media_player.h),
+// the gap between it and the tabs above it, and the one between it and the
+// foot below it, which has kBarVerticalPadding of its own above its buttons.
+// The card is its 36 DIP artwork with 10 DIP above and below it. It grows
+// over the tabs under the pointer without moving them.
+inline constexpr int kMediaCardHeight = 56;
+inline constexpr int kMediaPlayerGap = 8;
+inline constexpr int kMediaPlayerFootGap = 4;
+
 // The height of every bar but the toolbar on top (kTopBarVerticalPadding): a
 // toolbar button, kToolbarButtonHeight (the address field's kLocationBarHeight
 // is the same), plus 2 * kBarVerticalPadding (= kSidebarEdgeInset +

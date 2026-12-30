@@ -46,6 +46,8 @@
   "IDS_SETTINGS_ZELIUM_TAB_HEIGHT_COMPACT": "Compact",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_ESSENTIALS": "Dim unloaded Essentials",
   "IDS_SETTINGS_ZELIUM_DIM_UNLOADED_ESSENTIALS_DESCRIPTION": "Show the icon of an Essential that isn't loaded faded and grey.",
+  "IDS_SETTINGS_ZELIUM_MEDIA_PLAYER": "Media player",
+  "IDS_SETTINGS_ZELIUM_MEDIA_PLAYER_DESCRIPTION": "Show what plays in other tabs at the bottom of the sidebar, with controls to play, pause and skip.",
   "IDS_SETTINGS_ZELIUM_LAYOUT_ONLY_SIDEBAR": "Only sidebar",
   "IDS_SETTINGS_ZELIUM_LAYOUT_ONLY_SIDEBAR_DESCRIPTION": "Keep navigation, the address field and the window buttons in the sidebar, and give the page the full height of the window.",
   "IDS_SETTINGS_ZELIUM_HIDE_TOP_BAR": "Hide the top bar",
