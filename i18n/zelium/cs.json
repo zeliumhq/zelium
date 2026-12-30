@@ -166,5 +166,14 @@
   "IDS_SETTINGS_HELIUM_SERVICES_UPDATE_DESCRIPTION": "Zelium bude automaticky kontrolovat aktualizace komponent a instalovat je. Doporučujeme ponechat toto nastavení povolené. Samotný Zelium se automaticky neaktualizuje: každou novou verzi nainstalujte, jakmile vyjde.",
   "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_TITLE": "Povolit automatické aktualizace komponent",
   "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_DESC": "Zelium bude automaticky kontrolovat aktualizace komponent a instalovat je. Doporučujeme ponechat toto nastavení povolené. Samotný Zelium se automaticky neaktualizuje: každou novou verzi nainstalujte, jakmile vyjde.",
-  "IDS_CRASH_NO_CRASHES_MESSAGE": "V tomto zařízení nejsou žádná hlášení o pádech."
+  "IDS_CRASH_NO_CRASHES_MESSAGE": "V tomto zařízení nejsou žádná hlášení o pádech.",
+  "IDS_SETTINGS_ZELIUM_DEFAULT_PROFILE": "Výchozí profil",
+  "IDS_SETTINGS_ZELIUM_DEFAULT_HINT": "Použije se při spuštění i při zrychleném startu.",
+  "IDS_SETTINGS_ZELIUM_LAST_PROFILE": "Poslední nechráněný profil",
+  "IDS_SETTINGS_ZELIUM_NETWORK_PROTECTION": "Ochrana připojení profilů",
+  "IDS_SETTINGS_ZELIUM_NETWORK_HINT": "Chráněné profily lze otevřít pouze ručně. Pokud vybrané rozhraní není dostupné, přístup k síti se pozastaví. Opožděná odpověď po ukončení prohlížeče může vyvolat odeslání řídicích paketů mimo VPN.",
+  "IDS_SETTINGS_ZELIUM_CLOSE_PROFILE": "Zavřete tento profil a upravte ho z jiného profilu.",
+  "IDS_SETTINGS_ZELIUM_UNRESTRICTED": "Bez omezení",
+  "IDS_SETTINGS_ZELIUM_PROFILE_CHANGED": "Uložení se nezdařilo. Zkontrolujte profil a rozhraní a zkuste to znovu.",
+  "IDS_SETTINGS_ZELIUM_NETWORK_REQUIRED": "Připojte toto rozhraní a zkuste to znovu."
 }

@@ -499,4 +499,31 @@
   <message name="IDS_ZELIUM_OMNIBOX_PLACEHOLDER_WITH_ENGINE" desc="Placeholder shown in the wide address field (top toolbar and powerbar) when empty, naming the default search engine.">
     Search with <ph name="SEARCH_ENGINE">$1<ex>DuckDuckGo</ex></ph>
   </message>
+  <message name="IDS_SETTINGS_ZELIUM_DEFAULT_PROFILE" desc="Linux profile settings. DefaultProfile">
+    Default profile
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_DEFAULT_HINT" desc="Linux profile settings. DefaultHint">
+    Used for normal launches and Startup boost.
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_LAST_PROFILE" desc="Linux profile settings. LastProfile">
+    Last unprotected profile
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_NETWORK_PROTECTION" desc="Linux profile settings. NetworkProtection">
+    Profile network protection
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_NETWORK_HINT" desc="Linux profile settings. NetworkHint">
+    Protected profiles open only manually. Browsing pauses while the selected interface is unavailable. Late replies after exit can trigger control packets outside the VPN.
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_CLOSE_PROFILE" desc="Linux profile settings. CloseProfile">
+    Close this profile and edit it from another profile.
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_UNRESTRICTED" desc="Linux profile settings. Unrestricted">
+    No restriction
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_PROFILE_CHANGED" desc="Linux profile settings. ProfileChanged">
+    Could not save. Check the profile and interface and try again.
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_NETWORK_REQUIRED" desc="Linux profile settings. NetworkRequired">
+    Connect this interface and try again.
+  </message>
 </grit-part>

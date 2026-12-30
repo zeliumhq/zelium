@@ -172,5 +172,14 @@
   "IDS_SETTINGS_HELIUM_SERVICES_UPDATE_DESCRIPTION": "Zelium will automatically check for component updates and install them. We recommend keeping this setting enabled. Zelium itself doesn't update automatically: install each new version when it comes out.",
   "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_TITLE": "Allow automatic component updates",
   "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_DESC": "Zelium will automatically check for component updates and install them. We recommend keeping this setting enabled. Zelium itself doesn't update automatically: install each new version when it comes out.",
-  "IDS_CRASH_NO_CRASHES_MESSAGE": "There are no crash reports on this device."
+  "IDS_CRASH_NO_CRASHES_MESSAGE": "There are no crash reports on this device.",
+  "IDS_SETTINGS_ZELIUM_DEFAULT_PROFILE": "Default profile",
+  "IDS_SETTINGS_ZELIUM_DEFAULT_HINT": "Used for normal launches and Startup boost.",
+  "IDS_SETTINGS_ZELIUM_LAST_PROFILE": "Last unprotected profile",
+  "IDS_SETTINGS_ZELIUM_NETWORK_PROTECTION": "Profile network protection",
+  "IDS_SETTINGS_ZELIUM_NETWORK_HINT": "Protected profiles open only manually. Browsing pauses while the selected interface is unavailable. Late replies after exit can trigger control packets outside the VPN.",
+  "IDS_SETTINGS_ZELIUM_CLOSE_PROFILE": "Close this profile and edit it from another profile.",
+  "IDS_SETTINGS_ZELIUM_UNRESTRICTED": "No restriction",
+  "IDS_SETTINGS_ZELIUM_PROFILE_CHANGED": "Could not save. Check the profile and interface and try again.",
+  "IDS_SETTINGS_ZELIUM_NETWORK_REQUIRED": "Connect this interface and try again."
 }

@@ -166,5 +166,14 @@
   "IDS_SETTINGS_HELIUM_SERVICES_UPDATE_DESCRIPTION": "Zelium 會自動檢查元件更新並進行安裝。我們建議保持啟用此設定。Zelium 本身不會自動更新：每當有新版本發布時，請手動安裝。",
   "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_TITLE": "允許自動更新元件",
   "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_DESC": "Zelium 會自動檢查元件更新並進行安裝。我們建議保持啟用此設定。Zelium 本身不會自動更新：每當有新版本發布時，請手動安裝。",
-  "IDS_CRASH_NO_CRASHES_MESSAGE": "這部裝置上沒有當機報告。"
+  "IDS_CRASH_NO_CRASHES_MESSAGE": "這部裝置上沒有當機報告。",
+  "IDS_SETTINGS_ZELIUM_DEFAULT_PROFILE": "預設個人資料",
+  "IDS_SETTINGS_ZELIUM_DEFAULT_HINT": "用於一般啟動和快速啟動。",
+  "IDS_SETTINGS_ZELIUM_LAST_PROFILE": "上次使用的未受保護個人資料",
+  "IDS_SETTINGS_ZELIUM_NETWORK_PROTECTION": "個人資料網路保護",
+  "IDS_SETTINGS_ZELIUM_NETWORK_HINT": "受保護的個人資料只能手動開啟。所選網路介面無法使用時，網路存取會暫停。如果在結束瀏覽器後收到延遲回應，系統可能會繞過 VPN 傳送控制封包。",
+  "IDS_SETTINGS_ZELIUM_CLOSE_PROFILE": "請關閉此個人資料，再從其他個人資料編輯。",
+  "IDS_SETTINGS_ZELIUM_UNRESTRICTED": "無限制",
+  "IDS_SETTINGS_ZELIUM_PROFILE_CHANGED": "無法儲存。請檢查個人資料和介面，然後再試一次。",
+  "IDS_SETTINGS_ZELIUM_NETWORK_REQUIRED": "請連接此介面，然後再試一次。"
 }

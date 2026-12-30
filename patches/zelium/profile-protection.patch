@@ -1,0 +1,1770 @@
+diff --git a/chrome/browser/chrome_browser_main.cc b/chrome/browser/chrome_browser_main.cc
+index 23d6558..bed0ea2 100644
+--- a/chrome/browser/chrome_browser_main.cc
++++ b/chrome/browser/chrome_browser_main.cc
+@@ -481,6 +481,11 @@ StartupProfileInfo CreateInitialProfile(
+   bool profile_dir_specified =
+       profiles::IsMultipleProfilesEnabled() &&
+       parsed_command_line.HasSwitch(switches::kProfileDirectory);
++#if BUILDFLAG(IS_LINUX)
++  if (zelium::startup_boost::IsBackgroundLaunch()) {
++    profile_dir_specified = false;
++  }
++#endif
+   base::FilePath last_used_profile;
+   if (!last_used_profile_set && profile_dir_specified) {
+     last_used_profile =
+@@ -1960,6 +1965,12 @@ int ChromeBrowserMainParts::PreMainMessageLoopRunImpl() {
+ 
+   // This step is costly and is already measured in Startup.CreateFirstProfile
+   // and more directly Profile.CreateAndInitializeProfile.
++#if BUILDFLAG(IS_LINUX)
++  if (zelium::startup_boost::IsBackgroundLaunch() &&
++      browser_process_->profile_manager()->AutomaticProfilePath().empty()) {
++    return content::RESULT_CODE_NORMAL_EXIT;
++  }
++#endif
+   StartupProfileInfo profile_info = CreateInitialProfile(
+       user_data_dir_, *base::CommandLine::ForCurrentProcess());
+ 
+diff --git a/chrome/browser/net/profile_network_context_service.cc b/chrome/browser/net/profile_network_context_service.cc
+index 5e8a39c..400281d 100644
+--- a/chrome/browser/net/profile_network_context_service.cc
++++ b/chrome/browser/net/profile_network_context_service.cc
+@@ -133,6 +133,30 @@
+ #include "net/ssl/client_cert_store_mac.h"
+ #endif  // BUILDFLAG(IS_MAC)
+ 
++#if BUILDFLAG(IS_LINUX)
++#include <errno.h>
++#include <net/if.h>
++#include <netinet/in.h>
++#include <netinet/tcp.h>
++#include <poll.h>
++#include <sys/socket.h>
++
++#include <array>
++#include <map>
++#include <utility>
++#include <vector>
++
++#include "base/at_exit.h"
++#include "base/files/scoped_file.h"
++#include "base/message_loop/message_pump_for_io.h"
++#include "base/task/current_thread.h"
++#include "base/threading/sequence_local_storage_slot.h"
++#include "base/timer/timer.h"
++#include "chrome/browser/profiles/zelium_profile_policy.h"
++#include "mojo/public/cpp/bindings/receiver.h"
++#include "mojo/public/cpp/bindings/self_owned_receiver.h"
++#endif
++
+ #if BUILDFLAG(IS_ANDROID)
+ #include "net/ssl/client_cert_store_empty.h"
+ #endif  // BUILDFLAG(IS_ANDROID)
+@@ -190,6 +214,150 @@ class ChromeDomainReliabilityDelegate
+ 
+ namespace {
+ 
++#if BUILDFLAG(IS_LINUX)
++// All keepers run on the browser IO thread. A lease is independent of the
++// profile and its NetworkContext so it survives a network service crash.
++class ProtectedSocketKeeper final
++    : public network::mojom::ProtectedSocketKeeper {
++ public:
++  static void Bind(
++      std::string device,
++      mojo::PendingReceiver<network::mojom::ProtectedSocketKeeper> receiver) {
++    mojo::MakeSelfOwnedReceiver(
++        std::make_unique<ProtectedSocketKeeper>(std::move(device)),
++        std::move(receiver));
++  }
++
++  explicit ProtectedSocketKeeper(std::string device)
++      : device_(std::move(device)) {}
++
++  void Retain(mojo::PlatformHandle socket, RetainCallback reply) override {
++    // Limit descriptors across all profiles, including abandoned handshakes.
++    constexpr size_t kMaxPending = 256;
++    if (!socket.is_valid() || Pending().size() >= kMaxPending ||
++        !MatchesDevice(socket.GetFD().get())) {
++      std::move(reply).Run({});
++      return;
++    }
++    mojo::PendingRemote<network::mojom::ProtectedHandshake> lease;
++    const int fd = socket.GetFD().get();
++    auto handshake = std::make_unique<Handshake>(
++        socket.TakeFD(), lease.InitWithNewPipeAndPassReceiver());
++    Pending().emplace(fd, std::move(handshake));
++    std::move(reply).Run(std::move(lease));
++  }
++
++ private:
++  class Handshake final : public network::mojom::ProtectedHandshake,
++                          public base::MessagePumpForIO::FdWatcher {
++   public:
++    Handshake(base::ScopedFD fd,
++              mojo::PendingReceiver<network::mojom::ProtectedHandshake> receiver)
++        : fd_(std::move(fd)), receiver_(this, std::move(receiver)) {
++      receiver_.set_disconnect_handler(
++          base::BindOnce(&Handshake::Release, base::Unretained(this)));
++    }
++
++    base::ScopedFD TakeForShutdown() { return std::move(fd_); }
++
++   private:
++    void Release() {
++      // The service released its lease or died. Closing the last reference
++      // during SYN_SENT could send an unbound RST to a delayed SYN-ACK.
++      if (IsConnecting(fd_.get())) {
++        if (!base::CurrentIOThread::Get()->WatchFileDescriptor(
++                fd_.get(), false, base::MessagePumpForIO::WATCH_WRITE,
++                &watcher_, this)) {
++          // Resource pressure must not cause us to drop a pending socket.
++          retry_.Start(FROM_HERE, base::Seconds(1), this, &Handshake::Release);
++        }
++        return;
++      }
++      Pending().erase(fd_.get());
++    }
++
++    void OnFileCanReadWithoutBlocking(int) override { NOTREACHED(); }
++    void OnFileCanWriteWithoutBlocking(int fd) override { Pending().erase(fd); }
++
++    base::ScopedFD fd_;
++    mojo::Receiver<network::mojom::ProtectedHandshake> receiver_;
++    base::MessagePumpForIO::FdWatchController watcher_{FROM_HERE};
++    base::OneShotTimer retry_;
++  };
++
++  using Handshakes = std::map<int, std::unique_ptr<Handshake>>;
++  static bool IsConnecting(int fd) {
++    tcp_info info = {};
++    socklen_t size = sizeof(info);
++    return getsockopt(fd, IPPROTO_TCP, TCP_INFO, &info, &size) == 0 &&
++           (info.tcpi_state == TCP_SYN_SENT || info.tcpi_state == TCP_SYN_RECV);
++  }
++
++  // The IO loop is gone by this point. Let Linux finish or time out each
++  // handshake without an earlier application deadline that could orphan a
++  // delayed SYN-ACK. No browser objects or network service are needed here.
++  static void FinishAtExit(std::vector<base::ScopedFD> sockets) {
++    std::vector<pollfd> pending;
++    pending.reserve(sockets.size());
++    while (!sockets.empty()) {
++      pending.clear();
++      std::erase_if(sockets, [](const base::ScopedFD& fd) {
++        return !IsConnecting(fd.get());
++      });
++      if (sockets.empty()) {
++        return;
++      }
++      for (const auto& fd : sockets) {
++        pending.push_back({fd.get(), POLLOUT, 0});
++      }
++      if (poll(pending.data(), pending.size(), -1) < 0 && errno != EINTR) {
++        return;
++      }
++    }
++  }
++
++  struct PendingHandshakes {
++    Handshakes sockets;
++
++    ~PendingHandshakes() {
++      // Only descriptors outlive the browser IO sequence. Allow normal
++      // teardown, including profile cleanup and relaunch, to run first.
++      std::vector<base::ScopedFD> connecting;
++      for (auto& [fd, handshake] : sockets) {
++        if (IsConnecting(fd)) {
++          connecting.push_back(handshake->TakeForShutdown());
++        }
++      }
++      if (!connecting.empty()) {
++        base::AtExitManager::RegisterTask(
++            base::BindOnce(&FinishAtExit, std::move(connecting)));
++      }
++    }
++  };
++
++  static Handshakes& Pending() {
++    static base::SequenceLocalStorageSlot<PendingHandshakes> slot;
++    return slot.GetOrCreateValue().sockets;
++  }
++
++  bool MatchesDevice(int fd) const {
++    // Only keep unconnected TCP sockets bound to this profile's device.
++    std::array<char, IFNAMSIZ> name = {};
++    socklen_t length = name.size();
++    tcp_info info = {};
++    socklen_t size = sizeof(info);
++    return !device_.empty() &&
++           getsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE, name.data(), &length) == 0 &&
++           length == device_.size() + 1 && device_ == name.data() &&
++           getsockopt(fd, IPPROTO_TCP, TCP_INFO, &info, &size) == 0 &&
++           info.tcpi_state == TCP_CLOSE;
++  }
++
++  const std::string device_;
++};
++
++#endif
++
+ bool* g_discard_domain_reliability_uploads_for_testing = nullptr;
+ 
+ const char kHttpCacheFinchExperimentGroups[] =
+@@ -1347,6 +1515,18 @@ void ProfileNetworkContextService::ConfigureNetworkContextParamsInternal(
+ 
+   g_browser_process->system_network_context_manager()
+       ->ConfigureDefaultNetworkContextParams(network_context_params);
++#if BUILDFLAG(IS_LINUX)
++  network_context_params->required_interface = zelium::profiles::Interface(
++      *g_browser_process->local_state(), profile_->GetOriginalProfile()->GetPath());
++  if (!network_context_params->required_interface.empty()) {
++    auto receiver = network_context_params->protected_sockets
++                        .InitWithNewPipeAndPassReceiver();
++    content::GetIOThreadTaskRunner({})->PostTask(
++        FROM_HERE, base::BindOnce(&ProtectedSocketKeeper::Bind,
++                                  network_context_params->required_interface,
++                                  std::move(receiver)));
++  }
++#endif
+ 
+   network_context_params->accept_language = ComputeAcceptLanguage();
+   network_context_params->enable_referrers = enable_referrers_.GetValue();
+@@ -1472,7 +1652,13 @@ void ProfileNetworkContextService::ConfigureNetworkContextParamsInternal(
+     network_context_params->hsts_policy_bypass_list.push_back(*string_value);
+   }
+ 
+-  proxy_config_monitor_->AddToNetworkContextParams(network_context_params);
++#if BUILDFLAG(IS_LINUX)
++  // PAC and system proxy discovery can initiate traffic outside this context.
++  if (network_context_params->required_interface.empty())
++#endif
++  {
++    proxy_config_monitor_->AddToNetworkContextParams(network_context_params);
++  }
+ 
+   network_context_params->enable_certificate_reporting = true;
+ 
+diff --git a/chrome/browser/profiles/profile_manager.cc b/chrome/browser/profiles/profile_manager.cc
+index 4cb9a5f..a96040d 100644
+--- a/chrome/browser/profiles/profile_manager.cc
++++ b/chrome/browser/profiles/profile_manager.cc
+@@ -46,6 +46,10 @@
+ #include "chrome/browser/accessibility/accessibility_labels_service_factory.h"
+ #include "chrome/browser/browser_features.h"
+ #include "chrome/browser/browser_process.h"
++#if BUILDFLAG(IS_LINUX)
++#include "chrome/browser/profiles/zelium_profile_policy.h"
++#include "chrome/browser/profiles/zelium_profile_selection.h"
++#endif
+ #include "chrome/browser/browsing_data/chrome_browsing_data_lifetime_manager.h"
+ #include "chrome/browser/browsing_data/chrome_browsing_data_lifetime_manager_factory.h"
+ #include "chrome/browser/buildflags.h"
+@@ -606,6 +610,13 @@ std::vector<Profile*> ProfileManager::GetLastOpenedProfiles() {
+         LOG(WARNING) << "Invalid entry in " << prefs::kProfilesLastActive;
+         continue;
+       }
++#if BUILDFLAG(IS_LINUX)
++      if (!zelium::profiles::Interface(*local_state,
++                                       base::FilePath(*profile_base_name))
++               .empty()) {
++        continue;
++      }
++#endif
+       Profile* profile =
+           profile_manager->GetProfile(profile_manager->user_data_dir().Append(
+               base::FilePath::FromUTF8Unsafe(*profile_base_name)));
+@@ -947,6 +958,29 @@ base::FilePath ProfileManager::GetInitialProfileDir() {
+   return relative_profile_dir.AppendASCII(chrome::kInitialProfile);
+ }
+ 
++#if BUILDFLAG(IS_LINUX)
++base::FilePath ProfileManager::AutomaticProfilePath() {
++  const auto& prefs = *g_browser_process->local_state();
++  const auto& selected = prefs.GetString(zelium::profiles::kDefault);
++  const auto last = user_data_dir_.Append(GetLastUsedProfileBaseName());
++  if (selected.empty() && prefs.GetDict(zelium::profiles::kInterfaces).empty()) {
++    return last;
++  }
++  const auto last_id = last.BaseName();
++  zelium::profiles::AutomaticSelection choice(selected, last_id.value());
++  for (auto* entry : GetProfileAttributesStorage().GetAllProfilesAttributes()) {
++    const auto& path = entry->GetPath();
++    choice.Consider(path.BaseName().value(),
++                    entry->GetActiveTime().ToDeltaSinceWindowsEpoch()
++                        .InMicroseconds(),
++                    entry->IsOmitted() || entry->IsSigninRequired() ||
++                        !zelium::profiles::Interface(prefs, path).empty());
++  }
++  return choice.result().empty() ? base::FilePath()
++                                 : user_data_dir_.Append(choice.result());
++}
++
++#endif
+ base::FilePath ProfileManager::GetLastUsedProfileDir() {
+   return user_data_dir_.Append(GetLastUsedProfileBaseName());
+ }
+@@ -990,6 +1024,16 @@ bool ProfileManager::IsAllowedProfilePath(const base::FilePath& path) const {
+ }
+ 
+ bool ProfileManager::CanCreateProfileAtPath(const base::FilePath& path) const {
++#if BUILDFLAG(IS_LINUX)
++  const auto device = zelium::profiles::Interface(
++      *g_browser_process->local_state(), path);
++  if (!zelium::profiles::MayLoad(
++          device, manual_selection_ == path, [](std::string_view name) {
++            return zelium::profiles::Interfaces(true).contains(std::string(name));
++          })) {
++    return false;
++  }
++#endif
+   if (!IsAllowedProfilePath(path)) {
+     LOG(ERROR) << "Cannot create profile at path " << path.AsUTF8Unsafe();
+     return false;
+diff --git a/chrome/browser/profiles/profile_manager.h b/chrome/browser/profiles/profile_manager.h
+index b693923..82606c2 100644
+--- a/chrome/browser/profiles/profile_manager.h
++++ b/chrome/browser/profiles/profile_manager.h
+@@ -16,6 +16,7 @@
+ #include <vector>
+ 
+ #include "base/callback_list.h"
++#include "base/auto_reset.h"
+ #include "base/files/file_path.h"
+ #include "base/gtest_prod_util.h"
+ #include "base/memory/raw_ptr.h"
+@@ -268,6 +269,21 @@ class ProfileManager : public Profile::Delegate {
+   // fully initialized, return a pointer to the corresponding Profile object;
+   // otherwise return null.
+   Profile* GetProfileByPath(const base::FilePath& path) const;
++#if BUILDFLAG(IS_LINUX)
++
++  // Only the two explicit profile selection actions may grant this scope.
++  [[nodiscard]] base::AutoReset<base::FilePath> ManualSelection(
++      const base::FilePath& path) {
++    return base::AutoReset<base::FilePath>(&manual_selection_, path);
++  }
++
++  bool IsProfileInUse(const base::FilePath& path) const {
++    return GetProfileInfoByPath(path) ||
++           profiles_pending_destruction_.contains(path);
++  }
++
++  base::FilePath AutomaticProfilePath();
++#endif
+ 
+   // Asynchronously creates a new profile in the next available multiprofile
+   // directory. Directories are named "profile_1", "profile_2", etc., in
+@@ -692,6 +708,9 @@ class ProfileManager : public Profile::Delegate {
+   // Controls whether to initialize some services. Only disabled for testing.
+   bool do_final_services_init_ = true;
+ 
++#if BUILDFLAG(IS_LINUX)
++  base::FilePath manual_selection_;
++#endif
+   bool defer_async_loading_ = true;
+   std::vector<base::OnceClosure> deferred_asynchronous_loads_;
+ 
+diff --git a/chrome/browser/profiles/profile_manager_unittest.cc b/chrome/browser/profiles/profile_manager_unittest.cc
+index 89a928c..60a08eb 100644
+--- a/chrome/browser/profiles/profile_manager_unittest.cc
++++ b/chrome/browser/profiles/profile_manager_unittest.cc
+@@ -31,6 +31,9 @@
+ #include "build/chromeos_buildflags.h"
+ #include "chrome/browser/browser_features.h"
+ #include "chrome/browser/browser_process.h"
++#if BUILDFLAG(IS_LINUX)
++#include "chrome/browser/profiles/zelium_profile_policy.h"
++#endif
+ #include "chrome/browser/policy/profile_policy_connector.h"
+ #include "chrome/browser/prefs/browser_prefs.h"
+ #include "chrome/browser/prefs/incognito_mode_prefs.h"
+@@ -405,6 +408,42 @@ class ProfileManagerTest : public ProfileManagerTestBase {
+   }
+ };
+ 
++#if BUILDFLAG(IS_LINUX)
++TEST_F(ProfileManagerTest, ProtectedProfilesNeverStartAutomatically) {
++  auto* manager = g_browser_process->profile_manager();
++  auto* state = g_browser_process->local_state();
++  auto& storage = manager->GetProfileAttributesStorage();
++  const auto ordinary = manager->user_data_dir().AppendASCII("Profile 1");
++  const auto guarded = manager->user_data_dir().AppendASCII("Profile 2");
++  for (const auto& path : {ordinary, guarded}) {
++    ProfileAttributesInitParams params;
++    params.profile_path = path;
++    params.profile_name = path.BaseName().AsUTF16Unsafe();
++    storage.AddProfile(std::move(params));
++  }
++
++  state->SetFilePath(prefs::kProfileLastUsed, ordinary.BaseName());
++  state->SetString(zelium::profiles::kDefault, "Profile 2");
++  EXPECT_EQ(guarded, manager->AutomaticProfilePath());
++  state->SetDict(zelium::profiles::kInterfaces,
++                 base::DictValue().Set("Profile 2", "missing-vpn"));
++  EXPECT_EQ(ordinary, manager->AutomaticProfilePath());
++  state->SetList(prefs::kProfilesLastActive,
++                 base::ListValue().Append("Profile 2"));
++  EXPECT_TRUE(ProfileManager::GetLastOpenedProfiles().empty());
++  EXPECT_FALSE(manager->GetProfile(guarded));
++  EXPECT_FALSE(manager->IsProfileInUse(guarded));
++  {
++    auto selection = manager->ManualSelection(guarded);
++    EXPECT_FALSE(manager->GetProfile(guarded));
++  }
++  state->SetDict(zelium::profiles::kInterfaces,
++                 base::DictValue().Set("Profile 1", "missing-vpn")
++                                  .Set("Profile 2", "missing-vpn"));
++  EXPECT_TRUE(manager->AutomaticProfilePath().empty());
++}
++
++#endif
+ TEST_F(ProfileManagerTest, GetProfile) {
+   base::FilePath dest_path = temp_dir_.GetPath();
+   dest_path = dest_path.Append(FILE_PATH_LITERAL("New Profile"));
+diff --git a/chrome/browser/profiles/profiles_state.cc b/chrome/browser/profiles/profiles_state.cc
+index 2cbdd65..edbef93 100644
+--- a/chrome/browser/profiles/profiles_state.cc
++++ b/chrome/browser/profiles/profiles_state.cc
+@@ -13,6 +13,9 @@
+ #include "build/build_config.h"
+ #include "build/chromeos_buildflags.h"
+ #include "chrome/browser/browser_process.h"
++#if BUILDFLAG(IS_LINUX)
++#include "chrome/browser/profiles/zelium_profile_policy.h"
++#endif
+ #include "chrome/browser/browsing_data/chrome_browsing_data_remover_delegate.h"
+ #include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/profiles/profile_attributes_entry.h"
+@@ -105,6 +108,10 @@ base::FilePath GetLastUsedProfileBaseName(const PrefService& local_state) {
+ }
+ 
+ void RegisterPrefs(PrefRegistrySimple* registry) {
++#if BUILDFLAG(IS_LINUX)
++  registry->RegisterStringPref(zelium::profiles::kDefault, std::string());
++  registry->RegisterDictionaryPref(zelium::profiles::kInterfaces);
++#endif
+   // Preferences about global profile information.
+   registry->RegisterStringPref(prefs::kProfileLastUsed, std::string());
+   registry->RegisterIntegerPref(prefs::kProfilesNumCreated, 1);
+@@ -136,6 +143,11 @@ void SetLastUsedProfile(const base::FilePath& profile_dir) {
+ 
+   PrefService* local_state = g_browser_process->local_state();
+   CHECK(local_state, base::NotFatalUntil::M162);
++#if BUILDFLAG(IS_LINUX)
++  if (!zelium::profiles::Interface(*local_state, profile_dir).empty()) {
++    return;
++  }
++#endif
+   local_state->SetFilePath(prefs::kProfileLastUsed, profile_dir);
+ }
+ 
+diff --git a/chrome/browser/resources/settings/on_startup_page/on_startup_page.html.ts b/chrome/browser/resources/settings/on_startup_page/on_startup_page.html.ts
+index 101d818..e2a1a19 100644
+--- a/chrome/browser/resources/settings/on_startup_page/on_startup_page.html.ts
++++ b/chrome/browser/resources/settings/on_startup_page/on_startup_page.html.ts
+@@ -11,6 +11,29 @@ export function getHtml(this: SettingsOnStartupPageElement) {
+   return html`<!--_html_template_start_-->
+ <settings-section page-title="$i18n{onStartup}"
+     class="cr-centered-card-container">
++<if expr="is_linux">
++  ${this.launchProfiles_ ? html`
++    <div class="cr-row first">
++      <label class="flex cr-padded-text" for="startupProfile">
++        $i18n{zeliumDefaultProfile}
++        <div class="secondary">$i18n{zeliumDefaultHint}</div>
++      </label>
++      <select class="md-select" id="startupProfile"
++          @focus="${this.onStartupProfileFocus_}"
++          @change="${this.onStartupProfileChange_}">
++        <option value="" .selected="${!this.launchProfiles_.selected}">
++          $i18n{zeliumLastProfile}
++        </option>
++        ${this.launchProfiles_.rows.map(row => html`
++          <option value="${row.id}" ?disabled="${!!row.device}"
++              .selected="${row.id === this.launchProfiles_!.selected}">
++            ${row.name}${row.device ? ' (' + row.device + ')' : ''}
++          </option>
++        `)}
++      </select>
++    </div>
++  ` : ''}
++</if>
+   <div class="cr-row first">
+     <settings-radio-group id="onStartupRadioGroup" class="flex"
+         pref-key="session.restore_on_startup"
+diff --git a/chrome/browser/resources/settings/on_startup_page/on_startup_page.ts b/chrome/browser/resources/settings/on_startup_page/on_startup_page.ts
+index 0d789d6..fa18e90 100644
+--- a/chrome/browser/resources/settings/on_startup_page/on_startup_page.ts
++++ b/chrome/browser/resources/settings/on_startup_page/on_startup_page.ts
+@@ -6,6 +6,9 @@
+  * @fileoverview
+  * 'settings-on-startup-page' is a settings page.
+  */
++// <if expr="is_linux">
++import {sendWithPromise} from 'chrome://resources/js/cr.js';
++// </if>
+ import '../controls/controlled_radio_button.js';
+ import '/shared/settings/controls/extension_controlled_indicator.js';
+ import '../controls/settings_radio_group.js';
+@@ -61,6 +64,9 @@ export class SettingsOnStartupPageElement extends
+ 
+   static override get properties() {
+     return {
++// <if expr="is_linux">
++      launchProfiles_: {type: Object},
++// </if>
+       restoreOnStartupPref_: {type: Object},
+ 
+       // <if expr="is_win">
+@@ -79,8 +85,32 @@ export class SettingsOnStartupPageElement extends
+   // </if>
+   protected accessor ntpExtension_: NtpExtension|null = null;
+ 
++// <if expr="is_linux">
++  protected accessor launchProfiles_: {
++    rows: Array<{id: string, name: string, device: string, busy: boolean}>,
++    devices: string[], selected: string, saved: boolean,
++  }|null = null;
++
++  protected onStartupProfileFocus_() {
++    void this.updateProfiles_();
++  }
++
++  protected onStartupProfileChange_(e: Event) {
++    const select = e.currentTarget as HTMLSelectElement;
++    void this.updateProfiles_(select.value, '', 'default');
++  }
++
++  private async updateProfiles_(id = '', device = '', action = 'read') {
++    this.launchProfiles_ = await sendWithPromise(
++        'zeliumLaunchProfiles', action, id, device);
++  }
++// </if>
+   override connectedCallback() {
+     super.connectedCallback();
++// <if expr="is_linux">
++    void this.updateProfiles_();
++    this.addWebUiListener('profile-info-changed', () => this.updateProfiles_());
++// </if>
+ 
+     this.mirrorPref('session.restore_on_startup', 'restoreOnStartupPref_');
+ 
+diff --git a/chrome/browser/resources/settings/people_page/people_page.html.ts b/chrome/browser/resources/settings/people_page/people_page.html.ts
+index 342076b..5631f62 100644
+--- a/chrome/browser/resources/settings/people_page/people_page.html.ts
++++ b/chrome/browser/resources/settings/people_page/people_page.html.ts
+@@ -68,6 +68,37 @@ export function getHtml(this: SettingsPeoplePageElement) {
+ 
+   </div>
+ </settings-section>
++<if expr="is_linux">
++${this.launchProfiles_ ? html`
++  <settings-section page-title="$i18n{zeliumNetworkProtection}">
++    <div class="cr-row first">
++      <div class="secondary cr-padded-text">$i18n{zeliumNetworkHint}</div>
++    </div>
++    ${this.launchProfiles_.rows.map(row => html`
++      <div class="cr-row">
++        <div class="flex cr-padded-text text-elide">
++          <div>${row.name}</div>
++          ${row.busy ? html`
++            <div class="secondary">$i18n{zeliumCloseProfile}</div>
++          ` : ''}
++        </div>
++        <select class="md-select" aria-label="${row.name}" ?disabled="${row.busy}"
++            data-profile="${row.id}"
++            @change="${this.onProfileInterfaceChange_}">
++          <option value="" .selected="${!row.device}">$i18n{zeliumUnrestricted}</option>
++          ${Array.from(new Set([...this.launchProfiles_!.devices, row.device]))
++              .filter(Boolean).map(name => html`
++            <option value="${name}" .selected="${name === row.device}">${name}</option>
++          `)}
++        </select>
++      </div>
++    `)}
++    ${!this.launchProfiles_.saved ? html`
++      <div class="cr-row" role="alert">$i18n{zeliumProfileChanged}</div>
++    ` : ''}
++  </settings-section>
++` : ''}
++</if>
+ 
+ <if expr="not is_chromeos">
+ ${this.showSignoutDialog_ ? html`
+diff --git a/chrome/browser/resources/settings/people_page/people_page.ts b/chrome/browser/resources/settings/people_page/people_page.ts
+index 9abc9f9..6c2b957 100644
+--- a/chrome/browser/resources/settings/people_page/people_page.ts
++++ b/chrome/browser/resources/settings/people_page/people_page.ts
+@@ -6,6 +6,9 @@
+  * @fileoverview
+  * 'settings-people-page' is the settings page containing sign-in settings.
+  */
++// <if expr="is_linux">
++import {sendWithPromise} from 'chrome://resources/js/cr.js';
++// </if>
+ import 'chrome://resources/cr_elements/cr_icon/cr_icon.js';
+ import 'chrome://resources/cr_elements/cr_button/cr_button.js';
+ import 'chrome://resources/cr_elements/cr_icon_button/cr_icon_button.js';
+@@ -77,6 +80,9 @@ export class SettingsPeoplePageElement extends SettingsPeoplePageElementBase {
+ 
+   static override get properties() {
+     return {
++// <if expr="is_linux">
++      launchProfiles_: {type: Object},
++// </if>
+       // <if expr="not is_chromeos">
+       /**
+        * This flag is used to conditionally show a set of new sign-in UIs to the
+@@ -170,8 +176,31 @@ export class SettingsPeoplePageElement extends SettingsPeoplePageElementBase {
+   private syncBrowserProxy_: SyncBrowserProxy =
+       SyncBrowserProxyImpl.getInstance();
+ 
++// <if expr="is_linux">
++  protected accessor launchProfiles_: {
++    rows: Array<{id: string, name: string, device: string, busy: boolean}>,
++    devices: string[], selected: string, saved: boolean,
++  }|null = null;
++
++  protected onProfileInterfaceChange_(e: Event) {
++    const select = e.currentTarget as HTMLSelectElement;
++    const id = select.dataset['profile'];
++    if (id) {
++      void this.updateProfiles_(id, select.value, 'interface');
++    }
++  }
++
++  private async updateProfiles_(id = '', device = '', action = 'read') {
++    this.launchProfiles_ = await sendWithPromise(
++        'zeliumLaunchProfiles', action, id, device);
++  }
++// </if>
+   override connectedCallback() {
+     super.connectedCallback();
++// <if expr="is_linux">
++    void this.updateProfiles_();
++    this.addWebUiListener('profile-info-changed', () => this.updateProfiles_());
++// </if>
+ 
+     let useProfileNameAndIcon = true;
+     // <if expr="is_chromeos">
+@@ -222,6 +251,11 @@ export class SettingsPeoplePageElement extends SettingsPeoplePageElementBase {
+   // <if expr="not is_chromeos">
+   override currentRouteChanged(newRoute: Route, oldRoute?: Route) {
+     super.currentRouteChanged(newRoute, oldRoute);
++// <if expr="is_linux">
++    if (newRoute === routes.PEOPLE) {
++      void this.updateProfiles_();
++    }
++// </if>
+ 
+     this.showImportDataDialog_ =
+         Router.getInstance().getCurrentRoute() === routes.IMPORT_DATA;
+diff --git a/chrome/browser/ui/startup/startup_browser_creator.cc b/chrome/browser/ui/startup/startup_browser_creator.cc
+index 8bc3f64..7de01c5 100644
+--- a/chrome/browser/ui/startup/startup_browser_creator.cc
++++ b/chrome/browser/ui/startup/startup_browser_creator.cc
+@@ -44,6 +44,9 @@
+ #include "chrome/browser/background/zelium/startup_boost_hooks.h"
+ #include "chrome/browser/browser_features.h"
+ #include "chrome/browser/browser_process.h"
++#if BUILDFLAG(IS_LINUX)
++#include "chrome/browser/profiles/zelium_profile_policy.h"
++#endif
+ #include "chrome/browser/extensions/startup_helper.h"
+ #include "chrome/browser/first_run/first_run.h"
+ #include "chrome/browser/global_features.h"
+@@ -1642,6 +1645,12 @@ void StartupBrowserCreator::ProcessCommandLineAlreadyRunning(
+   Profile* profile = nullptr;
+   if (profile_path_info.mode == StartupProfileMode::kBrowserWindow) {
+     ProfileManager* profile_manager = g_browser_process->profile_manager();
++#if BUILDFLAG(IS_LINUX)
++    if (!zelium::profiles::Interface(*g_browser_process->local_state(),
++                                     profile_path_info.path).empty()) {
++      return;
++    }
++#endif
+     profile = profile_manager->GetProfileByPath(profile_path_info.path);
+     // The profile isn't loaded yet and so needs to be loaded asynchronously.
+     if (!profile) {
+@@ -1715,6 +1724,14 @@ StartupProfilePathInfo GetStartupProfilePath(
+             .mode = StartupProfileMode::kBrowserWindow};
+   }
+ 
++#if BUILDFLAG(IS_LINUX)
++  const auto automatic = profile_manager->AutomaticProfilePath();
++  if (zelium::startup_boost::IsBackgroundLaunch() &&
++      command_line.HasSwitch(switches::kNoStartupWindow)) {
++    return {.path = automatic, .mode = automatic.empty()
++        ? StartupProfileMode::kProfilePicker : StartupProfileMode::kBrowserWindow};
++  }
++#endif
+   base::FilePath command_line_profile_directory =
+       command_line.GetSwitchValuePath(switches::kProfileDirectory);
+ 
+@@ -1753,6 +1770,12 @@ StartupProfilePathInfo GetStartupProfilePath(
+   }
+ #endif
+   if (!command_line_profile_directory.empty()) {
++#if BUILDFLAG(IS_LINUX)
++    if (!zelium::profiles::Interface(*g_browser_process->local_state(),
++                                     command_line_profile_directory).empty()) {
++      return {.path = {}, .mode = StartupProfileMode::kProfilePicker};
++    }
++#endif
+     return {.path = user_data_dir.Append(command_line_profile_directory),
+             .mode = StartupProfileMode::kBrowserWindow};
+   }
+@@ -1798,6 +1821,16 @@ StartupProfilePathInfo GetStartupProfilePath(
+   return {.path = profile_manager->GetLastUsedProfileDir(),
+           .mode = StartupProfileMode::kBrowserWindow};
+ #else
++#if BUILDFLAG(IS_LINUX)
++  if (automatic.empty()) {
++    return {.path = {}, .mode = StartupProfileMode::kProfilePicker};
++  }
++  if (!g_browser_process->local_state()->GetString(
++          zelium::profiles::kDefault).empty() ||
++      automatic != profile_manager->GetLastUsedProfileDir()) {
++    return {.path = automatic, .mode = StartupProfileMode::kBrowserWindow};
++  }
++#endif
+   if (ignore_profile_picker) {
+     return {.path = profile_manager->GetLastUsedProfileDir(),
+             .mode = StartupProfileMode::kBrowserWindow};
+diff --git a/chrome/browser/ui/views/profiles/profile_menu_view.cc b/chrome/browser/ui/views/profiles/profile_menu_view.cc
+index 19ad240..639120e 100644
+--- a/chrome/browser/ui/views/profiles/profile_menu_view.cc
++++ b/chrome/browser/ui/views/profiles/profile_menu_view.cc
+@@ -38,6 +38,12 @@
+ #include "chrome/browser/profiles/profile_attributes_storage.h"
+ #include "chrome/browser/profiles/profile_avatar_icon_util.h"
+ #include "chrome/browser/profiles/profile_manager.h"
++#if BUILDFLAG(IS_LINUX)
++#include "chrome/browser/profiles/zelium_profile_policy.h"
++#include "base/strings/utf_string_conversions.h"
++#include "chrome/browser/ui/simple_message_box.h"
++#include "chrome/grit/zelium_strings.h"
++#endif
+ #include "chrome/browser/profiles/profile_metrics.h"
+ #include "chrome/browser/profiles/profile_window.h"
+ #include "chrome/browser/profiles/profiles_state.h"
+@@ -467,6 +473,20 @@ void ProfileMenuView::OnOtherProfileSelected(
+     GetWidget()->CloseWithReason(views::Widget::ClosedReason::kUnspecified);
+     // Switch to the selected profile and launch a HaTS survey for the
+     // associated non-webapp browser.
++#if BUILDFLAG(IS_LINUX)
++    const auto device = zelium::profiles::Interface(
++        *g_browser_process->local_state(), profile_path);
++    if (!device.empty() && !zelium::profiles::Interfaces(true).contains(device)) {
++      chrome::ShowWarningMessageBoxAsync(
++          gfx::NativeWindow(),
++          l10n_util::GetStringUTF16(IDS_SETTINGS_ZELIUM_NETWORK_PROTECTION),
++          l10n_util::GetStringUTF16(IDS_SETTINGS_ZELIUM_NETWORK_REQUIRED) +
++              u" " + base::UTF8ToUTF16(device));
++      return;
++    }
++    auto selection = g_browser_process->profile_manager()->ManualSelection(
++        profile_path);
++#endif
+     profiles::SwitchToProfile(
+         profile_path, /*always_create=*/false,
+         base::BindOnce([](BrowserWindowInterface* browser) {
+@@ -1405,6 +1425,13 @@ void ProfileMenuView::BuildOtherProfilesSection(
+                     ->GetColorProvider()
+                     ->GetColor(ui::kColorMenuBackground))));
+     std::u16string name = profile_entry->GetName();
++#if BUILDFLAG(IS_LINUX)
++    const auto device = zelium::profiles::Interface(
++        *g_browser_process->local_state(), profile_entry->GetPath());
++    if (!device.empty()) {
++      name += u"  ·  " + base::UTF8ToUTF16(device);
++    }
++#endif
+     std::u16string extra_accessible_text;
+     if (GetAvatarAiDecorationForTier(profile_entry->GetAiSubscriptionTier())
+             .show_decoration) {
+diff --git a/chrome/browser/ui/webui/settings/profile_info_handler.cc b/chrome/browser/ui/webui/settings/profile_info_handler.cc
+index 283e3b8..0bdeca3 100644
+--- a/chrome/browser/ui/webui/settings/profile_info_handler.cc
++++ b/chrome/browser/ui/webui/settings/profile_info_handler.cc
+@@ -7,6 +7,10 @@
+ #include "base/functional/bind.h"
+ #include "base/strings/utf_string_conversions.h"
+ #include "chrome/browser/browser_process.h"
++#if BUILDFLAG(IS_LINUX)
++#include "chrome/browser/profiles/zelium_profile_policy.h"
++#include "components/prefs/scoped_user_pref_update.h"
++#endif
+ #include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/profiles/profile_attributes_entry.h"
+ #include "chrome/browser/profiles/profile_manager.h"
+@@ -39,6 +43,12 @@ ProfileInfoHandler::ProfileInfoHandler(Profile* profile) : profile_(profile) {
+ ProfileInfoHandler::~ProfileInfoHandler() = default;
+ 
+ void ProfileInfoHandler::RegisterMessages() {
++#if BUILDFLAG(IS_LINUX)
++  web_ui()->RegisterMessageCallback(
++      "zeliumLaunchProfiles",
++      base::BindRepeating(&ProfileInfoHandler::HandleLaunchProfiles,
++                          base::Unretained(this)));
++#endif
+   web_ui()->RegisterMessageCallback(
+       "getProfileInfo",
+       base::BindRepeating(&ProfileInfoHandler::HandleGetProfileInfo,
+@@ -94,6 +104,95 @@ void ProfileInfoHandler::OnProfileAvatarChanged(
+   PushProfileInfo();
+ }
+ 
++#if BUILDFLAG(IS_LINUX)
++void ProfileInfoHandler::OnProfileAdded(const base::FilePath&) {
++  PushProfileInfo();
++}
++
++void ProfileInfoHandler::OnProfileWasRemoved(const base::FilePath&,
++                                             const std::u16string&) {
++  PushProfileInfo();
++}
++
++// Read attributes only. Visiting settings must never initialize other profiles.
++void ProfileInfoHandler::HandleLaunchProfiles(const base::ListValue& args) {
++  AllowJavascript();
++  CHECK_EQ(args.size(), 4u);
++  const auto& action = args[1].GetString();
++  const auto& id = args[2].GetString();
++  const auto& device = args[3].GetString();
++  auto* manager = g_browser_process->profile_manager();
++  auto* prefs = g_browser_process->local_state();
++  const auto devices = zelium::profiles::Interfaces(false);
++  auto entries = manager->GetProfileAttributesStorage()
++                     .GetAllProfilesAttributesSortedByNameWithCheck();
++  bool saved = action == "read";
++  if (profile_->IsRegularProfile()) {
++    if (action == "default" && id.empty()) {
++      prefs->ClearPref(zelium::profiles::kDefault);
++      saved = true;
++    }
++    for (auto* entry : entries) {
++      const auto& path = entry->GetPath();
++      if (entry->IsOmitted() || entry->IsSigninRequired() ||
++          path.BaseName().value() != id) {
++        continue;
++      }
++      if (action == "default" &&
++          zelium::profiles::Interface(*prefs, path).empty()) {
++        prefs->SetString(zelium::profiles::kDefault, id);
++        saved = true;
++      }
++      // Existing partitions and sockets cannot be rebound in place.
++      if (action == "interface" && !manager->IsProfileInUse(path) &&
++          (device.empty() || devices.contains(device))) {
++        ScopedDictPrefUpdate update(prefs, zelium::profiles::kInterfaces);
++        if (device.empty()) {
++          update->Remove(id);
++        } else {
++          update->Set(id, device);
++          if (prefs->GetString(zelium::profiles::kDefault) == id) {
++            prefs->ClearPref(zelium::profiles::kDefault);
++          }
++        }
++        saved = true;
++      }
++    }
++    if (saved && action != "read") {
++      prefs->CommitPendingWrite();
++    }
++  }
++
++  base::ListValue rows;
++  base::ListValue interfaces;
++  for (const auto& name : devices) {
++    interfaces.Append(name);
++  }
++  std::string selected;
++  for (auto* entry : entries) {
++    if (entry->IsOmitted() || entry->IsSigninRequired()) {
++      continue;
++    }
++    const auto& path = entry->GetPath();
++    auto key = path.BaseName().value();
++    auto binding = zelium::profiles::Interface(*prefs, path);
++    if (binding.empty() && prefs->GetString(zelium::profiles::kDefault) == key) {
++      selected = key;
++    }
++    rows.Append(base::DictValue()
++                    .Set("id", key)
++                    .Set("name", entry->GetName())
++                    .Set("device", binding)
++                    .Set("busy", manager->IsProfileInUse(path)));
++  }
++  ResolveJavascriptCallback(args[0], base::DictValue()
++                                         .Set("rows", std::move(rows))
++                                         .Set("devices", std::move(interfaces))
++                                         .Set("selected", selected)
++                                         .Set("saved", saved));
++}
++
++#endif
+ void ProfileInfoHandler::HandleGetProfileInfo(const base::ListValue& args) {
+   AllowJavascript();
+ 
+diff --git a/chrome/browser/ui/webui/settings/profile_info_handler.h b/chrome/browser/ui/webui/settings/profile_info_handler.h
+index 1adb891..605c549 100644
+--- a/chrome/browser/ui/webui/settings/profile_info_handler.h
++++ b/chrome/browser/ui/webui/settings/profile_info_handler.h
+@@ -62,6 +62,11 @@ class ProfileInfoHandler : public SettingsPageUIHandler,
+   FRIEND_TEST_ALL_PREFIXES(ProfileInfoHandlerTest, PushProfileInfo);
+ 
+   // Callbacks from the page.
++#if BUILDFLAG(IS_LINUX)
++  void OnProfileAdded(const base::FilePath&) override;
++  void OnProfileWasRemoved(const base::FilePath&, const std::u16string&) override;
++  void HandleLaunchProfiles(const base::ListValue& args);
++#endif
+   void HandleGetProfileInfo(const base::ListValue& args);
+   void PushProfileInfo();
+ 
+diff --git a/chrome/browser/ui/webui/signin/profile_picker_handler.cc b/chrome/browser/ui/webui/signin/profile_picker_handler.cc
+index bc57c44..f7ae35c 100644
+--- a/chrome/browser/ui/webui/signin/profile_picker_handler.cc
++++ b/chrome/browser/ui/webui/signin/profile_picker_handler.cc
+@@ -34,6 +34,12 @@
+ #include "chrome/browser/profiles/profile_attributes_storage.h"
+ #include "chrome/browser/profiles/profile_avatar_icon_util.h"
+ #include "chrome/browser/profiles/profile_manager.h"
++#if BUILDFLAG(IS_LINUX)
++#include "chrome/browser/profiles/zelium_profile_policy.h"
++#include "base/strings/utf_string_conversions.h"
++#include "chrome/browser/ui/simple_message_box.h"
++#include "chrome/grit/zelium_strings.h"
++#endif
+ #include "chrome/browser/profiles/profile_statistics.h"
+ #include "chrome/browser/profiles/profile_statistics_factory.h"
+ #include "chrome/browser/profiles/profile_window.h"
+@@ -229,6 +235,12 @@ base::DictValue CreateProfileState(const ProfileAttributesEntry* entry,
+   } else {
+     profile_entry.Set("avatarBadge", "");
+   }
++#if BUILDFLAG(IS_LINUX)
++  if (!zelium::profiles::Interface(*g_browser_process->local_state(),
++                                   entry->GetPath()).empty()) {
++    profile_entry.Set("avatarBadge", "cr:lock");
++  }
++#endif
+   auto [icon_url, has_gradient_ring] = GetAvatarIconUrlAndAvatarRingStatus(
+       entry, avatar_icon_size_dip, color_provider, scale);
+   if (has_gradient_ring && !profileCardButtonLabel.empty()) {
+@@ -415,6 +427,21 @@ void ProfilePickerHandler::HandleLaunchSelectedProfile(
+   }
+ 
+   bool should_record_startup_metrics = !creation_time_on_startup_.is_null();
++#if BUILDFLAG(IS_LINUX)
++  const auto device = zelium::profiles::Interface(
++      *g_browser_process->local_state(), *profile_path);
++  if (!device.empty() && !zelium::profiles::Interfaces(true).contains(device)) {
++    chrome::ShowWarningMessageBoxAsync(
++        gfx::NativeWindow(),
++        l10n_util::GetStringUTF16(IDS_SETTINGS_ZELIUM_NETWORK_PROTECTION),
++        l10n_util::GetStringUTF16(IDS_SETTINGS_ZELIUM_NETWORK_REQUIRED) +
++            u" " + base::UTF8ToUTF16(device));
++    OnResetPickerButtons(false);
++    return;
++  }
++  auto selection = g_browser_process->profile_manager()->ManualSelection(
++      *profile_path);
++#endif
+   ProfilePicker::PickProfile(
+       *profile_path,
+       ProfilePicker::ProfilePickingArgs{
+diff --git a/net/base/network_handle.cc b/net/base/network_handle.cc
+index 52338d6..89c292f 100644
+--- a/net/base/network_handle.cc
++++ b/net/base/network_handle.cc
+@@ -3,12 +3,64 @@
+ // found in the LICENSE file.
+ 
+ #include "net/base/network_handle.h"
++#if BUILDFLAG(IS_LINUX)
++#include <net/if.h>
++#include <sys/socket.h>
++#include <algorithm>
++#include <vector>
++#include "base/no_destructor.h"
++#include "base/synchronization/lock.h"
++#include "net/base/net_errors.h"
++#endif
+ 
+ #include "base/check_is_test.h"
+ #include "net/base/ip_address.h"
+ #include "net/base/ip_endpoint.h"
+ 
+ namespace net::handles {
++#if BUILDFLAG(IS_LINUX)
++
++// Keep names, not kernel indices. Reconnecting a tunnel may replace the
++// device, and a released index can be reassigned to an unrelated link.
++namespace {
++struct InterfaceNames {
++  base::Lock lock;
++  std::vector<std::string> names;
++};
++
++InterfaceNames& Interfaces() {
++  static base::NoDestructor<InterfaceNames> interfaces;
++  return *interfaces;
++}
++}  // namespace
++
++NetworkHandle InterfaceHandle(const std::string& name) {
++  auto& table = Interfaces();
++  base::AutoLock guard(table.lock);
++  auto it = std::ranges::find(table.names, name);
++  const auto index = it - table.names.begin();
++  if (it == table.names.end()) {
++    table.names.push_back(name);
++  }
++  return index + 1;
++}
++
++int BindInterface(int fd, NetworkHandle handle) {
++  auto& table = Interfaces();
++  base::AutoLock guard(table.lock);
++  if (handle <= 0 || static_cast<size_t>(handle) > table.names.size()) {
++    return ERR_NETWORK_ACCESS_DENIED;
++  }
++  const auto& name = table.names[handle - 1];
++  if (name.empty() || name.size() >= IFNAMSIZ ||
++      name.find('\0') != std::string::npos ||
++      setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE, name.c_str(),
++                 static_cast<socklen_t>(name.size() + 1)) != 0) {
++    return ERR_NETWORK_ACCESS_DENIED;
++  }
++  return OK;
++}
++#endif
+ 
+ namespace {
+ bool g_emulate_network_binding_for_testing = false;
+diff --git a/net/base/network_handle.h b/net/base/network_handle.h
+index 94259b0..b67fa52 100644
+--- a/net/base/network_handle.h
++++ b/net/base/network_handle.h
+@@ -7,6 +7,10 @@
+ 
+ #include <stdint.h>
+ 
++#include <string>
++#include "base/functional/callback.h"
++#include "build/build_config.h"
++
+ #include "net/base/net_export.h"
+ 
+ namespace net {
+@@ -27,6 +31,14 @@ typedef int64_t NetworkHandle;
+ 
+ // An invalid NetworkHandle.
+ inline constexpr NetworkHandle kInvalidNetworkHandle{-1};
++#if BUILDFLAG(IS_LINUX)
++// The reply supplies a closure that releases the browser's copy of the
++// socket, or a null closure if the connection must be denied.
++using RetainSocket = base::RepeatingCallback<void(
++    int, base::OnceCallback<void(base::OnceClosure)>)>;
++NET_EXPORT NetworkHandle InterfaceHandle(const std::string& name);
++NET_EXPORT int BindInterface(int fd, NetworkHandle handle);
++#endif
+ 
+ // If enabled, network binding emulation will be enabled. The following happens:
+ // 1. net::android::BindToNetwork() becomes a no-op.
+diff --git a/net/dns/host_resolver.h b/net/dns/host_resolver.h
+index 6b88486..001e840 100644
+--- a/net/dns/host_resolver.h
++++ b/net/dns/host_resolver.h
+@@ -354,6 +354,9 @@ class NET_EXPORT HostResolver {
+     // HostResolverManager::SetInsecureDnsClientEnabled() for details.
+     InsecureDnsMode insecure_dns_mode = InsecureDnsMode::kDisabled;
+ 
++    // Restrict lookups to sockets supplied by the URLRequestContext.
++    bool require_context_sockets = false;
++
+     // Initial setting for whether additional DNS types (e.g. HTTPS) may be
+     // queried when using the built-in resolver for insecure DNS.
+     bool additional_types_via_insecure_dns_enabled = true;
+diff --git a/net/dns/host_resolver_manager.cc b/net/dns/host_resolver_manager.cc
+index 586210d..3388d12 100644
+--- a/net/dns/host_resolver_manager.cc
++++ b/net/dns/host_resolver_manager.cc
+@@ -484,6 +484,7 @@ HostResolverManager::HostResolverManager(
+ #endif
+ 
+   allow_fallback_to_systemtask_ = !ConfigureAsyncDnsNoFallbackFieldTrial();
++  require_context_sockets_ = options.require_context_sockets;
+ }
+ 
+ HostResolverManager::~HostResolverManager() {
+@@ -1517,6 +1518,12 @@ void HostResolverManager::CreateTaskSequence(
+       break;
+   }
+ 
++  if (require_context_sockets_) {
++    std::erase(*out_tasks, TaskType::SYSTEM);
++    std::erase(*out_tasks, TaskType::MDNS);
++    std::erase(*out_tasks, TaskType::DNS_PLATFORM);
++  }
++
+   // `HOST_RESOLVER_CANONNAME` is only supported through system resolution.
+   if (job_key.flags & HOST_RESOLVER_CANONNAME) {
+     DCHECK(std::ranges::find(*out_tasks, TaskType::DNS) == out_tasks->end());
+diff --git a/net/dns/host_resolver_manager.h b/net/dns/host_resolver_manager.h
+index e1ea3f8..5066478 100644
+--- a/net/dns/host_resolver_manager.h
++++ b/net/dns/host_resolver_manager.h
+@@ -627,6 +627,7 @@ class NET_EXPORT HostResolverManager
+ 
+   // Allow fallback to HostResolverSystemTask if DnsTask fails.
+   bool allow_fallback_to_systemtask_ = true;
++  bool require_context_sockets_ = false;
+ 
+   // Shared tick clock, overridden for testing.
+   raw_ptr<const base::TickClock> tick_clock_;
+diff --git a/net/socket/network_binding_client_socket_factory.cc b/net/socket/network_binding_client_socket_factory.cc
+index be726ed..1b16a6a 100644
+--- a/net/socket/network_binding_client_socket_factory.cc
++++ b/net/socket/network_binding_client_socket_factory.cc
+@@ -13,6 +13,8 @@ NetworkBindingClientSocketFactory::NetworkBindingClientSocketFactory(
+     handles::NetworkHandle network)
+     : network_(network) {}
+ 
++NetworkBindingClientSocketFactory::~NetworkBindingClientSocketFactory() = default;
++
+ std::unique_ptr<DatagramClientSocket>
+ NetworkBindingClientSocketFactory::CreateDatagramClientSocket(
+     DatagramSocket::BindType bind_type,
+@@ -41,9 +43,13 @@ NetworkBindingClientSocketFactory::CreateTransportClientSocket(
+   // way of doing multi-networking. The two should never be used at the same
+   // time.
+   CHECK_EQ(target_network, handles::kInvalidNetworkHandle);
+-  return std::make_unique<TCPClientSocket>(
++  auto socket = std::make_unique<TCPClientSocket>(
+       addresses, std::move(socket_performance_watcher),
+       network_quality_estimator, net_log, source, network_);
++#if BUILDFLAG(IS_LINUX)
++  socket->SetRetainSocket(retain_socket_);
++#endif
++  return socket;
+ }
+ 
+ std::unique_ptr<SSLClientSocket>
+diff --git a/net/socket/network_binding_client_socket_factory.h b/net/socket/network_binding_client_socket_factory.h
+index a9737fd..e34c9f3 100644
+--- a/net/socket/network_binding_client_socket_factory.h
++++ b/net/socket/network_binding_client_socket_factory.h
+@@ -15,16 +15,22 @@ namespace net {
+ // TODO(crbug.com/495684670): Remove this once we no longer rely on the
+ // old way of doing multi-networking (binding URLRequestContexts instead
+ // of UrlRequests).
+-class NetworkBindingClientSocketFactory : public ClientSocketFactory {
++class NET_EXPORT NetworkBindingClientSocketFactory : public ClientSocketFactory {
+  public:
+   explicit NetworkBindingClientSocketFactory(handles::NetworkHandle network);
+ 
++#if BUILDFLAG(IS_LINUX)
++  void SetRetainSocket(const handles::RetainSocket& retain) {
++    retain_socket_ = retain;
++  }
++#endif
++
+   NetworkBindingClientSocketFactory(const NetworkBindingClientSocketFactory&) =
+       delete;
+   NetworkBindingClientSocketFactory& operator=(
+       const NetworkBindingClientSocketFactory&) = delete;
+ 
+-  ~NetworkBindingClientSocketFactory() override = default;
++  ~NetworkBindingClientSocketFactory() override;
+ 
+   std::unique_ptr<DatagramClientSocket> CreateDatagramClientSocket(
+       DatagramSocket::BindType bind_type,
+@@ -48,6 +54,9 @@ class NetworkBindingClientSocketFactory : public ClientSocketFactory {
+ 
+  private:
+   handles::NetworkHandle network_;
++#if BUILDFLAG(IS_LINUX)
++  handles::RetainSocket retain_socket_;
++#endif
+ };
+ 
+ }  // namespace net
+diff --git a/net/socket/tcp_client_socket.cc b/net/socket/tcp_client_socket.cc
+index 65ea237..0eff997 100644
+--- a/net/socket/tcp_client_socket.cc
++++ b/net/socket/tcp_client_socket.cc
+@@ -13,6 +13,7 @@
+ #include "base/memory/ptr_util.h"
+ #include "base/metrics/histogram_macros.h"
+ #include "base/notreached.h"
++#include "base/task/bind_post_task.h"
+ #include "base/time/time.h"
+ #include "net/base/features.h"
+ #include "net/base/io_buffer.h"
+@@ -283,10 +284,44 @@ int TCPClientSocket::DoConnect() {
+                        base::Unretained(this)));
+   }
+ 
++#if BUILDFLAG(IS_LINUX)
++  if (network_ != handles::kInvalidNetworkHandle &&
++      !handles::GetEmulateNetworkBindingForTesting()) {
++    if (!retain_socket_) {
++      return ERR_NETWORK_ACCESS_DENIED;
++    }
++    // Never send a SYN until the browser has acknowledged its copy. Post
++    // even synchronous failures so Connect() can first save its callback.
++    retain_socket_.Run(
++        socket_->DescriptorForRetention(),
++        base::BindPostTaskToCurrentDefault(base::BindOnce(
++            &TCPClientSocket::OnSocketRetained, weak_ptr_factory_.GetWeakPtr(),
++            endpoint)));
++    return ERR_IO_PENDING;
++  }
++#endif
+   return ConnectInternal(endpoint);
+ }
+ 
++#if BUILDFLAG(IS_LINUX)
++void TCPClientSocket::OnSocketRetained(IPEndPoint endpoint,
++                                       base::OnceClosure release) {
++  if (!release) {
++    DidCompleteConnect(ERR_NETWORK_ACCESS_DENIED);
++    return;
++  }
++  release_socket_.ReplaceClosure(std::move(release));
++  int result = ConnectInternal(endpoint);
++  if (result != ERR_IO_PENDING) {
++    DidCompleteConnect(result);
++  }
++}
++#endif
++
+ int TCPClientSocket::DoConnectComplete(int result) {
++#if BUILDFLAG(IS_LINUX)
++  release_socket_.RunAndReset();
++#endif
+   if (start_connect_attempt_) {
+     EmitConnectAttemptHistograms(result);
+     start_connect_attempt_ = std::nullopt;
+@@ -353,6 +388,9 @@ void TCPClientSocket::DoDisconnect() {
+   // disconnected.
+   previously_disconnected_ = socket_->IsValid() && current_address_index_ >= 0;
+   socket_->Close();
++#if BUILDFLAG(IS_LINUX)
++  release_socket_.RunAndReset();
++#endif
+ 
+   // Invalidate weak pointers, so if in the middle of a callback in OnSuspend,
+   // and something destroys this, no other callback is invoked.
+@@ -473,6 +511,9 @@ void TCPClientSocket::OnSuspend() {
+ 
+   if (next_connect_state_ != CONNECT_STATE_NONE) {
+     socket_->Close();
++#if BUILDFLAG(IS_LINUX)
++    weak_ptr_factory_.InvalidateWeakPtrs();
++#endif
+     DidCompleteConnect(ERR_NETWORK_IO_SUSPENDED);
+     return;
+   }
+diff --git a/net/socket/tcp_client_socket.h b/net/socket/tcp_client_socket.h
+index 409034a..9b5f906 100644
+--- a/net/socket/tcp_client_socket.h
++++ b/net/socket/tcp_client_socket.h
+@@ -10,6 +10,7 @@
+ #include <memory>
+ 
+ #include "base/compiler_specific.h"
++#include "base/functional/callback_helpers.h"
+ #include "base/memory/raw_ptr.h"
+ #include "base/memory/weak_ptr.h"
+ #include "base/power_monitor/power_observer.h"
+@@ -90,6 +91,12 @@ class NET_EXPORT TCPClientSocket : public TransportClientSocket,
+ 
+   ~TCPClientSocket() override;
+ 
++#if BUILDFLAG(IS_LINUX)
++  void SetRetainSocket(const handles::RetainSocket& retain) {
++    retain_socket_ = retain;
++  }
++#endif
++
+   // TransportClientSocket implementation.
+   int Bind(const IPEndPoint& address) override;
+   bool SetKeepAlive(bool enable, int delay) override;
+@@ -245,6 +252,12 @@ class NET_EXPORT TCPClientSocket : public TransportClientSocket,
+ 
+   handles::NetworkHandle network_;
+ 
++#if BUILDFLAG(IS_LINUX)
++  void OnSocketRetained(IPEndPoint endpoint, base::OnceClosure release);
++  handles::RetainSocket retain_socket_;
++  base::ScopedClosureRunner release_socket_;
++#endif
++
+   base::WeakPtrFactory<TCPClientSocket> weak_ptr_factory_{this};
+ };
+ 
+diff --git a/net/socket/tcp_client_socket_unittest.cc b/net/socket/tcp_client_socket_unittest.cc
+index 6989f67..a07b901 100644
+--- a/net/socket/tcp_client_socket_unittest.cc
++++ b/net/socket/tcp_client_socket_unittest.cc
+@@ -131,6 +131,70 @@ class TCPClientSocketTest
+   base::test::ScopedPowerMonitorTestSource power_monitor_source_;
+ };
+ 
++#if BUILDFLAG(IS_LINUX)
++TEST_P(TCPClientSocketTest, MissingInterfaceNeverFallsBackToLoopback) {
++  TCPServerSocket server(nullptr, NetLogSource());
++  ASSERT_THAT(server.Listen(IPEndPoint(IPAddress::IPv4Localhost(), 0), 1,
++                            std::nullopt), IsOk());
++  IPEndPoint address;
++  ASSERT_THAT(server.GetLocalAddress(&address), IsOk());
++  for (const auto* name : {"", "invalid/device", "name-longer-than-ifnamsiz"}) {
++    TCPClientSocket socket(AddressList(address), nullptr, nullptr, nullptr,
++                           NetLogSource(), handles::InterfaceHandle(name));
++    TestCompletionCallback done;
++    EXPECT_EQ(ERR_NETWORK_ACCESS_DENIED,
++              done.GetResult(socket.Connect(done.callback())));
++    EXPECT_FALSE(socket.IsConnected());
++  }
++}
++
++TEST_P(TCPClientSocketTest, ProtectedConnectRequiresBrowserAcknowledgement) {
++  TCPServerSocket server(nullptr, NetLogSource());
++  ASSERT_THAT(server.Listen(IPEndPoint(IPAddress::IPv4Localhost(), 0), 1,
++                            std::nullopt), IsOk());
++  IPEndPoint address;
++  ASSERT_THAT(server.GetLocalAddress(&address), IsOk());
++  TCPClientSocket socket(AddressList(address), nullptr, nullptr, nullptr,
++                         NetLogSource(), handles::InterfaceHandle("lo"));
++  TestCompletionCallback missing;
++  EXPECT_EQ(ERR_NETWORK_ACCESS_DENIED,
++            missing.GetResult(socket.Connect(missing.callback())));
++  socket.Disconnect();
++
++  base::OnceCallback<void(base::OnceClosure)> reply;
++  socket.SetRetainSocket(base::BindLambdaForTesting(
++      [&](int, base::OnceCallback<void(base::OnceClosure)> done) {
++        reply = std::move(done);
++      }));
++  TestCompletionCallback denied;
++  ASSERT_EQ(ERR_IO_PENDING, socket.Connect(denied.callback()));
++  ASSERT_TRUE(reply);
++  std::move(reply).Run({});
++  EXPECT_EQ(ERR_NETWORK_ACCESS_DENIED, denied.WaitForResult());
++  socket.Disconnect();
++
++  TestCompletionCallback cancelled;
++  ASSERT_EQ(ERR_IO_PENDING, socket.Connect(cancelled.callback()));
++  socket.Disconnect();
++  ASSERT_TRUE(reply);
++  std::move(reply).Run(base::BindOnce([] {}));
++  base::RunLoop().RunUntilIdle();
++  EXPECT_FALSE(cancelled.have_result());
++  EXPECT_FALSE(socket.IsConnected());
++
++  std::unique_ptr<StreamSocket> peer;
++  TestCompletionCallback accepted;
++  ASSERT_EQ(ERR_IO_PENDING, server.Accept(&peer, accepted.callback()));
++  bool released = false;
++  TestCompletionCallback done;
++  ASSERT_EQ(ERR_IO_PENDING, socket.Connect(done.callback()));
++  ASSERT_TRUE(reply);
++  std::move(reply).Run(base::BindLambdaForTesting([&] { released = true; }));
++  EXPECT_THAT(done.WaitForResult(), IsOk());
++  EXPECT_TRUE(released);
++  EXPECT_THAT(accepted.WaitForResult(), IsOk());
++}
++#endif
+ // Try binding a socket to loopback interface and verify that we can
+ // still connect to a server on the same interface.
+ TEST_P(TCPClientSocketTest, BindLoopbackToLoopback) {
+diff --git a/net/socket/tcp_socket_posix.cc b/net/socket/tcp_socket_posix.cc
+index 298393b..f83f565 100644
+--- a/net/socket/tcp_socket_posix.cc
++++ b/net/socket/tcp_socket_posix.cc
+@@ -46,6 +46,10 @@
+ #include "net/socket/socket_tag.h"
+ #include "net/traffic_annotation/network_traffic_annotation.h"
+ 
++#if BUILDFLAG(IS_LINUX)
++#include "net/base/zelium_route_linux.h"
++#endif
++
+ #if BUILDFLAG(IS_ANDROID)
+ #include "net/android/network_library.h"
+ #endif  // BUILDFLAG(IS_ANDROID)
+@@ -202,16 +206,18 @@ int TCPSocketPosix::Open(AddressFamily family) {
+ int TCPSocketPosix::BindToNetwork(handles::NetworkHandle network) {
+   DCHECK(IsValid());
+   DCHECK(!IsConnected());
+-#if BUILDFLAG(IS_ANDROID)
++#if BUILDFLAG(IS_LINUX)
++  int rv = handles::BindInterface(socket_->socket_fd(), network);
++#elif BUILDFLAG(IS_ANDROID)
+   int rv = net::android::BindToNetwork(socket_->socket_fd(), network);
++#else
++  NOTIMPLEMENTED();
++  int rv = ERR_NOT_IMPLEMENTED;
++#endif
+   if (rv == OK) {
+     bound_network_ = network;
+   }
+   return rv;
+-#else
+-  NOTIMPLEMENTED();
+-  return ERR_NOT_IMPLEMENTED;
+-#endif  // BUILDFLAG(IS_ANDROID)
+ }
+ 
+ int TCPSocketPosix::AdoptConnectedSocket(SocketDescriptor socket,
+@@ -370,6 +376,17 @@ int TCPSocketPosix::Connect(const IPEndPoint& address,
+   }
+ #endif  // BUILDFLAG(IS_MAC)
+ 
++#if BUILDFLAG(IS_LINUX)
++  if (bound_network_ != handles::kInvalidNetworkHandle &&
++      !interface_routes::RouteSourcesAgree(
++          storage.addr(), storage.addr_len, [this](int fd) {
++            return handles::BindInterface(fd, bound_network_) == OK;
++          })) {
++    errno = EACCES;
++    return HandleConnectCompleted(ERR_NETWORK_ACCESS_DENIED);
++  }
++#endif
++
+   int rv = socket_->Connect(
+       storage, base::BindOnce(&TCPSocketPosix::ConnectCompleted,
+                               base::Unretained(this), std::move(callback)));
+@@ -568,6 +585,9 @@ void TCPSocketPosix::Close() {
+     port_randomization_data_.reset();
+   }
+ #endif  // BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_LINUX)
++  bound_network_ = handles::kInvalidNetworkHandle;
++#endif
+   socket_.reset();
+   tag_ = SocketTag();
+ }
+@@ -605,6 +625,13 @@ SocketDescriptor TCPSocketPosix::ReleaseSocketDescriptorForTesting() {
+   return socket_descriptor;
+ }
+ 
++#if BUILDFLAG(IS_LINUX)
++SocketDescriptor TCPSocketPosix::DescriptorForRetention() const {
++  CHECK_NE(bound_network_, handles::kInvalidNetworkHandle);
++  return socket_->socket_fd();
++}
++#endif
++
+ SocketDescriptor TCPSocketPosix::SocketDescriptorForTesting() const {
+   return socket_->socket_fd();
+ }
+diff --git a/net/socket/tcp_socket_posix.h b/net/socket/tcp_socket_posix.h
+index 7b30c4d..49409c4 100644
+--- a/net/socket/tcp_socket_posix.h
++++ b/net/socket/tcp_socket_posix.h
+@@ -164,6 +164,9 @@ class NET_EXPORT TCPSocketPosix {
+   // Exposes the underlying socket descriptor for testing its state. Does not
+   // release ownership of the descriptor.
+   SocketDescriptor SocketDescriptorForTesting() const;
++#if BUILDFLAG(IS_LINUX)
++  SocketDescriptor DescriptorForRetention() const;
++#endif
+ 
+   // Apply |tag| to this socket.
+   void ApplySocketTag(const SocketTag& tag);
+diff --git a/net/socket/udp_client_socket.cc b/net/socket/udp_client_socket.cc
+index ed7a174..e83d537 100644
+--- a/net/socket/udp_client_socket.cc
++++ b/net/socket/udp_client_socket.cc
+@@ -96,8 +96,10 @@ int UDPClientSocket::ConnectUsingNetwork(handles::NetworkHandle network,
+     return ERR_UNSAFE_PORT;
+   }
+   connect_called_ = true;
++#if !BUILDFLAG(IS_LINUX)
+   if (!NetworkChangeNotifier::AreNetworkHandlesSupported())
+     return ERR_NOT_IMPLEMENTED;
++#endif
+   int rv = OK;
+   if (!adopted_opened_socket_) {
+     rv = socket_.Open(address.GetFamily());
+diff --git a/net/socket/udp_socket_posix.cc b/net/socket/udp_socket_posix.cc
+index cb0728e..d44645d 100644
+--- a/net/socket/udp_socket_posix.cc
++++ b/net/socket/udp_socket_posix.cc
+@@ -48,6 +48,9 @@
+ #include "net/base/network_activity_monitor.h"
+ #include "net/base/network_interfaces.h"
+ #include "net/base/sockaddr_storage.h"
++#if BUILDFLAG(IS_LINUX)
++#include "net/base/zelium_route_linux.h"
++#endif
+ #include "net/base/trace_constants.h"
+ #include "net/log/net_log.h"
+ #include "net/log/net_log_event_type.h"
+@@ -356,6 +359,9 @@ int UDPSocketPosix::ConfigureOpenedSocket() {
+ void UDPSocketPosix::Close() {
+   DCHECK_CALLED_ON_VALID_THREAD(thread_checker_);
+ 
++#if BUILDFLAG(IS_LINUX)
++  bound_network_ = handles::kInvalidNetworkHandle;
++#endif
+   owned_socket_count_.Reset();
+ 
+   if (socket_ == kInvalidSocket)
+@@ -674,6 +680,16 @@ int UDPSocketPosix::InternalConnect(const IPEndPoint& address) {
+     return ERR_ADDRESS_INVALID;
+   }
+ 
++#if BUILDFLAG(IS_LINUX)
++  if (bound_network_ != handles::kInvalidNetworkHandle &&
++      !interface_routes::RouteSourcesAgree(
++          storage.addr(), storage.addr_len, [this](int fd) {
++            return handles::BindInterface(fd, bound_network_) == OK;
++          })) {
++    return ERR_NETWORK_ACCESS_DENIED;
++  }
++#endif
++
+   rv = HANDLE_EINTR(connect(socket_, storage.addr(), storage.addr_len));
+   if (rv < 0)
+     return MapSystemError(errno);
+@@ -704,16 +720,18 @@ int UDPSocketPosix::BindToNetwork(handles::NetworkHandle network) {
+   DCHECK_NE(socket_, kInvalidSocket);
+   DCHECK_CALLED_ON_VALID_THREAD(thread_checker_);
+   DCHECK(!is_connected());
+-#if BUILDFLAG(IS_ANDROID)
++#if BUILDFLAG(IS_LINUX)
++  int rv = handles::BindInterface(socket_, network);
++#elif BUILDFLAG(IS_ANDROID)
+   int rv = net::android::BindToNetwork(socket_, network);
++#else
++  NOTIMPLEMENTED();
++  int rv = ERR_NOT_IMPLEMENTED;
++#endif
+   if (rv == OK) {
+     bound_network_ = network;
+   }
+   return rv;
+-#else
+-  NOTIMPLEMENTED();
+-  return ERR_NOT_IMPLEMENTED;
+-#endif
+ }
+ 
+ int UDPSocketPosix::SetReceiveBufferSize(int32_t size) {
+diff --git a/sandbox/policy/linux/bpf_network_policy_linux.cc b/sandbox/policy/linux/bpf_network_policy_linux.cc
+index 8810079..6be251b 100644
+--- a/sandbox/policy/linux/bpf_network_policy_linux.cc
++++ b/sandbox/policy/linux/bpf_network_policy_linux.cc
+@@ -109,7 +109,7 @@ ResultExpr RestrictSetSockoptForNetworkService() {
+   ResultExpr socket_optname_switch =
+       Switch(optname)
+           .Cases({SO_KEEPALIVE, SO_REUSEADDR, SO_REUSEPORT, SO_RCVBUF,
+-                  SO_SNDBUF, SO_BROADCAST},
++                  SO_SNDBUF, SO_BROADCAST, SO_BINDTODEVICE},
+                  Allow())
+           .Default(CrashSIGSYSSockopt());
+   // glibc's getaddrinfo() needs to enable icmp with IP[V6]_RECVERR, for both
+diff --git a/services/network/network_context.cc b/services/network/network_context.cc
+index 512fd63..359ec5a 100644
+--- a/services/network/network_context.cc
++++ b/services/network/network_context.cc
+@@ -3,6 +3,10 @@
+ // found in the LICENSE file.
+ 
+ #include "services/network/network_context.h"
++#if BUILDFLAG(IS_LINUX)
++#include "net/socket/network_binding_client_socket_factory.h"
++#include "services/network/zelium_protected_sockets.h"
++#endif
+ 
+ #include <algorithm>
+ #include <cmath>
+@@ -2457,6 +2461,11 @@ void NetworkContext::OnNewSCTAuditingReportSent() {
+ void NetworkContext::CreateUDPSocket(
+     mojo::PendingReceiver<mojom::UDPSocket> receiver,
+     mojo::PendingRemote<mojom::UDPSocketListener> listener) {
++#if BUILDFLAG(IS_LINUX)
++  if (!params_->required_interface.empty()) {
++    return;
++  }
++#endif
+   socket_factory_->CreateUDPSocket(std::move(receiver), std::move(listener));
+ }
+ 
+@@ -2470,6 +2479,12 @@ void NetworkContext::CreateRestrictedUDPSocket(
+     bool allow_multicast,
+     bool allow_source_specific_multicast,
+     CreateRestrictedUDPSocketCallback callback) {
++#if BUILDFLAG(IS_LINUX)
++  if (!params_->required_interface.empty()) {
++    std::move(callback).Run(net::ERR_NETWORK_ACCESS_DENIED, std::nullopt);
++    return;
++  }
++#endif
+   // SimpleHostResolver is transitively owned by |this|.
+   socket_factory_->CreateRestrictedUDPSocket(
+       addr, mode, traffic_annotation, std::move(params), std::move(receiver),
+@@ -2483,6 +2498,12 @@ void NetworkContext::CreateTCPServerSocket(
+     const net::MutableNetworkTrafficAnnotationTag& traffic_annotation,
+     mojo::PendingReceiver<mojom::TCPServerSocket> receiver,
+     CreateTCPServerSocketCallback callback) {
++#if BUILDFLAG(IS_LINUX)
++  if (!params_->required_interface.empty()) {
++    std::move(callback).Run(net::ERR_NETWORK_ACCESS_DENIED, std::nullopt);
++    return;
++  }
++#endif
+   socket_factory_->CreateTCPServerSocket(
+       local_addr, std::move(options),
+       static_cast<net::NetworkTrafficAnnotationTag>(traffic_annotation),
+@@ -2497,6 +2518,12 @@ void NetworkContext::CreateTCPConnectedSocket(
+     mojo::PendingReceiver<mojom::TCPConnectedSocket> receiver,
+     mojo::PendingRemote<mojom::SocketObserver> observer,
+     CreateTCPConnectedSocketCallback callback) {
++#if BUILDFLAG(IS_LINUX)
++  if (!params_->required_interface.empty()) {
++    std::move(callback).Run(net::ERR_NETWORK_ACCESS_DENIED, std::nullopt, std::nullopt, {}, {});
++    return;
++  }
++#endif
+   socket_factory_->CreateTCPConnectedSocket(
+       local_addr, remote_addr_list, std::move(tcp_connected_socket_options),
+       traffic_annotation, std::move(receiver), std::move(observer),
+@@ -2508,6 +2535,12 @@ void NetworkContext::CreateTCPBoundSocket(
+     const net::MutableNetworkTrafficAnnotationTag& traffic_annotation,
+     mojo::PendingReceiver<mojom::TCPBoundSocket> receiver,
+     CreateTCPBoundSocketCallback callback) {
++#if BUILDFLAG(IS_LINUX)
++  if (!params_->required_interface.empty()) {
++    std::move(callback).Run(net::ERR_NETWORK_ACCESS_DENIED, std::nullopt);
++    return;
++  }
++#endif
+   socket_factory_->CreateTCPBoundSocket(
+       local_addr,
+       static_cast<net::NetworkTrafficAnnotationTag>(traffic_annotation),
+@@ -2516,6 +2549,11 @@ void NetworkContext::CreateTCPBoundSocket(
+ 
+ void NetworkContext::CreateProxyResolvingSocketFactory(
+     mojo::PendingReceiver<mojom::ProxyResolvingSocketFactory> receiver) {
++#if BUILDFLAG(IS_LINUX)
++  if (!params_->required_interface.empty()) {
++    return;
++  }
++#endif
+   proxy_resolving_socket_factories_.Add(
+       std::make_unique<ProxyResolvingSocketFactoryMojo>(url_request_context()),
+       std::move(receiver));
+@@ -2637,6 +2675,11 @@ void NetworkContext::CreateWebTransport(
+         url_loader_network_observer,
+     mojom::ClientSecurityStatePtr client_security_state,
+     const base::UnguessableToken& network_restrictions_id) {
++#if BUILDFLAG(IS_LINUX)
++  if (!params_->required_interface.empty()) {
++    return;
++  }
++#endif
+   if (!IsNetworkForNetworkRestrictionsIdAndUrlAllowed(network_restrictions_id,
+                                                       url, key)) {
+     mojo::Remote<mojom::WebTransportHandshakeClient> remote_handshake_client(
+@@ -2729,6 +2772,11 @@ void NetworkContext::CreateHostResolver(
+   net::HostResolver* internal_resolver = url_request_context_->host_resolver();
+   std::unique_ptr<net::HostResolver> private_internal_resolver;
+ 
++#if BUILDFLAG(IS_LINUX)
++  if (!params_->required_interface.empty() && config_overrides) {
++    return;
++  }
++#endif
+   if (config_overrides &&
+       config_overrides.value() != net::DnsConfigOverrides()) {
+     // If custom configuration is needed, create a separate internal resolver
+@@ -3105,6 +3153,11 @@ void NetworkContext::CreateP2PSocketManager(
+     mojo::PendingReceiver<mojom::P2PTrustedSocketManager>
+         trusted_socket_manager,
+     mojo::PendingReceiver<mojom::P2PSocketManager> socket_manager_receiver) {
++#if BUILDFLAG(IS_LINUX)
++  if (!params_->required_interface.empty()) {
++    return;
++  }
++#endif
+   std::unique_ptr<P2PSocketManager> socket_manager =
+       std::make_unique<P2PSocketManager>(
+           network_anonymization_key, std::move(client),
+@@ -3407,10 +3460,26 @@ URLRequestContextOwner NetworkContext::MakeURLRequestContext(
+   if (network_service_) {
+     net_log = network_service_->net_log();
+     builder.set_net_log(net_log);
+-    builder.set_host_resolver_manager(
+-        network_service_->host_resolver_manager());
+-    builder.set_host_resolver_factory(
+-        network_service_->host_resolver_factory());
++#if BUILDFLAG(IS_LINUX)
++    if (!params_->required_interface.empty()) {
++      auto factory = std::make_unique<net::NetworkBindingClientSocketFactory>(
++          net::handles::InterfaceHandle(params_->required_interface));
++      factory->SetRetainSocket(MakeProtectedSocketCallback(
++          std::move(params_->protected_sockets)));
++      builder.set_client_socket_factory(std::move(factory));
++      net::HostResolver::ManagerOptions options;
++      options.insecure_dns_mode = net::InsecureDnsMode::kEnabledBuiltIn;
++      options.require_context_sockets = true;
++      builder.set_host_resolver(
++          net::HostResolver::CreateStandaloneResolver(net_log, options));
++    } else
++#endif
++    {
++      builder.set_host_resolver_manager(
++          network_service_->host_resolver_manager());
++      builder.set_host_resolver_factory(
++          network_service_->host_resolver_factory());
++    }
+     builder.SetHttpAuthHandlerFactory(
+         network_service_->CreateHttpAuthHandlerFactory(this));
+     builder.set_network_quality_estimator(
+@@ -3675,6 +3744,11 @@ URLRequestContextOwner NetworkContext::MakeURLRequestContext(
+   session_params.key_auth_cache_server_entries_by_network_anonymization_key =
+       params_->split_auth_cache_by_network_anonymization_key;
+ 
++#if BUILDFLAG(IS_LINUX)
++  if (!params_->required_interface.empty()) {
++    session_params.enable_quic = false;
++  }
++#endif
+   builder.set_http_network_session_params(session_params);
+   builder.set_quic_context(std::move(quic_context));
+ 
+diff --git a/services/network/public/mojom/network_context.mojom b/services/network/public/mojom/network_context.mojom
+index 1355530..b6b18f2 100644
+--- a/services/network/public/mojom/network_context.mojom
++++ b/services/network/public/mojom/network_context.mojom
+@@ -356,8 +356,20 @@ struct SocketBrokerRemotes {
+   pending_remote<SocketBroker> server;
+ };
+ 
++// Closing this pipe releases the browser's copy once the handshake settles.
++[EnableIf=is_linux]
++interface ProtectedHandshake {};
++
++[EnableIf=is_linux]
++interface ProtectedSocketKeeper {
++  Retain(handle<platform> socket) => (pending_remote<ProtectedHandshake>? lease);
++};
++
+ // Parameters for constructing a network context.
+ struct NetworkContextParams {
++  // Empty for unrestricted contexts. Never fall back to an unbound socket.
++  [EnableIf=is_linux] string required_interface;
++  [EnableIf=is_linux] pending_remote<ProtectedSocketKeeper>? protected_sockets;
+   // The user agent string.
+   string user_agent;
+ 
