@@ -82,8 +82,6 @@ zelium_frame_sources = [
   "zelium/media_session_policy.h",
   "zelium/media_sessions.cc",
   "zelium/media_sessions.h",
-  "zelium/page_pacer.cc",
-  "zelium/page_pacer.h",
   "zelium/powerbar.cc",
   "zelium/powerbar_panel.cc",
   "zelium/powerbar_panel.h",
