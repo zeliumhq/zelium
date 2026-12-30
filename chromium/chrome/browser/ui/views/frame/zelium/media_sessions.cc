@@ -193,10 +193,9 @@ class MediaSessionTracker::Session
                          kInPictureInPicture;
     position_.SetPlaying(item_.playing, base::TimeTicks::Now());
     item_.position = position_.position();
-    // Controllable with focus: Chromium gave the session back, as it does
-    // when its tab is unmuted, or never took it, as from a muted tab whose
-    // video is in picture-in-picture.
-    if (info_ && info_->is_controllable && !focus_lost_at_) {
+    // A muted video can keep control until it leaves picture-in-picture.
+    // Keep the snapshot ready until the tab has sound and control again.
+    if (!item_.muted && !UsesMutedSnapshot()) {
       muted_snapshot_.reset();
     }
     owner_->OnSessionChanged();
@@ -254,12 +253,23 @@ class MediaSessionTracker::Session
       muted_snapshot_->item = item_;
       muted_snapshot_->item.controllable = false;
       muted_snapshot_->facts = GetLiveFacts();
+    } else if (!muted && !UsesMutedSnapshot()) {
+      // When control never left, no further session update is guaranteed.
+      muted_snapshot_.reset();
     }
     item_.muted = muted;
     if (muted_snapshot_) {
       muted_snapshot_->item.muted = muted;
     }
     owner_->OnSessionChanged();
+  }
+  void MediaPictureInPictureChanged(bool is_picture_in_picture) override {
+    // The tab still reports the window closing after the controller is gone.
+    if (muted_snapshot_) {
+      muted_snapshot_->item.in_picture_in_picture = is_picture_in_picture;
+      muted_snapshot_->facts.picture_in_picture = is_picture_in_picture;
+      owner_->OnSessionChanged();
+    }
   }
   void DidToggleFullscreenModeForTab(bool entered_fullscreen,
                                      bool will_cause_resize) override {

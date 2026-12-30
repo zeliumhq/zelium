@@ -265,6 +265,12 @@ int GetCardRadius() {
   return GetVerticalTabRowCornerRadius() + 2;
 }
 
+float GetBackCardRadius(size_t index, double expand) {
+  return gfx::Tween::FloatValueBetween(
+      expand, GetCardRadius() * kPeekScales.at(index),
+      GetVerticalTabRowCornerRadius());
+}
+
 // The artwork's corners follow the card's, or the row's, and are never under
 // the smallest squircle (5 DIP circles in a row's small artwork).
 float GetArtRadius(int art_size) {
@@ -339,8 +345,9 @@ void PaintCardSurface(gfx::Canvas& canvas,
   if (over_tabs > 0) {
     canvas.SaveLayerAlpha(base::ClampRound<uint8_t>(over_tabs * 255));
     if (look) {
-      PaintFrostedSurface(canvas, views::SquircleRect(bounds, radius),
-                          colors->GetColor(kColorZeliumSidebar), *look);
+      const views::SquircleRect shape(bounds, radius);
+      PaintFrostedSurface(canvas, shape, colors->GetColor(kColorZeliumSidebar),
+                          *look, shape.GetPath());
     } else {
       PaintSidebarCard(&canvas, bounds, radius, *colors,
                        SidebarRowState::kActive, 0, /*on_glass=*/false);
@@ -644,6 +651,14 @@ class PlayerButton : public views::Button {
   void StateChanged(ButtonState old_state) override {
     views::Button::StateChanged(old_state);
     SchedulePaint();
+  }
+  void VisibilityChanged(views::View* starting_from, bool visible) override {
+    views::Button::VisibilityChanged(starting_from, visible);
+    // A button revealed under a held pointer gets no mouse exit when the
+    // pointer moves elsewhere. Let the first real mouse event set its hover.
+    if (visible && GetState() == STATE_HOVERED && host_->IsPointerHeld()) {
+      SetState(STATE_NORMAL);
+    }
   }
   void OnMouseEntered(const ui::MouseEvent& event) override {
     host_->OnPointerAt(*this, event);
@@ -1545,11 +1560,9 @@ class BackCard : public views::Button {
         gfx::Tween::DoubleValueBetween(expand, kPeekOpacities.at(depth_ - 1),
                                        1.0) *
         255));
-    const float radius = gfx::Tween::FloatValueBetween(
-        expand, GetCardRadius() * kPeekScales.at(depth_ - 1),
-        GetVerticalTabRowCornerRadius());
-    PaintCardSurface(*canvas, *this, gfx::RectF(GetLocalBounds()), radius,
-                     expand, host_->glass_look());
+    PaintCardSurface(*canvas, *this, gfx::RectF(GetLocalBounds()),
+                     GetBackCardRadius(depth_ - 1, expand), expand,
+                     host_->glass_look());
     if (details_) {
       DrawArtwork(
           *canvas, *this, item_,
@@ -1675,7 +1688,7 @@ class SidebarMediaPlayer : public views::View,
                         size_t depth,
                         gfx::Canvas& canvas) const override {
     const double expand = GetExpandValue();
-    const gfx::Vector2d offset = -back.origin().OffsetFromOrigin();
+    const gfx::Vector2d offset = -back.GetMirroredBounds().OffsetFromOrigin();
     const auto clip_out = [&](const gfx::Rect& card, float radius) {
       gfx::RectF local(card);
       local.Offset(offset);
@@ -1683,14 +1696,11 @@ class SidebarMediaPlayer : public views::View,
                       /*do_anti_alias=*/true, SkClipOp::kDifference);
     };
     if (front_->GetVisible()) {
-      clip_out(front_->bounds(), GetCardRadius());
+      clip_out(front_->GetMirroredBounds(), GetCardRadius());
     }
     for (size_t i = 0; i + 1 < depth && i < kMaxBack; ++i) {
       if (back_.at(i)->GetVisible()) {
-        const float radius = gfx::Tween::FloatValueBetween(
-            expand, GetCardRadius() * kPeekScales.at(i),
-            GetVerticalTabRowCornerRadius());
-        clip_out(back_.at(i)->bounds(), radius);
+        clip_out(back_.at(i)->GetMirroredBounds(), GetBackCardRadius(i, expand));
       }
     }
   }
@@ -2129,7 +2139,7 @@ class SidebarMediaPlayer : public views::View,
       if (back_.at(i)->GetVisible()) {
         shapes.addPath(views::SquircleRect(gfx::RectF(GetMirroredRect(
                                                GetBackBounds(i + 1, expand))),
-                                           GetVerticalTabRowCornerRadius())
+                                           GetBackCardRadius(i, expand))
                            .GetPath());
       }
     }

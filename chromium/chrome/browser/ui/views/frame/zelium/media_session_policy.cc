@@ -215,6 +215,7 @@ MediaSessionFacts MediaSessionPolicy::GetEffectiveFacts(const Entry& entry) {
     return entry.facts;
   }
   MediaSessionFacts facts = *entry.held;
+  facts.picture_in_picture = entry.facts.picture_in_picture;
   facts.tab_in_sight = entry.facts.tab_in_sight;
   facts.tab_fullscreen = entry.facts.tab_fullscreen;
   facts.tab_muted = entry.facts.tab_muted;

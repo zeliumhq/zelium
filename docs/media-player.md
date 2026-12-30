@@ -278,10 +278,9 @@ room.
 
 ## Verified
 
-- The policy's rules and the position: 51 unit tests in `unit_tests`, 41 of
-  `MediaSessionPolicyTest.*` (muted tabs, split views, focus and qualification among them) and 10
-  of `MediaPositionKeeperTest.*` (seeks while playing and seeks past either end among them),
-  passing on 2026-12-21.
+- All 52 player tests passed on 2026-12-30. The 42 `MediaSessionPolicyTest` cases include
+  a muted video returning from picture-in-picture. The 10 `MediaPositionKeeperTest` cases
+  cover seeking during playback and past either end of a track.
 - The patch series applies without fuzz, and every new file compiles against Chromium 159 with the
   browser's flags and plugins; `gn check` reports nothing for the new files. `media_player.cc`
   compiles so, without warnings, with the three-row card of 2026-12-21 (56 DIP at rest, 134 and

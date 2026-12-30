@@ -466,6 +466,24 @@ TEST_F(MediaSessionPolicyTest, MutedCardKeepsItsFactsWhenControlIsTaken) {
   EXPECT_EQ(policy_.GetVisible(muted + base::Minutes(1)), Ids{id});
 }
 
+TEST_F(MediaSessionPolicyTest, MutedSessionReturnsWhenPictureInPictureCloses) {
+  const base::TimeTicks start = Start();
+  const Id id = AddShown(start);
+  const base::TimeTicks muted = start + base::Seconds(10);
+  MediaSessionFacts video = Muted(Playing());
+  video.picture_in_picture = true;
+  policy_.Update(id, video, muted);
+  EXPECT_TRUE(policy_.GetVisible(muted).empty());
+
+  // Focus can be lost before the tab reports that its video window closed.
+  policy_.LoseFocus(id, muted);
+  video.picture_in_picture = false;
+  video.controllable = false;
+  policy_.Update(id, video, muted + kOneMs);
+  EXPECT_TRUE(policy_.IsKeptWhileMuted(id));
+  EXPECT_EQ(policy_.GetVisible(muted + kHold), Ids{id});
+}
+
 TEST_F(MediaSessionPolicyTest, MutedSessionThatFallsSilentGoes) {
   const base::TimeTicks t0 = Start();
   const Id id = AddShown(t0);

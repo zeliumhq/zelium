@@ -400,16 +400,23 @@ function render() {
   // Mirrors an x in a card W wide in a right-to-left window.
   const mirrored = dir === 'rtl', mx = (x, w) => mirrored ? W - x - w : x;
 
-  let html = '';
-  for (let d = Math.min(list.length - 1, 2); d >= 1; d--) {
-    const s = list[d];
+  const backAt = d => {
     const rise = Math.max(0, Math.min(res - GAP - FOOT_GAP - REST, PEEK * d));
     const pw = Math.round(W * SCALES[d - 1]);
     const rest = {x: (W - pw) / 2, y: Frest.y - rise, w: pw, h: REST};
     const grown = {x: 0, y: Fgrown.y - (ROW_GAP + ROW) * d, w: W, h: ROW};
-    const r = {x: lerp(rest.x, grown.x, e), y: lerp(rest.y, grown.y, e), w: lerp(rest.w, grown.w, e), h: lerp(rest.h, grown.h, e)};
-    const clip = Math.max(0, r.y + r.h - F.y);
-    html += `<div class="card back${e > 0 ? ' over-tabs' : ''}" data-i="${sessions.indexOf(s)}" style="left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px;opacity:${lerp(OPACITIES[d - 1], 1, e)};clip-path:inset(0 0 ${clip}px 0 round 10px)">`;
+    return {x: lerp(rest.x, grown.x, e), y: lerp(rest.y, grown.y, e), w: lerp(rest.w, grown.w, e), h: lerp(rest.h, grown.h, e)};
+  };
+
+  let html = '';
+  for (let d = Math.min(list.length - 1, 2); d >= 1; d--) {
+    const s = list[d];
+    const r = backAt(d), next = d === 1 ? F : backAt(d - 1);
+    // Follow the rounded top of the next wider card so the layers stay distinct on glass.
+    const x = next.x - r.x, y = next.y - r.y;
+    const clip = y >= r.h ? 'none' :
+      `path('M0 0 H${r.w} V${y + 10} H${x + next.w} a10 10 0 0 0 -10 -10 H${x + 10} a10 10 0 0 0 -10 10 H0 Z')`;
+    html += `<div class="card back${e > 0 ? ' over-tabs' : ''}" data-i="${sessions.indexOf(s)}" style="left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px;opacity:${lerp(OPACITIES[d - 1], 1, e)};clip-path:${clip}">`;
     if (rowDetails) {
       // The close glyph ends on the front card's padding, in a column with the front card's.
       const closeX = W - PADX - (ROW_BTN + ROW_ICON) / 2, playX = closeX - ROW_SPACING - ROW_BTN;
