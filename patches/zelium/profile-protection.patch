@@ -496,20 +496,35 @@ index 101d818..e2a1a19 100644
      <settings-radio-group id="onStartupRadioGroup" class="flex"
          pref-key="session.restore_on_startup"
 diff --git a/chrome/browser/resources/settings/on_startup_page/on_startup_page.ts b/chrome/browser/resources/settings/on_startup_page/on_startup_page.ts
-index 0d789d6..fa18e90 100644
+index 0d789d6..6385698 100644
 --- a/chrome/browser/resources/settings/on_startup_page/on_startup_page.ts
 +++ b/chrome/browser/resources/settings/on_startup_page/on_startup_page.ts
-@@ -6,6 +6,9 @@
+@@ -6,6 +6,10 @@
   * @fileoverview
   * 'settings-on-startup-page' is a settings page.
   */
 +// <if expr="is_linux">
++import {getCss as getMdSelectLitCss} from 'chrome://resources/cr_elements/md_select_lit.css.js';
 +import {sendWithPromise} from 'chrome://resources/js/cr.js';
 +// </if>
  import '../controls/controlled_radio_button.js';
  import '/shared/settings/controls/extension_controlled_indicator.js';
  import '../controls/settings_radio_group.js';
-@@ -61,6 +64,9 @@ export class SettingsOnStartupPageElement extends
+@@ -52,7 +56,12 @@ export class SettingsOnStartupPageElement extends
+   }
+ 
+   static override get styles() {
+-    return [getCrSharedStyle(), getSettingsSharedLit()];
++    return [
++      getCrSharedStyle(), getSettingsSharedLit(),
++// <if expr="is_linux">
++      getMdSelectLitCss(),
++// </if>
++    ];
+   }
+ 
+   override render() {
+@@ -61,6 +70,9 @@ export class SettingsOnStartupPageElement extends
  
    static override get properties() {
      return {
@@ -519,7 +534,7 @@ index 0d789d6..fa18e90 100644
        restoreOnStartupPref_: {type: Object},
  
        // <if expr="is_win">
-@@ -79,8 +85,32 @@ export class SettingsOnStartupPageElement extends
+@@ -79,8 +91,34 @@ export class SettingsOnStartupPageElement extends
    // </if>
    protected accessor ntpExtension_: NtpExtension|null = null;
  
@@ -535,7 +550,9 @@ index 0d789d6..fa18e90 100644
 +
 +  protected onStartupProfileChange_(e: Event) {
 +    const select = e.currentTarget as HTMLSelectElement;
-+    void this.updateProfiles_(select.value, '', 'default');
++    const value = select.value;
++    select.value = this.launchProfiles_?.selected ?? '';
++    void this.updateProfiles_(value, '', 'default');
 +  }
 +
 +  private async updateProfiles_(id = '', device = '', action = 'read') {
@@ -553,10 +570,10 @@ index 0d789d6..fa18e90 100644
      this.mirrorPref('session.restore_on_startup', 'restoreOnStartupPref_');
  
 diff --git a/chrome/browser/resources/settings/people_page/people_page.html.ts b/chrome/browser/resources/settings/people_page/people_page.html.ts
-index 342076b..5631f62 100644
+index 342076b..013bc6f 100644
 --- a/chrome/browser/resources/settings/people_page/people_page.html.ts
 +++ b/chrome/browser/resources/settings/people_page/people_page.html.ts
-@@ -68,6 +68,37 @@ export function getHtml(this: SettingsPeoplePageElement) {
+@@ -68,6 +68,38 @@ export function getHtml(this: SettingsPeoplePageElement) {
  
    </div>
  </settings-section>
@@ -575,6 +592,7 @@ index 342076b..5631f62 100644
 +          ` : ''}
 +        </div>
 +        <select class="md-select" aria-label="${row.name}" ?disabled="${row.busy}"
++            @focus="${this.onProfileInterfaceFocus_}"
 +            data-profile="${row.id}"
 +            @change="${this.onProfileInterfaceChange_}">
 +          <option value="" .selected="${!row.device}">$i18n{zeliumUnrestricted}</option>
@@ -595,20 +613,35 @@ index 342076b..5631f62 100644
  <if expr="not is_chromeos">
  ${this.showSignoutDialog_ ? html`
 diff --git a/chrome/browser/resources/settings/people_page/people_page.ts b/chrome/browser/resources/settings/people_page/people_page.ts
-index 9abc9f9..6c2b957 100644
+index 9abc9f9..33089ff 100644
 --- a/chrome/browser/resources/settings/people_page/people_page.ts
 +++ b/chrome/browser/resources/settings/people_page/people_page.ts
-@@ -6,6 +6,9 @@
+@@ -6,6 +6,10 @@
   * @fileoverview
   * 'settings-people-page' is the settings page containing sign-in settings.
   */
 +// <if expr="is_linux">
++import {getCss as getMdSelectLitCss} from 'chrome://resources/cr_elements/md_select_lit.css.js';
 +import {sendWithPromise} from 'chrome://resources/js/cr.js';
 +// </if>
  import 'chrome://resources/cr_elements/cr_icon/cr_icon.js';
  import 'chrome://resources/cr_elements/cr_button/cr_button.js';
  import 'chrome://resources/cr_elements/cr_icon_button/cr_icon_button.js';
-@@ -77,6 +80,9 @@ export class SettingsPeoplePageElement extends SettingsPeoplePageElementBase {
+@@ -68,7 +72,12 @@ export class SettingsPeoplePageElement extends SettingsPeoplePageElementBase {
+   }
+ 
+   static override get styles() {
+-    return getCss();
++    return [
++      getCss(),
++// <if expr="is_linux">
++      getMdSelectLitCss(),
++// </if>
++    ];
+   }
+ 
+   override render() {
+@@ -77,6 +86,9 @@ export class SettingsPeoplePageElement extends SettingsPeoplePageElementBase {
  
    static override get properties() {
      return {
@@ -618,7 +651,7 @@ index 9abc9f9..6c2b957 100644
        // <if expr="not is_chromeos">
        /**
         * This flag is used to conditionally show a set of new sign-in UIs to the
-@@ -170,8 +176,31 @@ export class SettingsPeoplePageElement extends SettingsPeoplePageElementBase {
+@@ -170,8 +182,39 @@ export class SettingsPeoplePageElement extends SettingsPeoplePageElementBase {
    private syncBrowserProxy_: SyncBrowserProxy =
        SyncBrowserProxyImpl.getInstance();
  
@@ -628,11 +661,17 @@ index 9abc9f9..6c2b957 100644
 +    devices: string[], selected: string, saved: boolean,
 +  }|null = null;
 +
++  protected onProfileInterfaceFocus_ = () => {
++    void this.updateProfiles_();
++  };
++
 +  protected onProfileInterfaceChange_(e: Event) {
 +    const select = e.currentTarget as HTMLSelectElement;
 +    const id = select.dataset['profile'];
 +    if (id) {
-+      void this.updateProfiles_(id, select.value, 'interface');
++      const value = select.value;
++      select.value = this.launchProfiles_?.rows.find(r => r.id === id)?.device ?? '';
++      void this.updateProfiles_(id, value, 'interface');
 +    }
 +  }
 +
@@ -645,12 +684,29 @@ index 9abc9f9..6c2b957 100644
      super.connectedCallback();
 +// <if expr="is_linux">
 +    void this.updateProfiles_();
-+    this.addWebUiListener('profile-info-changed', () => this.updateProfiles_());
++    window.addEventListener('focus', this.onProfileInterfaceFocus_);
++    document.addEventListener('visibilitychange', this.onProfileInterfaceFocus_);
++    this.addWebUiListener('profile-info-changed', this.onProfileInterfaceFocus_);
 +// </if>
  
      let useProfileNameAndIcon = true;
      // <if expr="is_chromeos">
-@@ -222,6 +251,11 @@ export class SettingsPeoplePageElement extends SettingsPeoplePageElementBase {
+@@ -208,6 +251,14 @@ export class SettingsPeoplePageElement extends SettingsPeoplePageElementBase {
+     // </if>
+   }
+ 
++// <if expr="is_linux">
++  override disconnectedCallback() {
++    window.removeEventListener('focus', this.onProfileInterfaceFocus_);
++    document.removeEventListener('visibilitychange', this.onProfileInterfaceFocus_);
++    super.disconnectedCallback();
++  }
++// </if>
++
+   // <if expr="not is_chromeos">
+   override willUpdate(changedProperties: PropertyValues<this>) {
+     super.willUpdate(changedProperties);
+@@ -222,6 +273,11 @@ export class SettingsPeoplePageElement extends SettingsPeoplePageElementBase {
    // <if expr="not is_chromeos">
    override currentRouteChanged(newRoute: Route, oldRoute?: Route) {
      super.currentRouteChanged(newRoute, oldRoute);
@@ -663,7 +719,7 @@ index 9abc9f9..6c2b957 100644
      this.showImportDataDialog_ =
          Router.getInstance().getCurrentRoute() === routes.IMPORT_DATA;
 diff --git a/chrome/browser/ui/startup/startup_browser_creator.cc b/chrome/browser/ui/startup/startup_browser_creator.cc
-index 8bc3f64..7de01c5 100644
+index 8bc3f64..260489b 100644
 --- a/chrome/browser/ui/startup/startup_browser_creator.cc
 +++ b/chrome/browser/ui/startup/startup_browser_creator.cc
 @@ -44,6 +44,9 @@
@@ -717,7 +773,7 @@ index 8bc3f64..7de01c5 100644
      return {.path = user_data_dir.Append(command_line_profile_directory),
              .mode = StartupProfileMode::kBrowserWindow};
    }
-@@ -1798,6 +1821,16 @@ StartupProfilePathInfo GetStartupProfilePath(
+@@ -1798,6 +1821,17 @@ StartupProfilePathInfo GetStartupProfilePath(
    return {.path = profile_manager->GetLastUsedProfileDir(),
            .mode = StartupProfileMode::kBrowserWindow};
  #else
@@ -725,8 +781,9 @@ index 8bc3f64..7de01c5 100644
 +  if (automatic.empty()) {
 +    return {.path = {}, .mode = StartupProfileMode::kProfilePicker};
 +  }
-+  if (!g_browser_process->local_state()->GetString(
-+          zelium::profiles::kDefault).empty() ||
++  const auto& default_id = g_browser_process->local_state()->GetString(
++      zelium::profiles::kDefault);
++  if (automatic.BaseName().value() == default_id ||
 +      automatic != profile_manager->GetLastUsedProfileDir()) {
 +    return {.path = automatic, .mode = StartupProfileMode::kBrowserWindow};
 +  }
@@ -927,7 +984,7 @@ index 1adb891..605c549 100644
    void PushProfileInfo();
  
 diff --git a/chrome/browser/ui/webui/signin/profile_picker_handler.cc b/chrome/browser/ui/webui/signin/profile_picker_handler.cc
-index bc57c44..f7ae35c 100644
+index bc57c44..05da932 100644
 --- a/chrome/browser/ui/webui/signin/profile_picker_handler.cc
 +++ b/chrome/browser/ui/webui/signin/profile_picker_handler.cc
 @@ -34,6 +34,12 @@
@@ -950,7 +1007,7 @@ index bc57c44..f7ae35c 100644
 +#if BUILDFLAG(IS_LINUX)
 +  if (!zelium::profiles::Interface(*g_browser_process->local_state(),
 +                                   entry->GetPath()).empty()) {
-+    profile_entry.Set("avatarBadge", "cr:lock");
++    profile_entry.Set("avatarBadge", "cr:security");
 +  }
 +#endif
    auto [icon_url, has_gradient_ring] = GetAvatarIconUrlAndAvatarRingStatus(
