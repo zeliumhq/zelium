@@ -166,5 +166,14 @@
   "IDS_SETTINGS_HELIUM_SERVICES_UPDATE_DESCRIPTION": "Zelium sucht und installiert Komponenten-Updates automatisch. Wir empfehlen, diese Einstellung aktiviert zu lassen. Zelium selbst aktualisiert sich nicht automatisch: Installieren Sie jede neue Version, sobald sie erscheint.",
   "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_TITLE": "Automatische Komponenten-Updates zulassen",
   "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_DESC": "Zelium sucht und installiert Komponenten-Updates automatisch. Wir empfehlen, diese Einstellung aktiviert zu lassen. Zelium selbst aktualisiert sich nicht automatisch: Installieren Sie jede neue Version, sobald sie erscheint.",
-  "IDS_CRASH_NO_CRASHES_MESSAGE": "Auf diesem Gerät gibt es keine Absturzberichte."
+  "IDS_CRASH_NO_CRASHES_MESSAGE": "Auf diesem Gerät gibt es keine Absturzberichte.",
+  "IDS_SETTINGS_ZELIUM_DEFAULT_PROFILE": "Standardprofil",
+  "IDS_SETTINGS_ZELIUM_DEFAULT_HINT": "Wird beim normalen und beschleunigten Start verwendet.",
+  "IDS_SETTINGS_ZELIUM_LAST_PROFILE": "Letztes ungeschütztes Profil",
+  "IDS_SETTINGS_ZELIUM_NETWORK_PROTECTION": "Netzwerkschutz für Profile",
+  "IDS_SETTINGS_ZELIUM_NETWORK_HINT": "Geschützte Profile lassen sich nur manuell öffnen. Der Netzwerkzugriff pausiert, solange die gewählte Schnittstelle nicht verfügbar ist. Bei verspäteten Antworten nach dem Beenden des Browsers können Steuerpakete das VPN umgehen.",
+  "IDS_SETTINGS_ZELIUM_CLOSE_PROFILE": "Schließe dieses Profil und bearbeite es über ein anderes Profil.",
+  "IDS_SETTINGS_ZELIUM_UNRESTRICTED": "Keine Einschränkung",
+  "IDS_SETTINGS_ZELIUM_PROFILE_CHANGED": "Speichern fehlgeschlagen. Prüfe Profil und Schnittstelle und versuche es erneut.",
+  "IDS_SETTINGS_ZELIUM_NETWORK_REQUIRED": "Verbinde diese Schnittstelle und versuche es erneut."
 }

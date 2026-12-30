@@ -166,5 +166,14 @@
   "IDS_SETTINGS_HELIUM_SERVICES_UPDATE_DESCRIPTION": "Zelium controleert automatisch op componentupdates en installeert deze. We raden aan deze instelling ingeschakeld te laten. Zelium zelf wordt niet automatisch bijgewerkt: installeer elke nieuwe versie zodra die verschijnt.",
   "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_TITLE": "Automatische componentupdates toestaan",
   "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_DESC": "Zelium controleert automatisch op componentupdates en installeert deze. We raden aan deze instelling ingeschakeld te laten. Zelium zelf wordt niet automatisch bijgewerkt: installeer elke nieuwe versie zodra die verschijnt.",
-  "IDS_CRASH_NO_CRASHES_MESSAGE": "Er staan geen crashrapporten op dit apparaat."
+  "IDS_CRASH_NO_CRASHES_MESSAGE": "Er staan geen crashrapporten op dit apparaat.",
+  "IDS_SETTINGS_ZELIUM_DEFAULT_PROFILE": "Standaardprofiel",
+  "IDS_SETTINGS_ZELIUM_DEFAULT_HINT": "Wordt gebruikt voor normaal en versneld opstarten.",
+  "IDS_SETTINGS_ZELIUM_LAST_PROFILE": "Laatst gebruikte onbeveiligde profiel",
+  "IDS_SETTINGS_ZELIUM_NETWORK_PROTECTION": "Netwerkbeveiliging voor profielen",
+  "IDS_SETTINGS_ZELIUM_NETWORK_HINT": "Beschermde profielen open je alleen handmatig. De netwerktoegang pauzeert zolang de gekozen interface niet beschikbaar is. Bij een laat antwoord na het afsluiten van de browser kan het systeem controlepakketten buiten de VPN om versturen.",
+  "IDS_SETTINGS_ZELIUM_CLOSE_PROFILE": "Sluit dit profiel en bewerk het vanuit een ander profiel.",
+  "IDS_SETTINGS_ZELIUM_UNRESTRICTED": "Geen beperking",
+  "IDS_SETTINGS_ZELIUM_PROFILE_CHANGED": "Opslaan mislukt. Controleer het profiel en de interface en probeer het opnieuw.",
+  "IDS_SETTINGS_ZELIUM_NETWORK_REQUIRED": "Maak verbinding met deze interface en probeer het opnieuw."
 }

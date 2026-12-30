@@ -166,5 +166,14 @@
   "IDS_SETTINGS_HELIUM_SERVICES_UPDATE_DESCRIPTION": "Zelium, bileşen güncellemelerini otomatik olarak denetler ve yükler. Bu ayarı etkin tutmanızı öneririz. Zelium'un kendisi otomatik olarak güncellenmez: Her yeni sürümü çıktığında yükleyin.",
   "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_TITLE": "Otomatik bileşen güncellemelerine izin ver",
   "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_DESC": "Zelium, bileşen güncellemelerini otomatik olarak denetler ve yükler. Bu ayarı etkin tutmanızı öneririz. Zelium'un kendisi otomatik olarak güncellenmez: Her yeni sürümü çıktığında yükleyin.",
-  "IDS_CRASH_NO_CRASHES_MESSAGE": "Bu cihazda çökme raporu yok."
+  "IDS_CRASH_NO_CRASHES_MESSAGE": "Bu cihazda çökme raporu yok.",
+  "IDS_SETTINGS_ZELIUM_DEFAULT_PROFILE": "Varsayılan profil",
+  "IDS_SETTINGS_ZELIUM_DEFAULT_HINT": "Normal ve hızlı başlatmada kullanılır.",
+  "IDS_SETTINGS_ZELIUM_LAST_PROFILE": "Son kullanılan korumasız profil",
+  "IDS_SETTINGS_ZELIUM_NETWORK_PROTECTION": "Profil ağ koruması",
+  "IDS_SETTINGS_ZELIUM_NETWORK_HINT": "Korumalı profiller yalnızca elle açılır. Seçilen arayüz kullanılamadığında ağ erişimi duraklatılır. Tarayıcı kapandıktan sonra bir yanıt gelirse sistem VPN dışında kontrol paketleri gönderebilir.",
+  "IDS_SETTINGS_ZELIUM_CLOSE_PROFILE": "Bu profili kapatıp başka bir profilden düzenleyin.",
+  "IDS_SETTINGS_ZELIUM_UNRESTRICTED": "Kısıtlama yok",
+  "IDS_SETTINGS_ZELIUM_PROFILE_CHANGED": "Kaydedilemedi. Profili ve arayüzü kontrol edip tekrar deneyin.",
+  "IDS_SETTINGS_ZELIUM_NETWORK_REQUIRED": "Bu arayüzü bağlayıp tekrar deneyin."
 }

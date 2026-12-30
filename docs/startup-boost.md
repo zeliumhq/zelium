@@ -22,6 +22,94 @@ directory, as the process singleton does. The second toggle keeps its value whil
 off, and the autostart entry follows `enabled && launch_at_login`: turning Startup boost off
 removes the entry, turning it on again with the second toggle on writes it again.
 
+## Profile selection on Linux
+
+Settings → General → Default profile selects the profile used for an ordinary launch
+and for Startup boost. The default tracks the last used unprotected profile. An explicit
+choice takes precedence. Closing a window opened with a profile shortcut does not pin the
+background restart to that shortcut. If all profiles are protected, the background launch
+exits and an ordinary launch shows the profile picker.
+
+Settings → Profiles → Profile network protection lists profiles from the profile
+attributes store. Close the profile you want to protect, then select its VPN interface
+from another profile. The interface must exist when you assign it. A loaded profile keeps
+its current policy until it unloads. If a background service keeps it loaded, quit the
+browser and open only the profile used for configuration.
+
+A protected profile requires manual selection in the profile menu or picker, even when
+the interface is up. Startup boost, session recovery and command-line selection cannot
+grant permission to load it. The check runs before profile creation. A matching interface
+must be running and have an IPv4 or IPv6 address.
+
+The Linux network service uses `SO_BINDTODEVICE` for the profile's TCP and UDP client
+sockets. Zelium never asks for administrator privileges or changes system routes.
+If the kernel refuses the binding, the connection fails. New sockets bind by name
+again after a reconnect. Failed requests may need a reload.
+
+Before connecting, Zelium compares the local addresses Linux selects for the same
+destination with and without the device binding. Two temporary UDP sockets perform
+the lookups without sending data. A failed lookup or a mismatch blocks the connection.
+With split tunneling, keep Zelium inside the VPN. A destination routed outside it may
+be unavailable in a protected profile, even when the interface is up.
+
+For protected TCP connections the existing Chromium network service sends a copy
+of the bound socket descriptor to the browser over Mojo before calling `connect()`.
+The browser verifies the device and socket state on its IO thread. A missing
+acknowledgement, a refused descriptor or the limit of 256 pending handshakes
+across profiles blocks the attempt. This adds one local round trip for each new
+protected TCP connection. Ordinary profiles skip this step.
+
+The browser releases its copy when the connection succeeds or fails. If the
+request is cancelled or the network service crashes during the handshake, the
+browser keeps its copy until Linux reports completion or failure. This lets
+Linux handle a delayed reply on the bound socket. The kernel can retransmit a
+SYN through the tunnel during that time. No extra process or service is started.
+
+During a normal exit, Chromium stops the network service before the browser IO
+thread. That thread hands only the descriptors of unfinished protected TCP
+handshakes to the browser's exit manager. Profile cleanup and any Startup boost
+relaunch can proceed. At final exit the old process waits for Linux to complete
+or time out those attempts in parallel. There is no fixed delay if none are
+pending. An unreachable server can keep the old process visible in a process
+list for the duration of the kernel's TCP retry timeout, even after the windows
+have closed. No page data is sent by this cleanup.
+
+The profile uses a separate built-in DNS resolver without system or multicast
+fallback. A local DNS stub reachable only through
+loopback may prevent name resolution. QUIC, WebTransport, WebRTC P2P sockets, raw socket
+APIs and proxy configuration are disabled for these contexts.
+
+This policy identifies an interface by name. It cannot authenticate a VPN provider,
+check a server or exit address, or detect forwarding outside the tunnel by the VPN
+software. Browser-wide services and programs outside the profile's network context
+are outside its scope. Source addresses alone cannot prove which path a packet takes.
+Routing can change after the check, and Linux can send a reset outside the tunnel
+if a reply arrives after the last socket reference is gone, for example after
+a kernel timeout or a forced stop of both processes. Use a
+system firewall if even a control packet revealing the destination is unacceptable.
+
+### Checking profile protection on Linux
+
+Run the standalone profile selection and route checks from the repository root.
+The route check needs Linux with unprivileged device binding.
+
+```sh
+c++ -std=c++20 -Ichromium tests/profile_selection_test.cc -o profile_selection_test
+./profile_selection_test
+c++ -std=c++20 -Ichromium tests/profile_route_test.cc -o profile_route_test
+./profile_route_test
+```
+
+Use an isolated network with a tunnel and a second route to a test server.
+Capture the server's TCP port on both interfaces for IPv4 and IPv6. Start a
+connection with the tunnel preferred, delay the server's reply, then make the
+other route preferred and quit while the handshake is pending. Keep the tunnel
+up so the reply can still arrive. Check that the direct interface carries no
+packets for the test connection, including resets. Repeat with a delay longer
+than ten seconds and with all replies dropped. With replies dropped, verify
+that the old process exits when the kernel stops retrying. Repeat with an
+already completed connection to check that shutdown adds no wait.
+
 ## Exit, then relaunch
 
 The process that had the windows exits in full, as without Startup boost. Edge does the same, and
@@ -162,7 +250,7 @@ driving the browser, decided from Local State and the command line at the first 
 first profile loads) and the same for the whole process; the manager is made with it.
 
 **One profile.** `ChromeBrowserMainParts::PreMainMessageLoopRunImpl()` loads the startup profile
-(the last used one) and, for a cold start, every profile that had windows at the last exit
+(on Linux, selected as described above) and, for a cold start, eligible profiles that had windows at the last exit
 (`ProfileManager::GetLastOpenedProfiles()`). A background launch skips the second: each of those
 profiles would stay loaded until a window of its own opened
 (`ProfileKeepAliveOrigin::kWaitingForFirstBrowserWindow`), with its extensions, for nothing, as a
@@ -586,7 +674,7 @@ added to `startup_launch_manager.h` in `startup-boost.patch`. The process has on
 - zelium-launch isn't in a release (above), and test runs still start the browser binary itself;
   a launch through zelium-launch takes the development build's launcher or
   `out/Dev/zelium-launch out/Dev/zelium ...` by hand.
-- No unit tests yet. To check by hand: the close, relaunch, open, close cycle;
+- Check the close, relaunch, open, close cycle by hand, along with
   Quit from the menu and from the desktop entry; a killed background process twice in a row; the
   autostart entry on KDE; a new build unpacked while a background process waits; the focus of a
   restored session's window on KWin; the extensions' processes in the task manager before and

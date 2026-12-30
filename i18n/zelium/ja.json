@@ -166,5 +166,14 @@
   "IDS_SETTINGS_HELIUM_SERVICES_UPDATE_DESCRIPTION": "Zelium は自動的にコンポーネントの更新を確認してインストールします。この設定は有効のままにすることをおすすめします。Zelium 本体は自動的には更新されません。新しいバージョンが公開されたら、その都度インストールしてください。",
   "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_TITLE": "コンポーネントの自動更新を許可する",
   "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_DESC": "Zelium は自動的にコンポーネントの更新を確認してインストールします。この設定は有効のままにすることをおすすめします。Zelium 本体は自動的には更新されません。新しいバージョンが公開されたら、その都度インストールしてください。",
-  "IDS_CRASH_NO_CRASHES_MESSAGE": "このデバイスにクラッシュレポートはありません。"
+  "IDS_CRASH_NO_CRASHES_MESSAGE": "このデバイスにクラッシュレポートはありません。",
+  "IDS_SETTINGS_ZELIUM_DEFAULT_PROFILE": "既定のプロファイル",
+  "IDS_SETTINGS_ZELIUM_DEFAULT_HINT": "通常の起動と高速起動に使用します。",
+  "IDS_SETTINGS_ZELIUM_LAST_PROFILE": "最後に使用した保護対象外のプロファイル",
+  "IDS_SETTINGS_ZELIUM_NETWORK_PROTECTION": "プロファイルのネットワーク保護",
+  "IDS_SETTINGS_ZELIUM_NETWORK_HINT": "保護されたプロファイルは手動でのみ開けます。選択したインターフェースが使えない間は通信が停止します。ブラウザの終了後に応答が届くと、VPN を経由せずに制御パケットが送信されることがあります。",
+  "IDS_SETTINGS_ZELIUM_CLOSE_PROFILE": "このプロファイルを閉じ、別のプロファイルから編集してください。",
+  "IDS_SETTINGS_ZELIUM_UNRESTRICTED": "制限なし",
+  "IDS_SETTINGS_ZELIUM_PROFILE_CHANGED": "保存できませんでした。プロファイルとインターフェースを確認して、もう一度お試しください。",
+  "IDS_SETTINGS_ZELIUM_NETWORK_REQUIRED": "このインターフェースに接続して、もう一度お試しください。"
 }

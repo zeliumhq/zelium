@@ -166,5 +166,14 @@
   "IDS_SETTINGS_HELIUM_SERVICES_UPDATE_DESCRIPTION": "Zelium 将自动检查并安装组件更新。我们建议保持此设置启用。Zelium 本身不会自动更新：每当有新版本发布时，请手动安装。",
   "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_TITLE": "允许自动更新组件",
   "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_DESC": "Zelium 将自动检查并安装组件更新。我们建议保持此设置启用。Zelium 本身不会自动更新：每当有新版本发布时，请手动安装。",
-  "IDS_CRASH_NO_CRASHES_MESSAGE": "此设备上没有崩溃报告。"
+  "IDS_CRASH_NO_CRASHES_MESSAGE": "此设备上没有崩溃报告。",
+  "IDS_SETTINGS_ZELIUM_DEFAULT_PROFILE": "默认个人资料",
+  "IDS_SETTINGS_ZELIUM_DEFAULT_HINT": "用于正常启动和快速启动。",
+  "IDS_SETTINGS_ZELIUM_LAST_PROFILE": "最近使用的未受保护的个人资料",
+  "IDS_SETTINGS_ZELIUM_NETWORK_PROTECTION": "个人资料网络保护",
+  "IDS_SETTINGS_ZELIUM_NETWORK_HINT": "受保护的个人资料只能手动打开。所选网络接口不可用时，网络访问会暂停。如果在退出浏览器后收到延迟响应，系统可能会绕过 VPN 发送控制数据包。",
+  "IDS_SETTINGS_ZELIUM_CLOSE_PROFILE": "请关闭此个人资料，然后从其他个人资料中编辑。",
+  "IDS_SETTINGS_ZELIUM_UNRESTRICTED": "无限制",
+  "IDS_SETTINGS_ZELIUM_PROFILE_CHANGED": "无法保存。请检查个人资料和接口，然后重试。",
+  "IDS_SETTINGS_ZELIUM_NETWORK_REQUIRED": "请连接此接口，然后重试。"
 }

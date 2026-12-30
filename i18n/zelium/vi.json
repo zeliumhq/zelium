@@ -166,5 +166,14 @@
   "IDS_SETTINGS_HELIUM_SERVICES_UPDATE_DESCRIPTION": "Zelium sẽ tự động kiểm tra bản cập nhật thành phần và cài đặt chúng. Chúng tôi khuyên bạn nên bật cài đặt này. Bản thân Zelium không tự động cập nhật: hãy cài đặt từng phiên bản mới khi phát hành.",
   "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_TITLE": "Cho phép tự động cập nhật thành phần",
   "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_DESC": "Zelium sẽ tự động kiểm tra bản cập nhật thành phần và cài đặt chúng. Chúng tôi khuyên bạn nên bật cài đặt này. Bản thân Zelium không tự động cập nhật: hãy cài đặt từng phiên bản mới khi phát hành.",
-  "IDS_CRASH_NO_CRASHES_MESSAGE": "Không có báo cáo sự cố nào trên thiết bị này."
+  "IDS_CRASH_NO_CRASHES_MESSAGE": "Không có báo cáo sự cố nào trên thiết bị này.",
+  "IDS_SETTINGS_ZELIUM_DEFAULT_PROFILE": "Hồ sơ mặc định",
+  "IDS_SETTINGS_ZELIUM_DEFAULT_HINT": "Dùng khi khởi động bình thường và khởi động nhanh.",
+  "IDS_SETTINGS_ZELIUM_LAST_PROFILE": "Hồ sơ không được bảo vệ dùng gần nhất",
+  "IDS_SETTINGS_ZELIUM_NETWORK_PROTECTION": "Bảo vệ kết nối mạng cho hồ sơ",
+  "IDS_SETTINGS_ZELIUM_NETWORK_HINT": "Hồ sơ được bảo vệ chỉ mở theo cách thủ công. Quyền truy cập mạng tạm dừng khi giao diện đã chọn không khả dụng. Nếu phản hồi đến sau khi thoát trình duyệt, hệ thống có thể gửi gói điều khiển ngoài VPN.",
+  "IDS_SETTINGS_ZELIUM_CLOSE_PROFILE": "Đóng hồ sơ này và chỉnh sửa từ hồ sơ khác.",
+  "IDS_SETTINGS_ZELIUM_UNRESTRICTED": "Không hạn chế",
+  "IDS_SETTINGS_ZELIUM_PROFILE_CHANGED": "Không thể lưu. Hãy kiểm tra hồ sơ và giao diện rồi thử lại.",
+  "IDS_SETTINGS_ZELIUM_NETWORK_REQUIRED": "Kết nối giao diện này rồi thử lại."
 }

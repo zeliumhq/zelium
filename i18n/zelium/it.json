@@ -166,5 +166,14 @@
   "IDS_SETTINGS_HELIUM_SERVICES_UPDATE_DESCRIPTION": "Zelium verificherà automaticamente la presenza di aggiornamenti dei componenti e li installerà. Ti consigliamo di mantenere attiva questa impostazione. Zelium non si aggiorna automaticamente: installa ogni nuova versione quando esce.",
   "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_TITLE": "Consenti gli aggiornamenti automatici dei componenti",
   "IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_DESC": "Zelium verificherà automaticamente la presenza di aggiornamenti dei componenti e li installerà. Ti consigliamo di mantenere attiva questa impostazione. Zelium non si aggiorna automaticamente: installa ogni nuova versione quando esce.",
-  "IDS_CRASH_NO_CRASHES_MESSAGE": "Non ci sono rapporti sugli arresti anomali su questo dispositivo."
+  "IDS_CRASH_NO_CRASHES_MESSAGE": "Non ci sono rapporti sugli arresti anomali su questo dispositivo.",
+  "IDS_SETTINGS_ZELIUM_DEFAULT_PROFILE": "Profilo predefinito",
+  "IDS_SETTINGS_ZELIUM_DEFAULT_HINT": "Usato per l’avvio normale e rapido.",
+  "IDS_SETTINGS_ZELIUM_LAST_PROFILE": "Ultimo profilo non protetto",
+  "IDS_SETTINGS_ZELIUM_NETWORK_PROTECTION": "Protezione di rete dei profili",
+  "IDS_SETTINGS_ZELIUM_NETWORK_HINT": "I profili protetti si aprono solo manualmente. L’accesso alla rete è sospeso finché l’interfaccia scelta non torna disponibile. Se una risposta arriva dopo la chiusura del browser, il sistema può inviare pacchetti di controllo al di fuori della VPN.",
+  "IDS_SETTINGS_ZELIUM_CLOSE_PROFILE": "Chiudi questo profilo e modificalo da un altro profilo.",
+  "IDS_SETTINGS_ZELIUM_UNRESTRICTED": "Nessuna restrizione",
+  "IDS_SETTINGS_ZELIUM_PROFILE_CHANGED": "Salvataggio non riuscito. Controlla il profilo e l’interfaccia e riprova.",
+  "IDS_SETTINGS_ZELIUM_NETWORK_REQUIRED": "Connetti questa interfaccia e riprova."
 }
