@@ -261,6 +261,7 @@ float GetWorkspaceRowSlideX(const views::View* row) {
 struct WorkspaceColumns::Column {
   std::string id;
   int y = 0;
+  bool creating = false;
   bool header_done = false;
   bool line_done = false;
   // Whether the line shows once the column has unpinned tabs: with one
@@ -302,9 +303,15 @@ WorkspaceColumns::WorkspaceColumns(const views::View& container,
              : strip->IsNewTabAtBottom() ? NewTabPlace::kBottom
                                          : NewTabPlace::kTop;
   // Pages come after a layout, when a workspace is new.
-  for (const Column& column : columns_) {
-    if (!strip_->FindPage(column.id)) {
+  for (Column& column : columns_) {
+    const auto* page = strip_->FindPage(column.id);
+    if (!page) {
       strip_->SchedulePages();
+    } else if (page->form) {
+      // Keep any tabs opened during creation above the form.
+      column.creating = true;
+      column.header_done = true;
+      column.line_done = true;
     }
   }
 }
@@ -406,7 +413,7 @@ int WorkspaceColumns::Finish(views::ProposedLayout& layout) {
         column.y += GetTabRowViewHeight() + kRowGap;
       }
     }
-    if (new_tab_ == NewTabPlace::kBottom) {
+    if (new_tab_ == NewTabPlace::kBottom && !column.creating) {
       column.new_tab_y = column.y;
       column.y += GetTabRowViewHeight() + kRowGap;
     }
@@ -415,7 +422,7 @@ int WorkspaceColumns::Finish(views::ProposedLayout& layout) {
   if (!strip_) {
     return height;
   }
-  strip_->set_pin_line_y(columns_.size() == 1
+  strip_->set_pin_line_y(columns_.size() == 1 && columns_[0].line_y >= 0
                              ? std::make_optional(columns_[0].line_y +
                                                   kLineHeight / 2)
                              : std::nullopt);
@@ -438,15 +445,22 @@ int WorkspaceColumns::Finish(views::ProposedLayout& layout) {
     }
     const int x = x_ + XOffset(static_cast<int>(it - columns_.begin()));
     if (page->form) {
-      // The form takes the column.
-      const int form_height = std::max(strip_->GetViewportHeight(), it->y);
+      // Place the card just above the footer. If the rows need more
+      // room, let the column scroll instead of covering them.
+      constexpr int kMaxCardWidth = 304;
+      constexpr int kGap = 8;
+      const int width = std::min(width_, kMaxCardWidth);
+      const int card_height = page->form->CardHeight(width);
+      const int bottom = std::max(strip_->GetViewportHeight(),
+                                  it->y + kGap + card_height);
+      const gfx::Rect card(x + width_ - width, bottom - card_height, width,
+                           card_height);
       layout.child_layouts.emplace_back(page->header.get(), false, gfx::Rect());
       layout.child_layouts.emplace_back(page->line.get(), false, gfx::Rect());
       layout.child_layouts.emplace_back(page->new_tab.get(), false,
                                         gfx::Rect());
-      layout.child_layouts.emplace_back(page->form.get(), true,
-                                        gfx::Rect(x, 0, width_, form_height));
-      height = std::max(height, form_height);
+      layout.child_layouts.emplace_back(page->form.get(), true, card);
+      height = std::max(height, bottom);
       continue;
     }
     layout.child_layouts.emplace_back(page->header.get(), header_height_ > 0,

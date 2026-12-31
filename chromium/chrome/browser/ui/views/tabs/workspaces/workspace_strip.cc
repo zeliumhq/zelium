@@ -430,7 +430,13 @@ void WorkspaceStrip::FinishCreation(const std::u16string& name) {
   const std::string id = std::exchange(creating_id_, std::string());
   model_->Rename(id, base::UTF16ToUTF8(name));
   EnsurePages();
-  if (model_->active_id() == id && !ShowEmptyTab(*model_->model())) {
+  if (model_->active_id() != id) {
+    return;
+  }
+  if (model_->HasUnpinnedTabs() || model_->HasPinnedTabs(id)) {
+    // Keep a tab opened during creation.
+    model_->Activate(id);
+  } else if (!ShowEmptyTab(*model_->model())) {
     model_->model()->delegate()->AddTabAt(GURL(), -1, /*foreground=*/true);
   }
 }
@@ -442,8 +448,10 @@ void WorkspaceStrip::CancelCreation(bool switch_back) {
   const std::string id = std::exchange(creating_id_, std::string());
   // The form slides out with its column, then goes.
   pages_after_slide_ = true;
-  if (switch_back && model_->Find(previous_id_)) {
-    model_->Activate(previous_id_);
+  if (switch_back) {
+    if (model_->Find(previous_id_)) {
+      model_->Activate(previous_id_);
+    }
     if (!slide_.is_animating()) {
       FlushPagesAfterSlide();
     }
@@ -453,7 +461,7 @@ void WorkspaceStrip::CancelCreation(bool switch_back) {
       base::BindOnce(
           [](base::WeakPtr<WorkspaceModel> model, std::string id) {
             if (model && model->active_id() != id) {
-              model->DeleteWorkspace(id);
+              model->DeleteWorkspaceIfEmpty(id);
             }
           },
           model_, id),

@@ -111,9 +111,8 @@
   "IDS_ZELIUM_WORKSPACE_DELETE_MESSAGE": "Bạn có chắc chắn muốn xóa \"<ph name=\"NAME\"/>\" không? Bạn không thể hoàn tác thao tác này.",
   "IDS_ZELIUM_WORKSPACE_DELETE_CONFIRM": "Xóa",
   "IDS_ZELIUM_WORKSPACE_CREATE_TITLE": "Tạo không gian",
-  "IDS_ZELIUM_WORKSPACE_CREATE_SUBTITLE": "Không gian giúp bạn sắp xếp các thẻ và phiên của mình.",
-  "IDS_ZELIUM_WORKSPACE_NAME_PLACEHOLDER": "Tên không gian",
-  "IDS_ZELIUM_WORKSPACE_CREATE_BUTTON": "Tạo không gian",
+  "IDS_ZELIUM_WORKSPACE_NAME_PLACEHOLDER": "Tên",
+  "IDS_ZELIUM_WORKSPACE_CREATE_BUTTON": "Tạo",
   "IDS_ZELIUM_WORKSPACE_CANCEL": "Hủy",
   "IDS_ZELIUM_WORKSPACE_ICON_NONE": "Không có biểu tượng",
   "IDS_ZELIUM_WORKSPACE_ICON_SEARCH": "Tìm biểu tượng cảm xúc",
@@ -175,5 +174,12 @@
   "IDS_SETTINGS_ZELIUM_CLOSE_PROFILE": "Đóng hồ sơ này và chỉnh sửa từ hồ sơ khác.",
   "IDS_SETTINGS_ZELIUM_UNRESTRICTED": "Không hạn chế",
   "IDS_SETTINGS_ZELIUM_PROFILE_CHANGED": "Không thể lưu. Hãy kiểm tra hồ sơ và giao diện rồi thử lại.",
-  "IDS_SETTINGS_ZELIUM_NETWORK_REQUIRED": "Kết nối giao diện này rồi thử lại."
+  "IDS_SETTINGS_ZELIUM_NETWORK_REQUIRED": "Kết nối giao diện này rồi thử lại.",
+  "IDS_SETTINGS_ZELIUM_CURRENT_PROFILE": "Hồ sơ hiện tại",
+  "IDS_SETTINGS_ZELIUM_PROFILE_ACTIONS": "Xoá hoặc sắp xếp lại hồ sơ",
+  "IDS_SETTINGS_ZELIUM_CONTAINERS_HINT": "Không gian nhóm các thẻ. Vùng chứa tách riêng phiên đăng nhập trang web trong hồ sơ này và dùng chế độ cài đặt mạng của hồ sơ.",
+  "IDS_SETTINGS_ZELIUM_SYSTEM_DNS": "DNS hệ thống",
+  "IDS_SETTINGS_ZELIUM_INTERFACE_DOWN": "Giao diện không hoạt động",
+  "IDS_SETTINGS_ZELIUM_DNS_ERROR": "Lỗi DNS",
+  "IDS_SETTINGS_ZELIUM_NETWORK_BLOCKED": "Mạng bị chặn"
 }

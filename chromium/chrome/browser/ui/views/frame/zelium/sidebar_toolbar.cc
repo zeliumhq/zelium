@@ -15,6 +15,9 @@
 #include "base/memory/raw_ref.h"
 #include "base/no_destructor.h"
 #include "build/build_config.h"
+#if BUILDFLAG(IS_LINUX)
+#include "chrome/browser/net/zelium_profile_network.h"
+#endif
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/view_ids.h"
 #include "chrome/browser/ui/views/frame/browser_frame_view.h"
@@ -309,7 +312,7 @@ void SetStripFlexRules(ToolbarView& toolbar, bool in_strip) {
         .WithOrder(order);
   };
   // The layout gives room to lower orders first.
-  const std::array<std::pair<int, views::FlexSpecification>, 4> rules = {{
+  const std::array<std::pair<int, views::FlexSpecification>, 5> rules = {{
       {VIEW_ID_COLLAPSE_VERTICAL_TABS_BUTTON,
        views::FlexSpecification(views::LayoutOrientation::kHorizontal,
                                 views::MinimumFlexSizeRule::kPreferred,
@@ -317,8 +320,26 @@ void SetStripFlexRules(ToolbarView& toolbar, bool in_strip) {
       {VIEW_ID_BACK_BUTTON, give_way(1)},
       {VIEW_ID_RELOAD_BUTTON, give_way(2)},
       {VIEW_ID_FORWARD_BUTTON, give_way(3)},
+      // Keep the profile button accessible on narrow strips. Show the
+      // complete interface name when it fits, otherwise just the avatar.
+      {VIEW_ID_AVATAR_BUTTON,
+       views::FlexSpecification(views::LayoutOrientation::kHorizontal,
+                                views::MinimumFlexSizeRule::kPreferredSnapToMinimum,
+                                views::MaximumFlexSizeRule::kPreferred)
+           .WithOrder(2)},
   }};
   for (const auto& [id, rule] : rules) {
+    if (id == VIEW_ID_AVATAR_BUTTON) {
+#if BUILDFLAG(IS_LINUX)
+      const auto* browser = sidebar_toolbar_internal::GetBrowserViewOf(toolbar);
+      if (in_strip &&
+          (!browser || !ProfileNetwork::IsProtected(browser->GetProfile()))) {
+        continue;
+      }
+#else
+      continue;
+#endif
+    }
     views::View* const button = FindToolbarChild(toolbar, id);
     if (!button) {
       continue;

@@ -176,21 +176,20 @@ class WorkspaceStrip : public WorkspaceModel::Observer,
                 bool from_header);
 
   // Zen's creation: a workspace named "Space" comes after the one shown and
-  // slides in, with the form in its column instead of a header and tabs.
+  // slides in, with the form in its column above the footer.
   void StartCreation();
 
-  // The form's Create Space: the workspace keeps the name and the window
-  // shows its empty tab, or a new tab without one.
+  // Name the workspace and show an empty tab if it has no tabs yet.
   void FinishCreation(const std::u16string& name);
 
   // The form's Cancel, or a switch away from it: back to the workspace shown
-  // before, and the half-made one goes once the columns are still.
+  // before, and remove the draft if it is still empty.
   void CancelCreation(bool switch_back);
 
   const std::string& creating_id() const { return creating_id_; }
 
-  // The room below the Essentials down to the strip's foot, which the
-  // creation form fills. The scroll view and the tab strip are only as tall
+  // The room below the Essentials down to the strip's foot, where the
+  // form sits. The scroll view and the tab strip are only as tall
   // as their contents, so it is measured on the strip's region: down to the
   // workspaces' own foot while the toolbar is on top, else down to the room
   // the toolbar's rows at the foot take.

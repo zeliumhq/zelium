@@ -111,9 +111,8 @@
   "IDS_ZELIUM_WORKSPACE_DELETE_MESSAGE": "Czy na pewno chcesz usunąć „<ph name=\"NAME\"/>”? Tej czynności nie można cofnąć.",
   "IDS_ZELIUM_WORKSPACE_DELETE_CONFIRM": "Usuń",
   "IDS_ZELIUM_WORKSPACE_CREATE_TITLE": "Utwórz przestrzeń",
-  "IDS_ZELIUM_WORKSPACE_CREATE_SUBTITLE": "Przestrzenie pomagają porządkować karty i sesje.",
-  "IDS_ZELIUM_WORKSPACE_NAME_PLACEHOLDER": "Nazwa przestrzeni",
-  "IDS_ZELIUM_WORKSPACE_CREATE_BUTTON": "Utwórz przestrzeń",
+  "IDS_ZELIUM_WORKSPACE_NAME_PLACEHOLDER": "Nazwa",
+  "IDS_ZELIUM_WORKSPACE_CREATE_BUTTON": "Utwórz",
   "IDS_ZELIUM_WORKSPACE_CANCEL": "Anuluj",
   "IDS_ZELIUM_WORKSPACE_ICON_NONE": "Bez ikony",
   "IDS_ZELIUM_WORKSPACE_ICON_SEARCH": "Szukaj emoji",
@@ -175,5 +174,12 @@
   "IDS_SETTINGS_ZELIUM_CLOSE_PROFILE": "Zamknij ten profil i edytuj go z innego profilu.",
   "IDS_SETTINGS_ZELIUM_UNRESTRICTED": "Bez ograniczeń",
   "IDS_SETTINGS_ZELIUM_PROFILE_CHANGED": "Nie udało się zapisać. Sprawdź profil i interfejs, a następnie spróbuj ponownie.",
-  "IDS_SETTINGS_ZELIUM_NETWORK_REQUIRED": "Połącz ten interfejs i spróbuj ponownie."
+  "IDS_SETTINGS_ZELIUM_NETWORK_REQUIRED": "Połącz ten interfejs i spróbuj ponownie.",
+  "IDS_SETTINGS_ZELIUM_CURRENT_PROFILE": "Bieżący profil",
+  "IDS_SETTINGS_ZELIUM_PROFILE_ACTIONS": "Usuń profile lub zmień ich kolejność",
+  "IDS_SETTINGS_ZELIUM_CONTAINERS_HINT": "Przestrzenie grupują karty. Kontenery rozdzielają sesje logowania w witrynach w obrębie tego profilu i korzystają z jego ustawień sieciowych.",
+  "IDS_SETTINGS_ZELIUM_SYSTEM_DNS": "Systemowy DNS",
+  "IDS_SETTINGS_ZELIUM_INTERFACE_DOWN": "Interfejs nieaktywny",
+  "IDS_SETTINGS_ZELIUM_DNS_ERROR": "Błąd DNS",
+  "IDS_SETTINGS_ZELIUM_NETWORK_BLOCKED": "Sieć zablokowana"
 }

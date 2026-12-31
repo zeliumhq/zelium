@@ -296,12 +296,16 @@ after the last one.
 
 ## Creating a workspace
 
-The plus at the foot's end, or Create Space in a menu. As in Zen, a workspace named "Space" comes
-after the one shown and slides in, its column holding the form instead of a header and tabs:
-"Create a Space", the line under it, the name with the icon's button before it, and Create Space
-(disabled without a name) and Cancel at the foot. Enter creates, Escape cancels. Create shows the
-empty tab in the new workspace; Cancel slides back and the half-made workspace goes once the columns are
-still. Any switch away cancels too. Zen's Profile row and Theme button are left out.
+Click the plus at the foot of the sidebar or choose Create Space from the menu.
+The new workspace slides in beside the previous one. Its creation card sits
+just above the footer, with an icon picker, a name field and two actions. The
+buttons stack when the labels cannot fit side by side. Enter accepts a nonempty
+name. Escape, Cancel or switching away dismisses the card.
+
+A workspace already exists in the profile while its form is open. Tabs opened
+during creation appear above the card. Cancel removes the draft only if it is
+still empty across all open windows of that profile. Workspaces organize tabs.
+They share the profile's network settings and do not create a new container.
 
 ## Pinned tabs
 
@@ -441,4 +445,3 @@ and splits moving between workspaces, drags across windows, several windows at o
 - No themes per workspace, no profiles, no wrap-around from the last workspace to the first.
 - Workspace pins are a window's own tabs, not Helium's persistent pins: a new window doesn't get
   them.
-- The icon's button in the form has a solid ring where Zen's is dashed.

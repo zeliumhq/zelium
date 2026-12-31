@@ -41,6 +41,7 @@
 #include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/base/mojom/menu_source_type.mojom.h"
 #include "ui/base/ui_base_types.h"
+#include "ui/color/color_id.h"
 #include "ui/color/color_provider.h"
 #include "ui/events/event.h"
 #include "ui/events/keycodes/keyboard_codes.h"
@@ -59,6 +60,7 @@
 #include "ui/gfx/geometry/rect_f.h"
 #include "ui/gfx/geometry/size.h"
 #include "ui/gfx/text_constants.h"
+#include "ui/views/accessibility/view_accessibility.h"
 #include "ui/views/background.h"
 #include "ui/views/border.h"
 #include "ui/views/controls/button/label_button.h"
@@ -68,9 +70,8 @@
 #include "ui/views/controls/menu/menu_runner.h"
 #include "ui/views/controls/menu/menu_types.h"
 #include "ui/views/controls/textfield/textfield.h"
-#include "ui/views/layout/box_layout.h"
+#include "ui/views/focus/focus_manager.h"
 #include "ui/views/view.h"
-#include "ui/views/view_class_properties.h"
 #include "ui/views/view_utils.h"
 #include "ui/views/widget/widget.h"
 #include "ui/views/zelium_squircle.h"
@@ -156,6 +157,13 @@ void StripTextfield::OnBlur() {
 }
 
 void StripTextfield::Refocus() {
+  // A quick Tab or Shift+Tab can move focus to another control in the form.
+  const auto* focused =
+      GetFocusManager() ? GetFocusManager()->GetFocusedView() : nullptr;
+  if (focused && parent() && views::IsViewClass<WorkspaceCreationForm>(parent()) &&
+      parent()->Contains(focused)) {
+    return;
+  }
   if (GetWidget() && IsDrawn()) {
     RequestFocus();
   }
@@ -649,65 +657,53 @@ END_METADATA
 WorkspaceCreationForm::WorkspaceCreationForm(WorkspaceStrip* strip,
                                              std::string id)
     : strip_(strip), id_(std::move(id)) {
-  auto* const layout = SetLayoutManager(std::make_unique<views::BoxLayout>(
-      views::BoxLayout::Orientation::kVertical, gfx::Insets::VH(10, 3), 10));
-  layout->set_cross_axis_alignment(
-      views::BoxLayout::CrossAxisAlignment::kStretch);
-
-  // Zen centres the heading and the name in the column, the buttons at its
-  // foot.
-  auto* const top = AddChildView(std::make_unique<views::View>());
-  layout->SetFlexForView(top, 1);
-
   title_ = AddChildView(std::make_unique<views::Label>(
       l10n_util::GetStringUTF16(IDS_ZELIUM_WORKSPACE_CREATE_TITLE)));
-  title_->SetFontList(GetFont(17, gfx::Font::Weight::SEMIBOLD));
-  title_->SetSubpixelRenderingEnabled(false);
+  title_->SetFontList(GetFont(16, gfx::Font::Weight::SEMIBOLD));
+  title_->SetHorizontalAlignment(gfx::ALIGN_TO_HEAD);
+  title_->SetMultiLine(true);
+  title_->SetAllowCharacterBreak(true);
   title_->SetAutoColorReadabilityEnabled(false);
-  subtitle_ = AddChildView(std::make_unique<views::Label>(
-      l10n_util::GetStringUTF16(IDS_ZELIUM_WORKSPACE_CREATE_SUBTITLE)));
-  subtitle_->SetMultiLine(true);
-  subtitle_->SetSubpixelRenderingEnabled(false);
-  subtitle_->SetAutoColorReadabilityEnabled(false);
-  subtitle_->SetProperty(views::kMarginsKey, gfx::Insets::TLBR(0, 0, 30, 0));
 
-  name_row_ = AddChildView(std::make_unique<views::View>());
-  auto* const row_layout =
-      name_row_->SetLayoutManager(std::make_unique<views::BoxLayout>(
-          views::BoxLayout::Orientation::kHorizontal,
-          gfx::Insets::TLBR(9, 8, 9, 6), 8));
-  row_layout->set_cross_axis_alignment(
-      views::BoxLayout::CrossAxisAlignment::kCenter);
-  icon_ = name_row_->AddChildView(std::make_unique<views::LabelButton>(
+  icon_ = AddChildView(std::make_unique<views::LabelButton>(
       base::BindRepeating(&WorkspaceCreationForm::OnIcon,
                           base::Unretained(this)),
       u"+"));
   icon_->SetHorizontalAlignment(gfx::ALIGN_CENTER);
-  icon_->SetPreferredSize(gfx::Size(28, 28));
-  name_ = name_row_->AddChildView(std::make_unique<StripTextfield>());
-  name_->set_controller(this);
-  name_->SetBorder(nullptr);
-  name_->SetBackgroundEnabled(false);
-  name_->SetPlaceholderText(
-      l10n_util::GetStringUTF16(IDS_ZELIUM_WORKSPACE_NAME_PLACEHOLDER));
-  name_->SetText(l10n_util::GetStringUTF16(IDS_ZELIUM_WORKSPACE_DEFAULT_NAME));
-  row_layout->SetFlexForView(name_, 1);
+  icon_->SetTooltipText(
+      l10n_util::GetStringUTF16(IDS_ZELIUM_WORKSPACE_CHANGE_ICON));
+  icon_->SetBackground(views::CreateSquircleBackground(
+      ui::kColorButtonBackgroundTonal, 8));
+  icon_->SetBorder(views::CreateEmptyBorder(gfx::Insets()));
+  icon_->SetEnabledTextColors(ui::kColorButtonForegroundTonal);
+  icon_->SetInstallFocusRingOnFocus(true);
 
-  auto* const bottom = AddChildView(std::make_unique<views::View>());
-  layout->SetFlexForView(bottom, 1);
+  name_ = AddChildView(std::make_unique<StripTextfield>());
+  name_->set_controller(this);
+  // Keep the textfield's own border and focus ring, even on a narrow strip.
+  name_->SetMinimumWidthInChars(0);
+  const auto placeholder =
+      l10n_util::GetStringUTF16(IDS_ZELIUM_WORKSPACE_NAME_PLACEHOLDER);
+  name_->SetPlaceholderText(placeholder);
+  name_->GetViewAccessibility().SetName(placeholder);
+
+  cancel_ = AddChildView(std::make_unique<views::MdTextButton>(
+      base::BindRepeating(&WorkspaceCreationForm::OnCancel,
+                          base::Unretained(this)),
+      l10n_util::GetStringUTF16(IDS_ZELIUM_WORKSPACE_CANCEL)));
+  cancel_->SetStyle(ui::ButtonStyle::kText);
+  cancel_->SetBgColorOverride(SK_ColorTRANSPARENT);
+  cancel_->SetCornerRadius(GetTabRowCornerRadius());
+  cancel_->SetMinSize(gfx::Size());
+  cancel_->SetCustomPadding(gfx::Insets::VH(4, 8));
 
   create_ = AddChildView(std::make_unique<views::MdTextButton>(
       base::BindRepeating(&WorkspaceCreationForm::OnCreate,
                           base::Unretained(this)),
       l10n_util::GetStringUTF16(IDS_ZELIUM_WORKSPACE_CREATE_BUTTON)));
+  create_->SetEnabled(false);
   create_->SetStyle(ui::ButtonStyle::kProminent);
   create_->SetCornerRadius(GetTabRowCornerRadius());
-  auto* const cancel = AddChildView(std::make_unique<views::MdTextButton>(
-      base::BindRepeating(&WorkspaceCreationForm::OnCancel,
-                          base::Unretained(this)),
-      l10n_util::GetStringUTF16(IDS_ZELIUM_WORKSPACE_CANCEL)));
-  cancel->SetStyle(ui::ButtonStyle::kText);
-  cancel->SetCornerRadius(GetTabRowCornerRadius());
   DisableSubpixelText(this);
 }
 
@@ -715,6 +711,8 @@ WorkspaceCreationForm::~WorkspaceCreationForm() = default;
 
 void WorkspaceCreationForm::UpdateIcon(const std::string& icon) {
   icon_->SetText(icon.empty() ? u"+" : base::UTF8ToUTF16(icon));
+  icon_->GetViewAccessibility().SetName(
+      l10n_util::GetStringUTF16(IDS_ZELIUM_WORKSPACE_CHANGE_ICON));
 }
 
 void WorkspaceCreationForm::Focus() {
@@ -724,28 +722,84 @@ void WorkspaceCreationForm::Focus() {
   }
   focus_pending_ = false;
   name_->RequestFocus();
-  name_->SelectAll(false);
+}
+
+void WorkspaceCreationForm::FocusIfPending() {
+  if (focus_pending_) {
+    Focus();
+  }
 }
 
 void WorkspaceCreationForm::OnBoundsChanged(const gfx::Rect& previous_bounds) {
   if (focus_pending_) {
     base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
-        FROM_HERE, base::BindOnce(&WorkspaceCreationForm::Focus,
+        FROM_HERE, base::BindOnce(&WorkspaceCreationForm::FocusIfPending,
                                   weak_factory_.GetWeakPtr()));
   }
 }
 
+struct WorkspaceCreationForm::CardLayout {
+  gfx::Rect title;
+  gfx::Rect icon;
+  gfx::Rect name;
+  gfx::Rect create;
+  gfx::Rect cancel;
+  int height;
+};
+
+WorkspaceCreationForm::CardLayout WorkspaceCreationForm::MeasureCard(
+    int width) const {
+  constexpr int kGap = 8;
+  constexpr int kSectionGap = 14;
+  const int inset = width < 180 ? 8 : 12;
+  const int inner = std::max(0, width - 2 * inset);
+  const int field = std::max(34, name_->GetPreferredSize().height());
+  const gfx::Size create = create_->GetPreferredSize();
+  const gfx::Size cancel = cancel_->GetPreferredSize();
+  const int button = std::max(create.height(), cancel.height());
+  const bool stack = create.width() + kGap + cancel.width() > inner;
+
+  CardLayout card;
+  card.title = gfx::Rect(inset, inset, inner, title_->GetHeightForWidth(inner));
+  int y = card.title.bottom() + kSectionGap;
+  card.icon = gfx::Rect(inset, y, field, field);
+  card.name = gfx::Rect(card.icon.right() + kGap, y,
+                        std::max(0, inner - field - kGap), field);
+  y = card.name.bottom() + kSectionGap;
+  if (stack) {
+    card.cancel = gfx::Rect(inset, y, inner, button);
+    card.create = gfx::Rect(inset, card.cancel.bottom() + kGap, inner, button);
+  } else {
+    card.cancel = gfx::Rect(inset, y, cancel.width(), button);
+    card.create = gfx::Rect(card.cancel.right() + kGap, y,
+                            inner - cancel.width() - kGap, button);
+  }
+  card.height = card.create.bottom() + inset;
+  return card;
+}
+
+int WorkspaceCreationForm::CardHeight(int width) const {
+  return MeasureCard(width).height;
+}
+
+void WorkspaceCreationForm::Layout(PassKey) {
+  const CardLayout card = MeasureCard(width());
+  title_->SetBoundsRect(card.title);
+  icon_->SetBoundsRect(card.icon);
+  name_->SetBoundsRect(card.name);
+  create_->SetBoundsRect(card.create);
+  cancel_->SetBoundsRect(card.cancel);
+}
+
 void WorkspaceCreationForm::OnThemeChanged() {
   views::View::OnThemeChanged();
-  const SkColor text = GetTextColor(*this);
-  title_->SetEnabledColor(text);
-  subtitle_->SetEnabledColor(SkColorSetA(text, 0x66));
-  name_->SetColor(text);
-  name_row_->SetBackground(views::CreateSquircleBackground(
-      SkColorSetA(text, 0x0D), GetTabRowCornerRadius()));
-  // Zen rings the icon's place with a dashed line; here a thin solid one.
-  icon_->SetBorder(
-      views::CreateSquircleBorder(1, 6, SkColorSetA(text, 0x80)));
+  constexpr int kCardRadius = 14;
+  const auto* colors = GetColorProvider();
+  SetBackground(views::CreateSquircleBackground(
+      SkColorSetA(colors->GetColor(ui::kColorMenuBackground), SK_AlphaOPAQUE),
+      kCardRadius));
+  SetBorder(views::CreateSquircleBorder(1, kCardRadius, ui::kColorMenuBorder));
+  title_->SetEnabledColor(ui::kColorMenuItemForeground);
 }
 
 void WorkspaceCreationForm::ContentsChanged(
@@ -764,17 +818,22 @@ bool WorkspaceCreationForm::HandleKeyEvent(views::Textfield* sender,
       // After this handler: the form goes away with the creation.
       base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
           FROM_HERE, base::BindOnce(&WorkspaceCreationForm::OnCreate,
-                                    base::Unretained(this)));
+                                    weak_factory_.GetWeakPtr()));
     }
     return true;
   }
+  return OnKeyPressed(event);
+}
+
+bool WorkspaceCreationForm::OnKeyPressed(const ui::KeyEvent& event) {
+  // Escape works from both the text field and the buttons.
   if (event.key_code() == ui::VKEY_ESCAPE) {
     base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
         FROM_HERE, base::BindOnce(&WorkspaceCreationForm::OnCancel,
-                                  base::Unretained(this)));
+                                  weak_factory_.GetWeakPtr()));
     return true;
   }
-  return false;
+  return views::View::OnKeyPressed(event);
 }
 
 std::u16string WorkspaceCreationForm::GetName() const {

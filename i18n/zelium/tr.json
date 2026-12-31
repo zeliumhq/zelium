@@ -111,9 +111,8 @@
   "IDS_ZELIUM_WORKSPACE_DELETE_MESSAGE": "\"<ph name=\"NAME\"/>\" alanını silmek istediğinizden emin misiniz? Bu işlem geri alınamaz.",
   "IDS_ZELIUM_WORKSPACE_DELETE_CONFIRM": "Sil",
   "IDS_ZELIUM_WORKSPACE_CREATE_TITLE": "Alan oluştur",
-  "IDS_ZELIUM_WORKSPACE_CREATE_SUBTITLE": "Alanlar sekmelerinizi ve oturumlarınızı düzenlemenizi sağlar.",
-  "IDS_ZELIUM_WORKSPACE_NAME_PLACEHOLDER": "Alan adı",
-  "IDS_ZELIUM_WORKSPACE_CREATE_BUTTON": "Alan oluştur",
+  "IDS_ZELIUM_WORKSPACE_NAME_PLACEHOLDER": "Ad",
+  "IDS_ZELIUM_WORKSPACE_CREATE_BUTTON": "Oluştur",
   "IDS_ZELIUM_WORKSPACE_CANCEL": "İptal",
   "IDS_ZELIUM_WORKSPACE_ICON_NONE": "Simge yok",
   "IDS_ZELIUM_WORKSPACE_ICON_SEARCH": "Emoji ara",
@@ -175,5 +174,12 @@
   "IDS_SETTINGS_ZELIUM_CLOSE_PROFILE": "Bu profili kapatıp başka bir profilden düzenleyin.",
   "IDS_SETTINGS_ZELIUM_UNRESTRICTED": "Kısıtlama yok",
   "IDS_SETTINGS_ZELIUM_PROFILE_CHANGED": "Kaydedilemedi. Profili ve arayüzü kontrol edip tekrar deneyin.",
-  "IDS_SETTINGS_ZELIUM_NETWORK_REQUIRED": "Bu arayüzü bağlayıp tekrar deneyin."
+  "IDS_SETTINGS_ZELIUM_NETWORK_REQUIRED": "Bu arayüzü bağlayıp tekrar deneyin.",
+  "IDS_SETTINGS_ZELIUM_CURRENT_PROFILE": "Geçerli profil",
+  "IDS_SETTINGS_ZELIUM_PROFILE_ACTIONS": "Profilleri kaldır veya yeniden sırala",
+  "IDS_SETTINGS_ZELIUM_CONTAINERS_HINT": "Alanlar sekmeleri gruplar. Kapsayıcılar bu profildeki site oturumlarını birbirinden ayırır ve profilin ağ ayarlarını kullanır.",
+  "IDS_SETTINGS_ZELIUM_SYSTEM_DNS": "Sistem DNS’i",
+  "IDS_SETTINGS_ZELIUM_INTERFACE_DOWN": "Arayüz kapalı",
+  "IDS_SETTINGS_ZELIUM_DNS_ERROR": "DNS hatası",
+  "IDS_SETTINGS_ZELIUM_NETWORK_BLOCKED": "Ağ engellendi"
 }

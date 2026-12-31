@@ -111,9 +111,8 @@
   "IDS_ZELIUM_WORKSPACE_DELETE_MESSAGE": "Möchten Sie „<ph name=\"NAME\"/>“ wirklich löschen? Dies kann nicht rückgängig gemacht werden.",
   "IDS_ZELIUM_WORKSPACE_DELETE_CONFIRM": "Löschen",
   "IDS_ZELIUM_WORKSPACE_CREATE_TITLE": "Bereich erstellen",
-  "IDS_ZELIUM_WORKSPACE_CREATE_SUBTITLE": "Mit Bereichen ordnen Sie Ihre Tabs und Sitzungen.",
-  "IDS_ZELIUM_WORKSPACE_NAME_PLACEHOLDER": "Name des Bereichs",
-  "IDS_ZELIUM_WORKSPACE_CREATE_BUTTON": "Bereich erstellen",
+  "IDS_ZELIUM_WORKSPACE_NAME_PLACEHOLDER": "Name",
+  "IDS_ZELIUM_WORKSPACE_CREATE_BUTTON": "Erstellen",
   "IDS_ZELIUM_WORKSPACE_CANCEL": "Abbrechen",
   "IDS_ZELIUM_WORKSPACE_ICON_NONE": "Kein Symbol",
   "IDS_ZELIUM_WORKSPACE_ICON_SEARCH": "Emoji suchen",
@@ -175,5 +174,12 @@
   "IDS_SETTINGS_ZELIUM_CLOSE_PROFILE": "Schließe dieses Profil und bearbeite es über ein anderes Profil.",
   "IDS_SETTINGS_ZELIUM_UNRESTRICTED": "Keine Einschränkung",
   "IDS_SETTINGS_ZELIUM_PROFILE_CHANGED": "Speichern fehlgeschlagen. Prüfe Profil und Schnittstelle und versuche es erneut.",
-  "IDS_SETTINGS_ZELIUM_NETWORK_REQUIRED": "Verbinde diese Schnittstelle und versuche es erneut."
+  "IDS_SETTINGS_ZELIUM_NETWORK_REQUIRED": "Verbinde diese Schnittstelle und versuche es erneut.",
+  "IDS_SETTINGS_ZELIUM_CURRENT_PROFILE": "Aktuelles Profil",
+  "IDS_SETTINGS_ZELIUM_PROFILE_ACTIONS": "Profile entfernen oder neu anordnen",
+  "IDS_SETTINGS_ZELIUM_CONTAINERS_HINT": "Bereiche gruppieren Tabs. Container trennen Anmeldungen auf Websites innerhalb dieses Profils und verwenden seine Netzwerkeinstellungen.",
+  "IDS_SETTINGS_ZELIUM_SYSTEM_DNS": "System-DNS",
+  "IDS_SETTINGS_ZELIUM_INTERFACE_DOWN": "Schnittstelle inaktiv",
+  "IDS_SETTINGS_ZELIUM_DNS_ERROR": "DNS-Fehler",
+  "IDS_SETTINGS_ZELIUM_NETWORK_BLOCKED": "Netzwerk blockiert"
 }

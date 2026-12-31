@@ -101,9 +101,8 @@
   "IDS_ZELIUM_WORKSPACE_DELETE_MESSAGE": "Are you sure you want to delete <ph name=\"NAME\"/>? This action cannot be undone.",
   "IDS_ZELIUM_WORKSPACE_DELETE_CONFIRM": "Delete",
   "IDS_ZELIUM_WORKSPACE_CREATE_TITLE": "Create a Space",
-  "IDS_ZELIUM_WORKSPACE_CREATE_SUBTITLE": "Spaces are used to organize your tabs and sessions.",
-  "IDS_ZELIUM_WORKSPACE_NAME_PLACEHOLDER": "Space Name",
-  "IDS_ZELIUM_WORKSPACE_CREATE_BUTTON": "Create Space",
+  "IDS_ZELIUM_WORKSPACE_NAME_PLACEHOLDER": "Name",
+  "IDS_ZELIUM_WORKSPACE_CREATE_BUTTON": "Create",
   "IDS_ZELIUM_WORKSPACE_CANCEL": "Cancel",
   "IDS_ZELIUM_WORKSPACE_ICON_NONE": "No icon",
   "IDS_ZELIUM_WORKSPACE_ICON_SEARCH": "Search emoji",
@@ -181,5 +180,12 @@
   "IDS_SETTINGS_ZELIUM_CLOSE_PROFILE": "Close this profile and edit it from another profile.",
   "IDS_SETTINGS_ZELIUM_UNRESTRICTED": "No restriction",
   "IDS_SETTINGS_ZELIUM_PROFILE_CHANGED": "Could not save. Check the profile and interface and try again.",
-  "IDS_SETTINGS_ZELIUM_NETWORK_REQUIRED": "Connect this interface and try again."
+  "IDS_SETTINGS_ZELIUM_NETWORK_REQUIRED": "Connect this interface and try again.",
+  "IDS_SETTINGS_ZELIUM_CURRENT_PROFILE": "Current profile",
+  "IDS_SETTINGS_ZELIUM_PROFILE_ACTIONS": "Remove or reorder profiles",
+  "IDS_SETTINGS_ZELIUM_CONTAINERS_HINT": "Spaces organize tabs. Containers keep site logins separate within this profile and share its network settings.",
+  "IDS_SETTINGS_ZELIUM_SYSTEM_DNS": "System DNS",
+  "IDS_SETTINGS_ZELIUM_INTERFACE_DOWN": "Interface down",
+  "IDS_SETTINGS_ZELIUM_DNS_ERROR": "DNS error",
+  "IDS_SETTINGS_ZELIUM_NETWORK_BLOCKED": "Network blocked"
 }

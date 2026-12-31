@@ -998,6 +998,16 @@ void WorkspaceModel::DeleteWorkspace(const std::string& id) {
   RemoveWorkspace(*prefs, id);
 }
 
+void WorkspaceModel::DeleteWorkspaceIfEmpty(const std::string& id) {
+  for (const auto& [strip, window] : Registry()) {
+    if (window->pref_registrar_.prefs() == pref_registrar_.prefs() &&
+        window->FirstInWorkspace(id)) {
+      return;
+    }
+  }
+  DeleteWorkspace(id);
+}
+
 void WorkspaceModel::AddObserver(Observer* observer) {
   observers_.AddObserver(observer);
 }

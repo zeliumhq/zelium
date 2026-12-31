@@ -111,9 +111,8 @@
   "IDS_ZELIUM_WORKSPACE_DELETE_MESSAGE": "Opravdu chcete smazat „<ph name=\"NAME\"/>“? Tuto akci nelze vrátit zpět.",
   "IDS_ZELIUM_WORKSPACE_DELETE_CONFIRM": "Smazat",
   "IDS_ZELIUM_WORKSPACE_CREATE_TITLE": "Vytvořit prostor",
-  "IDS_ZELIUM_WORKSPACE_CREATE_SUBTITLE": "Prostory slouží k uspořádání karet a relací.",
-  "IDS_ZELIUM_WORKSPACE_NAME_PLACEHOLDER": "Název prostoru",
-  "IDS_ZELIUM_WORKSPACE_CREATE_BUTTON": "Vytvořit prostor",
+  "IDS_ZELIUM_WORKSPACE_NAME_PLACEHOLDER": "Název",
+  "IDS_ZELIUM_WORKSPACE_CREATE_BUTTON": "Vytvořit",
   "IDS_ZELIUM_WORKSPACE_CANCEL": "Zrušit",
   "IDS_ZELIUM_WORKSPACE_ICON_NONE": "Bez ikony",
   "IDS_ZELIUM_WORKSPACE_ICON_SEARCH": "Hledat emodži",
@@ -175,5 +174,12 @@
   "IDS_SETTINGS_ZELIUM_CLOSE_PROFILE": "Zavřete tento profil a upravte ho z jiného profilu.",
   "IDS_SETTINGS_ZELIUM_UNRESTRICTED": "Bez omezení",
   "IDS_SETTINGS_ZELIUM_PROFILE_CHANGED": "Uložení se nezdařilo. Zkontrolujte profil a rozhraní a zkuste to znovu.",
-  "IDS_SETTINGS_ZELIUM_NETWORK_REQUIRED": "Připojte toto rozhraní a zkuste to znovu."
+  "IDS_SETTINGS_ZELIUM_NETWORK_REQUIRED": "Připojte toto rozhraní a zkuste to znovu.",
+  "IDS_SETTINGS_ZELIUM_CURRENT_PROFILE": "Aktuální profil",
+  "IDS_SETTINGS_ZELIUM_PROFILE_ACTIONS": "Odstranit profily nebo změnit jejich pořadí",
+  "IDS_SETTINGS_ZELIUM_CONTAINERS_HINT": "Prostory seskupují karty. Kontejnery oddělují přihlášení k webům v tomto profilu a používají jeho nastavení sítě.",
+  "IDS_SETTINGS_ZELIUM_SYSTEM_DNS": "Systémové DNS",
+  "IDS_SETTINGS_ZELIUM_INTERFACE_DOWN": "Neaktivní rozhraní",
+  "IDS_SETTINGS_ZELIUM_DNS_ERROR": "Chyba DNS",
+  "IDS_SETTINGS_ZELIUM_NETWORK_BLOCKED": "Síť zablokována"
 }
