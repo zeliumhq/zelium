@@ -509,7 +509,22 @@ void PaintSidebarRow(gfx::Canvas* canvas,
                      SidebarRowState state,
                      double hover,
                      bool on_glass) {
-  const gfx::RectF fill = GetTabRowFillBounds(bounds);
+  gfx::RectF fill = GetTabRowFillBounds(bounds);
+  // Comfortable's 1 DIP gaps can split the rim across two pixel rows on
+  // the straight edges while the curves reach full brightness. Snap both
+  // edges before painting the tint and rim. Views fits the row to whole
+  // pixels, so its recording scale can differ from the display scale.
+  if (fill.y() > bounds.y() && !UsesFlatTabRows() &&
+      views::SquircleRect::UsesSquircles()) {
+    const float scale = canvas->sk_canvas()->getLocalToDevice().rc(1, 1);
+    if (scale > 0) {
+      const float top = std::round(fill.y() * scale);
+      const float bottom = std::round(fill.bottom() * scale);
+      fill.set_y(top / scale);
+      fill.set_height((bottom - top) / scale);
+    }
+  }
+
   // Compact's upper corners coincide with TabView's antialiased mask.
   // Painting them again dims the rim where it leaves the straight edge.
   // The bottom of the fill stops a DIP above the mask and needs its curve.
