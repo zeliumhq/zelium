@@ -119,7 +119,15 @@ On a Compact squircle tab the top of the fill coincides with the view's clip.
 The mask supplies that edge once. The fill and the outer edge of the glass rim paint
 through the upper corners under the mask. The inner rim follows the full squircle.
 The lower corners still need their own curve because the fill ends 1 DIP above
-the bottom of the view. Comfortable has a gap above and below the fill.
+the bottom of the view.
+
+Comfortable leaves 1 DIP above and below the fill. With raised squircle tabs,
+`PaintSidebarRow()` snaps both edges of the fill to pixel boundaries using the
+canvas's vertical scale. At 125% a 38 DIP row can occupy 48 pixels. Leaving the
+gap at 48/38 pixels splits the straight highlight between two rows of pixels
+while the corners still reach full brightness. On glass at fractional scales,
+the inner edge uses `GetConcentricRadius()` to keep the rim close to 1 DIP
+around the bend. An ordinary inset makes it about 11% wider on the diagonal.
 
 For a dark plate or raised tab, the highlight uses a difference clip against a copy
 shifted down by one DIP.
