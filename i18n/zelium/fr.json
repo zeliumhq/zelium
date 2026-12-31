@@ -111,9 +111,8 @@
   "IDS_ZELIUM_WORKSPACE_DELETE_MESSAGE": "Voulez-vous vraiment supprimer « <ph name=\"NAME\"/> » ? Cette action est irréversible.",
   "IDS_ZELIUM_WORKSPACE_DELETE_CONFIRM": "Supprimer",
   "IDS_ZELIUM_WORKSPACE_CREATE_TITLE": "Créer un espace",
-  "IDS_ZELIUM_WORKSPACE_CREATE_SUBTITLE": "Les espaces servent à organiser vos onglets et vos sessions.",
-  "IDS_ZELIUM_WORKSPACE_NAME_PLACEHOLDER": "Nom de l'espace",
-  "IDS_ZELIUM_WORKSPACE_CREATE_BUTTON": "Créer l'espace",
+  "IDS_ZELIUM_WORKSPACE_NAME_PLACEHOLDER": "Nom",
+  "IDS_ZELIUM_WORKSPACE_CREATE_BUTTON": "Créer",
   "IDS_ZELIUM_WORKSPACE_CANCEL": "Annuler",
   "IDS_ZELIUM_WORKSPACE_ICON_NONE": "Aucune icône",
   "IDS_ZELIUM_WORKSPACE_ICON_SEARCH": "Rechercher un emoji",
@@ -175,5 +174,12 @@
   "IDS_SETTINGS_ZELIUM_CLOSE_PROFILE": "Fermez ce profil et modifiez-le depuis un autre profil.",
   "IDS_SETTINGS_ZELIUM_UNRESTRICTED": "Sans restriction",
   "IDS_SETTINGS_ZELIUM_PROFILE_CHANGED": "Échec de l’enregistrement. Vérifiez le profil et l’interface, puis réessayez.",
-  "IDS_SETTINGS_ZELIUM_NETWORK_REQUIRED": "Connectez cette interface et réessayez."
+  "IDS_SETTINGS_ZELIUM_NETWORK_REQUIRED": "Connectez cette interface et réessayez.",
+  "IDS_SETTINGS_ZELIUM_CURRENT_PROFILE": "Profil actuel",
+  "IDS_SETTINGS_ZELIUM_PROFILE_ACTIONS": "Supprimer ou réorganiser les profils",
+  "IDS_SETTINGS_ZELIUM_CONTAINERS_HINT": "Les espaces regroupent les onglets. Les conteneurs séparent les connexions aux sites au sein de ce profil et utilisent ses paramètres réseau.",
+  "IDS_SETTINGS_ZELIUM_SYSTEM_DNS": "DNS du système",
+  "IDS_SETTINGS_ZELIUM_INTERFACE_DOWN": "Interface inactive",
+  "IDS_SETTINGS_ZELIUM_DNS_ERROR": "Erreur DNS",
+  "IDS_SETTINGS_ZELIUM_NETWORK_BLOCKED": "Réseau bloqué"
 }

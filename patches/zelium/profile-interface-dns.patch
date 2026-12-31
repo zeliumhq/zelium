@@ -1,0 +1,361 @@
+diff --git a/chrome/browser/net/BUILD.gn b/chrome/browser/net/BUILD.gn
+index d636137..449476e 100644
+--- a/chrome/browser/net/BUILD.gn
++++ b/chrome/browser/net/BUILD.gn
+@@ -114,6 +114,10 @@ source_set("net") {
+     public += [ "chrome_mojo_proxy_resolver_mac.h" ]
+   }
+ 
++  if (is_linux) {
++    public += [ "zelium_profile_network.h" ]
++  }
++
+   if (is_linux && use_dbus) {
+     public += [ "chrome_mojo_proxy_resolver_linux.h" ]
+     public_deps += [ "//components/dbus" ]
+@@ -163,6 +167,10 @@ source_set("impl") {
+     "system_network_context_manager.cc",
+   ]
+ 
++  if (is_linux) {
++    sources += [ "zelium_profile_network.cc" ]
++  }
++
+   if (enable_device_bound_sessions) {
+     sources += [ "device_bound_session_prewarmer.cc" ]
+   }
+@@ -287,6 +295,13 @@ source_set("impl") {
+     sources += [ "chrome_mojo_proxy_resolver_mac.cc" ]
+   }
+ 
++  if (is_linux) {
++    deps += [
++      "//chrome/app:zelium_strings",
++      "//ui/base",
++    ]
++  }
++
+   if (is_linux && use_dbus) {
+     sources += [ "chrome_mojo_proxy_resolver_linux.cc" ]
+     deps += [ "//dbus" ]
+diff --git a/chrome/browser/net/net_error_tab_helper.cc b/chrome/browser/net/net_error_tab_helper.cc
+index a9c1208..328c1c9 100644
+--- a/chrome/browser/net/net_error_tab_helper.cc
++++ b/chrome/browser/net/net_error_tab_helper.cc
+@@ -6,6 +6,9 @@
+ 
+ #include "base/functional/bind.h"
+ #include "base/logging.h"
++#if BUILDFLAG(IS_LINUX)
++#include "chrome/browser/net/zelium_profile_network.h"
++#endif
+ #include "chrome/browser/net/dns_probe_service.h"
+ #include "chrome/browser/net/dns_probe_service_factory.h"
+ #include "chrome/browser/net/net_error_diagnostics_dialog.h"
+@@ -137,6 +140,16 @@ void NetErrorTabHelper::DidFinishNavigation(
+   if (!navigation_handle->IsInPrimaryMainFrame())
+     return;
+ 
++#if BUILDFLAG(IS_LINUX)
++  if (web_contents() && navigation_handle->HasCommitted() &&
++      !navigation_handle->IsSameDocument() &&
++      navigation_handle->GetURL().SchemeIsHTTPOrHTTPS()) {
++    zelium::ProfileNetwork::OnNavigation(
++        Profile::FromBrowserContext(web_contents()->GetBrowserContext()),
++        navigation_handle->GetNetErrorCode());
++  }
++#endif
++
+   if (net::IsHostnameResolutionError(navigation_handle->GetNetErrorCode())) {
+     dns_error_active_ = true;
+     OnMainFrameDnsError();
+@@ -288,6 +301,14 @@ bool NetErrorTabHelper::ProbesAllowed() const {
+     return testing_state_ == TESTING_FORCE_ENABLED;
+ 
+   // TODO(juliatuttle): Disable on mobile?
++#if BUILDFLAG(IS_LINUX)
++  // Diagnostics using the system resolver cannot test a private context.
++  if (web_contents() && zelium::ProfileNetwork::IsProtected(
++                            Profile::FromBrowserContext(
++                                web_contents()->GetBrowserContext()))) {
++    return false;
++  }
++#endif
+   return *resolve_errors_with_web_service_;
+ }
+ 
+diff --git a/chrome/browser/net/profile_network_context_service.cc b/chrome/browser/net/profile_network_context_service.cc
+index 400281d..0a565fe 100644
+--- a/chrome/browser/net/profile_network_context_service.cc
++++ b/chrome/browser/net/profile_network_context_service.cc
+@@ -152,6 +152,7 @@
+ #include "base/task/current_thread.h"
+ #include "base/threading/sequence_local_storage_slot.h"
+ #include "base/timer/timer.h"
++#include "chrome/browser/net/zelium_profile_network.h"
+ #include "chrome/browser/profiles/zelium_profile_policy.h"
+ #include "mojo/public/cpp/bindings/receiver.h"
+ #include "mojo/public/cpp/bindings/self_owned_receiver.h"
+@@ -1519,6 +1520,7 @@ void ProfileNetworkContextService::ConfigureNetworkContextParamsInternal(
+   network_context_params->required_interface = zelium::profiles::Interface(
+       *g_browser_process->local_state(), profile_->GetOriginalProfile()->GetPath());
+   if (!network_context_params->required_interface.empty()) {
++    zelium::ProfileNetwork::Configure(profile_, network_context_params);
+     auto receiver = network_context_params->protected_sockets
+                         .InitWithNewPipeAndPassReceiver();
+     content::GetIOThreadTaskRunner({})->PostTask(
+diff --git a/chrome/browser/ui/views/frame/BUILD.gn b/chrome/browser/ui/views/frame/BUILD.gn
+index d81804c..b09e218 100644
+--- a/chrome/browser/ui/views/frame/BUILD.gn
++++ b/chrome/browser/ui/views/frame/BUILD.gn
+@@ -1015,8 +1015,10 @@ source_set("browser_view") {
+     ]
+   }
+   if (is_linux) {
+-    # zelium: the window's glass, zelium/window_glass.cc.
+-    deps += [ "//ui/platform_window" ]
++    deps += [
++      "//chrome/browser/net",
++      "//ui/platform_window",
++    ]
+   }
+   if (is_chromeos) {
+     deps += [
+diff --git a/chrome/browser/ui/views/profiles/BUILD.gn b/chrome/browser/ui/views/profiles/BUILD.gn
+index a0460d3..4a74158 100644
+--- a/chrome/browser/ui/views/profiles/BUILD.gn
++++ b/chrome/browser/ui/views/profiles/BUILD.gn
+@@ -278,6 +278,7 @@ if (toolkit_views) {
+       "//chrome/app/vector_icons",
+       "//chrome/browser:browser_process",
+       "//chrome/browser/enterprise",
++      "//chrome/browser/net",
+       "//chrome/browser/profiles:profile",
+       "//chrome/browser/profiles/batch_upload",
+       "//chrome/browser/signin",
+@@ -425,6 +426,7 @@ if (is_win || is_mac || is_linux) {
+       "//chrome/app/vector_icons",
+       "//chrome/browser:browser_process",
+       "//chrome/browser/enterprise",
++      "//chrome/browser/net",
+       "//chrome/browser/profiles",
+       "//chrome/browser/profiles:profile",
+       "//chrome/browser/profiles:profile_manager",
+diff --git a/chrome/browser/ui/views/profiles/avatar_toolbar_button_state_manager.cc b/chrome/browser/ui/views/profiles/avatar_toolbar_button_state_manager.cc
+index 7d5f1b8..2ca8c16 100644
+--- a/chrome/browser/ui/views/profiles/avatar_toolbar_button_state_manager.cc
++++ b/chrome/browser/ui/views/profiles/avatar_toolbar_button_state_manager.cc
+@@ -6,6 +6,10 @@
+ 
+ #include <optional>
+ 
++#if BUILDFLAG(IS_LINUX)
++#include "chrome/browser/net/zelium_profile_network.h"
++#endif
++
+ #include "base/auto_reset.h"
+ #include "base/callback_list.h"
+ #include "base/cancelable_callback.h"
+@@ -2029,7 +2033,13 @@ class NormalStateProvider : public StateProvider {
+   explicit NormalStateProvider(Profile* profile, StateObserver* state_observer)
+       : StateProvider(profile,
+                       state_observer,
+-                      /*should_consider_avatar_ring=*/true) {}
++                      /*should_consider_avatar_ring=*/true) {
++#if BUILDFLAG(IS_LINUX)
++    subscription_ = zelium::ProfileNetwork::Observe(
++        profile, base::BindRepeating(&NormalStateProvider::NetworkChanged,
++                                     base::Unretained(this)));
++#endif
++  }
+ 
+   // StateProvider:
+   bool IsActive() const override {
+@@ -2037,17 +2047,55 @@ class NormalStateProvider : public StateProvider {
+     return true;
+   }
+ 
+-  std::u16string GetText() const override { return std::u16string(); }
++  std::u16string GetText() const override {
++#if BUILDFLAG(IS_LINUX)
++    return zelium::ProfileNetwork::Label(&profile());
++#else
++    return {};
++#endif
++  }
++
++#if BUILDFLAG(IS_LINUX)
++  std::u16string GetAvatarTooltipText() const override {
++    auto text = StateProvider::GetAvatarTooltipText();
++    if (zelium::ProfileNetwork::IsProtected(&profile())) {
++      text += u"\n" + zelium::ProfileNetwork::Describe(&profile());
++    }
++    return text;
++  }
++#endif
+ 
+   std::optional<SkColor> GetHighlightColor(
+-      const ui::ColorProvider& /*color_provider*/) const override {
++      const ui::ColorProvider& color_provider) const override {
++#if BUILDFLAG(IS_LINUX)
++    if (zelium::ProfileNetwork::IsProtected(&profile())) {
++      return color_provider.GetColor(
++          zelium::ProfileNetwork::HasWarning(&profile())
++              ? kColorAvatarButtonHighlightSyncError
++              : kColorAvatarButtonHighlightDefault);
++    }
++#endif
+     return std::nullopt;
+   }
+ 
+   std::optional<SkColor> GetHighlightTextColor(
+-      const ui::ColorProvider& /*color_provider*/) const override {
++      const ui::ColorProvider& color_provider) const override {
++#if BUILDFLAG(IS_LINUX)
++    if (zelium::ProfileNetwork::IsProtected(&profile())) {
++      return color_provider.GetColor(
++          zelium::ProfileNetwork::HasWarning(&profile())
++              ? kColorAvatarButtonHighlightSyncErrorForeground
++              : kColorAvatarButtonHighlightDefaultForeground);
++    }
++#endif
+     return std::nullopt;
+   }
++
++#if BUILDFLAG(IS_LINUX)
++ private:
++  void NetworkChanged() { RequestUpdate(); }
++  base::CallbackListSubscription subscription_;
++#endif
+ };
+ 
+ }  // namespace
+diff --git a/chrome/browser/ui/views/profiles/profile_menu_view.cc b/chrome/browser/ui/views/profiles/profile_menu_view.cc
+index 639120e..119c52f 100644
+--- a/chrome/browser/ui/views/profiles/profile_menu_view.cc
++++ b/chrome/browser/ui/views/profiles/profile_menu_view.cc
+@@ -39,6 +39,7 @@
+ #include "chrome/browser/profiles/profile_avatar_icon_util.h"
+ #include "chrome/browser/profiles/profile_manager.h"
+ #if BUILDFLAG(IS_LINUX)
++#include "chrome/browser/net/zelium_profile_network.h"
+ #include "chrome/browser/profiles/zelium_profile_policy.h"
+ #include "base/strings/utf_string_conversions.h"
+ #include "chrome/browser/ui/simple_message_box.h"
+@@ -1078,6 +1079,11 @@ void ProfileMenuView::BuildIdentityWithCallToAction() {
+   }
+ 
+   IdentitySectionParams params = GetIdentitySectionParams(*entry);
++#if BUILDFLAG(IS_LINUX)
++  if (params.subtitle.empty() && zelium::ProfileNetwork::IsProtected(&profile())) {
++    params.subtitle = zelium::ProfileNetwork::Describe(&profile());
++  }
++#endif
+   if (!web_app::AppBrowserController::IsWebApp(&browser())) {
+     params.edit_label =
+         l10n_util::GetStringUTF16(IDS_PROFILE_MENU_CUSTOMIZE_PROFILE_BUTTON);
+diff --git a/services/network/network_context.cc b/services/network/network_context.cc
+index 359ec5a..c82bddc 100644
+--- a/services/network/network_context.cc
++++ b/services/network/network_context.cc
+@@ -4,6 +4,8 @@
+ 
+ #include "services/network/network_context.h"
+ #if BUILDFLAG(IS_LINUX)
++#include "net/dns/host_resolver_manager.h"
++#include "net/dns/resolve_context.h"
+ #include "net/socket/network_binding_client_socket_factory.h"
+ #include "services/network/zelium_protected_sockets.h"
+ #endif
+@@ -252,6 +254,58 @@ namespace network {
+ 
+ namespace {
+ 
++#if BUILDFLAG(IS_LINUX)
++// Only the profile's resolver receives these overrides. All DNS transactions
++// still use its interface-bound socket factory, including after a reconnect.
++class ProtectedResolver final : public net::ContextHostResolver,
++                                public mojom::ProtectedDnsConfig {
++ public:
++  static std::unique_ptr<ProtectedResolver> Create(
++      net::NetLog* log,
++      const net::HostResolver::ManagerOptions& options,
++      mojo::PendingReceiver<mojom::ProtectedDnsConfig> receiver) {
++    auto owner = std::make_unique<net::HostResolverManager>(
++        options, net::NetworkChangeNotifier::GetSystemDnsConfigNotifier(), log);
++    auto* manager = owner.get();
++    return std::make_unique<ProtectedResolver>(
++        std::move(owner), manager, std::move(receiver));
++  }
++
++  ProtectedResolver(std::unique_ptr<net::HostResolverManager> owner,
++                    net::HostResolverManager* manager,
++                    mojo::PendingReceiver<mojom::ProtectedDnsConfig> receiver)
++      : net::ContextHostResolver(
++            std::move(owner),
++            std::make_unique<net::ResolveContext>(nullptr, true)),
++        manager_(manager) {
++    if (receiver) {
++      receiver_.Bind(std::move(receiver));
++    }
++  }
++
++  void SetServers(const std::vector<net::IPEndPoint>& servers) override {
++    net::DnsConfigOverrides config;
++    if (!servers.empty()) {
++      config = net::DnsConfigOverrides::CreateOverridingEverythingWithDefaults();
++      config.nameservers = servers;
++      config.allow_dns_over_https_upgrade = false;
++    }
++    manager_->SetDnsConfigOverrides(std::move(config));
++  }
++
++  void OnShutdown() override {
++    receiver_.reset();
++    net::ContextHostResolver::OnShutdown();
++  }
++
++ private:
++  // Owned by ContextHostResolver, which outlives the receiver.
++  const raw_ptr<net::HostResolverManager> manager_;
++  mojo::Receiver<mojom::ProtectedDnsConfig> receiver_{this};
++};
++#endif
++
++
+ // Validates and normalizes `rules_str` from `kDnsHostMappingExperimentRules`.
+ // Only comma-separated `MAP <source_host> <target_host>` clauses where both
+ // hosts canonicalize to compliant, non-IP, non-localhost hostnames within the
+@@ -3470,8 +3524,8 @@ URLRequestContextOwner NetworkContext::MakeURLRequestContext(
+       net::HostResolver::ManagerOptions options;
+       options.insecure_dns_mode = net::InsecureDnsMode::kEnabledBuiltIn;
+       options.require_context_sockets = true;
+-      builder.set_host_resolver(
+-          net::HostResolver::CreateStandaloneResolver(net_log, options));
++      builder.set_host_resolver(ProtectedResolver::Create(
++          net_log, options, std::move(params_->protected_dns)));
+     } else
+ #endif
+     {
+diff --git a/services/network/public/mojom/network_context.mojom b/services/network/public/mojom/network_context.mojom
+index b6b18f2..c6b5cb1 100644
+--- a/services/network/public/mojom/network_context.mojom
++++ b/services/network/public/mojom/network_context.mojom
+@@ -365,10 +365,17 @@ interface ProtectedSocketKeeper {
+   Retain(handle<platform> socket) => (pending_remote<ProtectedHandshake>? lease);
+ };
+ 
++// Per-interface DNS updates are scoped to one protected network context.
++[EnableIf=is_linux]
++interface ProtectedDnsConfig {
++  SetServers(array<IPEndPoint> servers);
++};
++
+ // Parameters for constructing a network context.
+ struct NetworkContextParams {
+   // Empty for unrestricted contexts. Never fall back to an unbound socket.
+   [EnableIf=is_linux] string required_interface;
++  [EnableIf=is_linux] pending_receiver<ProtectedDnsConfig>? protected_dns;
+   [EnableIf=is_linux] pending_remote<ProtectedSocketKeeper>? protected_sockets;
+   // The user agent string.
+   string user_agent;

@@ -363,14 +363,11 @@
   <message name="IDS_ZELIUM_WORKSPACE_CREATE_TITLE" desc="The heading of the form in the sidebar that creates a new Space.">
     Create a Space
   </message>
-  <message name="IDS_ZELIUM_WORKSPACE_CREATE_SUBTITLE" desc="The line under the heading of the form that creates a new Space.">
-    Spaces are used to organize your tabs and sessions.
-  </message>
   <message name="IDS_ZELIUM_WORKSPACE_NAME_PLACEHOLDER" desc="Placeholder of the field for the name of a new Space.">
-    Space Name
+    Name
   </message>
   <message name="IDS_ZELIUM_WORKSPACE_CREATE_BUTTON" desc="The main button of the form that creates a new Space.">
-    Create Space
+    Create
   </message>
   <message name="IDS_ZELIUM_WORKSPACE_CANCEL" desc="The button of the form that creates a new Space that gives up and goes back.">
     Cancel
@@ -525,5 +522,26 @@
   </message>
   <message name="IDS_SETTINGS_ZELIUM_NETWORK_REQUIRED" desc="Linux profile settings. NetworkRequired">
     Connect this interface and try again.
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_CURRENT_PROFILE" desc="Linux profile settings and network status. Current profile">
+    Current profile
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_PROFILE_ACTIONS" desc="Linux profile settings and network status. Remove or reorder profiles">
+    Remove or reorder profiles
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_CONTAINERS_HINT" desc="Linux profile settings and network status. Spaces organize tabs. Containers keep site logins separate within this profile and share its network settings.">
+    Spaces organize tabs. Containers keep site logins separate within this profile and share its network settings.
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_SYSTEM_DNS" desc="Linux profile settings and network status. System DNS">
+    System DNS
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_INTERFACE_DOWN" desc="Linux profile settings and network status. Interface down">
+    Interface down
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_DNS_ERROR" desc="Linux profile settings and network status. DNS error">
+    DNS error
+  </message>
+  <message name="IDS_SETTINGS_ZELIUM_NETWORK_BLOCKED" desc="Linux profile settings and network status. Network blocked">
+    Network blocked
   </message>
 </grit-part>

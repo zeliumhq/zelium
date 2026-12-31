@@ -74,10 +74,24 @@ pending. An unreachable server can keep the old process visible in a process
 list for the duration of the kernel's TCP retry timeout, even after the windows
 have closed. No page data is sent by this cleanup.
 
-The profile uses a separate built-in DNS resolver without system or multicast
-fallback. A local DNS stub reachable only through
-loopback may prevent name resolution. QUIC, WebTransport, WebRTC P2P sockets, raw socket
-APIs and proxy configuration are disabled for these contexts.
+The profile uses a separate built-in DNS resolver. On Linux with D-Bus,
+Zelium reads NetworkManager's `DnsManager.Configuration` for the selected
+interface and updates the profile's network contexts on changes. Other profiles
+keep their own resolver settings. If no interface-specific configuration is
+available, the built-in resolver uses system-configured nameserver addresses
+with the same socket restrictions. A local stub or a DNS server on a different
+link may therefore be unreachable. DNS does not fall back to a system lookup
+or multicast. QUIC, WebTransport, WebRTC P2P sockets, raw socket APIs and proxy
+configuration are disabled for these contexts.
+
+When space allows, the profile button shows the required interface. A warning
+replaces its name with × for an unavailable interface, DNS for a failed lookup
+or ! for a blocked connection. Open the profile menu to see the full status.
+The menu and Settings → Profiles identify the current profile and show the
+first configured interface DNS server or System DNS. Zelium uses interface
+events and navigation results without contacting an external test service.
+A DNS error can affect a single hostname. A successful web navigation clears
+the error.
 
 This policy identifies an interface by name. It cannot authenticate a VPN provider,
 check a server or exit address, or detect forwarding outside the tunnel by the VPN
@@ -99,6 +113,14 @@ c++ -std=c++20 -Ichromium tests/profile_selection_test.cc -o profile_selection_t
 c++ -std=c++20 -Ichromium tests/profile_route_test.cc -o profile_route_test
 ./profile_route_test
 ```
+
+For the DNS check, configure a system resolver on another interface and
+a different DNS server on the tunnel in NetworkManager. Use fresh hostnames
+for each lookup. Verify that only the ordinary profile uses the system resolver
+and only the protected profile uses the tunnel resolver. Change the tunnel DNS,
+disconnect and reconnect the tunnel, then repeat. Verify that protected queries
+never appear on the other interface. Check the profile button, its menu and
+Settings → Profiles before and after each change.
 
 Use an isolated network with a tunnel and a second route to a test server.
 Capture the server's TCP port on both interfaces for IPv4 and IPv6. Start a

@@ -111,9 +111,8 @@
   "IDS_ZELIUM_WORKSPACE_DELETE_MESSAGE": "Tem certeza de que quer excluir \"<ph name=\"NAME\"/>\"? Essa ação não pode ser desfeita.",
   "IDS_ZELIUM_WORKSPACE_DELETE_CONFIRM": "Excluir",
   "IDS_ZELIUM_WORKSPACE_CREATE_TITLE": "Criar um espaço",
-  "IDS_ZELIUM_WORKSPACE_CREATE_SUBTITLE": "Os espaços servem para organizar suas guias e sessões.",
-  "IDS_ZELIUM_WORKSPACE_NAME_PLACEHOLDER": "Nome do espaço",
-  "IDS_ZELIUM_WORKSPACE_CREATE_BUTTON": "Criar espaço",
+  "IDS_ZELIUM_WORKSPACE_NAME_PLACEHOLDER": "Nome",
+  "IDS_ZELIUM_WORKSPACE_CREATE_BUTTON": "Criar",
   "IDS_ZELIUM_WORKSPACE_CANCEL": "Cancelar",
   "IDS_ZELIUM_WORKSPACE_ICON_NONE": "Sem ícone",
   "IDS_ZELIUM_WORKSPACE_ICON_SEARCH": "Pesquisar emoji",
@@ -175,5 +174,12 @@
   "IDS_SETTINGS_ZELIUM_CLOSE_PROFILE": "Feche este perfil e edite-o a partir de outro perfil.",
   "IDS_SETTINGS_ZELIUM_UNRESTRICTED": "Sem restrições",
   "IDS_SETTINGS_ZELIUM_PROFILE_CHANGED": "Não foi possível salvar. Verifique o perfil e a interface e tente de novo.",
-  "IDS_SETTINGS_ZELIUM_NETWORK_REQUIRED": "Conecte esta interface e tente de novo."
+  "IDS_SETTINGS_ZELIUM_NETWORK_REQUIRED": "Conecte esta interface e tente de novo.",
+  "IDS_SETTINGS_ZELIUM_CURRENT_PROFILE": "Perfil atual",
+  "IDS_SETTINGS_ZELIUM_PROFILE_ACTIONS": "Remover ou reordenar perfis",
+  "IDS_SETTINGS_ZELIUM_CONTAINERS_HINT": "Os espaços agrupam guias. Os contêineres separam os logins em sites neste perfil e usam as configurações de rede dele.",
+  "IDS_SETTINGS_ZELIUM_SYSTEM_DNS": "DNS do sistema",
+  "IDS_SETTINGS_ZELIUM_INTERFACE_DOWN": "Interface inativa",
+  "IDS_SETTINGS_ZELIUM_DNS_ERROR": "Erro de DNS",
+  "IDS_SETTINGS_ZELIUM_NETWORK_BLOCKED": "Rede bloqueada"
 }

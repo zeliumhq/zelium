@@ -111,9 +111,8 @@
   "IDS_ZELIUM_WORKSPACE_DELETE_MESSAGE": "「<ph name=\"NAME\"/>」を削除してもよろしいですか？この操作は元に戻せません。",
   "IDS_ZELIUM_WORKSPACE_DELETE_CONFIRM": "削除",
   "IDS_ZELIUM_WORKSPACE_CREATE_TITLE": "スペースを作成",
-  "IDS_ZELIUM_WORKSPACE_CREATE_SUBTITLE": "スペースを使うと、タブとセッションを整理できます。",
-  "IDS_ZELIUM_WORKSPACE_NAME_PLACEHOLDER": "スペース名",
-  "IDS_ZELIUM_WORKSPACE_CREATE_BUTTON": "スペースを作成",
+  "IDS_ZELIUM_WORKSPACE_NAME_PLACEHOLDER": "名前",
+  "IDS_ZELIUM_WORKSPACE_CREATE_BUTTON": "作成",
   "IDS_ZELIUM_WORKSPACE_CANCEL": "キャンセル",
   "IDS_ZELIUM_WORKSPACE_ICON_NONE": "アイコンなし",
   "IDS_ZELIUM_WORKSPACE_ICON_SEARCH": "絵文字を検索",
@@ -175,5 +174,12 @@
   "IDS_SETTINGS_ZELIUM_CLOSE_PROFILE": "このプロファイルを閉じ、別のプロファイルから編集してください。",
   "IDS_SETTINGS_ZELIUM_UNRESTRICTED": "制限なし",
   "IDS_SETTINGS_ZELIUM_PROFILE_CHANGED": "保存できませんでした。プロファイルとインターフェースを確認して、もう一度お試しください。",
-  "IDS_SETTINGS_ZELIUM_NETWORK_REQUIRED": "このインターフェースに接続して、もう一度お試しください。"
+  "IDS_SETTINGS_ZELIUM_NETWORK_REQUIRED": "このインターフェースに接続して、もう一度お試しください。",
+  "IDS_SETTINGS_ZELIUM_CURRENT_PROFILE": "現在のプロフィール",
+  "IDS_SETTINGS_ZELIUM_PROFILE_ACTIONS": "プロフィールの削除と並べ替え",
+  "IDS_SETTINGS_ZELIUM_CONTAINERS_HINT": "スペースはタブをまとめます。コンテナはこのプロフィール内でサイトのログイン状態を分け、プロフィールのネットワーク設定を共有します。",
+  "IDS_SETTINGS_ZELIUM_SYSTEM_DNS": "システム DNS",
+  "IDS_SETTINGS_ZELIUM_INTERFACE_DOWN": "未接続",
+  "IDS_SETTINGS_ZELIUM_DNS_ERROR": "DNS エラー",
+  "IDS_SETTINGS_ZELIUM_NETWORK_BLOCKED": "ネットワークをブロック中"
 }

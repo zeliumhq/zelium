@@ -22,6 +22,7 @@
 #include "chrome/browser/ui/views/frame/zelium/window_controls.h"
 #include "chrome/browser/ui/views/frame/zelium/workspace_switcher.h"
 #include "chrome/browser/ui/views/location_bar/location_bar_view.h"
+#include "chrome/browser/ui/views/profiles/avatar_toolbar_button.h"
 #include "chrome/browser/ui/views/tabs/essentials/essentials_grid.h"
 #include "chrome/browser/ui/views/toolbar/pinned_toolbar_actions_container.h"
 #include "chrome/browser/ui/views/toolbar/toolbar_view.h"
@@ -376,7 +377,18 @@ void LayoutSidebarToolbar(ToolbarView& toolbar) {
   const int row_end =
       std::max(row_start, width - (edge.on_right ? edge.margin : padding));
   const int row_width = row_end - row_start;
-  const int near_least = top_near ? GetItemsMinimumWidth(*top_near) : 0;
+  int near_least = top_near ? GetItemsMinimumWidth(*top_near) : 0;
+  // A protected profile can use the space of the Forward button to show
+  // its interface. Leave room for Back and Reload on the other side.
+  if (const auto* avatar = toolbar.avatar_toolbar_button();
+      top_near && avatar && avatar->parent() == top_near &&
+      avatar->GetVisible() &&
+      avatar->GetProperty(sidebar_toolbar_internal::kStripFlexKey)) {
+    const int room = row_width - kZoneGap - 2 * (kSidebarButtonSize + 4);
+    if (const int preferred = GetItemsWidth(*top_near); preferred <= room) {
+      near_least = std::max(near_least, preferred);
+    }
+  }
   int far_width = 0;
   if (top_far) {
     far_width = items_width(

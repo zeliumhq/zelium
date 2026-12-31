@@ -111,9 +111,8 @@
   "IDS_ZELIUM_WORKSPACE_DELETE_MESSAGE": "Видалити простір «<ph name=\"NAME\"/>»? Цю дію не можна скасувати.",
   "IDS_ZELIUM_WORKSPACE_DELETE_CONFIRM": "Видалити",
   "IDS_ZELIUM_WORKSPACE_CREATE_TITLE": "Новий простір",
-  "IDS_ZELIUM_WORKSPACE_CREATE_SUBTITLE": "Простори допомагають упорядкувати вкладки й сеанси.",
-  "IDS_ZELIUM_WORKSPACE_NAME_PLACEHOLDER": "Назва простору",
-  "IDS_ZELIUM_WORKSPACE_CREATE_BUTTON": "Створити простір",
+  "IDS_ZELIUM_WORKSPACE_NAME_PLACEHOLDER": "Назва",
+  "IDS_ZELIUM_WORKSPACE_CREATE_BUTTON": "Створити",
   "IDS_ZELIUM_WORKSPACE_CANCEL": "Скасувати",
   "IDS_ZELIUM_WORKSPACE_ICON_NONE": "Без значка",
   "IDS_ZELIUM_WORKSPACE_ICON_SEARCH": "Пошук емодзі",
@@ -175,5 +174,12 @@
   "IDS_SETTINGS_ZELIUM_CLOSE_PROFILE": "Закрийте цей профіль і змініть його налаштування з іншого профілю.",
   "IDS_SETTINGS_ZELIUM_UNRESTRICTED": "Без обмежень",
   "IDS_SETTINGS_ZELIUM_PROFILE_CHANGED": "Не вдалося зберегти. Перевірте профіль та інтерфейс і повторіть спробу.",
-  "IDS_SETTINGS_ZELIUM_NETWORK_REQUIRED": "Під’єднайте цей інтерфейс і повторіть спробу."
+  "IDS_SETTINGS_ZELIUM_NETWORK_REQUIRED": "Під’єднайте цей інтерфейс і повторіть спробу.",
+  "IDS_SETTINGS_ZELIUM_CURRENT_PROFILE": "Поточний профіль",
+  "IDS_SETTINGS_ZELIUM_PROFILE_ACTIONS": "Видалення й порядок профілів",
+  "IDS_SETTINGS_ZELIUM_CONTAINERS_HINT": "Простори групують вкладки. Контейнери розділяють входи на сайти в межах профілю та використовують його мережеві налаштування.",
+  "IDS_SETTINGS_ZELIUM_SYSTEM_DNS": "Системний DNS",
+  "IDS_SETTINGS_ZELIUM_INTERFACE_DOWN": "Немає з’єднання",
+  "IDS_SETTINGS_ZELIUM_DNS_ERROR": "Помилка DNS",
+  "IDS_SETTINGS_ZELIUM_NETWORK_BLOCKED": "Мережу заблоковано"
 }

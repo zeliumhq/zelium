@@ -248,11 +248,8 @@ class WorkspaceLine : public views::View {
   void OnPaint(gfx::Canvas* canvas) override;
 };
 
-// Zen's form for a new workspace, in the new workspace's column: a heading,
-// a line under it, the name with the icon before it, and Create Space and
-// Cancel at the foot. Create Space waits for a name; Enter creates, Escape
-// cancels. Zen's Profile row and Theme button are left out: zelium has
-// neither for workspaces.
+// The temporary workspace's column holds a creation card. Enter creates a
+// named workspace and Escape returns to the previous one.
 class WorkspaceCreationForm : public views::View,
                               public views::TextfieldController {
   METADATA_HEADER(WorkspaceCreationForm, views::View)
@@ -262,14 +259,18 @@ class WorkspaceCreationForm : public views::View,
   ~WorkspaceCreationForm() override;
 
   void UpdateIcon(const std::string& icon);
+  int CardHeight(int width) const;
 
   // Puts the focus into the name, once the form is laid out and shows.
   void Focus();
+  void FocusIfPending();
 
   void OnBoundsChanged(const gfx::Rect& previous_bounds) override;
 
   // views::View:
+  void Layout(PassKey) override;
   void OnThemeChanged() override;
+  bool OnKeyPressed(const ui::KeyEvent& event) override;
 
   // views::TextfieldController:
   void ContentsChanged(views::Textfield* sender,
@@ -279,6 +280,8 @@ class WorkspaceCreationForm : public views::View,
                       const ui::KeyEvent& event) override;
 
  private:
+  struct CardLayout;
+  CardLayout MeasureCard(int width) const;
   std::u16string GetName() const;
 
   void OnCreate();
@@ -288,11 +291,10 @@ class WorkspaceCreationForm : public views::View,
   raw_ptr<WorkspaceStrip> strip_;
   const std::string id_;
   raw_ptr<views::Label> title_ = nullptr;
-  raw_ptr<views::Label> subtitle_ = nullptr;
-  raw_ptr<views::View> name_row_ = nullptr;
   raw_ptr<views::LabelButton> icon_ = nullptr;
   raw_ptr<views::Textfield> name_ = nullptr;
   raw_ptr<views::MdTextButton> create_ = nullptr;
+  raw_ptr<views::MdTextButton> cancel_ = nullptr;
   bool focus_pending_ = false;
   base::WeakPtrFactory<WorkspaceCreationForm> weak_factory_{this};
 };

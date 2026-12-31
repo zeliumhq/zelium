@@ -44,3 +44,5 @@ zelium/autoscroll-speed.patch
 zelium/siso-generators.patch
 zelium/v8-generated-headers.patch
 zelium/profile-protection.patch
+zelium/profile-interface-dns.patch
+zelium/profile-hub.patch

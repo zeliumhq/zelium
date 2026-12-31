@@ -244,6 +244,8 @@ class WorkspaceModel : public TabStripModelObserver {
                               bool open_tab = true);
   // Removes the workspace `id` with its tabs. Not the last workspace.
   void DeleteWorkspace(const std::string& id);
+  // Cancelling creation must keep tabs that arrived in any window meanwhile.
+  void DeleteWorkspaceIfEmpty(const std::string& id);
 
   // The tabs of a tab drag running in the window, or nullopt while there is
   // none. The strip's views know the drag and set this.

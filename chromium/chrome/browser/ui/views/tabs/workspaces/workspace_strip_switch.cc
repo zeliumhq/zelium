@@ -336,9 +336,9 @@ void WorkspaceStrip::AnimationEnded(const gfx::Animation* animation) {
     }
     Relayout();
     FlushPagesAfterSlide();
-    // The creation form takes the focus once it is in place.
+    // The form may already have focus, or Tab may have moved it on.
     if (Page* const page = FindPage(creating_id_); page && page->form) {
-      page->form->Focus();
+      page->form->FocusIfPending();
     }
   }
 }

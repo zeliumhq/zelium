@@ -111,9 +111,8 @@
   "IDS_ZELIUM_WORKSPACE_DELETE_MESSAGE": "Weet je zeker dat je <ph name=\"NAME\"/> wilt verwijderen? Dit kan niet ongedaan worden gemaakt.",
   "IDS_ZELIUM_WORKSPACE_DELETE_CONFIRM": "Verwijderen",
   "IDS_ZELIUM_WORKSPACE_CREATE_TITLE": "Een ruimte maken",
-  "IDS_ZELIUM_WORKSPACE_CREATE_SUBTITLE": "Met ruimtes orden je je tabbladen en sessies.",
-  "IDS_ZELIUM_WORKSPACE_NAME_PLACEHOLDER": "Naam van ruimte",
-  "IDS_ZELIUM_WORKSPACE_CREATE_BUTTON": "Ruimte maken",
+  "IDS_ZELIUM_WORKSPACE_NAME_PLACEHOLDER": "Naam",
+  "IDS_ZELIUM_WORKSPACE_CREATE_BUTTON": "Maken",
   "IDS_ZELIUM_WORKSPACE_CANCEL": "Annuleren",
   "IDS_ZELIUM_WORKSPACE_ICON_NONE": "Geen pictogram",
   "IDS_ZELIUM_WORKSPACE_ICON_SEARCH": "Emoji zoeken",
@@ -175,5 +174,12 @@
   "IDS_SETTINGS_ZELIUM_CLOSE_PROFILE": "Sluit dit profiel en bewerk het vanuit een ander profiel.",
   "IDS_SETTINGS_ZELIUM_UNRESTRICTED": "Geen beperking",
   "IDS_SETTINGS_ZELIUM_PROFILE_CHANGED": "Opslaan mislukt. Controleer het profiel en de interface en probeer het opnieuw.",
-  "IDS_SETTINGS_ZELIUM_NETWORK_REQUIRED": "Maak verbinding met deze interface en probeer het opnieuw."
+  "IDS_SETTINGS_ZELIUM_NETWORK_REQUIRED": "Maak verbinding met deze interface en probeer het opnieuw.",
+  "IDS_SETTINGS_ZELIUM_CURRENT_PROFILE": "Huidig profiel",
+  "IDS_SETTINGS_ZELIUM_PROFILE_ACTIONS": "Profielen verwijderen of herschikken",
+  "IDS_SETTINGS_ZELIUM_CONTAINERS_HINT": "Ruimtes groeperen tabbladen. Containers houden aanmeldingen op sites binnen dit profiel gescheiden en gebruiken de netwerkinstellingen van dit profiel.",
+  "IDS_SETTINGS_ZELIUM_SYSTEM_DNS": "Systeem-DNS",
+  "IDS_SETTINGS_ZELIUM_INTERFACE_DOWN": "Interface inactief",
+  "IDS_SETTINGS_ZELIUM_DNS_ERROR": "DNS-fout",
+  "IDS_SETTINGS_ZELIUM_NETWORK_BLOCKED": "Netwerk geblokkeerd"
 }
