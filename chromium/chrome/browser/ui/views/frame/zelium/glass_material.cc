@@ -850,14 +850,18 @@ void PaintFrostedSurface(gfx::Canvas& canvas,
                          const views::SquircleRect& shape,
                          SkColor surface,
                          const GlassLook& look,
-                         const SkPath& outer) {
+                         const SkPath& outer,
+                         std::optional<float> rim_radius) {
   PaintGlass(
       canvas, outer,
-      [&shape](float inset) -> std::optional<SkPath> {
+      [&shape, rim_radius](float inset) -> std::optional<SkPath> {
         views::SquircleRect inner = shape;
         inner.Inset(inset);
         if (inner.rect().IsEmpty()) {
           return std::nullopt;
+        }
+        if (rim_radius) {
+          return views::SquircleRect(inner.rect(), *rim_radius).GetPath();
         }
         return inner.GetPath();
       },

@@ -172,12 +172,14 @@ void SetOnGlassChanged(views::View& view, base::RepeatingClosure callback);
 // Squircle glass has a light rim on dark glass or a dark hairline on light
 // glass. The powerbar and rounded glass have both, the rim just inside.
 // Reuse the background or shadow path for the outer edge. It can extend
-// under a mask. The inner edge still follows the complete shape.
+// under a mask. The inner edge follows the complete shape unless a uniform
+// inner corner radius is supplied for the single rim.
 void PaintFrostedSurface(gfx::Canvas& canvas,
                          const views::SquircleRect& shape,
                          SkColor surface,
                          const GlassLook& look,
-                         const SkPath& outer);
+                         const SkPath& outer,
+                         std::optional<float> rim_radius = std::nullopt);
 // The same in `shape`, a rect or a rounded rect with circular corners, as
 // CustomCornersBackground::GetBackgroundPath() gives. Any other shape gets
 // the tint and the sheen alone.

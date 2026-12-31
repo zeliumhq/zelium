@@ -140,7 +140,8 @@ void PaintDepthCard(gfx::Canvas* canvas,
                     const views::SquircleRect& shape,
                     SkColor fill,
                     bool on_glass,
-                    const views::SquircleRect* outer) {
+                    const views::SquircleRect* outer,
+                    std::optional<float> rim_radius) {
   const bool dark = color_utils::IsDark(fill);
   if (on_glass) {
     const SkPath path = (outer ? *outer : shape).GetPath();
@@ -165,7 +166,7 @@ void PaintDepthCard(gfx::Canvas* canvas,
                                        kGlassDepthCardLiftDark)
              : fill;
     PaintFrostedSurface(*canvas, shape, tint, GetGlassDepthCardLook(dark),
-                        path);
+                        path, rim_radius);
     return;
   }
   cc::PaintFlags fill_flags;
@@ -475,7 +476,8 @@ void PaintCard(gfx::Canvas* canvas,
                SidebarRowState state,
                double hover,
                bool on_glass,
-               const views::SquircleRect* outer) {
+               const views::SquircleRect* outer,
+               std::optional<float> rim_radius = std::nullopt) {
   SkColor fill = GetRowFillColor(color_provider, state, hover);
   if (SkColorGetA(fill) == SK_AlphaTRANSPARENT) {
     return;
@@ -491,7 +493,7 @@ void PaintCard(gfx::Canvas* canvas,
   // tab's clip path (VerticalTabStyleViews::GetPath()) has them.
   const views::SquircleRect squircle(shape);
   if (!UsesFlatTabRows() && state == SidebarRowState::kActive) {
-    PaintDepthCard(canvas, squircle, fill, on_glass, outer);
+    PaintDepthCard(canvas, squircle, fill, on_glass, outer, rim_radius);
     return;
   }
   cc::PaintFlags flags;
@@ -510,6 +512,7 @@ void PaintSidebarRow(gfx::Canvas* canvas,
                      double hover,
                      bool on_glass) {
   gfx::RectF fill = GetTabRowFillBounds(bounds);
+  std::optional<float> rim_radius;
   // Comfortable's 1 DIP gaps can split the rim across two pixel rows on
   // the straight edges while the curves reach full brightness. Snap both
   // edges before painting the tint and rim. Views fits the row to whole
@@ -522,6 +525,12 @@ void PaintSidebarRow(gfx::Canvas* canvas,
       const float bottom = std::round(fill.bottom() * scale);
       fill.set_y(top / scale);
       fill.set_height((bottom - top) / scale);
+      // Insetting the squircle by 1 DIP leaves a 1.12 DIP rim across
+      // the diagonal. Match the straight edge where the gap was snapped.
+      if (on_glass && state == SidebarRowState::kActive &&
+          scale != std::round(scale)) {
+        rim_radius = GetConcentricRadius(radius, kHairlineWidth);
+      }
     }
   }
 
@@ -534,7 +543,7 @@ void PaintSidebarRow(gfx::Canvas* canvas,
     outer.emplace(fill, gfx::RoundedCornersF(0, 0, radius, radius));
   }
   PaintCard(canvas, gfx::RRectF(fill, radius), color_provider, state, hover,
-            on_glass, outer ? &*outer : nullptr);
+            on_glass, outer ? &*outer : nullptr, rim_radius);
 }
 
 void PaintSidebarCard(gfx::Canvas* canvas,
